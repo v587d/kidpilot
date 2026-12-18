@@ -1,139 +1,237 @@
-# Shanghai 5·4 + 人教语文 data
+# Shanghai 5·4 + PEP Chinese data
 
-> **适用范围：** 本项目中的教材、课标数据仅包含**上海五四学制**（小学 1–5 年级，初中 6–9 年级），不包含其他省市教材或课标版本。如需其他省市数据，请提 [issue](https://github.com/v587d/kidpilot/issues)。
+> **Scope:** Textbooks and curriculum standards in this project cover **only
+> Shanghai's 5·4 system** (primary grades 1–5, junior grades 6–9); textbook or
+> curriculum versions from other provinces and municipalities are not included.
+> Please open an [issue](https://github.com/v587d/kidpilot/issues) if you need
+> data for other regions.
 
-从 [xiaoyang111222/cn-math-taxonomy](https://github.com/xiaoyang111222/cn-math-taxonomy)（数据版本 v2026.12.11）**筛选出的有用部分**，放在 `@xiaoyang111222/cn-math-taxonomy/`：上海 5·4 教材映射，以及它依附的国家/人教知识图谱。
+A curated subset from
+[xiaoyang111222/cn-math-taxonomy](https://github.com/xiaoyang111222/cn-math-taxonomy)
+(dataset version v2026.12.11), stored under `@xiaoyang111222/cn-math-taxonomy/`:
+Shanghai 5·4 textbook mappings plus the national/PEP knowledge graph they
+reference.
 
-数据按作者分目录：`apps/mcp-server/data/@<作者>/<项目>/`。每个目录包含一个 `manifest.json`，记录数据集身份、来源、版本、许可和文件入口。每个目录只放从该项目筛选出的内容（含原项目 LICENSE），**不同作者的数据之间不合并**。`apps/mcp-server/data/catalog.json` 是 MCP 的数据集发现入口。
+Datasets are organized by author: `apps/mcp-server/data/@<author>/<project>/`.
+Each directory contains a `manifest.json` recording dataset identity, source,
+version, license, and file entry points. Each directory contains only content
+curated from that project (including its original `LICENSE`); **datasets from
+different authors are never merged**. `apps/mcp-server/data/catalog.json` is the
+MCP dataset discovery entry point.
 
-**License: CC BY-NC 4.0** — free for personal study, teaching, research with attribution; commercial use requires separate authorization from the upstream author. Keep this notice if redistributing.
+**License: CC BY-NC 4.0** — free for personal study, teaching, and research
+with attribution; commercial use requires separate authorization from the
+upstream author. Keep this notice when redistributing.
 
 ## Contents
 
-以下路径相对 `data/@xiaoyang111222/cn-math-taxonomy/`。
+Paths below are relative to `apps/mcp-server/data/@xiaoyang111222/cn-math-taxonomy/`.
 
 | Path | What it is |
 | --- | --- |
-| `mappings/hujiao-math.json` | 沪教版小学数学 (5·4), 195 entries, grades 1–5 |
-| `mappings/hujiao-math-junior.json` | 沪教版初中数学 (5·4), 239 entries, grades 6–9 |
-| `mappings/hujiao-english.json` | 沪教版小学英语 (5·4), 46 entries, grades 3–4 |
-| `mappings/hujiao-english-junior.json` | 牛津上海版初中英语 (5·4), 113 entries, grades 6–9 |
-| `mappings/hujiao-biology-junior.json` | 沪教版初中生物学 (5·4), 54 entries, grades 7–8 |
+| `mappings/hujiao-math.json` | Shanghai Education Press (Hujiao) primary math (5·4), 195 entries, grades 1–5 |
+| `mappings/hujiao-math-junior.json` | Hujiao junior math (5·4), 239 entries, grades 6–9 |
+| `mappings/hujiao-english.json` | Hujiao primary English (5·4), 46 entries, grades 3–4 |
+| `mappings/hujiao-english-junior.json` | Oxford Shanghai junior English (5·4), 113 entries, grades 6–9 |
+| `mappings/hujiao-biology-junior.json` | Hujiao junior biology (5·4), 54 entries, grades 7–8 |
 | `topics.json` | 1,893 knowledge points: math 612, English 532, biology 66, Chinese 683 |
 | `dependencies.json` | 2,809 dependency links between those points |
 | `questions/{math,english,biology,chinese}.json` | 2,595 / 2,128 / 264 / 2,732 questions for those points |
-| `cn-curriculum-standards.json` | National 课标 (MOE 2022/2025) basis: math, English, biology, Chinese + `source` |
+| `cn-curriculum-standards.json` | National curriculum standards (MOE 2022/2025) basis: math, English, biology, Chinese + `source` |
 | `id-aliases.json`, `questions/index.json` | Small upstream support files |
-| `docs/` | Upstream mapping/standards notes, including the 沪教版 rollout plan |
-| `LICENSE` | 原项目 CC BY-NC 4.0 许可全文 |
+| `docs/` | Upstream mapping/standards notes, including the Hujiao rollout plan |
+| `LICENSE` | Upstream CC BY-NC 4.0 license text |
 
-Mappings give approximate textbook placement for a shared national knowledge graph; they are **draft** and do not replace a Shanghai-specific knowledge-point set. All 647 mapping entries resolve to a topic in `topics.json`.
+Mappings give approximate textbook placement for a shared national knowledge
+graph; they are **draft** and do not replace a Shanghai-specific knowledge-point
+set. All 647 mapping entries resolve to a topic in `topics.json`.
 
-## 第三方数据集（`apps/mcp-server/data/@<作者>/`）
+## Third-party datasets (`apps/mcp-server/data/@<author>/`)
 
-`apps/mcp-server/data/@author/project/` 按作者分目录存放**从开源项目筛选出的有用部分**，不是整仓库快照；不同作者的数据之间不合并。
+`apps/mcp-server/data/@author/project/` stores curated subsets of open-source
+projects by author, not full repository snapshots; datasets from different
+authors are not merged.
 
 ### `@xiaoyang111222/cn-math-taxonomy`
 
-来源：https://github.com/xiaoyang111222/cn-math-taxonomy ，CC BY-NC 4.0。只保留了上海 5·4 相关的 5 份教材映射、按这些映射涉及的学科/年级过滤后的知识点、依赖关系、题库与课标，外加 3 份上游说明文档和 LICENSE，约 9 MB。全量 `questions.json`（15 MB）、其它学科/其它教材版本的映射均未复制。
+Source: <https://github.com/xiaoyang111222/cn-math-taxonomy>, CC BY-NC 4.0. Only
+the 5 textbook mappings relevant to Shanghai 5·4, the knowledge points,
+dependencies, question bank, and curriculum standards filtered to the
+subjects/grades covered by those mappings, plus 3 upstream notes documents and
+`LICENSE`, are kept (about 9 MB). The full upstream `questions.json` (15 MB) and
+mappings for other subjects or textbook versions are not copied.
 
-`manifest.json` 记录本数据集的文件入口和统计信息。
+`manifest.json` records this dataset's file entry points and counts.
 
 ### `@momoheal/studyhard`
 
-来源：https://github.com/momoheal/studyhard ，CC BY-NC 4.0，目前保存的是该项目的完整数据集（约 3.3 MB）。
+Source: <https://github.com/momoheal/studyhard>, CC BY-NC 4.0. Currently stores
+the project's complete dataset (about 3.3 MB).
 
-`manifest.json` 记录本数据集的文件入口、质量状态和 ID 说明。
+`manifest.json` records this dataset's file entry points, quality status, and ID
+notes.
 
-补的缺口：
+Gaps filled:
 
-- 沪教版英语**一年级起点**：一年级上/下、二年级上/下共 4 册 40 个 Unit + 4 套册末卷，ID `cne_190`–`cne_233`（44 个知识点、400 道题、70 条依赖关系）。二年级上 10 个 Unit：My morning、My room、On the way、Playing sports、In the sky、In the sea、Seasons、Yummy fruit、The five senses、This is me。
-- 沪教版数学 1–12 年级：含初中 8 册 28 章（含八下、九下）和 2024 审定版一年级数学。
+- **Hujiao English from grade 1:** 4 books (grades 1–2, first and second
+  semesters), 40 Units + 4 end-of-book papers, IDs `cne_190`–`cne_233` (44
+  knowledge points, 400 questions, 70 dependencies). The 10 Grade 2 first-semester
+  Units are: My morning, My room, On the way, Playing sports, In the sky, In the
+  sea, Seasons, Yummy fruit, The five senses, This is me.
+- **Hujiao math grades 1–12:** includes the 8 junior volumes and 28 chapters
+  (including Grade 8 second semester and Grade 9 second semester) and the
+  2024-approved Grade 1 math.
 
-注意：
+Notes:
 
-- 作者声明是 **AI 生成初稿，未经一线教师审核**；单元名按公开目录整理，未逐页核对课本。
-- ID 体系不同：它是 Unit 级 `cne_001`–`cne_233`，本项目是知识点级 `cne_p*` / `cne_j*`；一二年级课标挂接为 `inferred`。**不要按 ID 混用**。
-- `apps/mcp-server/data/@momoheal/studyhard/docs/english-chapters.md` 是完整单元清单，适合先人工核对。
+- The author states this is an **AI-generated draft not reviewed by frontline
+  teachers**; unit names were compiled from public tables of contents and were
+  not checked page by page against the textbooks.
+- The ID system differs: this dataset uses Unit-level IDs `cne_001`–`cne_233`,
+  while this project uses knowledge-point-level IDs `cne_p*` / `cne_j*`; grade
+  1–2 standard links are `inferred`. **Do not mix IDs across the two systems.**
+- `apps/mcp-server/data/@momoheal/studyhard/docs/english-chapters.md` is the
+  complete unit list and is useful for manual verification.
 
-## Chinese (语文)
+## Chinese language
 
-The upstream Chinese points are 统编版语文 (published by 人民教育出版社), grades 1–9: `cnc_p` for primary, `cnc_j` for junior. There is **no separate Shanghai 5·4 mapping file** for Chinese, but all 683 points carry 人教/统编 textbook placement in `topics.json` → `chapter` (e.g. `一年级上册 第1单元 识字·天地人`), so they are usable as 人教 data directly. The points keep 六三制 ordering: grade 6 is marked primary, while Shanghai's 5·4 system treats 六年级 as the first junior year. No reordering layer exists here.
+The upstream Chinese points use the PEP/Unified edition for grades 1–9:
+`cnc_p` for primary and `cnc_j` for junior. There is **no separate Shanghai 5·4
+mapping file** for Chinese, but all 683 points carry PEP/Unified textbook
+placement in `topics.json` → `chapter` (for example, a Grade 1 first-semester
+unit titled “Literacy: Heaven, Earth, and People”), so they are usable as PEP
+data directly. The points keep the 6-3 system ordering: grade 6 is marked as
+primary, while Shanghai's 5·4 system treats grade 6 as the first year of junior
+high. No reordering layer exists here.
 
 ## Known gaps
 
-- **English grades 1–2: absent.** The repo's English graph starts at grade 3 (`cne_p` grades 3–6), following the national 2022 课标 three-year-start. Upstream's 沪教版英语 file says Shanghai Education Press lists 一上至五下 book names, but the platform has unit tables of contents only for 三上、四上、五上; no grade 1–2 unit list means no topics and no questions. Shanghai's actual grade 1–2 English content must come from another source.
-- **Primary math:** new-edition tables of contents exist for 一上、一下、二上、二下、三上、四上、五上. 三下、四下、五下 have 24 `provisional` entries based on the older 二期课改 edition.
-- **Junior math:** only 六上、六下、七上、七下、八上、九上 are on the platform; 八下 and 九下 are absent, so content first taught there has no placement.
-- **Primary English:** only grades 3–4 actually mapped; no 三下/四下/五下.
-- **Junior English:** 六上–九上 (7 volumes); 九下 is not on the platform.
-- **Junior biology:** 七上–八下 (4 volumes), complete.
-- **No Shanghai 5·4 source data** for chemistry (upstream states none exists), physics (only 沪科技版, a different publisher), 道法, 历史, 地理, or high school. High-school 沪教 mappings exist upstream but are excluded here.
-- **Standards are national, not 上海市本地** — no 上海市课程标准 or 上海中考要求. Questions are generic, not Shanghai local exam items.
+- **English grades 1–2: absent.** The repository's English graph starts at
+  grade 3 (`cne_p` grades 3–6), following the national 2022 curriculum
+  standards' three-year start. Upstream's Hujiao English file says Shanghai
+  Education Press lists book names from Grade 1 first semester through Grade 5
+  second semester, but the platform has unit tables of contents only for Grade
+  3 first semester, Grade 4 first semester, and Grade 5 first semester; without
+  a grade 1–2 unit list there are no topics and no questions. Shanghai's actual
+  grade 1–2 English content must come from another source.
+- **Primary math:** new-edition tables of contents exist for Grade 1 first and
+  second semesters, Grade 2 first and second semesters, Grade 3 first semester,
+  Grade 4 first semester, and Grade 5 first semester. Grade 3 second semester,
+  Grade 4 second semester, and Grade 5 second semester have 24 `provisional`
+  entries based on the older second-round curriculum reform edition.
+- **Junior math:** only Grade 6 first and second semesters, Grade 7 first and
+  second semesters, Grade 8 first semester, and Grade 9 first semester are on
+  the platform; Grade 8 second semester and Grade 9 second semester are absent,
+  so content first taught there has no placement.
+- **Primary English:** only grades 3–4 are actually mapped; Grade 3 second
+  semester, Grade 4 second semester, and Grade 5 second semester are absent.
+- **Junior English:** Grade 6 first semester through Grade 9 first semester
+  (7 volumes); Grade 9 second semester is not on the platform.
+- **Junior biology:** Grade 7 first semester through Grade 8 second semester
+  (4 volumes), complete.
+- **No Shanghai 5·4 source data** for chemistry (upstream states none exists),
+  physics (only the Shanghai Science & Technology edition, a different
+  publisher), ethics and law, history, geography, or high school. High-school
+  Hujiao mappings exist upstream but are excluded here.
+- **Standards are national, not Shanghai-local** — there are no Shanghai
+  curriculum standards or Shanghai Zhongkao requirements. Questions are generic,
+  not Shanghai local exam items.
 
 ## Refresh
 
-Fetch only the files listed above from `https://raw.githubusercontent.com/xiaoyang111222/cn-math-taxonomy/main/`, then re-filter `topics.json` / `dependencies.json` / `questions/*.json` to IDs matching `cnm_p*`, `cnm_<digit>*`, `cne_p*`, `cne_j*`, `cnb_j*`, `cnc_p*`, `cnc_j*` so both endpoints of every edge remain. Re-check that every mapping entry ID resolves.
+Fetch only the files listed above from
+`https://raw.githubusercontent.com/xiaoyang111222/cn-math-taxonomy/main/`, then
+re-filter `topics.json` / `dependencies.json` / `questions/*.json` to IDs
+matching `cnm_p*`, `cnm_<digit>*`, `cne_p*`, `cne_j*`, `cnb_j*`, `cnc_p*`,
+`cnc_j*` so both endpoints of every edge remain. Re-check that every mapping
+entry ID resolves.
 
-## 覆盖矩阵（中文）
+## Coverage matrix
 
-口径：上海五四学制（小学 1–5 年级，六年级为初中预备年级，初中 6–9 年级）。统计基于 `apps/mcp-server/data/@xiaoyang111222/cn-math-taxonomy/` 的实际文件。
+Basis: Shanghai's 5·4 system (primary grades 1–5, grade 6 is the junior
+preparatory year, junior grades 6–9). Counts are based on the actual files under
+`apps/mcp-server/data/@xiaoyang111222/cn-math-taxonomy/`.
 
-图例：✅ 完整 / ⚠️ 部分、占位或错位 / ❌ 缺失 / n/a 该学段不涉及。
+Legend: ✅ complete / ⚠️ partial, placeholder, or misaligned / ❌ missing /
+n/a not applicable.
 
-### 学科 × 数据层
+### Subject × data layer
 
-| 学科 | 沪教5·4映射文件 | 课标 | 知识点 | 依赖关系 | 题目 |
+| Subject | Hujiao 5·4 mapping files | Standards | Topics | Dependencies | Questions |
 | --- | --- | --- | --- | --- | --- |
-| 数学 | ⚠️ 小学7册新版+3册旧版占位；初中6/8册 | ✅ 1,158条 | ✅ 612 | ✅ 1,092 | ✅ 2,595 |
-| 语文 | ❌ 无五四制映射（人教统编知识点有） | ✅ 1–9年级 | ✅ 683（六年级错位⚠️） | ✅ 899 | ✅ 2,732 |
-| 英语 | ⚠️ 小学仅3–4年级；初中7/8册 | ✅ 3–9年级 | ✅ 532（无1–2年级） | ✅ 729 | ✅ 2,128 |
-| 生物 | ⚠️ 初中4/4册，九年级无 | ✅ 7–9学段 | ✅ 66 | ✅ 89 | ✅ 264 |
-| 物理 | ❌ 上游仅沪科技版（另一出版社） | ❌ 未收录 | ❌ | ❌ | ❌ |
-| 化学 | ❌ 上游明确无沪教五四制版 | ❌ 未收录 | ❌ | ❌ | ❌ |
-| 道法/历史/地理 | ❌ | ❌ 未收录 | ❌ | ❌ | ❌ |
+| Math | ⚠️ primary 7 new-edition volumes + 3 old-edition placeholders; junior 6/8 volumes | ✅ 1,158 | ✅ 612 | ✅ 1,092 | ✅ 2,595 |
+| Chinese | ❌ no 5·4 mapping (PEP/Unified topics available) | ✅ grades 1–9 | ✅ 683 (grade 6 misaligned ⚠️) | ✅ 899 | ✅ 2,732 |
+| English | ⚠️ primary only grades 3–4; junior 7/8 volumes | ✅ grades 3–9 | ✅ 532 (no grades 1–2) | ✅ 729 | ✅ 2,128 |
+| Biology | ⚠️ junior 4/4 volumes, no grade 9 | ✅ grades 7–9 stage | ✅ 66 | ✅ 89 | ✅ 264 |
+| Physics | ❌ upstream only the Shanghai Science & Technology edition (different publisher) | ❌ not included | ❌ | ❌ | ❌ |
+| Chemistry | ❌ upstream explicitly has no Hujiao 5·4 edition | ❌ not included | ❌ | ❌ | ❌ |
+| Ethics/History/Geography | ❌ | ❌ not included | ❌ | ❌ | ❌ |
 
-注意：语文的 ❌ 只表示**没有独立的沪教 5·4 映射文件**。人教/统编版的册次和章节直接写在 `topics.json` 的 `chapter` 字段里，683 条语文知识点**全部都有**（例：`一年级上册 第1单元 识字·天地人`、`七年级上册 第1单元 四季美景`），所以按人教版用是完整的。唯一问题是六年级按六三制归为小学，与上海 5·4 的预备年级错位。
+Note: the ❌ for Chinese only means there is **no separate Hujiao 5·4 mapping
+file**. The PEP/Unified volume and chapter information is written directly in
+the `chapter` field of `topics.json`; all 683 Chinese knowledge points have it,
+so they are complete when used as PEP data. The only issue is that grade 6 is
+classified as primary under the 6-3 system, which does not align with Shanghai
+5·4's junior preparatory grade.
 
-### 年级 × 学科（沪教5·4映射条目数 · 题目数）
+### Grade × subject (Hujiao 5·4 mapping entries · question count)
 
-| 年级 | 数学 | 语文 | 英语 | 生物 |
+| Grade | Math | Chinese | English | Biology |
 | --- | --- | --- | --- | --- |
-| 小一 | ✅ 49 · 224 | ❌ · 316 | ❌ · **0** | n/a |
-| 小二 | ✅ 42 · 188 | ❌ · 316 | ❌ · **0** | n/a |
-| 小三 | ⚠️ 29（仅三上，三下旧版）· 204 | ❌ · 328 | ⚠️ 21（仅三上）· 284 | n/a |
-| 小四 | ⚠️ 41（仅四上，四下旧版）· 168 | ❌ · 332 | ⚠️ 25（仅四上）· 296 | n/a |
-| 小五 | ⚠️ 34（仅五上，五下旧版）· 212 | ❌ · 336 | ❌ 无映射 · 288 | n/a |
-| 六 | ✅ 99（六上/六下）· 192 | ❌ · 348（标成小学⚠️） | ✅ 53 · 232 | n/a |
-| 七 | ✅ 78（七上/七下）· 524 | ❌ · 236 | ✅ 23 · 432 | ✅ 30 · 160 |
-| 八 | ⚠️ 38（仅八上，缺八下）· 520 | ❌ · 268 | ✅ 27 · 352 | ✅ 24 · 104 |
-| 九 | ⚠️ 24（仅九上，缺九下）· 363 | ❌ · 252 | ⚠️ 10（仅九上，缺九下）· 244 | n/a |
+| Grade 1 | ✅ 49 · 224 | ❌ · 316 | ❌ · **0** | n/a |
+| Grade 2 | ✅ 42 · 188 | ❌ · 316 | ❌ · **0** | n/a |
+| Grade 3 | ⚠️ 29 (first semester only; second semester old edition) · 204 | ❌ · 328 | ⚠️ 21 (first semester only) · 284 | n/a |
+| Grade 4 | ⚠️ 41 (first semester only; second semester old edition) · 168 | ❌ · 332 | ⚠️ 25 (first semester only) · 296 | n/a |
+| Grade 5 | ⚠️ 34 (first semester only; second semester old edition) · 212 | ❌ · 336 | ❌ no mapping · 288 | n/a |
+| Grade 6 | ✅ 99 (both semesters) · 192 | ❌ · 348 (marked primary ⚠️) | ✅ 53 · 232 | n/a |
+| Grade 7 | ✅ 78 (both semesters) · 524 | ❌ · 236 | ✅ 23 · 432 | ✅ 30 · 160 |
+| Grade 8 | ⚠️ 38 (first semester only; second semester missing) · 520 | ❌ · 268 | ✅ 27 · 352 | ✅ 24 · 104 |
+| Grade 9 | ⚠️ 24 (first semester only; second semester missing) · 363 | ❌ · 252 | ⚠️ 10 (first semester only; second semester missing) · 244 | n/a |
 
-题目数非 0 表示该年级有知识点和题目。教材列里的 ❌ 只表示没有独立的沪教 5·4 映射文件；语文的统编版章节在 `topics.json` 里是齐全的。
+A non-zero question count means that grade has knowledge points and questions.
+An ❌ in the textbook column only means there is no separate Hujiao 5·4 mapping
+file; the Chinese Unified-edition chapters are complete in `topics.json`.
 
-### 教材册次明细
+### Textbook volume details
 
-| 学科 | 已有册次 | 缺失/占位 |
+| Subject | Volumes present | Missing/placeholder |
 | --- | --- | --- |
-| 数学小学 | 一上、一下、二上、二下、三上、四上、五上（新版） | 三下、四下、五下：24 条 `provisional` 旧版（二期课改）占位 |
-| 数学初中 | 六上、六下、七上、七下、八上、九上 | 八下、九下：平台各版本均无 |
-| 英语小学 | 三上、四上、五上有目录；映射只落 3–4 年级 | 一上–二下、三下、四下、五下 |
-| 英语初中 | 六上–九上（7册） | 九下：平台无 |
-| 生物初中 | 七上、七下、八上、八下 | 无（齐全） |
-| 语文 | 无五四制映射 | 全部；且六年级按六三制归为小学 |
+| Primary math | Grade 1 first/second semester, Grade 2 first/second semester, Grade 3 first semester, Grade 4 first semester, Grade 5 first semester (new edition) | Grade 3 second semester, Grade 4 second semester, Grade 5 second semester: 24 `provisional` old-edition (second-round curriculum reform) placeholders |
+| Junior math | Grade 6 first/second semester, Grade 7 first/second semester, Grade 8 first semester, Grade 9 first semester | Grade 8 second semester, Grade 9 second semester: absent on the platform for all versions |
+| Primary English | Tables of contents exist for Grade 3 first semester, Grade 4 first semester, Grade 5 first semester; mappings land only on grades 3–4 | Grade 1 first semester–Grade 2 second semester, Grade 3 second semester, Grade 4 second semester, Grade 5 second semester |
+| Junior English | Grade 6 first semester–Grade 9 first semester (7 volumes) | Grade 9 second semester: unavailable on the platform |
+| Junior biology | Grade 7 first/second semester, Grade 8 first/second semester | None (complete) |
+| Chinese | No 5·4 mapping | All; and grade 6 is classified as primary under the 6-3 system |
 
-### 缺失汇总
+### Summary of gaps
 
-1. **上海本地课标/中考要求**：这里全部是国家教育部课标，不是上海市课程标准。
-2. **英语 1–2 年级**：无知识点、无题目、无映射、也无对应国家课标层级。上海从一年级开英语，但源数据从三年级起；候选补充见 `apps/mcp-server/data/@momoheal/studyhard`（未合并）。
-3. **语文五四制映射**：没有独立的沪教 5·4 映射文件，但人教/统编版章节信息在 `topics.json` 里 683 条全有；只是六年级按六三制标成小学。
-4. **物理、化学、道法、历史、地理**：本目录完全没有。
-5. **八下/九下（数学）、九下（英语）**：平台无教材，无落点。
-6. **本地考题**：题库是全国通用题，没有上海中考题。
-7. **许可**：上游 CC BY-NC 4.0，商用需单独授权。
+1. **Shanghai-local standards/Zhongkao requirements:** everything here is based
+   on national Ministry of Education curriculum standards, not Shanghai
+   curriculum standards.
+2. **English grades 1–2:** no knowledge points, questions, mappings, or matching
+   national standard level. Shanghai starts English in grade 1, but the source
+   data starts in grade 3; see
+   `apps/mcp-server/data/@momoheal/studyhard` for candidate supplementary data
+   (not merged).
+3. **Chinese 5·4 mapping:** no separate Hujiao 5·4 mapping file, but PEP/Unified
+   chapter information is present for all 683 points in `topics.json`; the only
+   issue is that grade 6 is marked as primary under the 6-3 system.
+4. **Physics, chemistry, ethics and law, history, geography:** not included at
+   all.
+5. **Grade 8 second semester / Grade 9 second semester (math), Grade 9 second
+   semester (English):** not on the source platform, so no placement.
+6. **Local exam questions:** the question bank is national general-purpose
+   content, not Shanghai Zhongkao questions.
+7. **License:** upstream CC BY-NC 4.0; commercial use requires separate
+   authorization.
 
-### 依赖关系（dependencies.json）
+### Dependencies (`dependencies.json`)
 
-就是一张"学 B 前要先学 A"的表：一条记录形如 `prerequisiteId → topicId`。例如 `cnm_p001 → cnm_p002`，表示学「5 以内数的大小」前要先掌握「1 到 5 各数的认识」。
+This is a table of “learn A before B”: each record has the form
+`prerequisiteId → topicId`. For example, `cnm_p001 → cnm_p002` means “comparing
+numbers within 5” requires first knowing “recognizing numbers 1 to 5.”
 
-它只描述知识点之间的依赖，和教材册次无关；答错时沿着它往回找卡住的点。本目录共 2,809 条：数学 1,092、语文 899、英语 729、生物 89。
+It describes only prerequisites between knowledge points, not textbook volumes;
+when an answer is wrong, follow it backward to find the blocking point. This
+directory contains 2,809 links: math 1,092, Chinese 899, English 729, biology
+89.

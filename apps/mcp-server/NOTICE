@@ -7,8 +7,10 @@ see LICENSE.
 The bundled datasets under data/ are third-party works licensed under
 CC BY-NC 4.0:
 
-- data/@xiaoyang111222/cn-math-taxonomy — see its LICENSE and README.md
-- data/@momoheal/studyhard — see its LICENSE and README.md
+- data/@xiaoyang111222/cn-math-taxonomy — © xiaoyang111222; see
+  https://github.com/xiaoyang111222/cn-math-taxonomy and its LICENSE and README.md
+- data/@momoheal/studyhard — © momoheal; see
+  https://github.com/momoheal/studyhard and its LICENSE and README.md
 
 CC BY-NC 4.0 permits non-commercial use only and requires attribution.
 Commercial use requires separate authorization from the upstream authors.

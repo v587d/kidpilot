@@ -4,10 +4,10 @@ DeepSeek Harness function plugin for KidPilot. It registers the `kid_pilot_ping`
 tool and ships a DSH bundle patch (`cordis.patch.yml`) for mounting through the
 DSH plugin CLI.
 
-> **Scope / 数据范围：** KidPilot textbook and curriculum data (served by the
-> companion `@v587d/kidpilot-mcp` package) covers **only Shanghai's 5·4
-> system** (primary grades 1–5, junior grades 6–9); other provinces and
-> municipalities are not included. Please open an
+> **Scope:** KidPilot textbook and curriculum data (served by the companion
+> `@v587d/kidpilot-mcp` package) covers **only Shanghai's 5·4 system**
+> (primary grades 1–5, junior grades 6–9); other provinces and municipalities
+> are not included. Please open an
 > [issue](https://github.com/v587d/kidpilot/issues) if you need other regions.
 
 ## Install
@@ -63,6 +63,12 @@ npm run build --workspace @v587d/kidpilot-dsh
 npm run typecheck --workspace @v587d/kidpilot-dsh
 npm run check   # from the repository root: typecheck + tests
 ```
+
+## Acknowledgements
+
+This plugin builds on [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness).
+The KidPilot datasets are provided by the third-party projects and authors
+credited in the [root README](https://github.com/v587d/kidpilot#acknowledgements).
 
 ## License
 

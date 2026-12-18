@@ -4,7 +4,10 @@ Standalone Model Context Protocol server for the curated KidPilot datasets under
 `data/@<author>/<project>/`. It is independent from the DeepSeek Harness plugin:
 it does not depend on Cordis, dsh packages, or the `apps/dsh-plugin` workspace.
 
-> **Scope / 数据范围：** Textbooks and curriculum standards bundled here cover **only Shanghai's 5·4 system** (primary grades 1–5, junior grades 6–9); other provinces and municipalities are not included. / 本项目中的教材、课标数据仅包含**上海五四学制**，不包含其他省市；如需支持其他地区，请提 [issue](https://github.com/v587d/kidpilot/issues)。
+> **Scope:** Textbooks and curriculum standards bundled here cover **only
+> Shanghai's 5·4 system** (primary grades 1–5, junior grades 6–9); other
+> provinces and municipalities are not included. Please open an
+> [issue](https://github.com/v587d/kidpilot/issues) if you need another region.
 
 Built with the official TypeScript SDK v2 (`@modelcontextprotocol/server`) and
 served over **stdio**; the server factory is transport-agnostic so a Streamable
@@ -29,8 +32,7 @@ kidpilot-mcp
 > `node /path/to/kidpilot/apps/mcp-server/lib/index.js` (or use that command in
 > your MCP client configuration below).
 
-Register it as a local stdio MCP server in your client. Generic `mcpServers`
-config:
+Register it as a local stdio MCP server in your client:
 
 ```jsonc
 {
@@ -43,29 +45,13 @@ config:
 }
 ```
 
-OpenCode V2 (`opencode.jsonc`):
-
-```jsonc
-{
-  "$schema": "https://opencode.ai/config.json",
-  "mcp": {
-    "servers": {
-      "kidpilot": {
-        "type": "local",
-        "command": ["npx", "-y", "@v587d/kidpilot-mcp"]
-      }
-    }
-  }
-}
-```
-
 For a source checkout, use `node /path/to/kidpilot/apps/mcp-server/lib/index.js`
-as the local command. When OpenCode runs on Windows while Node is in WSL, use
-`["wsl.exe", "-e", "node", "/path/to/kidpilot/apps/mcp-server/lib/index.js"]`.
-The bundled `data/` directory is used by default; set `KIDPILOT_DATA_DIR` only
-when serving an external data directory.
+as the local command. The bundled `data/` directory is used by default; set
+`KIDPILOT_DATA_DIR` only when serving an external data directory.
 
-Once connected, ask in chat, for example: “用 kidpilot 搜索七年级数学「一元一次方程」的知识点，并出 3 道题。” The 8 read-only tools are listed below.
+Once connected, ask in chat, for example: “Use kidpilot to search the Grade 7
+math topics on linear equations in one variable and create three practice
+questions.” The 8 read-only tools are listed below.
 
 ## Canonical IDs and datasets
 
@@ -99,14 +85,14 @@ All tools are read-only and accept `response_format: "markdown" | "json"`
 | `search_topics` | Keyword + subject/grade/semester/domain/type search; lightweight cards with canonical IDs and pagination |
 | `get_topic` | Full topic detail: mastery criteria, diagnostic question, tutoring, resolved standards, textbook mappings, direct prerequisites/dependents, caveats; resolves historical aliases |
 | `get_prerequisites` | Multi-hop prerequisite/dependent traversal within one dataset; edges, strengths, reasons, roots, learning order |
-| `get_textbook_contents` | Browse draft 沪教版 5·4 mappings: textbook overview, units, or mapped topics by unit substring |
+| `get_textbook_contents` | Browse draft Shanghai 5·4 textbook mappings: textbook overview, units, or mapped topics by unit substring |
 | `get_questions` | Fetch questions by topic IDs or filters; answers/explanations optional; SVG figures opt-in |
 | `check_answer` | Deterministic grading for choice, numeric/fraction/decimal, multi-value, and accepted-answer lists; subjective questions return `needs_self_check` |
 | `search_standards` | Search curriculum standards or look up an exact standard ID |
 
 The server also sends concise MCP `instructions` about canonical IDs, suggested
-workflow, and data caveats; MCP clients such as DeepSeek Harness and OpenCode
-add them to the model's system/context.
+workflow, and data caveats; MCP clients add them to the model's
+system/context.
 
 ## Configuration
 
@@ -140,43 +126,22 @@ bundled `data/` by default; `KIDPILOT_DATA_DIR` overrides it when serving an
 external data directory.
 
 ```sh
-npm pack --workspace @v587d/kidpilot-mcp   # produces v587d-kidpilot-mcp-0.1.0.tgz
+npm pack --workspace @v587d/kidpilot-mcp   # produces a .tgz package
 ```
-
-## Connect from DeepSeek Harness
-
-Configure one `@deepseek-ai/dsh-mcp-client` row per server in `cordis.yml` or a
-profile patch after building:
-
-```yaml
-- insert:
-    - id: mcp-kidpilot
-      name: '@deepseek-ai/dsh-mcp-client'
-      config:
-        serverName: kidpilot
-        transport: stdio
-        command: node
-        args: ['/absolute/path/to/kidpilot/apps/mcp-server/lib/index.js']
-        cwd: '/absolute/path/to/kidpilot'
-        env:
-          KIDPILOT_DATA_DIR: '/absolute/path/to/kidpilot/apps/mcp-server/data'
-```
-
-Tools appear to the model as `mcp__kidpilot__list_datasets`,
-`mcp__kidpilot__search_topics`, and so on. `serverName` must be unique within
-the registration scope (`[A-Za-z0-9_-]{1,32}`). See
-`cordis.yml.example` for a combined plugin + MCP overlay.
 
 ## Data notes
 
-- **Scope / 范围：** Textbooks and curriculum standards cover **only Shanghai's 5·4 system** (primary grades 1–5, junior grades 6–9); other provinces and municipalities are not included. / 本项目中的教材、课标数据仅包含**上海五四学制**，不包含其他省市；如需其他地区数据，请提 [issue](https://github.com/v587d/kidpilot/issues)。
+- **Scope:** Textbooks and curriculum standards cover **only Shanghai's 5·4
+  system** (primary grades 1–5, junior grades 6–9); other provinces and
+  municipalities are not included. Please open an
+  [issue](https://github.com/v587d/kidpilot/issues) if you need another region.
 - Bundled data lives in `apps/mcp-server/data/` (package-relative `data/`).
 - `apps/mcp-server/data/@xiaoyang111222/cn-math-taxonomy`: curated knowledge
-  graph, 沪教版 5·4 draft mappings, curriculum standards, and SVG figures on
-  some questions.
-- `apps/mcp-server/data/@momoheal/studyhard`: supplementary dataset covering 学前–12 with
-  `tutoring` content; manifest marks it as an AI-generated draft not reviewed
-  by teachers.
+  graph, draft Shanghai 5·4 textbook mappings, curriculum standards, and SVG
+  figures on some questions.
+- `apps/mcp-server/data/@momoheal/studyhard`: supplementary dataset covering
+  preschool through grade 12 with `tutoring` content; the manifest marks it as
+  an AI-generated draft not reviewed by teachers.
 - The upstream `questions/index.json` inside the xiaoyang dataset is not used
   for counts; questions are loaded from the four filtered subject files.
 - Standards keep `confidence` (`exact`/`inferred`), `verbatim`, and audit notes.
@@ -184,12 +149,31 @@ the registration scope (`[A-Za-z0-9_-]{1,32}`). See
   requirements.
 - `data/catalog.json` is the dataset discovery entry point.
 
+## Acknowledgements
+
+KidPilot builds on the work of the open-source community:
+
+- **[cn-math-taxonomy](https://github.com/xiaoyang111222/cn-math-taxonomy)** by
+  [@xiaoyang111222](https://github.com/xiaoyang111222) — the curated K–12
+  knowledge graph, prerequisite graph, question bank, curriculum standards, and
+  Shanghai 5·4 textbook mappings that form the basis of the bundled subset.
+- **[studyhard](https://github.com/momoheal/studyhard)** by
+  [@momoheal](https://github.com/momoheal) — the supplementary Shanghai 5·4
+  math and English dataset, including its tutoring content.
+- **[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)**
+  contributors — the plugin and MCP extension platform used by the DeepSeek
+  Harness package (see `cordis.yml.example` in the repository root for a local
+  integration example).
+- **[Model Context Protocol](https://modelcontextprotocol.io/)** and the
+  [TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk)
+  maintainers — the protocol and server SDK used by this package.
+
 ## License
 
 The server source code is licensed under the MIT License (see `LICENSE` in
-this package). The bundled datasets under `apps/mcp-server/data/` remain under CC BY-NC 4.0
-with attribution and non-commercial restrictions; see `NOTICE` and each
-dataset's `LICENSE`. The package SPDX expression is `MIT AND CC-BY-NC-4.0`.
+this package). The bundled datasets under `apps/mcp-server/data/` remain under
+CC BY-NC 4.0 with attribution and non-commercial restrictions; see `NOTICE` and
+each dataset's `LICENSE`. The package SPDX expression is `MIT AND CC-BY-NC-4.0`.
 
 ## Privacy
 

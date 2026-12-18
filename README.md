@@ -1,7 +1,7 @@
 # KidPilot
 > The AI Copilot for Kids, Parents & Teachers — use it as a standalone MCP server or as a DeepSeek Harness plugin.
 
-> **Scope / 数据范围：** Textbooks and curriculum standards in this project cover **only Shanghai's 5·4 system** (primary grades 1–5, junior grades 6–9); other provinces and municipalities are not included. / 本项目中的教材、课标数据仅包含**上海五四学制**，不包含其他省市；如需支持其他地区，请提 [issue](https://github.com/v587d/kidpilot/issues)。
+> **Scope:** Textbooks and curriculum standards in this project cover **only Shanghai's 5·4 system** (primary grades 1–5, junior grades 6–9); other provinces and municipalities are not included. Please open an [issue](https://github.com/v587d/kidpilot/issues) if you need another region.
 
 ## npm packages
 
@@ -13,11 +13,16 @@ version and release cadence:
 | `@v587d/kidpilot-mcp` | `apps/mcp-server/` | Standalone stdio MCP server with bundled datasets (`kidpilot-mcp` bin) |
 | `@v587d/kidpilot-dsh` | `apps/dsh-plugin/` | DeepSeek Harness function plugin (`kid_pilot_ping`) with bundle patch |
 
-Both packages are published to npm at version `0.1.0`.
+Both packages are published to npm at version `0.1.0`. Pushes to `main` run the
+npm publish workflow; each package is published only when its `package.json`
+version is not already on the registry.
 
 ## Use MCP standalone (no repo clone needed)
 
-To use KidPilot tools in an MCP-capable chat client, you do **not** need to clone this repository or install the DeepSeek Harness plugin. Install/run the standalone `@v587d/kidpilot-mcp` package; datasets are bundled and it speaks MCP over stdio.
+To use KidPilot tools in an MCP-capable chat client, you do **not** need to
+clone this repository or install the DeepSeek Harness plugin. Run the standalone
+`@v587d/kidpilot-mcp` package; datasets are bundled and it speaks MCP over
+stdio.
 
 ```sh
 npx -y @v587d/kidpilot-mcp
@@ -26,9 +31,11 @@ npm install -g @v587d/kidpilot-mcp
 kidpilot-mcp
 ```
 
-> 也可以从源码构建后运行 `node apps/mcp-server/lib/index.js`（无需安装 DeepSeek Harness 插件）；npm 包与仓库源码内容一致。
+> Prefer a source checkout? Build with
+> `npm run build --workspace @v587d/kidpilot-mcp` and run
+> `node apps/mcp-server/lib/index.js`; the npm package bundles the same data.
 
-Register it as a local stdio MCP server in your client. Generic `mcpServers` config:
+Register it as a local stdio MCP server in your client:
 
 ```jsonc
 {
@@ -41,23 +48,12 @@ Register it as a local stdio MCP server in your client. Generic `mcpServers` con
 }
 ```
 
-OpenCode V2 (`opencode.jsonc`):
-
-```jsonc
-{
-  "$schema": "https://opencode.ai/config.json",
-  "mcp": {
-    "servers": {
-      "kidpilot": {
-        "type": "local",
-        "command": ["npx", "-y", "@v587d/kidpilot-mcp"]
-      }
-    }
-  }
-}
-```
-
-Then ask in chat, for example: “用 kidpilot 查一下七年级数学「一元一次方程」的知识点和前置依赖，并出 3 道题。” Data is loaded from the bundle by default; set `KIDPILOT_DATA_DIR` only to serve an external data directory. See [apps/mcp-server/README.md](apps/mcp-server/README.md) for the 8 tools, `response_format`, and client details.
+Then ask in chat, for example: “Use kidpilot to look up the Grade 7 math topics
+on linear equations in one variable and their prerequisite chain, then create
+three practice questions.” Data is loaded from the bundle by default; set
+`KIDPILOT_DATA_DIR` only to serve an external data directory. See
+[apps/mcp-server/README.md](apps/mcp-server/README.md) for the 8 tools,
+`response_format`, and client details.
 
 ## Layout
 
@@ -76,10 +72,10 @@ AGENTS.md       standing rules for coding agents — read first
 ```sh
 npm install
 npm run check          # typecheck + test
-npm run build           # output to apps/*/lib/
+npm run build          # output to apps/*/lib/
 ```
 
-Load the plugin and the standalone MCP server into the dsh Web UI:
+To test the local DeepSeek Harness overlay:
 
 ```sh
 cp cordis.yml.example cordis.yml
@@ -96,17 +92,43 @@ and `KIDPILOT_DATA_DIR`.
 
 ## Configuration
 
+Plugin configuration is supplied through the DSH patch row for `kidpilot`:
+
 ```yaml
-- insert:
-    - id: kidpilot
-      name: '/absolute/path/to/kidpilot/apps/dsh-plugin/src/index.ts'
-      config:
-        greeting: "Hi, I'm KidPilot."
+- id: kidpilot
+  config:
+    greeting: "Hi, I'm KidPilot."
 ```
+
+## Acknowledgements
+
+KidPilot builds on the work of the open-source community:
+
+- **[cn-math-taxonomy](https://github.com/xiaoyang111222/cn-math-taxonomy)** by
+  [@xiaoyang111222](https://github.com/xiaoyang111222) — the curated K–12
+  knowledge graph, prerequisite graph, question bank, curriculum standards, and
+  Shanghai 5·4 textbook mappings that form the basis of the bundled subset.
+- **[studyhard](https://github.com/momoheal/studyhard)** by
+  [@momoheal](https://github.com/momoheal) — the supplementary Shanghai 5·4
+  math and English dataset, including its tutoring content.
+- **[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)**
+  contributors — the plugin and MCP extension platform used by the DeepSeek
+  Harness package.
+- **[Model Context Protocol](https://modelcontextprotocol.io/)** and the
+  [TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk)
+  maintainers — the protocol and server SDK used by the standalone MCP server.
+
+Dataset licenses and attribution requirements are described under
+[License](#license) and in each dataset's `LICENSE` and `manifest.json`.
 
 ## Privacy
 
-Using the MCP server or plugin sends data to an AI service provider. Do not put credentials, personal data, or anything you do not want to leave your machine into prompts, tool arguments or results, or session logs. Review what is shared before enabling the plugin. Never commit secrets: `DEEPSEEK_API_KEY` and optional `DEEPSEEK_BASE_URL` come from the environment or a root `.env`.
+Using the MCP server or plugin sends data to an AI service provider. Do not put
+credentials, personal data, or anything you do not want to leave your machine
+into prompts, tool arguments or results, or session logs. Review what is shared
+before enabling the MCP server or plugin. Never commit secrets:
+`DEEPSEEK_API_KEY` and optional `DEEPSEEK_BASE_URL` come from the environment
+or a root `.env`.
 
 ## License
 
@@ -119,4 +141,5 @@ manifest. The MIT License does not cover those datasets.
 
 ## Conventions
 
-Plugin rules, verification requirements, and privacy guidance live in [AGENTS.md](AGENTS.md); read it before making changes.
+Plugin rules, verification requirements, and privacy guidance live in
+[AGENTS.md](AGENTS.md); read it before making changes.

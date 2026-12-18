@@ -1,0 +1,44 @@
+name: Publish npm packages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/mcp-server/**'
+      - 'apps/dsh-plugin/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/publish-npm.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+      - name: Publish new package versions
+        shell: bash
+        run: |
+          set -euo pipefail
+          for directory in apps/mcp-server apps/dsh-plugin; do
+            name="$(node -p "require('./${directory}/package.json').name")"
+            version="$(node -p "require('./${directory}/package.json').version")"
+            if npm view "${name}@${version}" version >/dev/null 2>&1; then
+              echo "${name}@${version} is already published; skipping."
+            else
+              echo "Publishing ${name}@${version}..."
+              npm publish --workspace "${name}"
+            fi
+          done
