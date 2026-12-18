@@ -16,8 +16,8 @@
     "apps/*"
   ],
   "scripts": {
-    "build": "npm run build --workspace @v587d/kidpilot-dsh-plugin && npm run build --workspace @v587d/kidpilot-mcp",
-    "typecheck": "npm run typecheck --workspace @v587d/kidpilot-dsh-plugin && npm run typecheck --workspace @v587d/kidpilot-mcp",
+    "build": "npm run build --workspace @v587d/kidpilot-dsh && npm run build --workspace @v587d/kidpilot-mcp",
+    "typecheck": "npm run typecheck --workspace @v587d/kidpilot-dsh && npm run typecheck --workspace @v587d/kidpilot-mcp",
     "test": "vitest run",
     "test:watch": "vitest",
     "check": "npm run typecheck && npm test"

@@ -21,7 +21,7 @@ describe('npm package split', () => {
     const plugin = readManifest('apps/dsh-plugin')
 
     expect(mcp.name).toBe('@v587d/kidpilot-mcp')
-    expect(plugin.name).toBe('@v587d/kidpilot-dsh-plugin')
+    expect(plugin.name).toBe('@v587d/kidpilot-dsh')
     expect(mcp.name).not.toBe(plugin.name)
     expect(mcp.private).not.toBe(true)
     expect(plugin.private).not.toBe(true)

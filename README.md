@@ -11,7 +11,7 @@ version and release cadence:
 | Package | Source | Purpose |
 | --- | --- | --- |
 | `@v587d/kidpilot-mcp` | `apps/mcp-server/` | Standalone stdio MCP server with bundled datasets (`kidpilot-mcp` bin) |
-| `@v587d/kidpilot-dsh-plugin` | `apps/dsh-plugin/` | DeepSeek Harness function plugin (`kid_pilot_ping`) with bundle patch |
+| `@v587d/kidpilot-dsh` | `apps/dsh-plugin/` | DeepSeek Harness function plugin (`kid_pilot_ping`) with bundle patch |
 
 Neither package is published to npm yet; both are configured for separate
 publication with `publishConfig.access: public`.

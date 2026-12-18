@@ -1,4 +1,4 @@
-# @v587d/kidpilot-dsh-plugin
+# @v587d/kidpilot-dsh
 
 DeepSeek Harness function plugin for KidPilot. It registers the `kid_pilot_ping`
 tool and ships a DSH bundle patch (`cordis.patch.yml`) for mounting through the
@@ -15,7 +15,7 @@ DSH plugin CLI.
 After this package is published to npm:
 
 ```sh
-dsh plugin --profile web add @v587d/kidpilot-dsh-plugin
+dsh plugin --profile web add @v587d/kidpilot-dsh
 ```
 
 Restart `dsh web`, then verify the mounted row:
@@ -48,7 +48,7 @@ Override it in the DSH patch row config:
 
 The two distributions are separate npm packages:
 
-- `@v587d/kidpilot-dsh-plugin` — this DeepSeek Harness plugin.
+- `@v587d/kidpilot-dsh` — this DeepSeek Harness plugin.
 - [`@v587d/kidpilot-mcp`](https://github.com/v587d/kidpilot/tree/main/apps/mcp-server#readme)
   — standalone stdio MCP server with the bundled KidPilot datasets.
 
@@ -59,8 +59,8 @@ To use KidPilot dataset tools inside DeepSeek Harness, also configure
 ## Development
 
 ```sh
-npm run build --workspace @v587d/kidpilot-dsh-plugin
-npm run typecheck --workspace @v587d/kidpilot-dsh-plugin
+npm run build --workspace @v587d/kidpilot-dsh
+npm run typecheck --workspace @v587d/kidpilot-dsh
 npm run check   # from the repository root: typecheck + tests
 ```
 
