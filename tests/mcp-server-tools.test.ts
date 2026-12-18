@@ -4,7 +4,7 @@ import { Client, InMemoryTransport } from '@modelcontextprotocol/client'
 import { createServer } from '../apps/mcp-server/src/server.js'
 import { loadDataStore, type DataStore } from '../apps/mcp-server/src/data/loader.js'
 
-const dataDir = fileURLToPath(new URL('../data/', import.meta.url))
+const dataDir = fileURLToPath(new URL('../apps/mcp-server/data/', import.meta.url))
 let store: DataStore
 let server: ReturnType<typeof createServer>
 let client: Client

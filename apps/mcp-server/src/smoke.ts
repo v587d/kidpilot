@@ -7,7 +7,7 @@ import { getDefaultEnvironment, StdioClientTransport } from '@modelcontextprotoc
 const packageDir = fileURLToPath(new URL('..', import.meta.url))
 const repoRoot = resolve(packageDir, '../..')
 const serverEntry = resolve(packageDir, 'lib/index.js')
-const dataDir = resolve(repoRoot, 'data')
+const dataDir = resolve(packageDir, 'data')
 
 interface JsonObject {
   [key: string]: unknown

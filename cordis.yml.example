@@ -16,4 +16,4 @@
         args: ['/absolute/path/to/kidpilot/apps/mcp-server/lib/index.js']
         cwd: '/absolute/path/to/kidpilot'
         env:
-          KIDPILOT_DATA_DIR: '/absolute/path/to/kidpilot/data'
+          KIDPILOT_DATA_DIR: '/absolute/path/to/kidpilot/apps/mcp-server/data'

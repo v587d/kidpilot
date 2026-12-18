@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { fileURLToPath } from 'node:url'
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { resolve } from 'node:path'
 import { chooseDataDir } from '../apps/mcp-server/src/config.js'
 import { loadDataStore, inferSubject } from '../apps/mcp-server/src/data/loader.js'
 import { gradeAnswer } from '../apps/mcp-server/src/data/grading.js'
@@ -19,31 +17,17 @@ import {
 import { fitPage } from '../apps/mcp-server/src/format.js'
 import type { Question, RawQuestion } from '../apps/mcp-server/src/data/types.js'
 
-const dataDir = fileURLToPath(new URL('../data/', import.meta.url))
+const dataDir = fileURLToPath(new URL('../apps/mcp-server/data/', import.meta.url))
 const store = loadDataStore(dataDir)
 const xy = store.resolveDatasetRef('@xiaoyang111222/cn-math-taxonomy')
 const mh = store.resolveDatasetRef('momoheal/studyhard')
 
 describe('data directory resolution', () => {
-  it('prefers env, then repository data, then bundled package data', () => {
-    const root = mkdtempSync(join(tmpdir(), 'kidpilot-data-'))
-    try {
-      const repoDir = join(root, 'repo-data')
-      const packageDir = join(root, 'package-data')
-      mkdirSync(repoDir)
-      mkdirSync(packageDir)
-      writeFileSync(join(repoDir, 'catalog.json'), '{}')
-      writeFileSync(join(packageDir, 'catalog.json'), '{}')
-
-      expect(
-        chooseDataDir({ envDir: join(root, 'override'), repoDataDir: repoDir, packageDataDir: packageDir }),
-      ).toBe(join(root, 'override'))
-      expect(chooseDataDir({ repoDataDir: repoDir, packageDataDir: packageDir })).toBe(repoDir)
-      rmSync(join(repoDir, 'catalog.json'))
-      expect(chooseDataDir({ repoDataDir: repoDir, packageDataDir: packageDir })).toBe(packageDir)
-    } finally {
-      rmSync(root, { recursive: true, force: true })
-    }
+  it('prefers env override and otherwise uses bundled package data', () => {
+    const packageDir = resolve(process.cwd(), 'apps/mcp-server/data')
+    const overrideDir = resolve(process.cwd(), 'custom-data')
+    expect(chooseDataDir({ envDir: overrideDir, packageDataDir: packageDir })).toBe(overrideDir)
+    expect(chooseDataDir({ packageDataDir: packageDir })).toBe(packageDir)
   })
 })
 

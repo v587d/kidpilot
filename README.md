@@ -5,12 +5,11 @@
 
 ```text
 apps/dsh-plugin/  DeepSeek Harness function-plugin entry
-apps/mcp-server/  standalone MCP server (stdio) for the datasets
+apps/mcp-server/  standalone MCP server (stdio) with bundled data/
 tests/          package-level tests
 docs/dev/       how-tos and decision records
 docs/refs/      external links and reference material
 assets/         icons and static assets
-data/           curated datasets under data/@author/project/
 AGENTS.md       standing rules for coding agents — read first
 ```
 
@@ -54,11 +53,11 @@ Using this plugin sends data to an AI service provider. Do not put credentials, 
 ## License
 
 Source code is licensed under the [MIT License](LICENSE). Bundled datasets under
-`data/` are third-party works licensed under **CC BY-NC 4.0** (non-commercial,
-attribution required); see each dataset's `LICENSE` and manifest. The MIT
-License does not cover those datasets. `@kidpilot/mcp-server` packages both, so
-its SPDX expression is `MIT AND CC-BY-NC-4.0` (see
-[apps/mcp-server/NOTICE](apps/mcp-server/NOTICE)).
+`apps/mcp-server/data/` are third-party works licensed under **CC BY-NC 4.0**
+(non-commercial, attribution required); see each dataset's `LICENSE` and
+manifest. The MIT License does not cover those datasets.
+`@kidpilot/mcp-server` packages both, so its SPDX expression is
+`MIT AND CC-BY-NC-4.0` (see [apps/mcp-server/NOTICE](apps/mcp-server/NOTICE)).
 
 ## Conventions
 

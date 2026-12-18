@@ -52,7 +52,7 @@ workflow, and data caveats; DeepSeek Harness adds them to the system prompt.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `KIDPILOT_DATA_DIR` | Repository `data/` in a source checkout; bundled package `data/` in a standalone install | Directory containing `catalog.json` and `@author/project/` datasets |
+| `KIDPILOT_DATA_DIR` | `apps/mcp-server/data/` (bundled in both checkouts and standalone installs) | Directory containing `catalog.json` and `@author/project/` datasets |
 
 The server validates the catalog and all dataset files at startup and exits
 non-zero with a clear stderr message if required data is missing or malformed.
@@ -68,27 +68,20 @@ npm run smoke --workspace @kidpilot/mcp-server   # real stdio client self-check
 ```
 
 `npm run build` from the repository root builds both the Harness plugin and this
-server; `npm run check` runs typecheck and tests. Building this workspace also
-syncs the repository's `data/` into `apps/mcp-server/data/` (gitignored), which
-is what standalone packages ship.
+server; `npm run check` runs typecheck and tests.
 
 ## Standalone distribution
 
-The repository `data/` directory remains the single source of truth. Each
-`npm run build` (and `prepack` before `npm pack`/`npm publish`) copies it to
-`apps/mcp-server/data/`; the published package includes `lib/`, `data/`
-(catalog, manifests, datasets, README, licenses), and the `kidpilot-mcp` bin.
-The server picks the repository `data/` when running from a checkout and the
-bundled `data/` when installed standalone; `KIDPILOT_DATA_DIR` always overrides
-both.
+Datasets live inside the package at `apps/mcp-server/data/` and are tracked in
+git, so the package directory is self-contained. `npm pack` / `npm publish`
+includes `lib/`, `data/` (catalog, manifests, datasets, README, licenses),
+`LICENSE`, `NOTICE`, and the `kidpilot-mcp` bin. The server reads the bundled
+`data/` by default; `KIDPILOT_DATA_DIR` overrides it when serving an external
+data directory.
 
 ```sh
 npm pack --workspace @kidpilot/mcp-server   # produces kidpilot-mcp-server-0.1.0.tgz
-# after changing data/, rebuild or repack to refresh the bundled copy
 ```
-
-Keep `apps/mcp-server/data/` out of version control so the same dataset is not
-maintained in two places.
 
 ## Connect from DeepSeek Harness
 
@@ -106,7 +99,7 @@ profile patch after building:
         args: ['/absolute/path/to/kidpilot/apps/mcp-server/lib/index.js']
         cwd: '/absolute/path/to/kidpilot'
         env:
-          KIDPILOT_DATA_DIR: '/absolute/path/to/kidpilot/data'
+          KIDPILOT_DATA_DIR: '/absolute/path/to/kidpilot/apps/mcp-server/data'
 ```
 
 Tools appear to the model as `mcp__kidpilot__list_datasets`,
@@ -116,9 +109,11 @@ the registration scope (`[A-Za-z0-9_-]{1,32}`). See
 
 ## Data notes
 
-- `data/@xiaoyang111222/cn-math-taxonomy`: curated knowledge graph, 沪教版 5·4
-  draft mappings, curriculum standards, and SVG figures on some questions.
-- `data/@momoheal/studyhard`: supplementary dataset covering 学前–12 with
+- Bundled data lives in `apps/mcp-server/data/` (package-relative `data/`).
+- `apps/mcp-server/data/@xiaoyang111222/cn-math-taxonomy`: curated knowledge
+  graph, 沪教版 5·4 draft mappings, curriculum standards, and SVG figures on
+  some questions.
+- `apps/mcp-server/data/@momoheal/studyhard`: supplementary dataset covering 学前–12 with
   `tutoring` content; manifest marks it as an AI-generated draft not reviewed
   by teachers.
 - The upstream `questions/index.json` inside the xiaoyang dataset is not used
@@ -126,11 +121,12 @@ the registration scope (`[A-Za-z0-9_-]{1,32}`). See
 - Standards keep `confidence` (`exact`/`inferred`), `verbatim`, and audit notes.
 - Both datasets are CC BY-NC 4.0; keep attribution and check commercial-use
   requirements.
+- `data/catalog.json` is the dataset discovery entry point.
 
 ## License
 
 The server source code is licensed under the MIT License (see `LICENSE` in
-this package). The bundled datasets under `data/` remain under CC BY-NC 4.0
+this package). The bundled datasets under `apps/mcp-server/data/` remain under CC BY-NC 4.0
 with attribution and non-commercial restrictions; see `NOTICE` and each
 dataset's `LICENSE`. The package SPDX expression is `MIT AND CC-BY-NC-4.0`.
 

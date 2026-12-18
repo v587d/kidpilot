@@ -1,6 +1,5 @@
 node_modules/
 lib/
-apps/mcp-server/data/
 coverage/
 .env
 .env.*

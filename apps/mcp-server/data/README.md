@@ -2,7 +2,7 @@
 
 从 [xiaoyang111222/cn-math-taxonomy](https://github.com/xiaoyang111222/cn-math-taxonomy)（数据版本 v2026.12.11）**筛选出的有用部分**，放在 `@xiaoyang111222/cn-math-taxonomy/`：上海 5·4 教材映射，以及它依附的国家/人教知识图谱。
 
-数据按作者分目录：`data/@<作者>/<项目>/`。每个目录包含一个 `manifest.json`，记录数据集身份、来源、版本、许可和文件入口。每个目录只放从该项目筛选出的内容（含原项目 LICENSE），**不同作者的数据之间不合并**。`data/catalog.json` 是 MCP 的数据集发现入口。
+数据按作者分目录：`apps/mcp-server/data/@<作者>/<项目>/`。每个目录包含一个 `manifest.json`，记录数据集身份、来源、版本、许可和文件入口。每个目录只放从该项目筛选出的内容（含原项目 LICENSE），**不同作者的数据之间不合并**。`apps/mcp-server/data/catalog.json` 是 MCP 的数据集发现入口。
 
 **License: CC BY-NC 4.0** — free for personal study, teaching, research with attribution; commercial use requires separate authorization from the upstream author. Keep this notice if redistributing.
 
@@ -27,9 +27,9 @@
 
 Mappings give approximate textbook placement for a shared national knowledge graph; they are **draft** and do not replace a Shanghai-specific knowledge-point set. All 647 mapping entries resolve to a topic in `topics.json`.
 
-## 第三方数据集（`data/@<作者>/`）
+## 第三方数据集（`apps/mcp-server/data/@<作者>/`）
 
-`data/@author/project/` 按作者分目录存放**从开源项目筛选出的有用部分**，不是整仓库快照；不同作者的数据之间不合并。
+`apps/mcp-server/data/@author/project/` 按作者分目录存放**从开源项目筛选出的有用部分**，不是整仓库快照；不同作者的数据之间不合并。
 
 ### `@xiaoyang111222/cn-math-taxonomy`
 
@@ -52,7 +52,7 @@ Mappings give approximate textbook placement for a shared national knowledge gra
 
 - 作者声明是 **AI 生成初稿，未经一线教师审核**；单元名按公开目录整理，未逐页核对课本。
 - ID 体系不同：它是 Unit 级 `cne_001`–`cne_233`，本项目是知识点级 `cne_p*` / `cne_j*`；一二年级课标挂接为 `inferred`。**不要按 ID 混用**。
-- `data/@momoheal/studyhard/docs/english-chapters.md` 是完整单元清单，适合先人工核对。
+- `apps/mcp-server/data/@momoheal/studyhard/docs/english-chapters.md` 是完整单元清单，适合先人工核对。
 
 ## Chinese (语文)
 
@@ -75,7 +75,7 @@ Fetch only the files listed above from `https://raw.githubusercontent.com/xiaoya
 
 ## 覆盖矩阵（中文）
 
-口径：上海五四学制（小学 1–5 年级，六年级为初中预备年级，初中 6–9 年级）。统计基于 `data/@xiaoyang111222/cn-math-taxonomy/` 的实际文件。
+口径：上海五四学制（小学 1–5 年级，六年级为初中预备年级，初中 6–9 年级）。统计基于 `apps/mcp-server/data/@xiaoyang111222/cn-math-taxonomy/` 的实际文件。
 
 图例：✅ 完整 / ⚠️ 部分、占位或错位 / ❌ 缺失 / n/a 该学段不涉及。
 
@@ -123,7 +123,7 @@ Fetch only the files listed above from `https://raw.githubusercontent.com/xiaoya
 ### 缺失汇总
 
 1. **上海本地课标/中考要求**：这里全部是国家教育部课标，不是上海市课程标准。
-2. **英语 1–2 年级**：无知识点、无题目、无映射、也无对应国家课标层级。上海从一年级开英语，但源数据从三年级起；候选补充见 `data/@momoheal/studyhard`（未合并）。
+2. **英语 1–2 年级**：无知识点、无题目、无映射、也无对应国家课标层级。上海从一年级开英语，但源数据从三年级起；候选补充见 `apps/mcp-server/data/@momoheal/studyhard`（未合并）。
 3. **语文五四制映射**：没有独立的沪教 5·4 映射文件，但人教/统编版章节信息在 `topics.json` 里 683 条全有；只是六年级按六三制标成小学。
 4. **物理、化学、道法、历史、地理**：本目录完全没有。
 5. **八下/九下（数学）、九下（英语）**：平台无教材，无落点。

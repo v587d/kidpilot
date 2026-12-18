@@ -16,7 +16,7 @@ Import only from `@deepseek-ai/*`; bare `cordis`/`schemastery` do not resolve in
 
 ## Layout
 
-`apps/dsh-plugin/src/` is the Harness plugin source. `apps/mcp-server/` is the independent MCP entry and must not depend on Harness packages. `data/@author/project/` stores dataset subsets. `tests/`, `docs/`, and `assets/` hold tests, documentation, and icons. `cordis.yml` is a gitignored overlay. Add a `dsh.bundle`/`dsh.profile` manifest only when publishing.
+`apps/dsh-plugin/src/` is the Harness plugin source. `apps/mcp-server/` is the independent MCP entry and must not depend on Harness packages; `apps/mcp-server/data/@author/project/` stores dataset subsets bundled with the server. `tests/`, `docs/`, and `assets/` hold tests, documentation, and icons. `cordis.yml` is a gitignored overlay. Add a `dsh.bundle`/`dsh.profile` manifest only when publishing.
 
 ## Rules
 
