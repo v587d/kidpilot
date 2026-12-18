@@ -13,9 +13,9 @@ version and release cadence:
 | `@v587d/kidpilot-mcp` | `apps/mcp-server/` | Standalone stdio MCP server with bundled datasets (`kidpilot-mcp` bin) |
 | `@v587d/kidpilot-dsh` | `apps/dsh-plugin/` | DeepSeek Harness function plugin (`kid_pilot_ping`) with bundle patch |
 
-Both packages are published to npm at version `0.1.0`. Pushes to `main` run the
-npm publish workflow; each package is published only when its `package.json`
-version is not already on the registry.
+Both packages are published to npm. Pushes to `main` run the npm publish
+workflow; each package is published only when its `package.json` version is not
+already on the registry.
 
 ## Use MCP standalone (no repo clone needed)
 
