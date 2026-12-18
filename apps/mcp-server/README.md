@@ -4,9 +4,71 @@ Standalone Model Context Protocol server for the curated KidPilot datasets under
 `data/@<author>/<project>/`. It is independent from the DeepSeek Harness plugin:
 it does not depend on Cordis, dsh packages, or the `apps/dsh-plugin` workspace.
 
+> **Scope / 数据范围：** Textbooks and curriculum standards bundled here cover **only Shanghai's 5·4 system** (primary grades 1–5, junior grades 6–9); other provinces and municipalities are not included. / 本项目中的教材、课标数据仅包含**上海五四学制**，不包含其他省市；如需支持其他地区，请提 [issue](https://github.com/v587d/kidpilot/issues)。
+
 Built with the official TypeScript SDK v2 (`@modelcontextprotocol/server`) and
 served over **stdio**; the server factory is transport-agnostic so a Streamable
 HTTP entry can be added later without changing the tools.
+
+## Use standalone (no repo clone)
+
+The MCP server is self-contained: datasets are bundled inside the package and it
+does not depend on the DeepSeek Harness plugin or the rest of the repository.
+Use it from any MCP-capable client without cloning the full KidPilot repository
+(Node.js >= 22):
+
+```sh
+npx -y @kidpilot/mcp-server        # run the stdio server directly
+# or install globally
+npm install -g @kidpilot/mcp-server
+kidpilot-mcp
+```
+
+To distribute a packed tarball without giving out the repo, run
+`npm pack --workspace @kidpilot/mcp-server` (produces
+`kidpilot-mcp-server-0.1.0.tgz`); recipients can run it with:
+
+```sh
+npx -y ./kidpilot-mcp-server-0.1.0.tgz
+```
+
+Register it as a local stdio MCP server in your client. Generic `mcpServers`
+config:
+
+```jsonc
+{
+  "mcpServers": {
+    "kidpilot": {
+      "command": "npx",
+      "args": ["-y", "@kidpilot/mcp-server"]
+    }
+  }
+}
+```
+
+OpenCode V2 (`opencode.jsonc`):
+
+```jsonc
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "kidpilot": {
+        "type": "local",
+        "command": ["npx", "-y", "@kidpilot/mcp-server"]
+      }
+    }
+  }
+}
+```
+
+For a source checkout, use `node /path/to/kidpilot/apps/mcp-server/lib/index.js`
+as the local command. When OpenCode runs on Windows while Node is in WSL, use
+`["wsl.exe", "-e", "node", "/path/to/kidpilot/apps/mcp-server/lib/index.js"]`.
+The bundled `data/` directory is used by default; set `KIDPILOT_DATA_DIR` only
+when serving an external data directory.
+
+Once connected, ask in chat, for example: “用 kidpilot 搜索七年级数学「一元一次方程」的知识点，并出 3 道题。” The 8 read-only tools are listed below.
 
 ## Canonical IDs and datasets
 
@@ -46,7 +108,8 @@ All tools are read-only and accept `response_format: "markdown" | "json"`
 | `search_standards` | Search curriculum standards or look up an exact standard ID |
 
 The server also sends concise MCP `instructions` about canonical IDs, suggested
-workflow, and data caveats; DeepSeek Harness adds them to the system prompt.
+workflow, and data caveats; MCP clients such as DeepSeek Harness and OpenCode
+add them to the model's system/context.
 
 ## Configuration
 
@@ -70,7 +133,7 @@ npm run smoke --workspace @kidpilot/mcp-server   # real stdio client self-check
 `npm run build` from the repository root builds both the Harness plugin and this
 server; `npm run check` runs typecheck and tests.
 
-## Standalone distribution
+## Packaging
 
 Datasets live inside the package at `apps/mcp-server/data/` and are tracked in
 git, so the package directory is self-contained. `npm pack` / `npm publish`
@@ -109,6 +172,7 @@ the registration scope (`[A-Za-z0-9_-]{1,32}`). See
 
 ## Data notes
 
+- **Scope / 范围：** Textbooks and curriculum standards cover **only Shanghai's 5·4 system** (primary grades 1–5, junior grades 6–9); other provinces and municipalities are not included. / 本项目中的教材、课标数据仅包含**上海五四学制**，不包含其他省市；如需其他地区数据，请提 [issue](https://github.com/v587d/kidpilot/issues)。
 - Bundled data lives in `apps/mcp-server/data/` (package-relative `data/`).
 - `apps/mcp-server/data/@xiaoyang111222/cn-math-taxonomy`: curated knowledge
   graph, 沪教版 5·4 draft mappings, curriculum standards, and SVG figures on

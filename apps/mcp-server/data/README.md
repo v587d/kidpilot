@@ -1,5 +1,7 @@
 # Shanghai 5·4 + 人教语文 data
 
+> **适用范围：** 本项目中的教材、课标数据仅包含**上海五四学制**（小学 1–5 年级，初中 6–9 年级），不包含其他省市教材或课标版本。如需其他省市数据，请提 [issue](https://github.com/v587d/kidpilot/issues)。
+
 从 [xiaoyang111222/cn-math-taxonomy](https://github.com/xiaoyang111222/cn-math-taxonomy)（数据版本 v2026.12.11）**筛选出的有用部分**，放在 `@xiaoyang111222/cn-math-taxonomy/`：上海 5·4 教材映射，以及它依附的国家/人教知识图谱。
 
 数据按作者分目录：`apps/mcp-server/data/@<作者>/<项目>/`。每个目录包含一个 `manifest.json`，记录数据集身份、来源、版本、许可和文件入口。每个目录只放从该项目筛选出的内容（含原项目 LICENSE），**不同作者的数据之间不合并**。`apps/mcp-server/data/catalog.json` 是 MCP 的数据集发现入口。

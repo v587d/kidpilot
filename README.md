@@ -1,5 +1,57 @@
 # KidPilot
-> The AI Copilot for Kids, Parents & Teachers — built as a DeepSeek harness plugin.
+> The AI Copilot for Kids, Parents & Teachers — use it as a standalone MCP server or as a DeepSeek Harness plugin.
+
+> **Scope / 数据范围：** Textbooks and curriculum standards in this project cover **only Shanghai's 5·4 system** (primary grades 1–5, junior grades 6–9); other provinces and municipalities are not included. / 本项目中的教材、课标数据仅包含**上海五四学制**，不包含其他省市；如需支持其他地区，请提 [issue](https://github.com/v587d/kidpilot/issues)。
+
+## Use MCP standalone (no repo clone needed)
+
+If you only need KidPilot tools in an MCP-capable chat client, you do **not** need to clone this repository or install the DeepSeek Harness plugin. The standalone `@kidpilot/mcp-server` package bundles the datasets and speaks MCP over stdio.
+
+```sh
+npx -y @kidpilot/mcp-server        # run directly via npm/npx
+# or install once
+npm install -g @kidpilot/mcp-server
+kidpilot-mcp
+```
+
+If you distribute the packed tarball (`npm pack --workspace @kidpilot/mcp-server` produces `kidpilot-mcp-server-0.1.0.tgz`), recipients can run it without cloning the full repository:
+
+```sh
+npx -y ./kidpilot-mcp-server-0.1.0.tgz
+```
+
+Register it as a local stdio MCP server in your client. Generic `mcpServers` config:
+
+```jsonc
+{
+  "mcpServers": {
+    "kidpilot": {
+      "command": "npx",
+      "args": ["-y", "@kidpilot/mcp-server"]
+    }
+  }
+}
+```
+
+OpenCode V2 (`opencode.jsonc`):
+
+```jsonc
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "kidpilot": {
+        "type": "local",
+        "command": ["npx", "-y", "@kidpilot/mcp-server"]
+      }
+    }
+  }
+}
+```
+
+Then ask in chat, for example: “用 kidpilot 查一下七年级数学「一元一次方程」的知识点和前置依赖，并出 3 道题。” Data is loaded from the bundle by default; set `KIDPILOT_DATA_DIR` only to serve an external data directory. See [apps/mcp-server/README.md](apps/mcp-server/README.md) for the 8 tools, `response_format`, and client details.
+
+> 未从 npm 安装时，也可以运行本地构建产物 `node apps/mcp-server/lib/index.js`，或用 `npm pack --workspace @kidpilot/mcp-server` 生成 `.tgz` 分发；使用者无需克隆整个仓库。
 
 ## Layout
 
@@ -48,7 +100,7 @@ and `KIDPILOT_DATA_DIR`.
 
 ## Privacy
 
-Using this plugin sends data to an AI service provider. Do not put credentials, personal data, or anything you do not want to leave your machine into prompts, tool arguments or results, or session logs. Review what is shared before enabling the plugin. Never commit secrets: `DEEPSEEK_API_KEY` and optional `DEEPSEEK_BASE_URL` come from the environment or a root `.env`.
+Using the MCP server or plugin sends data to an AI service provider. Do not put credentials, personal data, or anything you do not want to leave your machine into prompts, tool arguments or results, or session logs. Review what is shared before enabling the plugin. Never commit secrets: `DEEPSEEK_API_KEY` and optional `DEEPSEEK_BASE_URL` come from the environment or a root `.env`.
 
 ## License
 
