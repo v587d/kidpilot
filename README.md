@@ -5,20 +5,17 @@
 
 ## Use MCP standalone (no repo clone needed)
 
-If you only need KidPilot tools in an MCP-capable chat client, you do **not** need to clone this repository or install the DeepSeek Harness plugin. The standalone `@kidpilot/mcp-server` package bundles the datasets and speaks MCP over stdio.
+After `@kidpilot/mcp-server` is published to npm, you do **not** need to clone this repository or install the DeepSeek Harness plugin. The standalone package bundles the datasets and speaks MCP over stdio.
 
 ```sh
-npx -y @kidpilot/mcp-server        # run directly via npm/npx
-# or install once
+# after npm publish
+npx -y @kidpilot/mcp-server
+# or install globally
 npm install -g @kidpilot/mcp-server
 kidpilot-mcp
 ```
 
-If you distribute the packed tarball (`npm pack --workspace @kidpilot/mcp-server` produces `kidpilot-mcp-server-0.1.0.tgz`), recipients can run it without cloning the full repository:
-
-```sh
-npx -y ./kidpilot-mcp-server-0.1.0.tgz
-```
+> 当前 `@kidpilot/mcp-server` 尚未发布到 npm。在此之前，可从源码构建后运行 `node apps/mcp-server/lib/index.js`（无需安装 DeepSeek Harness 插件），或按 [apps/mcp-server/README.md](apps/mcp-server/README.md) 配置该本地命令；发布到 npm 后上面的 `npx`/全局安装命令即可直接使用，使用者无需克隆整个仓库。
 
 Register it as a local stdio MCP server in your client. Generic `mcpServers` config:
 
@@ -50,8 +47,6 @@ OpenCode V2 (`opencode.jsonc`):
 ```
 
 Then ask in chat, for example: “用 kidpilot 查一下七年级数学「一元一次方程」的知识点和前置依赖，并出 3 道题。” Data is loaded from the bundle by default; set `KIDPILOT_DATA_DIR` only to serve an external data directory. See [apps/mcp-server/README.md](apps/mcp-server/README.md) for the 8 tools, `response_format`, and client details.
-
-> 未从 npm 安装时，也可以运行本地构建产物 `node apps/mcp-server/lib/index.js`，或用 `npm pack --workspace @kidpilot/mcp-server` 生成 `.tgz` 分发；使用者无需克隆整个仓库。
 
 ## Layout
 

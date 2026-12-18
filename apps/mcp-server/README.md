@@ -14,8 +14,8 @@ HTTP entry can be added later without changing the tools.
 
 The MCP server is self-contained: datasets are bundled inside the package and it
 does not depend on the DeepSeek Harness plugin or the rest of the repository.
-Use it from any MCP-capable client without cloning the full KidPilot repository
-(Node.js >= 22):
+After publishing to npm, use it from any MCP-capable client without cloning the
+full KidPilot repository (Node.js >= 22):
 
 ```sh
 npx -y @kidpilot/mcp-server        # run the stdio server directly
@@ -24,13 +24,10 @@ npm install -g @kidpilot/mcp-server
 kidpilot-mcp
 ```
 
-To distribute a packed tarball without giving out the repo, run
-`npm pack --workspace @kidpilot/mcp-server` (produces
-`kidpilot-mcp-server-0.1.0.tgz`); recipients can run it with:
-
-```sh
-npx -y ./kidpilot-mcp-server-0.1.0.tgz
-```
+> `@kidpilot/mcp-server` is not published to npm yet. Until then, build from a
+> source checkout with `npm run build --workspace @kidpilot/mcp-server` and run
+> `node /path/to/kidpilot/apps/mcp-server/lib/index.js` (or use that command in
+> your MCP client configuration below).
 
 Register it as a local stdio MCP server in your client. Generic `mcpServers`
 config:
@@ -133,14 +130,14 @@ npm run smoke --workspace @kidpilot/mcp-server   # real stdio client self-check
 `npm run build` from the repository root builds both the Harness plugin and this
 server; `npm run check` runs typecheck and tests.
 
-## Packaging
+## Packaging (maintainers)
 
-Datasets live inside the package at `apps/mcp-server/data/` and are tracked in
-git, so the package directory is self-contained. `npm pack` / `npm publish`
-includes `lib/`, `data/` (catalog, manifests, datasets, README, licenses),
-`LICENSE`, `NOTICE`, and the `kidpilot-mcp` bin. The server reads the bundled
-`data/` by default; `KIDPILOT_DATA_DIR` overrides it when serving an external
-data directory.
+For maintainers: datasets live inside the package at `apps/mcp-server/data/` and
+are tracked in git, so the package directory is self-contained. `npm pack` /
+`npm publish` includes `lib/`, `data/` (catalog, manifests, datasets, README,
+licenses), `LICENSE`, `NOTICE`, and the `kidpilot-mcp` bin. The server reads the
+bundled `data/` by default; `KIDPILOT_DATA_DIR` overrides it when serving an
+external data directory.
 
 ```sh
 npm pack --workspace @kidpilot/mcp-server   # produces kidpilot-mcp-server-0.1.0.tgz
