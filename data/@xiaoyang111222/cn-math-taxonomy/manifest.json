@@ -1,0 +1,27 @@
+{
+  "id": "xiaoyang111222/cn-math-taxonomy",
+  "version": "2026.12.11",
+  "source": "https://github.com/xiaoyang111222/cn-math-taxonomy",
+  "license": "CC-BY-NC-4.0",
+  "status": "curated",
+  "scope": "Shanghai 5·4 textbook mappings and the attached national/统编版 knowledge graph",
+  "files": {
+    "topics": "topics.json",
+    "dependencies": "dependencies.json",
+    "questions": "questions/",
+    "mappings": "mappings/",
+    "standards": "cn-curriculum-standards.json",
+    "documentation": "docs/"
+  },
+  "counts": {
+    "topics": 1893,
+    "dependencies": 2809,
+    "mappings": 647,
+    "questions": {
+      "math": 2595,
+      "english": 2128,
+      "biology": 264,
+      "chinese": 2732
+    }
+  }
+}

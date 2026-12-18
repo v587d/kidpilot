@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "datasets": [
+    {
+      "id": "xiaoyang111222/cn-math-taxonomy",
+      "path": "@xiaoyang111222/cn-math-taxonomy",
+      "manifest": "manifest.json",
+      "default": true
+    },
+    {
+      "id": "momoheal/studyhard",
+      "path": "@momoheal/studyhard",
+      "manifest": "manifest.json",
+      "default": false
+    }
+  ]
+}

@@ -1,0 +1,5078 @@
+[
+  {
+    "topicId": "cnm_001",
+    "prerequisiteId": "cnm_ext_002",
+    "strength": "hard",
+    "reason": "“入学适应·数学观察”的学习建立在学前“简单分类与比较”的基础上"
+  },
+  {
+    "topicId": "cnm_002",
+    "prerequisiteId": "cnm_001",
+    "strength": "hard",
+    "reason": "学习“认识立体图形”需要先掌握“入学适应·数学观察”的基础"
+  },
+  {
+    "topicId": "cnm_002",
+    "prerequisiteId": "cnm_ext_004",
+    "strength": "soft",
+    "reason": "学前“立体图形直观”为“认识立体图形”提供了直观经验"
+  },
+  {
+    "topicId": "cnm_003",
+    "prerequisiteId": "cnm_002",
+    "strength": "hard",
+    "reason": "学习“认识平面图形”需要先掌握“认识立体图形”的基础"
+  },
+  {
+    "topicId": "cnm_003",
+    "prerequisiteId": "cnm_ext_005",
+    "strength": "soft",
+    "reason": "学前“平面图形直观”为“认识平面图形”提供了直观经验"
+  },
+  {
+    "topicId": "cnm_004",
+    "prerequisiteId": "cnm_001",
+    "strength": "hard",
+    "reason": "学习“1-5的认识与书写”需要先掌握“入学适应·数学观察”的基础"
+  },
+  {
+    "topicId": "cnm_004",
+    "prerequisiteId": "cnm_ext_001",
+    "strength": "soft",
+    "reason": "学前“唱数与点数（1-20）”为“1-5的认识与书写”提供了直观经验"
+  },
+  {
+    "topicId": "cnm_005",
+    "prerequisiteId": "cnm_004",
+    "strength": "hard",
+    "reason": "学习“0的认识与书写”需要先掌握“1-5的认识与书写”的基础"
+  },
+  {
+    "topicId": "cnm_006",
+    "prerequisiteId": "cnm_004",
+    "strength": "hard",
+    "reason": "学习“分与合初步（2-7的分合）”需要先掌握“1-5的认识与书写”的基础"
+  },
+  {
+    "topicId": "cnm_006",
+    "prerequisiteId": "cnm_ext_010",
+    "strength": "soft",
+    "reason": "学前“10以内分合游戏”为“分与合初步（2-7的分合）”提供了直观经验"
+  },
+  {
+    "topicId": "cnm_007",
+    "prerequisiteId": "cnm_006",
+    "strength": "hard",
+    "reason": "学习“6-10的认识与书写”需要先掌握“分与合初步（2-7的分合）”的基础"
+  },
+  {
+    "topicId": "cnm_008",
+    "prerequisiteId": "cnm_007",
+    "strength": "hard",
+    "reason": "学习“比多少与＜＞＝”需要先掌握“6-10的认识与书写”的基础"
+  },
+  {
+    "topicId": "cnm_009",
+    "prerequisiteId": "cnm_008",
+    "strength": "hard",
+    "reason": "学习“第几与数序（几个与第几个）”需要先掌握“比多少与＜＞＝”的基础"
+  },
+  {
+    "topicId": "cnm_010",
+    "prerequisiteId": "cnm_009",
+    "strength": "hard",
+    "reason": "学习“数射线的认识与应用”需要先掌握“第几与数序（几个与第几个）”的基础"
+  },
+  {
+    "topicId": "cnm_011",
+    "prerequisiteId": "cnm_006",
+    "strength": "hard",
+    "reason": "学习“加法的含义与计算（10以内）”需要先掌握“分与合初步（2-7的分合）”的基础"
+  },
+  {
+    "topicId": "cnm_011",
+    "prerequisiteId": "cnm_010",
+    "strength": "hard",
+    "reason": "学习“加法的含义与计算（10以内）”需要先掌握“数射线的认识与应用”的基础"
+  },
+  {
+    "topicId": "cnm_011",
+    "prerequisiteId": "cnm_ext_011",
+    "strength": "soft",
+    "reason": "学前“简单加减故事”为“加法的含义与计算（10以内）”提供了直观经验"
+  },
+  {
+    "topicId": "cnm_012",
+    "prerequisiteId": "cnm_011",
+    "strength": "hard",
+    "reason": "学习“减法的含义与计算（10以内）”需要先掌握“加法的含义与计算（10以内）”的基础"
+  },
+  {
+    "topicId": "cnm_013",
+    "prerequisiteId": "cnm_012",
+    "strength": "hard",
+    "reason": "学习“10的分成与加减综合”需要先掌握“减法的含义与计算（10以内）”的基础"
+  },
+  {
+    "topicId": "cnm_014",
+    "prerequisiteId": "cnm_013",
+    "strength": "hard",
+    "reason": "学习“连加·连减与加减混合（10以内）”需要先掌握“10的分成与加减综合”的基础"
+  },
+  {
+    "topicId": "cnm_015",
+    "prerequisiteId": "cnm_007",
+    "strength": "hard",
+    "reason": "学习“11-20的认识与组成（十几就是十和几）”需要先掌握“6-10的认识与书写”的基础"
+  },
+  {
+    "topicId": "cnm_016",
+    "prerequisiteId": "cnm_015",
+    "strength": "hard",
+    "reason": "学习“20以内数的排列与大小比较”需要先掌握“11-20的认识与组成（十几就是十和几）”的基础"
+  },
+  {
+    "topicId": "cnm_016",
+    "prerequisiteId": "cnm_ext_012",
+    "strength": "soft",
+    "reason": "学前“规律与推理游戏”为“20以内数的排列与大小比较”提供了直观经验"
+  },
+  {
+    "topicId": "cnm_017",
+    "prerequisiteId": "cnm_011",
+    "strength": "hard",
+    "reason": "学习“20以内不进位加法与不退位减法”需要先掌握“加法的含义与计算（10以内）”的基础"
+  },
+  {
+    "topicId": "cnm_017",
+    "prerequisiteId": "cnm_015",
+    "strength": "hard",
+    "reason": "学习“20以内不进位加法与不退位减法”需要先掌握“11-20的认识与组成（十几就是十和几）”的基础"
+  },
+  {
+    "topicId": "cnm_018",
+    "prerequisiteId": "cnm_017",
+    "strength": "hard",
+    "reason": "学习“20以内进位加法（凑十法）”需要先掌握“20以内不进位加法与不退位减法”的基础"
+  },
+  {
+    "topicId": "cnm_019",
+    "prerequisiteId": "cnm_018",
+    "strength": "hard",
+    "reason": "学习“20以内加减法复习与计算游戏”需要先掌握“20以内进位加法（凑十法）”的基础"
+  },
+  {
+    "topicId": "cnm_020",
+    "prerequisiteId": "cnm_019",
+    "strength": "soft",
+    "reason": "学习“比一比（求相差多少）”需要先掌握“20以内加减法复习与计算游戏”的基础"
+  },
+  {
+    "topicId": "cnm_021",
+    "prerequisiteId": "cnm_016",
+    "strength": "hard",
+    "reason": "学习“十个十个地数与认识100”需要先掌握“20以内数的排列与大小比较”的基础"
+  },
+  {
+    "topicId": "cnm_022",
+    "prerequisiteId": "cnm_021",
+    "strength": "hard",
+    "reason": "学习“百以内数的表示与位值（位值图）”需要先掌握“十个十个地数与认识100”的基础"
+  },
+  {
+    "topicId": "cnm_023",
+    "prerequisiteId": "cnm_022",
+    "strength": "hard",
+    "reason": "学习“百以内数的大小比较”需要先掌握“百以内数的表示与位值（位值图）”的基础"
+  },
+  {
+    "topicId": "cnm_023",
+    "prerequisiteId": "cnm_ext_007",
+    "strength": "soft",
+    "reason": "学前“时间与钟表直观”为“百以内数的大小比较”提供了直观经验"
+  },
+  {
+    "topicId": "cnm_024",
+    "prerequisiteId": "cnm_022",
+    "strength": "hard",
+    "reason": "学习“认识人民币（元·角·分）”需要先掌握“百以内数的表示与位值（位值图）”的基础"
+  },
+  {
+    "topicId": "cnm_024",
+    "prerequisiteId": "cnm_ext_008",
+    "strength": "soft",
+    "reason": "学前“人民币与购物直观”为“认识人民币（元·角·分）”提供了直观经验"
+  },
+  {
+    "topicId": "cnm_025",
+    "prerequisiteId": "cnm_007",
+    "strength": "hard",
+    "reason": "认读几时、几时半需要先认识1～12各数"
+  },
+  {
+    "topicId": "cnm_026",
+    "prerequisiteId": "cnm_011",
+    "strength": "hard",
+    "reason": "学习“两位数加减整十数”需要先掌握“加法的含义与计算（10以内）”的基础"
+  },
+  {
+    "topicId": "cnm_026",
+    "prerequisiteId": "cnm_023",
+    "strength": "hard",
+    "reason": "学习“两位数加减整十数”需要先掌握“百以内数的大小比较”的基础"
+  },
+  {
+    "topicId": "cnm_027",
+    "prerequisiteId": "cnm_026",
+    "strength": "hard",
+    "reason": "学习“两位数加减一位数（不进位与进位）”需要先掌握“两位数加减整十数”的基础"
+  },
+  {
+    "topicId": "cnm_028",
+    "prerequisiteId": "cnm_027",
+    "strength": "hard",
+    "reason": "学习“两位数加两位数（含进位）”需要先掌握“两位数加减一位数（不进位与进位）”的基础"
+  },
+  {
+    "topicId": "cnm_029",
+    "prerequisiteId": "cnm_028",
+    "strength": "hard",
+    "reason": "学习“两位数减两位数（含退位）”需要先掌握“两位数加两位数（含进位）”的基础"
+  },
+  {
+    "topicId": "cnm_030",
+    "prerequisiteId": "cnm_029",
+    "strength": "hard",
+    "reason": "学习“连加·连减与加减混合（百以内）”需要先掌握“两位数减两位数（含退位）”的基础"
+  },
+  {
+    "topicId": "cnm_031",
+    "prerequisiteId": "cnm_ext_003",
+    "strength": "hard",
+    "reason": "学习“左与右与方位（上·中·下·左·中·右）”需要先掌握“方位与位置直观”的基础"
+  },
+  {
+    "topicId": "cnm_032",
+    "prerequisiteId": "cnm_031",
+    "strength": "hard",
+    "reason": "学习“长度比较·度量与线段”需要先掌握“左与右与方位（上·中·下·左·中·右）”的基础"
+  },
+  {
+    "topicId": "cnm_032",
+    "prerequisiteId": "cnm_ext_006",
+    "strength": "hard",
+    "reason": "学习“长度比较·度量与线段”需要先掌握“长度比较直观”的基础"
+  },
+  {
+    "topicId": "cnm_033",
+    "prerequisiteId": "cnm_023",
+    "strength": "hard",
+    "reason": "学习“百数表与加减法复习·交换”需要先掌握“百以内数的大小比较”的基础"
+  },
+  {
+    "topicId": "cnm_033",
+    "prerequisiteId": "cnm_030",
+    "strength": "hard",
+    "reason": "学习“百数表与加减法复习·交换”需要先掌握“连加·连减与加减混合（百以内）”的基础"
+  },
+  {
+    "topicId": "cnm_034",
+    "prerequisiteId": "cnm_033",
+    "strength": "soft",
+    "reason": "学习“各人眼中的20与组算式·数学探索”需要先掌握“百数表与加减法复习·交换”的基础"
+  },
+  {
+    "topicId": "cnm_035",
+    "prerequisiteId": "cnm_033",
+    "strength": "soft",
+    "reason": "学习“两位数加减法复习与巧算”需要先掌握“百数表与加减法复习·交换”的基础"
+  },
+  {
+    "topicId": "cnm_036",
+    "prerequisiteId": "cnm_035",
+    "strength": "soft",
+    "reason": "学习“方框里填几（加减法逆运算）”需要先掌握“两位数加减法复习与巧算”的基础"
+  },
+  {
+    "topicId": "cnm_037",
+    "prerequisiteId": "cnm_006",
+    "strength": "hard",
+    "reason": "学习“乘法引入与看图写乘法算式”需要先掌握“分与合初步（2-7的分合）”的基础"
+  },
+  {
+    "topicId": "cnm_038",
+    "prerequisiteId": "cnm_037",
+    "strength": "hard",
+    "reason": "学习“倍的初步认识”需要先掌握“乘法引入与看图写乘法算式”的基础"
+  },
+  {
+    "topicId": "cnm_039",
+    "prerequisiteId": "cnm_038",
+    "strength": "hard",
+    "reason": "学习“10、5、2、4、8的乘法口诀”需要先掌握“倍的初步认识”的基础"
+  },
+  {
+    "topicId": "cnm_040",
+    "prerequisiteId": "cnm_039",
+    "strength": "hard",
+    "reason": "学习“2、4、8的乘法关系与分拆”需要先掌握“10、5、2、4、8的乘法口诀”的基础"
+  },
+  {
+    "topicId": "cnm_041",
+    "prerequisiteId": "cnm_039",
+    "strength": "hard",
+    "reason": "学习“分一分与除法（平均分与包含）”需要先掌握“10、5、2、4、8的乘法口诀”的基础"
+  },
+  {
+    "topicId": "cnm_042",
+    "prerequisiteId": "cnm_041",
+    "strength": "hard",
+    "reason": "学习“用乘法口诀求商”需要先掌握“分一分与除法（平均分与包含）”的基础"
+  },
+  {
+    "topicId": "cnm_043",
+    "prerequisiteId": "cnm_042",
+    "strength": "hard",
+    "reason": "学习“几倍与被除数为0的除法”需要先掌握“用乘法口诀求商”的基础"
+  },
+  {
+    "topicId": "cnm_044",
+    "prerequisiteId": "cnm_039",
+    "strength": "hard",
+    "reason": "学习“7、3、6、9的乘除法口诀”需要先掌握“10、5、2、4、8的乘法口诀”的基础"
+  },
+  {
+    "topicId": "cnm_045",
+    "prerequisiteId": "cnm_044",
+    "strength": "hard",
+    "reason": "学习“3、6、9的关系与九九乘法口诀表”需要先掌握“7、3、6、9的乘除法口诀”的基础"
+  },
+  {
+    "topicId": "cnm_046",
+    "prerequisiteId": "cnm_045",
+    "strength": "hard",
+    "reason": "学习“看图编乘除法问题与分拆为乘与加”需要先掌握“3、6、9的关系与九九乘法口诀表”的基础"
+  },
+  {
+    "topicId": "cnm_047",
+    "prerequisiteId": "cnm_042",
+    "strength": "hard",
+    "reason": "学习“有余数的除法”需要先掌握“用乘法口诀求商”的基础"
+  },
+  {
+    "topicId": "cnm_048",
+    "prerequisiteId": "cnm_ext_009",
+    "strength": "soft",
+    "reason": "学习“统计表初步与条形统计图（一）”需要先掌握“数据整理直观”的基础"
+  },
+  {
+    "topicId": "cnm_049",
+    "prerequisiteId": "cnm_003",
+    "strength": "hard",
+    "reason": "学习“角与直角的认识”需要先掌握“认识平面图形”的基础"
+  },
+  {
+    "topicId": "cnm_050",
+    "prerequisiteId": "cnm_002",
+    "strength": "hard",
+    "reason": "认识正方体、长方体需要先有立体图形的直观经验"
+  },
+  {
+    "topicId": "cnm_051",
+    "prerequisiteId": "cnm_003",
+    "strength": "hard",
+    "reason": "认识长方形、正方形需要先认识平面图形"
+  },
+  {
+    "topicId": "cnm_051",
+    "prerequisiteId": "cnm_049",
+    "strength": "soft",
+    "reason": "长方形、正方形的四个角都是直角，需要先认识直角"
+  },
+  {
+    "topicId": "cnm_052",
+    "prerequisiteId": "cnm_046",
+    "strength": "hard",
+    "reason": "学习“大家来做乘法与乘除综合”需要先掌握“看图编乘除法问题与分拆为乘与加”的基础"
+  },
+  {
+    "topicId": "cnm_052",
+    "prerequisiteId": "cnm_047",
+    "strength": "hard",
+    "reason": "学习“大家来做乘法与乘除综合”需要先掌握“有余数的除法”的基础"
+  },
+  {
+    "topicId": "cnm_053",
+    "prerequisiteId": "cnm_052",
+    "strength": "hard",
+    "reason": "学习“登险峰与连乘·连除”需要先掌握“大家来做乘法与乘除综合”的基础"
+  },
+  {
+    "topicId": "cnm_054",
+    "prerequisiteId": "cnm_053",
+    "strength": "hard",
+    "reason": "学习“分拆成几个几与相差多少”需要先掌握“登险峰与连乘·连除”的基础"
+  },
+  {
+    "topicId": "cnm_055",
+    "prerequisiteId": "cnm_050",
+    "strength": "hard",
+    "reason": "学习“正方体的展开图”需要先掌握“正方体与长方体的初步认识”的基础"
+  },
+  {
+    "topicId": "cnm_056",
+    "prerequisiteId": "cnm_021",
+    "strength": "hard",
+    "reason": "学习“千以内数的认识与表达”需要先掌握“十个十个地数与认识100”的基础"
+  },
+  {
+    "topicId": "cnm_057",
+    "prerequisiteId": "cnm_056",
+    "strength": "hard",
+    "reason": "学习“数射线（千）与位值图上的游戏”需要先掌握“千以内数的认识与表达”的基础"
+  },
+  {
+    "topicId": "cnm_058",
+    "prerequisiteId": "cnm_025",
+    "strength": "hard",
+    "reason": "学习“时、分、秒的认识”需要先掌握“认识钟表·几时与几时半”的基础"
+  },
+  {
+    "topicId": "cnm_059",
+    "prerequisiteId": "cnm_056",
+    "strength": "hard",
+    "reason": "学习“整百数、整十数的加减法”需要先掌握“千以内数的认识与表达”的基础"
+  },
+  {
+    "topicId": "cnm_060",
+    "prerequisiteId": "cnm_059",
+    "strength": "hard",
+    "reason": "学习“三位数加减一位数”需要先掌握“整百数、整十数的加减法”的基础"
+  },
+  {
+    "topicId": "cnm_061",
+    "prerequisiteId": "cnm_060",
+    "strength": "hard",
+    "reason": "学习“三位数加法（笔算）”需要先掌握“三位数加减一位数”的基础"
+  },
+  {
+    "topicId": "cnm_062",
+    "prerequisiteId": "cnm_061",
+    "strength": "hard",
+    "reason": "学习“三位数减法（笔算）”需要先掌握“三位数加法（笔算）”的基础"
+  },
+  {
+    "topicId": "cnm_063",
+    "prerequisiteId": "cnm_062",
+    "strength": "hard",
+    "reason": "学习“三位数加减法的估算与精确计算”需要先掌握“三位数减法（笔算）”的基础"
+  },
+  {
+    "topicId": "cnm_064",
+    "prerequisiteId": "cnm_032",
+    "strength": "hard",
+    "reason": "学习“轻与重与直接·间接比较”需要先掌握“长度比较·度量与线段”的基础"
+  },
+  {
+    "topicId": "cnm_065",
+    "prerequisiteId": "cnm_064",
+    "strength": "hard",
+    "reason": "学习“克、千克的认识与计算”需要先掌握“轻与重与直接·间接比较”的基础"
+  },
+  {
+    "topicId": "cnm_066",
+    "prerequisiteId": "cnm_031",
+    "strength": "hard",
+    "reason": "学习“东南西北的认识”需要先掌握“左与右与方位（上·中·下·左·中·右）”的基础"
+  },
+  {
+    "topicId": "cnm_067",
+    "prerequisiteId": "cnm_049",
+    "strength": "hard",
+    "reason": "学习“角与三角形、四边形的认识”需要先掌握“角与直角的认识”的基础"
+  },
+  {
+    "topicId": "cnm_067",
+    "prerequisiteId": "cnm_066",
+    "strength": "hard",
+    "reason": "学习“角与三角形、四边形的认识”需要先掌握“东南西北的认识”的基础"
+  },
+  {
+    "topicId": "cnm_068",
+    "prerequisiteId": "cnm_067",
+    "strength": "hard",
+    "reason": "学习“三角形的分类（一）（按角分）”需要先掌握“角与三角形、四边形的认识”的基础"
+  },
+  {
+    "topicId": "cnm_069",
+    "prerequisiteId": "cnm_056",
+    "strength": "hard",
+    "reason": "学习“万以内数的认识、读写与大小比较”需要先掌握“千以内数的认识与表达”的基础"
+  },
+  {
+    "topicId": "cnm_069",
+    "prerequisiteId": "cnm_057",
+    "strength": "hard",
+    "reason": "学习“万以内数的认识、读写与大小比较”需要先掌握“数射线（千）与位值图上的游戏”的基础"
+  },
+  {
+    "topicId": "cnm_070",
+    "prerequisiteId": "cnm_054",
+    "strength": "hard",
+    "reason": "学习“巧算（二）与数学广场（列表枚举·七巧板）”需要先掌握“分拆成几个几与相差多少”的基础"
+  },
+  {
+    "topicId": "cnm_070",
+    "prerequisiteId": "cnm_069",
+    "strength": "hard",
+    "reason": "学习“巧算（二）与数学广场（列表枚举·七巧板）”需要先掌握“万以内数的认识、读写与大小比较”的基础"
+  },
+  {
+    "topicId": "cnm_071",
+    "prerequisiteId": "cnm_053",
+    "strength": "hard",
+    "reason": "学习“小复习与连乘·连除”需要先掌握“登险峰与连乘·连除”的基础"
+  },
+  {
+    "topicId": "cnm_072",
+    "prerequisiteId": "cnm_003",
+    "strength": "hard",
+    "reason": "多连块由正方形拼成，需要先认识平面图形"
+  },
+  {
+    "topicId": "cnm_072",
+    "prerequisiteId": "cnm_051",
+    "strength": "soft",
+    "reason": "拼摆多连块需要先认识长方形、正方形的边"
+  },
+  {
+    "topicId": "cnm_073",
+    "prerequisiteId": "cnm_071",
+    "strength": "soft",
+    "reason": "学习“乘整十数、整百数”需要先掌握“小复习与连乘·连除”的基础"
+  },
+  {
+    "topicId": "cnm_074",
+    "prerequisiteId": "cnm_073",
+    "strength": "hard",
+    "reason": "学习“一位数与两位数相乘（含口算与竖式）”需要先掌握“乘整十数、整百数”的基础"
+  },
+  {
+    "topicId": "cnm_075",
+    "prerequisiteId": "cnm_074",
+    "strength": "hard",
+    "reason": "学习“一位数与三位数相乘”需要先掌握“一位数与两位数相乘（含口算与竖式）”的基础"
+  },
+  {
+    "topicId": "cnm_076",
+    "prerequisiteId": "cnm_058",
+    "strength": "hard",
+    "reason": "学习“年、月、日的认识”需要先掌握“时、分、秒的认识”的基础"
+  },
+  {
+    "topicId": "cnm_077",
+    "prerequisiteId": "cnm_076",
+    "strength": "hard",
+    "reason": "学习“平年与闰年与制作年历”需要先掌握“年、月、日的认识”的基础"
+  },
+  {
+    "topicId": "cnm_078",
+    "prerequisiteId": "cnm_071",
+    "strength": "soft",
+    "reason": "学习“整十数、整百数的除法”需要先掌握“小复习与连乘·连除”的基础"
+  },
+  {
+    "topicId": "cnm_079",
+    "prerequisiteId": "cnm_078",
+    "strength": "hard",
+    "reason": "学习“两位数被一位数除”需要先掌握“整十数、整百数的除法”的基础"
+  },
+  {
+    "topicId": "cnm_080",
+    "prerequisiteId": "cnm_079",
+    "strength": "hard",
+    "reason": "学习“三位数被一位数除（含商中间/末尾0）”需要先掌握“两位数被一位数除”的基础"
+  },
+  {
+    "topicId": "cnm_081",
+    "prerequisiteId": "cnm_080",
+    "strength": "hard",
+    "reason": "学习“除法的应用与单价·数量·总价”需要先掌握“三位数被一位数除（含商中间/末尾0）”的基础"
+  },
+  {
+    "topicId": "cnm_082",
+    "prerequisiteId": "cnm_032",
+    "strength": "hard",
+    "reason": "认识千米、分米需要先有长度比较和测量的经验"
+  },
+  {
+    "topicId": "cnm_083",
+    "prerequisiteId": "cnm_051",
+    "strength": "hard",
+    "reason": "判断轴对称图形需要先认识长方形、正方形的特征"
+  },
+  {
+    "topicId": "cnm_084",
+    "prerequisiteId": "cnm_067",
+    "strength": "hard",
+    "reason": "学习“三角形的分类（二）与面积初步”需要先掌握“角与三角形、四边形的认识”的基础"
+  },
+  {
+    "topicId": "cnm_084",
+    "prerequisiteId": "cnm_068",
+    "strength": "hard",
+    "reason": "学习“三角形的分类（二）与面积初步”需要先掌握“三角形的分类（一）（按角分）”的基础"
+  },
+  {
+    "topicId": "cnm_085",
+    "prerequisiteId": "cnm_084",
+    "strength": "hard",
+    "reason": "学习“长方形与正方形的面积与平方米”需要先掌握“三角形的分类（二）与面积初步”的基础"
+  },
+  {
+    "topicId": "cnm_086",
+    "prerequisiteId": "cnm_081",
+    "strength": "hard",
+    "reason": "学习“整理与提高（乘乘除除与图形拼嵌）”需要先掌握“除法的应用与单价·数量·总价”的基础"
+  },
+  {
+    "topicId": "cnm_086",
+    "prerequisiteId": "cnm_085",
+    "strength": "hard",
+    "reason": "学习“整理与提高（乘乘除除与图形拼嵌）”需要先掌握“长方形与正方形的面积与平方米”的基础"
+  },
+  {
+    "topicId": "cnm_087",
+    "prerequisiteId": "cnm_071",
+    "strength": "soft",
+    "reason": "学习“带小括号的四则运算”需要先掌握“小复习与连乘·连除”的基础"
+  },
+  {
+    "topicId": "cnm_088",
+    "prerequisiteId": "cnm_085",
+    "strength": "hard",
+    "reason": "学习“面积的估测与平方分米”需要先掌握“长方形与正方形的面积与平方米”的基础"
+  },
+  {
+    "topicId": "cnm_089",
+    "prerequisiteId": "cnm_088",
+    "strength": "hard",
+    "reason": "学习“组合图形的面积（割补法）”需要先掌握“面积的估测与平方分米”的基础"
+  },
+  {
+    "topicId": "cnm_090",
+    "prerequisiteId": "cnm_081",
+    "strength": "hard",
+    "reason": "学习“速度、时间、路程的数量关系”需要先掌握“除法的应用与单价·数量·总价”的基础"
+  },
+  {
+    "topicId": "cnm_091",
+    "prerequisiteId": "cnm_074",
+    "strength": "hard",
+    "reason": "学习“整十数与两位数相乘”需要先掌握“一位数与两位数相乘（含口算与竖式）”的基础"
+  },
+  {
+    "topicId": "cnm_091",
+    "prerequisiteId": "cnm_090",
+    "strength": "hard",
+    "reason": "学习“整十数与两位数相乘”需要先掌握“速度、时间、路程的数量关系”的基础"
+  },
+  {
+    "topicId": "cnm_092",
+    "prerequisiteId": "cnm_091",
+    "strength": "hard",
+    "reason": "学习“两位数与两位数相乘”需要先掌握“整十数与两位数相乘”的基础"
+  },
+  {
+    "topicId": "cnm_093",
+    "prerequisiteId": "cnm_092",
+    "strength": "hard",
+    "reason": "学习“两位数与三位数相乘”需要先掌握“两位数与两位数相乘”的基础"
+  },
+  {
+    "topicId": "cnm_094",
+    "prerequisiteId": "cnm_078",
+    "strength": "hard",
+    "reason": "学习“整十数除两、三位数”需要先掌握“整十数、整百数的除法”的基础"
+  },
+  {
+    "topicId": "cnm_095",
+    "prerequisiteId": "cnm_094",
+    "strength": "hard",
+    "reason": "学习“两位数除两、三位数（试商与调商）”需要先掌握“整十数除两、三位数”的基础"
+  },
+  {
+    "topicId": "cnm_096",
+    "prerequisiteId": "cnm_095",
+    "strength": "hard",
+    "reason": "学习“两位数除多位数”需要先掌握“两位数除两、三位数（试商与调商）”的基础"
+  },
+  {
+    "topicId": "cnm_097",
+    "prerequisiteId": "cnm_048",
+    "strength": "hard",
+    "reason": "学习“条形统计图（二）（一格表多）”需要先掌握“统计表初步与条形统计图（一）”的基础"
+  },
+  {
+    "topicId": "cnm_098",
+    "prerequisiteId": "cnm_087",
+    "strength": "hard",
+    "reason": "学习“整体与部分与几分之一”需要先掌握“带小括号的四则运算”的基础"
+  },
+  {
+    "topicId": "cnm_099",
+    "prerequisiteId": "cnm_098",
+    "strength": "hard",
+    "reason": "学习“几分之几与同分母分数比较”需要先掌握“整体与部分与几分之一”的基础"
+  },
+  {
+    "topicId": "cnm_100",
+    "prerequisiteId": "cnm_087",
+    "strength": "hard",
+    "reason": "学习“从算筹到计算器与使用计算器计算”需要先掌握“带小括号的四则运算”的基础"
+  },
+  {
+    "topicId": "cnm_101",
+    "prerequisiteId": "cnm_032",
+    "strength": "hard",
+    "reason": "认识周长需要先有长度测量和线段的认识"
+  },
+  {
+    "topicId": "cnm_101",
+    "prerequisiteId": "cnm_085",
+    "strength": "soft",
+    "reason": "学习周长时要与面积区分，需要先认识面积"
+  },
+  {
+    "topicId": "cnm_102",
+    "prerequisiteId": "cnm_089",
+    "strength": "hard",
+    "reason": "学习“整理与提高（周长面积·搭配）”需要先掌握“组合图形的面积（割补法）”的基础"
+  },
+  {
+    "topicId": "cnm_102",
+    "prerequisiteId": "cnm_101",
+    "strength": "hard",
+    "reason": "学习“整理与提高（周长面积·搭配）”需要先掌握“周长与长方形·正方形的周长”的基础"
+  },
+  {
+    "topicId": "cnm_103",
+    "prerequisiteId": "cnm_036",
+    "strength": "hard",
+    "reason": "学习“加法与减法的关系（互逆）”需要先掌握“方框里填几（加减法逆运算）”的基础"
+  },
+  {
+    "topicId": "cnm_104",
+    "prerequisiteId": "cnm_096",
+    "strength": "hard",
+    "reason": "学习“乘法与除法的关系与复习用两位数乘除”需要先掌握“两位数除多位数”的基础"
+  },
+  {
+    "topicId": "cnm_104",
+    "prerequisiteId": "cnm_103",
+    "strength": "hard",
+    "reason": "学习“乘法与除法的关系与复习用两位数乘除”需要先掌握“加法与减法的关系（互逆）”的基础"
+  },
+  {
+    "topicId": "cnm_105",
+    "prerequisiteId": "cnm_069",
+    "strength": "hard",
+    "reason": "学习“大数的认识（万级与亿级）”需要先掌握“万以内数的认识、读写与大小比较”的基础"
+  },
+  {
+    "topicId": "cnm_106",
+    "prerequisiteId": "cnm_105",
+    "strength": "hard",
+    "reason": "学习“四舍五入法与凑整”需要先掌握“大数的认识（万级与亿级）”的基础"
+  },
+  {
+    "topicId": "cnm_107",
+    "prerequisiteId": "cnm_065",
+    "strength": "hard",
+    "reason": "学习“平方千米·吨的认识与毫升·升”需要先掌握“克、千克的认识与计算”的基础"
+  },
+  {
+    "topicId": "cnm_107",
+    "prerequisiteId": "cnm_082",
+    "strength": "soft",
+    "reason": "学习“平方千米·吨的认识与毫升·升”需要先掌握“千米与分米的认识（含米与厘米复习）”的基础"
+  },
+  {
+    "topicId": "cnm_108",
+    "prerequisiteId": "cnm_099",
+    "strength": "hard",
+    "reason": "学习“分数的大小比较（同分母与同分子）”需要先掌握“几分之几与同分母分数比较”的基础"
+  },
+  {
+    "topicId": "cnm_109",
+    "prerequisiteId": "cnm_108",
+    "strength": "hard",
+    "reason": "学习“分数的加减计算与分数墙探究”需要先掌握“分数的大小比较（同分母与同分子）”的基础"
+  },
+  {
+    "topicId": "cnm_110",
+    "prerequisiteId": "cnm_090",
+    "strength": "hard",
+    "reason": "学习“工作效率·工作时间·工作量”需要先掌握“速度、时间、路程的数量关系”的基础"
+  },
+  {
+    "topicId": "cnm_111",
+    "prerequisiteId": "cnm_087",
+    "strength": "hard",
+    "reason": "学习“三步计算式题与运算定律”需要先掌握“带小括号的四则运算”的基础"
+  },
+  {
+    "topicId": "cnm_111",
+    "prerequisiteId": "cnm_104",
+    "strength": "soft",
+    "reason": "学习“三步计算式题与运算定律”需要先掌握“乘法与除法的关系与复习用两位数乘除”的基础"
+  },
+  {
+    "topicId": "cnm_112",
+    "prerequisiteId": "cnm_111",
+    "strength": "hard",
+    "reason": "学习“正推·逆推与文字计算题（树状算图）”需要先掌握“三步计算式题与运算定律”的基础"
+  },
+  {
+    "topicId": "cnm_113",
+    "prerequisiteId": "cnm_003",
+    "strength": "hard",
+    "reason": "认识圆需要先有平面图形的认识经验"
+  },
+  {
+    "topicId": "cnm_114",
+    "prerequisiteId": "cnm_032",
+    "strength": "hard",
+    "reason": "认识线段、射线、直线需要先有长度测量和线段的经验"
+  },
+  {
+    "topicId": "cnm_115",
+    "prerequisiteId": "cnm_049",
+    "strength": "hard",
+    "reason": "学习“角的度量与角的计算（含相等的角）”需要先掌握“角与直角的认识”的基础"
+  },
+  {
+    "topicId": "cnm_115",
+    "prerequisiteId": "cnm_114",
+    "strength": "hard",
+    "reason": "学习“角的度量与角的计算（含相等的角）”需要先掌握“线段·射线与直线的认识”的基础"
+  },
+  {
+    "topicId": "cnm_116",
+    "prerequisiteId": "cnm_089",
+    "strength": "soft",
+    "reason": "网格估测需要先有组合图形面积的经验"
+  },
+  {
+    "topicId": "cnm_116",
+    "prerequisiteId": "cnm_105",
+    "strength": "hard",
+    "reason": "大数的整理与提高需要先认识万级、亿级的数"
+  },
+  {
+    "topicId": "cnm_117",
+    "prerequisiteId": "cnm_112",
+    "strength": "hard",
+    "reason": "学习“四则运算与整数运算性质·看谁算得巧”需要先掌握“正推·逆推与文字计算题（树状算图）”的基础"
+  },
+  {
+    "topicId": "cnm_118",
+    "prerequisiteId": "cnm_117",
+    "strength": "hard",
+    "reason": "学习“解决问题（一）（复合应用题）”需要先掌握“四则运算与整数运算性质·看谁算得巧”的基础"
+  },
+  {
+    "topicId": "cnm_119",
+    "prerequisiteId": "cnm_109",
+    "strength": "hard",
+    "reason": "学习“小数的意义与性质”需要先掌握“分数的加减计算与分数墙探究”的基础"
+  },
+  {
+    "topicId": "cnm_120",
+    "prerequisiteId": "cnm_119",
+    "strength": "hard",
+    "reason": "学习“小数的大小比较”需要先掌握“小数的意义与性质”的基础"
+  },
+  {
+    "topicId": "cnm_121",
+    "prerequisiteId": "cnm_120",
+    "strength": "hard",
+    "reason": "学习“小数点位置移动引起大小变化”需要先掌握“小数的大小比较”的基础"
+  },
+  {
+    "topicId": "cnm_122",
+    "prerequisiteId": "cnm_121",
+    "strength": "hard",
+    "reason": "学习“小数加减法与小数加减法应用”需要先掌握“小数点位置移动引起大小变化”的基础"
+  },
+  {
+    "topicId": "cnm_123",
+    "prerequisiteId": "cnm_097",
+    "strength": "hard",
+    "reason": "学习“折线统计图的认识与画法”需要先掌握“条形统计图（二）（一格表多）”的基础"
+  },
+  {
+    "topicId": "cnm_124",
+    "prerequisiteId": "cnm_115",
+    "strength": "hard",
+    "reason": "学习“垂直与平行的认识与画法”需要先掌握“角的度量与角的计算（含相等的角）”的基础"
+  },
+  {
+    "topicId": "cnm_125",
+    "prerequisiteId": "cnm_122",
+    "strength": "hard",
+    "reason": "学习“解决问题（二）与小数近似数（五舍六入）”需要先掌握“小数加减法与小数加减法应用”的基础"
+  },
+  {
+    "topicId": "cnm_126",
+    "prerequisiteId": "cnm_124",
+    "strength": "hard",
+    "reason": "学习“垂直与平行的综合应用”需要先掌握“垂直与平行的认识与画法”的基础"
+  },
+  {
+    "topicId": "cnm_127",
+    "prerequisiteId": "cnm_117",
+    "strength": "hard",
+    "reason": "学习“符号表示数与小数的复习”需要先掌握“四则运算与整数运算性质·看谁算得巧”的基础"
+  },
+  {
+    "topicId": "cnm_128",
+    "prerequisiteId": "cnm_104",
+    "strength": "soft",
+    "reason": "学习“小数乘整数”需要先掌握“乘法与除法的关系与复习用两位数乘除”的基础"
+  },
+  {
+    "topicId": "cnm_128",
+    "prerequisiteId": "cnm_122",
+    "strength": "hard",
+    "reason": "学习“小数乘整数”需要先掌握“小数加减法与小数加减法应用”的基础"
+  },
+  {
+    "topicId": "cnm_129",
+    "prerequisiteId": "cnm_128",
+    "strength": "hard",
+    "reason": "学习“小数乘小数”需要先掌握“小数乘整数”的基础"
+  },
+  {
+    "topicId": "cnm_130",
+    "prerequisiteId": "cnm_129",
+    "strength": "hard",
+    "reason": "学习“连乘·乘加·乘减与整数运算律推广到小数”需要先掌握“小数乘小数”的基础"
+  },
+  {
+    "topicId": "cnm_131",
+    "prerequisiteId": "cnm_128",
+    "strength": "hard",
+    "reason": "学习“除数是整数的小数除法”需要先掌握“小数乘整数”的基础"
+  },
+  {
+    "topicId": "cnm_132",
+    "prerequisiteId": "cnm_131",
+    "strength": "hard",
+    "reason": "学习“除数是小数的小数除法”需要先掌握“除数是整数的小数除法”的基础"
+  },
+  {
+    "topicId": "cnm_133",
+    "prerequisiteId": "cnm_132",
+    "strength": "hard",
+    "reason": "学习“循环小数与积·商的凑整”需要先掌握“除数是小数的小数除法”的基础"
+  },
+  {
+    "topicId": "cnm_134",
+    "prerequisiteId": "cnm_104",
+    "strength": "hard",
+    "reason": "求平均数要用除法，需要先掌握乘除关系和除法计算"
+  },
+  {
+    "topicId": "cnm_135",
+    "prerequisiteId": "cnm_127",
+    "strength": "soft",
+    "reason": "学习“用字母表示数”需要先掌握“符号表示数与小数的复习”的基础"
+  },
+  {
+    "topicId": "cnm_136",
+    "prerequisiteId": "cnm_135",
+    "strength": "hard",
+    "reason": "学习“化简与求值”需要先掌握“用字母表示数”的基础"
+  },
+  {
+    "topicId": "cnm_137",
+    "prerequisiteId": "cnm_136",
+    "strength": "hard",
+    "reason": "学习“方程的意义与解简易方程”需要先掌握“化简与求值”的基础"
+  },
+  {
+    "topicId": "cnm_138",
+    "prerequisiteId": "cnm_137",
+    "strength": "hard",
+    "reason": "学习“列方程解决问题（一）（一倍量未知）”需要先掌握“方程的意义与解简易方程”的基础"
+  },
+  {
+    "topicId": "cnm_139",
+    "prerequisiteId": "cnm_085",
+    "strength": "hard",
+    "reason": "学习“平行四边形的认识与平行四边形面积”需要先掌握“长方形与正方形的面积与平方米”的基础"
+  },
+  {
+    "topicId": "cnm_140",
+    "prerequisiteId": "cnm_139",
+    "strength": "hard",
+    "reason": "学习“三角形的面积”需要先掌握“平行四边形的认识与平行四边形面积”的基础"
+  },
+  {
+    "topicId": "cnm_141",
+    "prerequisiteId": "cnm_140",
+    "strength": "hard",
+    "reason": "学习“梯形的认识与梯形·组合图形面积”需要先掌握“三角形的面积”的基础"
+  },
+  {
+    "topicId": "cnm_142",
+    "prerequisiteId": "cnm_130",
+    "strength": "hard",
+    "reason": "学习“小数四则混合运算与水·电·天然气费用应用”需要先掌握“连乘·乘加·乘减与整数运算律推广到小数”的基础"
+  },
+  {
+    "topicId": "cnm_142",
+    "prerequisiteId": "cnm_133",
+    "strength": "hard",
+    "reason": "学习“小数四则混合运算与水·电·天然气费用应用”需要先掌握“循环小数与积·商的凑整”的基础"
+  },
+  {
+    "topicId": "cnm_143",
+    "prerequisiteId": "cnm_142",
+    "strength": "hard",
+    "reason": "学习“数学广场——时间计算与编码”需要先掌握“小数四则混合运算与水·电·天然气费用应用”的基础"
+  },
+  {
+    "topicId": "cnm_144",
+    "prerequisiteId": "cnm_142",
+    "strength": "hard",
+    "reason": "学习“小数的四则混合运算与自然数”需要先掌握“小数四则混合运算与水·电·天然气费用应用”的基础"
+  },
+  {
+    "topicId": "cnm_145",
+    "prerequisiteId": "cnm_137",
+    "strength": "hard",
+    "reason": "学习“方程的复习”需要先掌握“方程的意义与解简易方程”的基础"
+  },
+  {
+    "topicId": "cnm_145",
+    "prerequisiteId": "cnm_144",
+    "strength": "hard",
+    "reason": "学习“方程的复习”需要先掌握“小数的四则混合运算与自然数”的基础"
+  },
+  {
+    "topicId": "cnm_146",
+    "prerequisiteId": "cnm_141",
+    "strength": "hard",
+    "reason": "学习“面积的估测（不规则图形）”需要先掌握“梯形的认识与梯形·组合图形面积”的基础"
+  },
+  {
+    "topicId": "cnm_147",
+    "prerequisiteId": "cnm_069",
+    "strength": "hard",
+    "reason": "认识正负数需要先掌握万以内数的顺序和大小比较，才能在数轴上理解0的左右"
+  },
+  {
+    "topicId": "cnm_148",
+    "prerequisiteId": "cnm_147",
+    "strength": "hard",
+    "reason": "学习“数轴与正负数的大小比较”需要先掌握“正数与负数的初步认识”的基础"
+  },
+  {
+    "topicId": "cnm_149",
+    "prerequisiteId": "cnm_145",
+    "strength": "soft",
+    "reason": "学习“列方程解决问题（三）（盈亏·和差）”需要先掌握“方程的复习”的基础"
+  },
+  {
+    "topicId": "cnm_150",
+    "prerequisiteId": "cnm_149",
+    "strength": "hard",
+    "reason": "学习“列方程解决问题（四）与行程问题（相遇·追及）”需要先掌握“列方程解决问题（三）（盈亏·和差）”的基础"
+  },
+  {
+    "topicId": "cnm_151",
+    "prerequisiteId": "cnm_088",
+    "strength": "soft",
+    "reason": "认识体积单位需要先有面积单位的经验"
+  },
+  {
+    "topicId": "cnm_152",
+    "prerequisiteId": "cnm_050",
+    "strength": "hard",
+    "reason": "认识长方体、正方体的棱和面需要先有初步认识"
+  },
+  {
+    "topicId": "cnm_152",
+    "prerequisiteId": "cnm_151",
+    "strength": "soft",
+    "reason": "认识长方体、正方体时要联系体积与容积"
+  },
+  {
+    "topicId": "cnm_153",
+    "prerequisiteId": "cnm_152",
+    "strength": "hard",
+    "reason": "学习“长方体·正方体体积与组合体的体积”需要先掌握“长方体与正方体的认识（棱长·特征）”的基础"
+  },
+  {
+    "topicId": "cnm_154",
+    "prerequisiteId": "cnm_055",
+    "strength": "hard",
+    "reason": "理解表面积需要先认识正方体展开图"
+  },
+  {
+    "topicId": "cnm_154",
+    "prerequisiteId": "cnm_152",
+    "strength": "hard",
+    "reason": "展开图与表面积需要先认识长方体、正方体的面"
+  },
+  {
+    "topicId": "cnm_155",
+    "prerequisiteId": "cnm_154",
+    "strength": "hard",
+    "reason": "学习“表面积变化与体积·容积·重量综合”需要先掌握“正·长方体展开图与表面积”的基础"
+  },
+  {
+    "topicId": "cnm_156",
+    "prerequisiteId": "cnm_ext_009",
+    "strength": "soft",
+    "reason": "认识可能性需要先有数据整理和分类的经验"
+  },
+  {
+    "topicId": "cnm_157",
+    "prerequisiteId": "cnm_156",
+    "strength": "hard",
+    "reason": "学习“可能情况的个数与枚举（树状图·列表）”需要先掌握“可能性的认识与可能性大小”的基础"
+  },
+  {
+    "topicId": "cnm_158",
+    "prerequisiteId": "cnm_144",
+    "strength": "hard",
+    "reason": "「整数与整除的意义」的学习以「小数的四则混合运算与自然数」为基础。"
+  },
+  {
+    "topicId": "cnm_159",
+    "prerequisiteId": "cnm_158",
+    "strength": "hard",
+    "reason": "「因数与倍数」的学习以「整数与整除的意义」为基础。"
+  },
+  {
+    "topicId": "cnm_160",
+    "prerequisiteId": "cnm_159",
+    "strength": "hard",
+    "reason": "「能被 2、5 整除的数的特征」的学习以「因数与倍数」为基础。"
+  },
+  {
+    "topicId": "cnm_161",
+    "prerequisiteId": "cnm_159",
+    "strength": "hard",
+    "reason": "「素数、合数与分解素因数」的学习以「因数与倍数」为基础。"
+  },
+  {
+    "topicId": "cnm_162",
+    "prerequisiteId": "cnm_161",
+    "strength": "hard",
+    "reason": "「公因数与最大公因数」的学习以「素数、合数与分解素因数」为基础。"
+  },
+  {
+    "topicId": "cnm_163",
+    "prerequisiteId": "cnm_161",
+    "strength": "hard",
+    "reason": "「公倍数与最小公倍数」的学习以「素数、合数与分解素因数」为基础。"
+  },
+  {
+    "topicId": "cnm_164",
+    "prerequisiteId": "cnm_159",
+    "strength": "hard",
+    "reason": "「分数与除法」的学习以「因数与倍数」为基础。"
+  },
+  {
+    "topicId": "cnm_165",
+    "prerequisiteId": "cnm_164",
+    "strength": "hard",
+    "reason": "「分数的基本性质」的学习以「分数与除法」为基础。"
+  },
+  {
+    "topicId": "cnm_166",
+    "prerequisiteId": "cnm_165",
+    "strength": "hard",
+    "reason": "「分数的大小比较」的学习以「分数的基本性质」为基础。"
+  },
+  {
+    "topicId": "cnm_166",
+    "prerequisiteId": "cnm_108",
+    "strength": "hard",
+    "reason": "「分数的大小比较」的学习以「分数的大小比较（同分母与同分子）」为基础。"
+  },
+  {
+    "topicId": "cnm_167",
+    "prerequisiteId": "cnm_165",
+    "strength": "hard",
+    "reason": "「分数的加减法」的学习以「分数的基本性质」为基础。"
+  },
+  {
+    "topicId": "cnm_167",
+    "prerequisiteId": "cnm_109",
+    "strength": "hard",
+    "reason": "「分数的加减法」的学习以「分数的加减计算与分数墙探究」为基础。"
+  },
+  {
+    "topicId": "cnm_168",
+    "prerequisiteId": "cnm_167",
+    "strength": "hard",
+    "reason": "「分数的乘法」的学习以「分数的加减法」为基础。"
+  },
+  {
+    "topicId": "cnm_169",
+    "prerequisiteId": "cnm_168",
+    "strength": "hard",
+    "reason": "「分数的除法」的学习以「分数的乘法」为基础。"
+  },
+  {
+    "topicId": "cnm_170",
+    "prerequisiteId": "cnm_169",
+    "strength": "hard",
+    "reason": "「分数与小数的互化」的学习以「分数的除法」为基础。"
+  },
+  {
+    "topicId": "cnm_170",
+    "prerequisiteId": "cnm_119",
+    "strength": "hard",
+    "reason": "「分数与小数的互化」的学习以「小数的意义与性质」为基础。"
+  },
+  {
+    "topicId": "cnm_171",
+    "prerequisiteId": "cnm_170",
+    "strength": "hard",
+    "reason": "「分数、小数的四则混合运算」的学习以「分数与小数的互化」为基础。"
+  },
+  {
+    "topicId": "cnm_172",
+    "prerequisiteId": "cnm_171",
+    "strength": "hard",
+    "reason": "「分数运算的应用」的学习以「分数、小数的四则混合运算」为基础。"
+  },
+  {
+    "topicId": "cnm_173",
+    "prerequisiteId": "cnm_169",
+    "strength": "hard",
+    "reason": "「比的意义」的学习以「分数的除法」为基础。"
+  },
+  {
+    "topicId": "cnm_174",
+    "prerequisiteId": "cnm_173",
+    "strength": "hard",
+    "reason": "「比的基本性质」的学习以「比的意义」为基础。"
+  },
+  {
+    "topicId": "cnm_175",
+    "prerequisiteId": "cnm_174",
+    "strength": "hard",
+    "reason": "「比例及其基本性质」的学习以「比的基本性质」为基础。"
+  },
+  {
+    "topicId": "cnm_176",
+    "prerequisiteId": "cnm_175",
+    "strength": "hard",
+    "reason": "「百分比的意义」的学习以「比例及其基本性质」为基础。"
+  },
+  {
+    "topicId": "cnm_177",
+    "prerequisiteId": "cnm_176",
+    "strength": "hard",
+    "reason": "「百分比的应用」的学习以「百分比的意义」为基础。"
+  },
+  {
+    "topicId": "cnm_178",
+    "prerequisiteId": "cnm_156",
+    "strength": "hard",
+    "reason": "「等可能事件与可能性大小」的学习以「可能性的认识与可能性大小」为基础。"
+  },
+  {
+    "topicId": "cnm_179",
+    "prerequisiteId": "cnm_113",
+    "strength": "hard",
+    "reason": "「圆的周长」的学习以「圆的初步认识（圆心·半径·直径）」为基础。"
+  },
+  {
+    "topicId": "cnm_179",
+    "prerequisiteId": "cnm_121",
+    "strength": "hard",
+    "reason": "「圆的周长」的学习以「小数点位置移动引起大小变化」为基础。"
+  },
+  {
+    "topicId": "cnm_180",
+    "prerequisiteId": "cnm_179",
+    "strength": "hard",
+    "reason": "「弧长」的学习以「圆的周长」为基础。"
+  },
+  {
+    "topicId": "cnm_181",
+    "prerequisiteId": "cnm_179",
+    "strength": "hard",
+    "reason": "「圆的面积」的学习以「圆的周长」为基础。"
+  },
+  {
+    "topicId": "cnm_182",
+    "prerequisiteId": "cnm_180",
+    "strength": "hard",
+    "reason": "「扇形的面积」的学习以「弧长」为基础。"
+  },
+  {
+    "topicId": "cnm_182",
+    "prerequisiteId": "cnm_181",
+    "strength": "hard",
+    "reason": "「扇形的面积」的学习以「圆的面积」为基础。"
+  },
+  {
+    "topicId": "cnm_183",
+    "prerequisiteId": "cnm_147",
+    "strength": "hard",
+    "reason": "「有理数的意义」的学习以「正数与负数的初步认识」为基础。"
+  },
+  {
+    "topicId": "cnm_184",
+    "prerequisiteId": "cnm_183",
+    "strength": "hard",
+    "reason": "「数轴」的学习以「有理数的意义」为基础。"
+  },
+  {
+    "topicId": "cnm_185",
+    "prerequisiteId": "cnm_184",
+    "strength": "hard",
+    "reason": "「绝对值」的学习以「数轴」为基础。"
+  },
+  {
+    "topicId": "cnm_186",
+    "prerequisiteId": "cnm_185",
+    "strength": "hard",
+    "reason": "「有理数的加法」的学习以「绝对值」为基础。"
+  },
+  {
+    "topicId": "cnm_187",
+    "prerequisiteId": "cnm_186",
+    "strength": "hard",
+    "reason": "「有理数的减法」的学习以「有理数的加法」为基础。"
+  },
+  {
+    "topicId": "cnm_188",
+    "prerequisiteId": "cnm_186",
+    "strength": "hard",
+    "reason": "「有理数的乘法」的学习以「有理数的加法」为基础。"
+  },
+  {
+    "topicId": "cnm_189",
+    "prerequisiteId": "cnm_188",
+    "strength": "hard",
+    "reason": "「有理数的除法」的学习以「有理数的乘法」为基础。"
+  },
+  {
+    "topicId": "cnm_190",
+    "prerequisiteId": "cnm_188",
+    "strength": "hard",
+    "reason": "「有理数的乘方」的学习以「有理数的乘法」为基础。"
+  },
+  {
+    "topicId": "cnm_191",
+    "prerequisiteId": "cnm_190",
+    "strength": "hard",
+    "reason": "「有理数的混合运算」的学习以「有理数的乘方」为基础。"
+  },
+  {
+    "topicId": "cnm_192",
+    "prerequisiteId": "cnm_186",
+    "strength": "hard",
+    "reason": "「科学记数法」的学习以「有理数的加法」为基础。"
+  },
+  {
+    "topicId": "cnm_193",
+    "prerequisiteId": "cnm_137",
+    "strength": "hard",
+    "reason": "「列方程与方程的解」的学习以「方程的意义与解简易方程」为基础。"
+  },
+  {
+    "topicId": "cnm_194",
+    "prerequisiteId": "cnm_193",
+    "strength": "hard",
+    "reason": "「一元一次方程及其解法」的学习以「列方程与方程的解」为基础。"
+  },
+  {
+    "topicId": "cnm_195",
+    "prerequisiteId": "cnm_194",
+    "strength": "hard",
+    "reason": "「一元一次方程的应用」的学习以「一元一次方程及其解法」为基础。"
+  },
+  {
+    "topicId": "cnm_196",
+    "prerequisiteId": "cnm_194",
+    "strength": "hard",
+    "reason": "「不等式及其性质」的学习以「一元一次方程及其解法」为基础。"
+  },
+  {
+    "topicId": "cnm_197",
+    "prerequisiteId": "cnm_196",
+    "strength": "hard",
+    "reason": "「一元一次不等式的解法」的学习以「不等式及其性质」为基础。"
+  },
+  {
+    "topicId": "cnm_198",
+    "prerequisiteId": "cnm_197",
+    "strength": "hard",
+    "reason": "「一元一次不等式组」的学习以「一元一次不等式的解法」为基础。"
+  },
+  {
+    "topicId": "cnm_199",
+    "prerequisiteId": "cnm_194",
+    "strength": "hard",
+    "reason": "「二元一次方程与方程组」的学习以「一元一次方程及其解法」为基础。"
+  },
+  {
+    "topicId": "cnm_200",
+    "prerequisiteId": "cnm_199",
+    "strength": "hard",
+    "reason": "「三元一次方程组」的学习以「二元一次方程与方程组」为基础。"
+  },
+  {
+    "topicId": "cnm_201",
+    "prerequisiteId": "cnm_199",
+    "strength": "hard",
+    "reason": "「一次方程组的应用」的学习以「二元一次方程与方程组」为基础。"
+  },
+  {
+    "topicId": "cnm_202",
+    "prerequisiteId": "cnm_114",
+    "strength": "hard",
+    "reason": "「线段的大小比较与画法」的学习以「线段·射线与直线的认识」为基础。"
+  },
+  {
+    "topicId": "cnm_203",
+    "prerequisiteId": "cnm_115",
+    "strength": "hard",
+    "reason": "「角的概念与表示」的学习以「角的度量与角的计算（含相等的角）」为基础。"
+  },
+  {
+    "topicId": "cnm_204",
+    "prerequisiteId": "cnm_203",
+    "strength": "hard",
+    "reason": "「角的大小比较与角的和差倍」的学习以「角的概念与表示」为基础。"
+  },
+  {
+    "topicId": "cnm_205",
+    "prerequisiteId": "cnm_204",
+    "strength": "hard",
+    "reason": "「余角与补角」的学习以「角的大小比较与角的和差倍」为基础。"
+  },
+  {
+    "topicId": "cnm_206",
+    "prerequisiteId": "cnm_152",
+    "strength": "hard",
+    "reason": "「长方体的元素与直观图」的学习以「长方体与正方体的认识（棱长·特征）」为基础。"
+  },
+  {
+    "topicId": "cnm_207",
+    "prerequisiteId": "cnm_206",
+    "strength": "hard",
+    "reason": "「长方体中棱与棱的位置关系」的学习以「长方体的元素与直观图」为基础。"
+  },
+  {
+    "topicId": "cnm_208",
+    "prerequisiteId": "cnm_207",
+    "strength": "hard",
+    "reason": "「棱与平面、平面与平面的位置关系」的学习以「长方体中棱与棱的位置关系」为基础。"
+  },
+  {
+    "topicId": "cnm_209",
+    "prerequisiteId": "cnm_135",
+    "strength": "hard",
+    "reason": "「字母表示数与代数式」的学习以「用字母表示数」为基础。"
+  },
+  {
+    "topicId": "cnm_210",
+    "prerequisiteId": "cnm_209",
+    "strength": "hard",
+    "reason": "「代数式的值」的学习以「字母表示数与代数式」为基础。"
+  },
+  {
+    "topicId": "cnm_211",
+    "prerequisiteId": "cnm_209",
+    "strength": "hard",
+    "reason": "「整式的概念」的学习以「字母表示数与代数式」为基础。"
+  },
+  {
+    "topicId": "cnm_212",
+    "prerequisiteId": "cnm_211",
+    "strength": "hard",
+    "reason": "「合并同类项」的学习以「整式的概念」为基础。"
+  },
+  {
+    "topicId": "cnm_213",
+    "prerequisiteId": "cnm_212",
+    "strength": "hard",
+    "reason": "「整式的加减」的学习以「合并同类项」为基础。"
+  },
+  {
+    "topicId": "cnm_214",
+    "prerequisiteId": "cnm_213",
+    "strength": "hard",
+    "reason": "「同底数幂的乘法」的学习以「整式的加减」为基础。"
+  },
+  {
+    "topicId": "cnm_215",
+    "prerequisiteId": "cnm_214",
+    "strength": "hard",
+    "reason": "「幂的乘方与积的乘方」的学习以「同底数幂的乘法」为基础。"
+  },
+  {
+    "topicId": "cnm_216",
+    "prerequisiteId": "cnm_215",
+    "strength": "hard",
+    "reason": "「整式的乘法」的学习以「幂的乘方与积的乘方」为基础。"
+  },
+  {
+    "topicId": "cnm_217",
+    "prerequisiteId": "cnm_216",
+    "strength": "hard",
+    "reason": "「平方差公式」的学习以「整式的乘法」为基础。"
+  },
+  {
+    "topicId": "cnm_218",
+    "prerequisiteId": "cnm_216",
+    "strength": "hard",
+    "reason": "「完全平方公式」的学习以「整式的乘法」为基础。"
+  },
+  {
+    "topicId": "cnm_219",
+    "prerequisiteId": "cnm_213",
+    "strength": "hard",
+    "reason": "「因式分解：提取公因式法」的学习以「整式的加减」为基础。"
+  },
+  {
+    "topicId": "cnm_220",
+    "prerequisiteId": "cnm_219",
+    "strength": "hard",
+    "reason": "「因式分解：公式法」的学习以「因式分解：提取公因式法」为基础。"
+  },
+  {
+    "topicId": "cnm_221",
+    "prerequisiteId": "cnm_220",
+    "strength": "hard",
+    "reason": "「因式分解：十字相乘与分组分解」的学习以「因式分解：公式法」为基础。"
+  },
+  {
+    "topicId": "cnm_222",
+    "prerequisiteId": "cnm_214",
+    "strength": "hard",
+    "reason": "「同底数幂的除法与整式的除法」的学习以「同底数幂的乘法」为基础。"
+  },
+  {
+    "topicId": "cnm_223",
+    "prerequisiteId": "cnm_211",
+    "strength": "hard",
+    "reason": "「分式的意义」的学习以「整式的概念」为基础。"
+  },
+  {
+    "topicId": "cnm_224",
+    "prerequisiteId": "cnm_223",
+    "strength": "hard",
+    "reason": "「分式的基本性质」的学习以「分式的意义」为基础。"
+  },
+  {
+    "topicId": "cnm_225",
+    "prerequisiteId": "cnm_224",
+    "strength": "hard",
+    "reason": "「分式的乘除」的学习以「分式的基本性质」为基础。"
+  },
+  {
+    "topicId": "cnm_226",
+    "prerequisiteId": "cnm_225",
+    "strength": "hard",
+    "reason": "「分式的加减」的学习以「分式的乘除」为基础。"
+  },
+  {
+    "topicId": "cnm_227",
+    "prerequisiteId": "cnm_226",
+    "strength": "hard",
+    "reason": "「可化为一元一次方程的分式方程」的学习以「分式的加减」为基础。"
+  },
+  {
+    "topicId": "cnm_228",
+    "prerequisiteId": "cnm_222",
+    "strength": "hard",
+    "reason": "「整数指数幂及其运算」的学习以「同底数幂的除法与整式的除法」为基础。"
+  },
+  {
+    "topicId": "cnm_229",
+    "prerequisiteId": "cnm_124",
+    "strength": "hard",
+    "reason": "「图形的平移」的学习以「垂直与平行的认识与画法」为基础。"
+  },
+  {
+    "topicId": "cnm_230",
+    "prerequisiteId": "cnm_229",
+    "strength": "hard",
+    "reason": "「图形的旋转与旋转对称图形」的学习以「图形的平移」为基础。"
+  },
+  {
+    "topicId": "cnm_231",
+    "prerequisiteId": "cnm_230",
+    "strength": "hard",
+    "reason": "「中心对称与中心对称图形」的学习以「图形的旋转与旋转对称图形」为基础。"
+  },
+  {
+    "topicId": "cnm_232",
+    "prerequisiteId": "cnm_231",
+    "strength": "hard",
+    "reason": "「图形的翻折与轴对称」的学习以「中心对称与中心对称图形」为基础。"
+  },
+  {
+    "topicId": "cnm_233",
+    "prerequisiteId": "cnm_133",
+    "strength": "hard",
+    "reason": "「实数的概念」的学习以「循环小数与积·商的凑整」为基础。"
+  },
+  {
+    "topicId": "cnm_234",
+    "prerequisiteId": "cnm_233",
+    "strength": "hard",
+    "reason": "「平方根与开平方」的学习以「实数的概念」为基础。"
+  },
+  {
+    "topicId": "cnm_235",
+    "prerequisiteId": "cnm_234",
+    "strength": "hard",
+    "reason": "「立方根与开立方」的学习以「平方根与开平方」为基础。"
+  },
+  {
+    "topicId": "cnm_236",
+    "prerequisiteId": "cnm_235",
+    "strength": "hard",
+    "reason": "「n 次方根」的学习以「立方根与开立方」为基础。"
+  },
+  {
+    "topicId": "cnm_237",
+    "prerequisiteId": "cnm_233",
+    "strength": "hard",
+    "reason": "「用数轴上的点表示实数」的学习以「实数的概念」为基础。"
+  },
+  {
+    "topicId": "cnm_238",
+    "prerequisiteId": "cnm_237",
+    "strength": "hard",
+    "reason": "「实数的运算」的学习以「用数轴上的点表示实数」为基础。"
+  },
+  {
+    "topicId": "cnm_239",
+    "prerequisiteId": "cnm_236",
+    "strength": "hard",
+    "reason": "「分数指数幂」的学习以「n 次方根」为基础。"
+  },
+  {
+    "topicId": "cnm_240",
+    "prerequisiteId": "cnm_115",
+    "strength": "hard",
+    "reason": "「邻补角与对顶角」的学习以「角的度量与角的计算（含相等的角）」为基础。"
+  },
+  {
+    "topicId": "cnm_241",
+    "prerequisiteId": "cnm_240",
+    "strength": "hard",
+    "reason": "「垂线」的学习以「邻补角与对顶角」为基础。"
+  },
+  {
+    "topicId": "cnm_242",
+    "prerequisiteId": "cnm_240",
+    "strength": "hard",
+    "reason": "「同位角、内错角、同旁内角」的学习以「邻补角与对顶角」为基础。"
+  },
+  {
+    "topicId": "cnm_243",
+    "prerequisiteId": "cnm_242",
+    "strength": "hard",
+    "reason": "「平行线的判定」的学习以「同位角、内错角、同旁内角」为基础。"
+  },
+  {
+    "topicId": "cnm_244",
+    "prerequisiteId": "cnm_243",
+    "strength": "hard",
+    "reason": "「平行线的性质」的学习以「平行线的判定」为基础。"
+  },
+  {
+    "topicId": "cnm_245",
+    "prerequisiteId": "cnm_202",
+    "strength": "hard",
+    "reason": "「三角形的有关概念」的学习以「线段的大小比较与画法」为基础。"
+  },
+  {
+    "topicId": "cnm_246",
+    "prerequisiteId": "cnm_245",
+    "strength": "hard",
+    "reason": "「三角形的内角和」的学习以「三角形的有关概念」为基础。"
+  },
+  {
+    "topicId": "cnm_247",
+    "prerequisiteId": "cnm_245",
+    "strength": "hard",
+    "reason": "「全等三角形的概念与性质」的学习以「三角形的有关概念」为基础。"
+  },
+  {
+    "topicId": "cnm_248",
+    "prerequisiteId": "cnm_247",
+    "strength": "hard",
+    "reason": "「全等三角形的判定」的学习以「全等三角形的概念与性质」为基础。"
+  },
+  {
+    "topicId": "cnm_249",
+    "prerequisiteId": "cnm_248",
+    "strength": "hard",
+    "reason": "「等腰三角形的性质与判定」的学习以「全等三角形的判定」为基础。"
+  },
+  {
+    "topicId": "cnm_250",
+    "prerequisiteId": "cnm_249",
+    "strength": "hard",
+    "reason": "「等边三角形」的学习以「等腰三角形的性质与判定」为基础。"
+  },
+  {
+    "topicId": "cnm_251",
+    "prerequisiteId": "cnm_237",
+    "strength": "hard",
+    "reason": "「平面直角坐标系」的学习以「用数轴上的点表示实数」为基础。"
+  },
+  {
+    "topicId": "cnm_252",
+    "prerequisiteId": "cnm_251",
+    "strength": "hard",
+    "reason": "「直角坐标平面内点的运动」的学习以「平面直角坐标系」为基础。"
+  },
+  {
+    "topicId": "cnm_253",
+    "prerequisiteId": "cnm_238",
+    "strength": "hard",
+    "reason": "「二次根式的概念」的学习以「实数的运算」为基础。"
+  },
+  {
+    "topicId": "cnm_254",
+    "prerequisiteId": "cnm_253",
+    "strength": "hard",
+    "reason": "「最简二次根式与同类二次根式」的学习以「二次根式的概念」为基础。"
+  },
+  {
+    "topicId": "cnm_255",
+    "prerequisiteId": "cnm_254",
+    "strength": "hard",
+    "reason": "「二次根式的运算」的学习以「最简二次根式与同类二次根式」为基础。"
+  },
+  {
+    "topicId": "cnm_256",
+    "prerequisiteId": "cnm_194",
+    "strength": "hard",
+    "reason": "「一元二次方程的概念」的学习以「一元一次方程及其解法」为基础。"
+  },
+  {
+    "topicId": "cnm_257",
+    "prerequisiteId": "cnm_256",
+    "strength": "hard",
+    "reason": "「一元二次方程的解法：开平方与配方法」的学习以「一元二次方程的概念」为基础。"
+  },
+  {
+    "topicId": "cnm_258",
+    "prerequisiteId": "cnm_257",
+    "strength": "hard",
+    "reason": "「一元二次方程的解法：公式法与因式分解法」的学习以「一元二次方程的解法：开平方与配方法」为基础。"
+  },
+  {
+    "topicId": "cnm_259",
+    "prerequisiteId": "cnm_258",
+    "strength": "hard",
+    "reason": "「一元二次方程根的判别式」的学习以「一元二次方程的解法：公式法与因式分解法」为基础。"
+  },
+  {
+    "topicId": "cnm_260",
+    "prerequisiteId": "cnm_259",
+    "strength": "hard",
+    "reason": "「一元二次方程的应用」的学习以「一元二次方程根的判别式」为基础。"
+  },
+  {
+    "topicId": "cnm_261",
+    "prerequisiteId": "cnm_135",
+    "strength": "hard",
+    "reason": "「函数的概念」的学习以「用字母表示数」为基础。"
+  },
+  {
+    "topicId": "cnm_262",
+    "prerequisiteId": "cnm_261",
+    "strength": "hard",
+    "reason": "「正比例函数」的学习以「函数的概念」为基础。"
+  },
+  {
+    "topicId": "cnm_263",
+    "prerequisiteId": "cnm_262",
+    "strength": "hard",
+    "reason": "「反比例函数」的学习以「正比例函数」为基础。"
+  },
+  {
+    "topicId": "cnm_264",
+    "prerequisiteId": "cnm_261",
+    "strength": "hard",
+    "reason": "「函数的表示法」的学习以「函数的概念」为基础。"
+  },
+  {
+    "topicId": "cnm_265",
+    "prerequisiteId": "cnm_248",
+    "strength": "hard",
+    "reason": "「命题和证明」的学习以「全等三角形的判定」为基础。"
+  },
+  {
+    "topicId": "cnm_266",
+    "prerequisiteId": "cnm_265",
+    "strength": "hard",
+    "reason": "「证明举例」的学习以「命题和证明」为基础。"
+  },
+  {
+    "topicId": "cnm_267",
+    "prerequisiteId": "cnm_265",
+    "strength": "hard",
+    "reason": "「逆命题和逆定理」的学习以「命题和证明」为基础。"
+  },
+  {
+    "topicId": "cnm_268",
+    "prerequisiteId": "cnm_266",
+    "strength": "hard",
+    "reason": "「线段的垂直平分线」的学习以「证明举例」为基础。"
+  },
+  {
+    "topicId": "cnm_269",
+    "prerequisiteId": "cnm_268",
+    "strength": "hard",
+    "reason": "「角的平分线」的学习以「线段的垂直平分线」为基础。"
+  },
+  {
+    "topicId": "cnm_270",
+    "prerequisiteId": "cnm_266",
+    "strength": "hard",
+    "reason": "「直角三角形的判定与性质」的学习以「证明举例」为基础。"
+  },
+  {
+    "topicId": "cnm_271",
+    "prerequisiteId": "cnm_270",
+    "strength": "hard",
+    "reason": "「勾股定理」的学习以「直角三角形的判定与性质」为基础。"
+  },
+  {
+    "topicId": "cnm_272",
+    "prerequisiteId": "cnm_271",
+    "strength": "hard",
+    "reason": "「两点的距离公式」的学习以「勾股定理」为基础。"
+  },
+  {
+    "topicId": "cnm_273",
+    "prerequisiteId": "cnm_262",
+    "strength": "hard",
+    "reason": "「一次函数的概念」的学习以「正比例函数」为基础。"
+  },
+  {
+    "topicId": "cnm_274",
+    "prerequisiteId": "cnm_273",
+    "strength": "hard",
+    "reason": "「一次函数的图像与性质」的学习以「一次函数的概念」为基础。"
+  },
+  {
+    "topicId": "cnm_275",
+    "prerequisiteId": "cnm_274",
+    "strength": "hard",
+    "reason": "「一次函数的应用」的学习以「一次函数的图像与性质」为基础。"
+  },
+  {
+    "topicId": "cnm_276",
+    "prerequisiteId": "cnm_259",
+    "strength": "hard",
+    "reason": "「一元整式方程」的学习以「一元二次方程根的判别式」为基础。"
+  },
+  {
+    "topicId": "cnm_277",
+    "prerequisiteId": "cnm_276",
+    "strength": "hard",
+    "reason": "「二项方程」的学习以「一元整式方程」为基础。"
+  },
+  {
+    "topicId": "cnm_278",
+    "prerequisiteId": "cnm_227",
+    "strength": "hard",
+    "reason": "「可化为一元二次方程的分式方程」的学习以「可化为一元一次方程的分式方程」为基础。"
+  },
+  {
+    "topicId": "cnm_279",
+    "prerequisiteId": "cnm_278",
+    "strength": "hard",
+    "reason": "「无理方程」的学习以「可化为一元二次方程的分式方程」为基础。"
+  },
+  {
+    "topicId": "cnm_280",
+    "prerequisiteId": "cnm_279",
+    "strength": "hard",
+    "reason": "「二元二次方程组」的学习以「无理方程」为基础。"
+  },
+  {
+    "topicId": "cnm_281",
+    "prerequisiteId": "cnm_280",
+    "strength": "hard",
+    "reason": "「列方程（组）解应用题」的学习以「二元二次方程组」为基础。"
+  },
+  {
+    "topicId": "cnm_282",
+    "prerequisiteId": "cnm_246",
+    "strength": "hard",
+    "reason": "「多边形」的学习以「三角形的内角和」为基础。"
+  },
+  {
+    "topicId": "cnm_283",
+    "prerequisiteId": "cnm_282",
+    "strength": "hard",
+    "reason": "「平行四边形」的学习以「多边形」为基础。"
+  },
+  {
+    "topicId": "cnm_284",
+    "prerequisiteId": "cnm_283",
+    "strength": "hard",
+    "reason": "「矩形」的学习以「平行四边形」为基础。"
+  },
+  {
+    "topicId": "cnm_285",
+    "prerequisiteId": "cnm_284",
+    "strength": "hard",
+    "reason": "「菱形与正方形」的学习以「矩形」为基础。"
+  },
+  {
+    "topicId": "cnm_286",
+    "prerequisiteId": "cnm_283",
+    "strength": "hard",
+    "reason": "「梯形与等腰梯形」的学习以「平行四边形」为基础。"
+  },
+  {
+    "topicId": "cnm_287",
+    "prerequisiteId": "cnm_283",
+    "strength": "hard",
+    "reason": "「三角形与梯形的中位线」的学习以「平行四边形」为基础。"
+  },
+  {
+    "topicId": "cnm_288",
+    "prerequisiteId": "cnm_252",
+    "strength": "hard",
+    "reason": "「平面向量」的学习以「直角坐标平面内点的运动」为基础。"
+  },
+  {
+    "topicId": "cnm_289",
+    "prerequisiteId": "cnm_288",
+    "strength": "hard",
+    "reason": "「平面向量的加法与减法」的学习以「平面向量」为基础。"
+  },
+  {
+    "topicId": "cnm_290",
+    "prerequisiteId": "cnm_178",
+    "strength": "hard",
+    "reason": "「确定事件和随机事件」的学习以「等可能事件与可能性大小」为基础。"
+  },
+  {
+    "topicId": "cnm_291",
+    "prerequisiteId": "cnm_290",
+    "strength": "hard",
+    "reason": "「事件发生的可能性」的学习以「确定事件和随机事件」为基础。"
+  },
+  {
+    "topicId": "cnm_292",
+    "prerequisiteId": "cnm_291",
+    "strength": "hard",
+    "reason": "「事件的概率」的学习以「事件发生的可能性」为基础。"
+  },
+  {
+    "topicId": "cnm_293",
+    "prerequisiteId": "cnm_292",
+    "strength": "hard",
+    "reason": "「概率计算举例」的学习以「事件的概率」为基础。"
+  },
+  {
+    "topicId": "cnm_294",
+    "prerequisiteId": "cnm_175",
+    "strength": "hard",
+    "reason": "「放缩与相似形」的学习以「比例及其基本性质」为基础。"
+  },
+  {
+    "topicId": "cnm_295",
+    "prerequisiteId": "cnm_294",
+    "strength": "hard",
+    "reason": "「比例线段」的学习以「放缩与相似形」为基础。"
+  },
+  {
+    "topicId": "cnm_296",
+    "prerequisiteId": "cnm_295",
+    "strength": "hard",
+    "reason": "「三角形一边的平行线」的学习以「比例线段」为基础。"
+  },
+  {
+    "topicId": "cnm_297",
+    "prerequisiteId": "cnm_296",
+    "strength": "hard",
+    "reason": "「相似三角形的判定」的学习以「三角形一边的平行线」为基础。"
+  },
+  {
+    "topicId": "cnm_298",
+    "prerequisiteId": "cnm_297",
+    "strength": "hard",
+    "reason": "「相似三角形的性质」的学习以「相似三角形的判定」为基础。"
+  },
+  {
+    "topicId": "cnm_299",
+    "prerequisiteId": "cnm_289",
+    "strength": "hard",
+    "reason": "「实数与向量相乘」的学习以「平面向量的加法与减法」为基础。"
+  },
+  {
+    "topicId": "cnm_300",
+    "prerequisiteId": "cnm_299",
+    "strength": "hard",
+    "reason": "「向量的线性运算」的学习以「实数与向量相乘」为基础。"
+  },
+  {
+    "topicId": "cnm_301",
+    "prerequisiteId": "cnm_297",
+    "strength": "hard",
+    "reason": "「锐角三角比的意义」的学习以「相似三角形的判定」为基础。"
+  },
+  {
+    "topicId": "cnm_302",
+    "prerequisiteId": "cnm_301",
+    "strength": "hard",
+    "reason": "「特殊锐角的三角比」的学习以「锐角三角比的意义」为基础。"
+  },
+  {
+    "topicId": "cnm_303",
+    "prerequisiteId": "cnm_302",
+    "strength": "hard",
+    "reason": "「解直角三角形」的学习以「特殊锐角的三角比」为基础。"
+  },
+  {
+    "topicId": "cnm_304",
+    "prerequisiteId": "cnm_303",
+    "strength": "hard",
+    "reason": "「解直角三角形的应用」的学习以「解直角三角形」为基础。"
+  },
+  {
+    "topicId": "cnm_305",
+    "prerequisiteId": "cnm_275",
+    "strength": "hard",
+    "reason": "「二次函数的概念」的学习以「一次函数的应用」为基础。"
+  },
+  {
+    "topicId": "cnm_306",
+    "prerequisiteId": "cnm_305",
+    "strength": "hard",
+    "reason": "「特殊二次函数的图像」的学习以「二次函数的概念」为基础。"
+  },
+  {
+    "topicId": "cnm_307",
+    "prerequisiteId": "cnm_306",
+    "strength": "hard",
+    "reason": "「二次函数 y＝ax²＋bx＋c 的图像」的学习以「特殊二次函数的图像」为基础。"
+  },
+  {
+    "topicId": "cnm_308",
+    "prerequisiteId": "cnm_307",
+    "strength": "hard",
+    "reason": "「二次函数的性质与最值应用」的学习以「二次函数 y＝ax²＋bx＋c 的图像」为基础。"
+  },
+  {
+    "topicId": "cnm_309",
+    "prerequisiteId": "cnm_272",
+    "strength": "hard",
+    "reason": "「圆的确定与三角形的外接圆」的学习以「两点的距离公式」为基础。"
+  },
+  {
+    "topicId": "cnm_310",
+    "prerequisiteId": "cnm_309",
+    "strength": "hard",
+    "reason": "「圆心角、弧、弦、弦心距之间的关系」的学习以「圆的确定与三角形的外接圆」为基础。"
+  },
+  {
+    "topicId": "cnm_311",
+    "prerequisiteId": "cnm_310",
+    "strength": "hard",
+    "reason": "「垂径定理」的学习以「圆心角、弧、弦、弦心距之间的关系」为基础。"
+  },
+  {
+    "topicId": "cnm_312",
+    "prerequisiteId": "cnm_311",
+    "strength": "hard",
+    "reason": "「直线与圆的位置关系」的学习以「垂径定理」为基础。"
+  },
+  {
+    "topicId": "cnm_313",
+    "prerequisiteId": "cnm_312",
+    "strength": "hard",
+    "reason": "「圆与圆的位置关系」的学习以「直线与圆的位置关系」为基础。"
+  },
+  {
+    "topicId": "cnm_314",
+    "prerequisiteId": "cnm_309",
+    "strength": "hard",
+    "reason": "「正多边形与圆」的学习以「圆的确定与三角形的外接圆」为基础。"
+  },
+  {
+    "topicId": "cnm_315",
+    "prerequisiteId": "cnm_314",
+    "strength": "hard",
+    "reason": "「弧长、扇形面积与圆锥侧面积」的学习以「正多边形与圆」为基础。"
+  },
+  {
+    "topicId": "cnm_316",
+    "prerequisiteId": "cnm_123",
+    "strength": "hard",
+    "reason": "「数据的整理与表示」的学习以「折线统计图的认识与画法」为基础。"
+  },
+  {
+    "topicId": "cnm_317",
+    "prerequisiteId": "cnm_316",
+    "strength": "hard",
+    "reason": "「平均数、中位数、众数」的学习以「数据的整理与表示」为基础。"
+  },
+  {
+    "topicId": "cnm_318",
+    "prerequisiteId": "cnm_317",
+    "strength": "hard",
+    "reason": "「方差与标准差」的学习以「平均数、中位数、众数」为基础。"
+  },
+  {
+    "topicId": "cnm_319",
+    "prerequisiteId": "cnm_318",
+    "strength": "hard",
+    "reason": "「频数分布与频率分布」的学习以「方差与标准差」为基础。"
+  },
+  {
+    "topicId": "cnm_320",
+    "prerequisiteId": "cnm_316",
+    "strength": "hard",
+    "reason": "「统计图表的选择与应用」的学习以「数据的整理与表示」为基础。"
+  },
+  {
+    "topicId": "cnm_321",
+    "prerequisiteId": "cnm_319",
+    "strength": "hard",
+    "reason": "「统计实习与数据分析」的学习以「频数分布与频率分布」为基础。"
+  },
+  {
+    "topicId": "cnm_322",
+    "prerequisiteId": "cnm_233",
+    "strength": "hard",
+    "reason": "「集合的概念与表示」的学习以「实数的概念」为基础。"
+  },
+  {
+    "topicId": "cnm_323",
+    "prerequisiteId": "cnm_322",
+    "strength": "hard",
+    "reason": "「集合之间的关系与运算」的学习以「集合的概念与表示」为基础。"
+  },
+  {
+    "topicId": "cnm_324",
+    "prerequisiteId": "cnm_265",
+    "strength": "hard",
+    "reason": "「命题与量词」的学习以「命题和证明」为基础。"
+  },
+  {
+    "topicId": "cnm_325",
+    "prerequisiteId": "cnm_324",
+    "strength": "hard",
+    "reason": "「充分条件与必要条件」的学习以「命题与量词」为基础。"
+  },
+  {
+    "topicId": "cnm_325",
+    "prerequisiteId": "cnm_196",
+    "strength": "hard",
+    "reason": "「充分条件与必要条件」的学习以「不等式及其性质」为基础。"
+  },
+  {
+    "topicId": "cnm_326",
+    "prerequisiteId": "cnm_324",
+    "strength": "hard",
+    "reason": "「反证法」的学习以「命题与量词」为基础。"
+  },
+  {
+    "topicId": "cnm_327",
+    "prerequisiteId": "cnm_196",
+    "strength": "hard",
+    "reason": "「不等式的基本性质」的学习以「不等式及其性质」为基础。"
+  },
+  {
+    "topicId": "cnm_328",
+    "prerequisiteId": "cnm_258",
+    "strength": "hard",
+    "reason": "「一元二次不等式」的学习以「一元二次方程的解法：公式法与因式分解法」为基础。"
+  },
+  {
+    "topicId": "cnm_328",
+    "prerequisiteId": "cnm_307",
+    "strength": "hard",
+    "reason": "「一元二次不等式」的学习以「二次函数 y＝ax²＋bx＋c 的图像」为基础。"
+  },
+  {
+    "topicId": "cnm_329",
+    "prerequisiteId": "cnm_185",
+    "strength": "hard",
+    "reason": "「含绝对值的不等式」的学习以「绝对值」为基础。"
+  },
+  {
+    "topicId": "cnm_330",
+    "prerequisiteId": "cnm_327",
+    "strength": "hard",
+    "reason": "「基本不等式与三角不等式」的学习以「不等式的基本性质」为基础。"
+  },
+  {
+    "topicId": "cnm_331",
+    "prerequisiteId": "cnm_239",
+    "strength": "hard",
+    "reason": "「实数指数幂」的学习以「分数指数幂」为基础。"
+  },
+  {
+    "topicId": "cnm_332",
+    "prerequisiteId": "cnm_331",
+    "strength": "hard",
+    "reason": "「对数与对数运算」的学习以「实数指数幂」为基础。"
+  },
+  {
+    "topicId": "cnm_333",
+    "prerequisiteId": "cnm_332",
+    "strength": "hard",
+    "reason": "「换底公式」的学习以「对数与对数运算」为基础。"
+  },
+  {
+    "topicId": "cnm_334",
+    "prerequisiteId": "cnm_215",
+    "strength": "hard",
+    "reason": "「幂函数的图像与性质」的学习以「幂的乘方与积的乘方」为基础。"
+  },
+  {
+    "topicId": "cnm_335",
+    "prerequisiteId": "cnm_331",
+    "strength": "hard",
+    "reason": "「指数函数的图像与性质」的学习以「实数指数幂」为基础。"
+  },
+  {
+    "topicId": "cnm_336",
+    "prerequisiteId": "cnm_332",
+    "strength": "hard",
+    "reason": "「对数函数的图像与性质」的学习以「对数与对数运算」为基础。"
+  },
+  {
+    "topicId": "cnm_337",
+    "prerequisiteId": "cnm_261",
+    "strength": "hard",
+    "reason": "「函数的概念与表示」的学习以「函数的概念」为基础。"
+  },
+  {
+    "topicId": "cnm_338",
+    "prerequisiteId": "cnm_262",
+    "strength": "hard",
+    "reason": "「函数的奇偶性」的学习以「正比例函数」为基础。"
+  },
+  {
+    "topicId": "cnm_339",
+    "prerequisiteId": "cnm_307",
+    "strength": "hard",
+    "reason": "「函数的单调性」的学习以「二次函数 y＝ax²＋bx＋c 的图像」为基础。"
+  },
+  {
+    "topicId": "cnm_340",
+    "prerequisiteId": "cnm_308",
+    "strength": "hard",
+    "reason": "「函数的最值」的学习以「二次函数的性质与最值应用」为基础。"
+  },
+  {
+    "topicId": "cnm_341",
+    "prerequisiteId": "cnm_275",
+    "strength": "hard",
+    "reason": "「函数关系的建立」的学习以「一次函数的应用」为基础。"
+  },
+  {
+    "topicId": "cnm_342",
+    "prerequisiteId": "cnm_258",
+    "strength": "hard",
+    "reason": "「用函数观点解方程与不等式」的学习以「一元二次方程的解法：公式法与因式分解法」为基础。"
+  },
+  {
+    "topicId": "cnm_342",
+    "prerequisiteId": "cnm_340",
+    "strength": "hard",
+    "reason": "「用函数观点解方程与不等式」的学习以「函数的最值」为基础。"
+  },
+  {
+    "topicId": "cnm_343",
+    "prerequisiteId": "cnm_342",
+    "strength": "hard",
+    "reason": "「二分法求函数的零点」的学习以「用函数观点解方程与不等式」为基础。"
+  },
+  {
+    "topicId": "cnm_344",
+    "prerequisiteId": "cnm_337",
+    "strength": "hard",
+    "reason": "「反函数的概念与图像」的学习以「函数的概念与表示」为基础。"
+  },
+  {
+    "topicId": "cnm_345",
+    "prerequisiteId": "cnm_180",
+    "strength": "hard",
+    "reason": "「任意角与弧度制」的学习以「弧长」为基础。"
+  },
+  {
+    "topicId": "cnm_345",
+    "prerequisiteId": "cnm_182",
+    "strength": "hard",
+    "reason": "「任意角与弧度制」的学习以「扇形的面积」为基础。"
+  },
+  {
+    "topicId": "cnm_346",
+    "prerequisiteId": "cnm_301",
+    "strength": "hard",
+    "reason": "「任意角的三角比」的学习以「锐角三角比的意义」为基础。"
+  },
+  {
+    "topicId": "cnm_347",
+    "prerequisiteId": "cnm_346",
+    "strength": "hard",
+    "reason": "「同角三角比的关系与诱导公式」的学习以「任意角的三角比」为基础。"
+  },
+  {
+    "topicId": "cnm_348",
+    "prerequisiteId": "cnm_347",
+    "strength": "hard",
+    "reason": "「两角和与差的三角公式」的学习以「同角三角比的关系与诱导公式」为基础。"
+  },
+  {
+    "topicId": "cnm_349",
+    "prerequisiteId": "cnm_348",
+    "strength": "hard",
+    "reason": "「二倍角与半角公式」的学习以「两角和与差的三角公式」为基础。"
+  },
+  {
+    "topicId": "cnm_350",
+    "prerequisiteId": "cnm_303",
+    "strength": "hard",
+    "reason": "「正弦定理与余弦定理」的学习以「解直角三角形」为基础。"
+  },
+  {
+    "topicId": "cnm_351",
+    "prerequisiteId": "cnm_304",
+    "strength": "hard",
+    "reason": "「解三角形的应用」的学习以「解直角三角形的应用」为基础。"
+  },
+  {
+    "topicId": "cnm_351",
+    "prerequisiteId": "cnm_350",
+    "strength": "hard",
+    "reason": "「解三角形的应用」的学习以「正弦定理与余弦定理」为基础。"
+  },
+  {
+    "topicId": "cnm_352",
+    "prerequisiteId": "cnm_345",
+    "strength": "hard",
+    "reason": "「正弦、余弦函数的图像与性质」的学习以「任意角与弧度制」为基础。"
+  },
+  {
+    "topicId": "cnm_353",
+    "prerequisiteId": "cnm_352",
+    "strength": "hard",
+    "reason": "「函数 y＝Asin(ωx＋φ) 的图像」的学习以「正弦、余弦函数的图像与性质」为基础。"
+  },
+  {
+    "topicId": "cnm_354",
+    "prerequisiteId": "cnm_346",
+    "strength": "hard",
+    "reason": "「正切函数的图像与性质」的学习以「任意角的三角比」为基础。"
+  },
+  {
+    "topicId": "cnm_355",
+    "prerequisiteId": "cnm_300",
+    "strength": "hard",
+    "reason": "「向量的概念与线性运算」的学习以「向量的线性运算」为基础。"
+  },
+  {
+    "topicId": "cnm_355",
+    "prerequisiteId": "cnm_289",
+    "strength": "hard",
+    "reason": "「向量的概念与线性运算」的学习以「平面向量的加法与减法」为基础。"
+  },
+  {
+    "topicId": "cnm_356",
+    "prerequisiteId": "cnm_355",
+    "strength": "hard",
+    "reason": "「向量的数量积」的学习以「向量的概念与线性运算」为基础。"
+  },
+  {
+    "topicId": "cnm_357",
+    "prerequisiteId": "cnm_356",
+    "strength": "hard",
+    "reason": "「向量的坐标表示」的学习以「向量的数量积」为基础。"
+  },
+  {
+    "topicId": "cnm_358",
+    "prerequisiteId": "cnm_355",
+    "strength": "hard",
+    "reason": "「向量的应用」的学习以「向量的概念与线性运算」为基础。"
+  },
+  {
+    "topicId": "cnm_358",
+    "prerequisiteId": "cnm_356",
+    "strength": "hard",
+    "reason": "「向量的应用」的学习以「向量的数量积」为基础。"
+  },
+  {
+    "topicId": "cnm_359",
+    "prerequisiteId": "cnm_233",
+    "strength": "hard",
+    "reason": "「复数的概念与四则运算」的学习以「实数的概念」为基础。"
+  },
+  {
+    "topicId": "cnm_360",
+    "prerequisiteId": "cnm_359",
+    "strength": "hard",
+    "reason": "「复数的几何意义」的学习以「复数的概念与四则运算」为基础。"
+  },
+  {
+    "topicId": "cnm_360",
+    "prerequisiteId": "cnm_251",
+    "strength": "hard",
+    "reason": "「复数的几何意义」的学习以「平面直角坐标系」为基础。"
+  },
+  {
+    "topicId": "cnm_361",
+    "prerequisiteId": "cnm_256",
+    "strength": "hard",
+    "reason": "「实系数一元二次方程与复数的三角形式」的学习以「一元二次方程的概念」为基础。"
+  },
+  {
+    "topicId": "cnm_361",
+    "prerequisiteId": "cnm_359",
+    "strength": "hard",
+    "reason": "「实系数一元二次方程与复数的三角形式」的学习以「复数的概念与四则运算」为基础。"
+  },
+  {
+    "topicId": "cnm_362",
+    "prerequisiteId": "cnm_206",
+    "strength": "hard",
+    "reason": "「平面及其基本性质」的学习以「长方体的元素与直观图」为基础。"
+  },
+  {
+    "topicId": "cnm_363",
+    "prerequisiteId": "cnm_207",
+    "strength": "hard",
+    "reason": "「空间两条直线的位置关系」的学习以「长方体中棱与棱的位置关系」为基础。"
+  },
+  {
+    "topicId": "cnm_364",
+    "prerequisiteId": "cnm_208",
+    "strength": "hard",
+    "reason": "「直线与平面的位置关系」的学习以「棱与平面、平面与平面的位置关系」为基础。"
+  },
+  {
+    "topicId": "cnm_364",
+    "prerequisiteId": "cnm_363",
+    "strength": "hard",
+    "reason": "「直线与平面的位置关系」的学习以「空间两条直线的位置关系」为基础。"
+  },
+  {
+    "topicId": "cnm_365",
+    "prerequisiteId": "cnm_364",
+    "strength": "hard",
+    "reason": "「平面与平面的位置关系」的学习以「直线与平面的位置关系」为基础。"
+  },
+  {
+    "topicId": "cnm_366",
+    "prerequisiteId": "cnm_363",
+    "strength": "hard",
+    "reason": "「异面直线所成的角与距离」的学习以「空间两条直线的位置关系」为基础。"
+  },
+  {
+    "topicId": "cnm_367",
+    "prerequisiteId": "cnm_315",
+    "strength": "hard",
+    "reason": "「柱体、锥体、台体的表面积与体积」的学习以「弧长、扇形面积与圆锥侧面积」为基础。"
+  },
+  {
+    "topicId": "cnm_368",
+    "prerequisiteId": "cnm_367",
+    "strength": "hard",
+    "reason": "「球与简单组合体」的学习以「柱体、锥体、台体的表面积与体积」为基础。"
+  },
+  {
+    "topicId": "cnm_369",
+    "prerequisiteId": "cnm_290",
+    "strength": "hard",
+    "reason": "「随机现象与样本空间」的学习以「确定事件和随机事件」为基础。"
+  },
+  {
+    "topicId": "cnm_370",
+    "prerequisiteId": "cnm_369",
+    "strength": "hard",
+    "reason": "「古典概率」的学习以「随机现象与样本空间」为基础。"
+  },
+  {
+    "topicId": "cnm_370",
+    "prerequisiteId": "cnm_292",
+    "strength": "hard",
+    "reason": "「古典概率」的学习以「事件的概率」为基础。"
+  },
+  {
+    "topicId": "cnm_371",
+    "prerequisiteId": "cnm_370",
+    "strength": "hard",
+    "reason": "「频率与概率」的学习以「古典概率」为基础。"
+  },
+  {
+    "topicId": "cnm_372",
+    "prerequisiteId": "cnm_371",
+    "strength": "hard",
+    "reason": "「随机事件的独立性」的学习以「频率与概率」为基础。"
+  },
+  {
+    "topicId": "cnm_373",
+    "prerequisiteId": "cnm_316",
+    "strength": "hard",
+    "reason": "「总体、样本与抽样方法」的学习以「数据的整理与表示」为基础。"
+  },
+  {
+    "topicId": "cnm_374",
+    "prerequisiteId": "cnm_319",
+    "strength": "hard",
+    "reason": "「统计图表」的学习以「频数分布与频率分布」为基础。"
+  },
+  {
+    "topicId": "cnm_374",
+    "prerequisiteId": "cnm_320",
+    "strength": "hard",
+    "reason": "「统计图表」的学习以「统计图表的选择与应用」为基础。"
+  },
+  {
+    "topicId": "cnm_375",
+    "prerequisiteId": "cnm_317",
+    "strength": "hard",
+    "reason": "「统计估计」的学习以「平均数、中位数、众数」为基础。"
+  },
+  {
+    "topicId": "cnm_375",
+    "prerequisiteId": "cnm_318",
+    "strength": "hard",
+    "reason": "「统计估计」的学习以「方差与标准差」为基础。"
+  },
+  {
+    "topicId": "cnm_376",
+    "prerequisiteId": "cnm_251",
+    "strength": "hard",
+    "reason": "「直线的倾斜角与斜率」的学习以「平面直角坐标系」为基础。"
+  },
+  {
+    "topicId": "cnm_376",
+    "prerequisiteId": "cnm_273",
+    "strength": "hard",
+    "reason": "「直线的倾斜角与斜率」的学习以「一次函数的概念」为基础。"
+  },
+  {
+    "topicId": "cnm_377",
+    "prerequisiteId": "cnm_376",
+    "strength": "hard",
+    "reason": "「直线的方程」的学习以「直线的倾斜角与斜率」为基础。"
+  },
+  {
+    "topicId": "cnm_378",
+    "prerequisiteId": "cnm_377",
+    "strength": "hard",
+    "reason": "「两条直线的位置关系与距离」的学习以「直线的方程」为基础。"
+  },
+  {
+    "topicId": "cnm_379",
+    "prerequisiteId": "cnm_251",
+    "strength": "hard",
+    "reason": "「曲线与方程」的学习以「平面直角坐标系」为基础。"
+  },
+  {
+    "topicId": "cnm_380",
+    "prerequisiteId": "cnm_181",
+    "strength": "hard",
+    "reason": "「圆的方程」的学习以「圆的面积」为基础。"
+  },
+  {
+    "topicId": "cnm_381",
+    "prerequisiteId": "cnm_305",
+    "strength": "hard",
+    "reason": "「椭圆」的学习以「二次函数的概念」为基础。"
+  },
+  {
+    "topicId": "cnm_382",
+    "prerequisiteId": "cnm_381",
+    "strength": "hard",
+    "reason": "「双曲线」的学习以「椭圆」为基础。"
+  },
+  {
+    "topicId": "cnm_383",
+    "prerequisiteId": "cnm_305",
+    "strength": "hard",
+    "reason": "「抛物线」的学习以「二次函数的概念」为基础。"
+  },
+  {
+    "topicId": "cnm_384",
+    "prerequisiteId": "cnm_380",
+    "strength": "hard",
+    "reason": "「直线与圆锥曲线的位置关系」的学习以「圆的方程」为基础。"
+  },
+  {
+    "topicId": "cnm_384",
+    "prerequisiteId": "cnm_383",
+    "strength": "hard",
+    "reason": "「直线与圆锥曲线的位置关系」的学习以「抛物线」为基础。"
+  },
+  {
+    "topicId": "cnm_385",
+    "prerequisiteId": "cnm_300",
+    "strength": "hard",
+    "reason": "「空间向量及其运算」的学习以「向量的线性运算」为基础。"
+  },
+  {
+    "topicId": "cnm_386",
+    "prerequisiteId": "cnm_385",
+    "strength": "hard",
+    "reason": "「空间向量的坐标表示」的学习以「空间向量及其运算」为基础。"
+  },
+  {
+    "topicId": "cnm_387",
+    "prerequisiteId": "cnm_364",
+    "strength": "hard",
+    "reason": "「空间向量的应用」的学习以「直线与平面的位置关系」为基础。"
+  },
+  {
+    "topicId": "cnm_387",
+    "prerequisiteId": "cnm_386",
+    "strength": "hard",
+    "reason": "「空间向量的应用」的学习以「空间向量的坐标表示」为基础。"
+  },
+  {
+    "topicId": "cnm_388",
+    "prerequisiteId": "cnm_209",
+    "strength": "hard",
+    "reason": "「数列的概念与通项公式」的学习以「字母表示数与代数式」为基础。"
+  },
+  {
+    "topicId": "cnm_389",
+    "prerequisiteId": "cnm_388",
+    "strength": "hard",
+    "reason": "「等差数列」的学习以「数列的概念与通项公式」为基础。"
+  },
+  {
+    "topicId": "cnm_390",
+    "prerequisiteId": "cnm_389",
+    "strength": "hard",
+    "reason": "「等比数列」的学习以「等差数列」为基础。"
+  },
+  {
+    "topicId": "cnm_391",
+    "prerequisiteId": "cnm_389",
+    "strength": "hard",
+    "reason": "「数学归纳法与数列综合」的学习以「等差数列」为基础。"
+  },
+  {
+    "topicId": "cnm_392",
+    "prerequisiteId": "cnm_343",
+    "strength": "hard",
+    "reason": "「导数的概念与几何意义」的学习以「二分法求函数的零点」为基础。"
+  },
+  {
+    "topicId": "cnm_393",
+    "prerequisiteId": "cnm_392",
+    "strength": "hard",
+    "reason": "「导数的运算」的学习以「导数的概念与几何意义」为基础。"
+  },
+  {
+    "topicId": "cnm_394",
+    "prerequisiteId": "cnm_393",
+    "strength": "hard",
+    "reason": "「导数与函数的单调性、极值」的学习以「导数的运算」为基础。"
+  },
+  {
+    "topicId": "cnm_394",
+    "prerequisiteId": "cnm_343",
+    "strength": "hard",
+    "reason": "「导数与函数的单调性、极值」的学习以「二分法求函数的零点」为基础。"
+  },
+  {
+    "topicId": "cnm_395",
+    "prerequisiteId": "cnm_369",
+    "strength": "hard",
+    "reason": "「分类加法计数原理与分步乘法计数原理」的学习以「随机现象与样本空间」为基础。"
+  },
+  {
+    "topicId": "cnm_396",
+    "prerequisiteId": "cnm_395",
+    "strength": "hard",
+    "reason": "「排列与组合」的学习以「分类加法计数原理与分步乘法计数原理」为基础。"
+  },
+  {
+    "topicId": "cnm_397",
+    "prerequisiteId": "cnm_396",
+    "strength": "hard",
+    "reason": "「二项式定理」的学习以「排列与组合」为基础。"
+  },
+  {
+    "topicId": "cnm_398",
+    "prerequisiteId": "cnm_372",
+    "strength": "hard",
+    "reason": "「条件概率与乘法公式」的学习以「随机事件的独立性」为基础。"
+  },
+  {
+    "topicId": "cnm_399",
+    "prerequisiteId": "cnm_398",
+    "strength": "hard",
+    "reason": "「随机变量及其分布」的学习以「条件概率与乘法公式」为基础。"
+  },
+  {
+    "topicId": "cnm_400",
+    "prerequisiteId": "cnm_399",
+    "strength": "hard",
+    "reason": "「二项分布与正态分布」的学习以「随机变量及其分布」为基础。"
+  },
+  {
+    "topicId": "cnm_401",
+    "prerequisiteId": "cnm_375",
+    "strength": "hard",
+    "reason": "「相关关系与相关系数」的学习以「统计估计」为基础。"
+  },
+  {
+    "topicId": "cnm_402",
+    "prerequisiteId": "cnm_401",
+    "strength": "hard",
+    "reason": "「一元线性回归模型」的学习以「相关关系与相关系数」为基础。"
+  },
+  {
+    "topicId": "cnm_403",
+    "prerequisiteId": "cnm_402",
+    "strength": "hard",
+    "reason": "「独立性检验」的学习以「一元线性回归模型」为基础。"
+  },
+  {
+    "topicId": "cnm_404",
+    "prerequisiteId": "cnm_371",
+    "strength": "hard",
+    "reason": "「数学建模的一般流程」的学习以「频率与概率」为基础。"
+  },
+  {
+    "topicId": "cnm_405",
+    "prerequisiteId": "cnm_343",
+    "strength": "hard",
+    "reason": "「函数模型的应用」的学习以「二分法求函数的零点」为基础。"
+  },
+  {
+    "topicId": "cnm_405",
+    "prerequisiteId": "cnm_394",
+    "strength": "hard",
+    "reason": "「函数模型的应用」的学习以「导数与函数的单调性、极值」为基础。"
+  },
+  {
+    "topicId": "cnm_406",
+    "prerequisiteId": "cnm_375",
+    "strength": "hard",
+    "reason": "「统计模型与数据分析」的学习以「统计估计」为基础。"
+  },
+  {
+    "topicId": "cnm_406",
+    "prerequisiteId": "cnm_402",
+    "strength": "hard",
+    "reason": "「统计模型与数据分析」的学习以「一元线性回归模型」为基础。"
+  },
+  {
+    "topicId": "cnm_407",
+    "prerequisiteId": "cnm_367",
+    "strength": "hard",
+    "reason": "「几何与优化模型」的学习以「柱体、锥体、台体的表面积与体积」为基础。"
+  },
+  {
+    "topicId": "cnm_407",
+    "prerequisiteId": "cnm_394",
+    "strength": "hard",
+    "reason": "「几何与优化模型」的学习以「导数与函数的单调性、极值」为基础。"
+  },
+  {
+    "topicId": "cne_191",
+    "prerequisiteId": "cne_190",
+    "strength": "hard",
+    "reason": "「认识新朋友（Unit 2 New friends）」的学习以「问候与自我介绍（Unit 1 Greetings）」为基础。"
+  },
+  {
+    "topicId": "cne_192",
+    "prerequisiteId": "cne_191",
+    "strength": "hard",
+    "reason": "「书包与学习用品（Unit 3 My schoolbag）」的学习以「认识新朋友（Unit 2 New friends）」为基础。"
+  },
+  {
+    "topicId": "cne_193",
+    "prerequisiteId": "cne_192",
+    "strength": "hard",
+    "reason": "「教室与简单指令（Unit 4 My classroom）」的学习以「书包与学习用品（Unit 3 My schoolbag）」为基础。"
+  },
+  {
+    "topicId": "cne_194",
+    "prerequisiteId": "cne_193",
+    "strength": "hard",
+    "reason": "「五官与外貌（Unit 5 Lovely faces）」的学习以「教室与简单指令（Unit 4 My classroom）」为基础。"
+  },
+  {
+    "topicId": "cne_195",
+    "prerequisiteId": "cne_194",
+    "strength": "hard",
+    "reason": "「家庭成员（Unit 6 My family）」的学习以「五官与外貌（Unit 5 Lovely faces）」为基础。"
+  },
+  {
+    "topicId": "cne_196",
+    "prerequisiteId": "cne_195",
+    "strength": "hard",
+    "reason": "「身边的动物（Unit 7 Animals in our lives）」的学习以「家庭成员（Unit 6 My family）」为基础。"
+  },
+  {
+    "topicId": "cne_197",
+    "prerequisiteId": "cne_196",
+    "strength": "hard",
+    "reason": "「动作与鼓励（Unit 8 Have a go!）」的学习以「身边的动物（Unit 7 Animals in our lives）」为基础。"
+  },
+  {
+    "topicId": "cne_197",
+    "prerequisiteId": "cne_191",
+    "strength": "soft",
+    "reason": "「动作与鼓励（Unit 8 Have a go!）」的学习以「认识新朋友（Unit 2 New friends）」为基础。"
+  },
+  {
+    "topicId": "cne_198",
+    "prerequisiteId": "cne_197",
+    "strength": "hard",
+    "reason": "「能力与 can 的用法（Unit 9 Yes, I can!）」的学习以「动作与鼓励（Unit 8 Have a go!）」为基础。"
+  },
+  {
+    "topicId": "cne_199",
+    "prerequisiteId": "cne_198",
+    "strength": "hard",
+    "reason": "「数字 1—10（Unit 10 Fun numbers）」的学习以「能力与 can 的用法（Unit 9 Yes, I can!）」为基础。"
+  },
+  {
+    "topicId": "cne_199",
+    "prerequisiteId": "cne_196",
+    "strength": "soft",
+    "reason": "「数字 1—10（Unit 10 Fun numbers）」的学习以「身边的动物（Unit 7 Animals in our lives）」为基础。"
+  },
+  {
+    "topicId": "cne_200",
+    "prerequisiteId": "cne_199",
+    "strength": "hard",
+    "reason": "「返校与问候（Unit 1 Back to school）」的学习以「数字 1—10（Unit 10 Fun numbers）」为基础。"
+  },
+  {
+    "topicId": "cne_200",
+    "prerequisiteId": "cne_197",
+    "strength": "soft",
+    "reason": "「返校与问候（Unit 1 Back to school）」的学习以「动作与鼓励（Unit 8 Have a go!）」为基础。"
+  },
+  {
+    "topicId": "cne_201",
+    "prerequisiteId": "cne_200",
+    "strength": "hard",
+    "reason": "「午餐与食物（Unit 2 Lunch time）」的学习以「返校与问候（Unit 1 Back to school）」为基础。"
+  },
+  {
+    "topicId": "cne_201",
+    "prerequisiteId": "cne_199",
+    "strength": "soft",
+    "reason": "「午餐与食物（Unit 2 Lunch time）」的学习以「数字 1—10（Unit 10 Fun numbers）」为基础。"
+  },
+  {
+    "topicId": "cne_202",
+    "prerequisiteId": "cne_201",
+    "strength": "hard",
+    "reason": "「颜色（Unit 3 Colours in the park）」的学习以「午餐与食物（Unit 2 Lunch time）」为基础。"
+  },
+  {
+    "topicId": "cne_203",
+    "prerequisiteId": "cne_202",
+    "strength": "hard",
+    "reason": "「游乐场与活动（Unit 4 In the playground）」的学习以「颜色（Unit 3 Colours in the park）」为基础。"
+  },
+  {
+    "topicId": "cne_203",
+    "prerequisiteId": "cne_200",
+    "strength": "soft",
+    "reason": "「游乐场与活动（Unit 4 In the playground）」的学习以「返校与问候（Unit 1 Back to school）」为基础。"
+  },
+  {
+    "topicId": "cne_204",
+    "prerequisiteId": "cne_203",
+    "strength": "hard",
+    "reason": "「天气（Unit 5 Weather）」的学习以「游乐场与活动（Unit 4 In the playground）」为基础。"
+  },
+  {
+    "topicId": "cne_204",
+    "prerequisiteId": "cne_202",
+    "strength": "soft",
+    "reason": "「天气（Unit 5 Weather）」的学习以「颜色（Unit 3 Colours in the park）」为基础。"
+  },
+  {
+    "topicId": "cne_205",
+    "prerequisiteId": "cne_204",
+    "strength": "hard",
+    "reason": "「衣物（Unit 6 Clothes）」的学习以「天气（Unit 5 Weather）」为基础。"
+  },
+  {
+    "topicId": "cne_206",
+    "prerequisiteId": "cne_205",
+    "strength": "hard",
+    "reason": "「课后活动（Unit 7 After school）」的学习以「衣物（Unit 6 Clothes）」为基础。"
+  },
+  {
+    "topicId": "cne_206",
+    "prerequisiteId": "cne_203",
+    "strength": "soft",
+    "reason": "「课后活动（Unit 7 After school）」的学习以「游乐场与活动（Unit 4 In the playground）」为基础。"
+  },
+  {
+    "topicId": "cne_207",
+    "prerequisiteId": "cne_206",
+    "strength": "hard",
+    "reason": "「交通安全（Unit 8 Traffic safety）」的学习以「课后活动（Unit 7 After school）」为基础。"
+  },
+  {
+    "topicId": "cne_208",
+    "prerequisiteId": "cne_207",
+    "strength": "hard",
+    "reason": "「动物园里的动物（Unit 9 I see animals）」的学习以「交通安全（Unit 8 Traffic safety）」为基础。"
+  },
+  {
+    "topicId": "cne_208",
+    "prerequisiteId": "cne_205",
+    "strength": "soft",
+    "reason": "「动物园里的动物（Unit 9 I see animals）」的学习以「衣物（Unit 6 Clothes）」为基础。"
+  },
+  {
+    "topicId": "cne_209",
+    "prerequisiteId": "cne_208",
+    "strength": "hard",
+    "reason": "「玩具与喜好（Unit 10 I like toys）」的学习以「动物园里的动物（Unit 9 I see animals）」为基础。"
+  },
+  {
+    "topicId": "cne_209",
+    "prerequisiteId": "cne_198",
+    "strength": "soft",
+    "reason": "「玩具与喜好（Unit 10 I like toys）」的学习以「能力与 can 的用法（Unit 9 Yes, I can!）」为基础。"
+  },
+  {
+    "topicId": "cne_210",
+    "prerequisiteId": "cne_209",
+    "strength": "hard",
+    "reason": "「早晨的日常（Unit 1 My morning）」的学习以「玩具与喜好（Unit 10 I like toys）」为基础。"
+  },
+  {
+    "topicId": "cne_210",
+    "prerequisiteId": "cne_207",
+    "strength": "soft",
+    "reason": "「早晨的日常（Unit 1 My morning）」的学习以「交通安全（Unit 8 Traffic safety）」为基础。"
+  },
+  {
+    "topicId": "cne_211",
+    "prerequisiteId": "cne_210",
+    "strength": "hard",
+    "reason": "「房间物品（Unit 2 My room）」的学习以「早晨的日常（Unit 1 My morning）」为基础。"
+  },
+  {
+    "topicId": "cne_211",
+    "prerequisiteId": "cne_208",
+    "strength": "soft",
+    "reason": "「房间物品（Unit 2 My room）」的学习以「动物园里的动物（Unit 9 I see animals）」为基础。"
+  },
+  {
+    "topicId": "cne_212",
+    "prerequisiteId": "cne_211",
+    "strength": "hard",
+    "reason": "「上学路上（Unit 3 On the way）」的学习以「房间物品（Unit 2 My room）」为基础。"
+  },
+  {
+    "topicId": "cne_212",
+    "prerequisiteId": "cne_210",
+    "strength": "soft",
+    "reason": "「上学路上（Unit 3 On the way）」的学习以「早晨的日常（Unit 1 My morning）」为基础。"
+  },
+  {
+    "topicId": "cne_213",
+    "prerequisiteId": "cne_212",
+    "strength": "hard",
+    "reason": "「运动（Unit 4 Playing sports）」的学习以「上学路上（Unit 3 On the way）」为基础。"
+  },
+  {
+    "topicId": "cne_213",
+    "prerequisiteId": "cne_211",
+    "strength": "soft",
+    "reason": "「运动（Unit 4 Playing sports）」的学习以「房间物品（Unit 2 My room）」为基础。"
+  },
+  {
+    "topicId": "cne_214",
+    "prerequisiteId": "cne_213",
+    "strength": "hard",
+    "reason": "「天空与天体（Unit 5 In the sky）」的学习以「运动（Unit 4 Playing sports）」为基础。"
+  },
+  {
+    "topicId": "cne_215",
+    "prerequisiteId": "cne_214",
+    "strength": "hard",
+    "reason": "「海洋生物（Unit 6 In the sea）」的学习以「天空与天体（Unit 5 In the sky）」为基础。"
+  },
+  {
+    "topicId": "cne_216",
+    "prerequisiteId": "cne_215",
+    "strength": "hard",
+    "reason": "「四季（Unit 7 Seasons）」的学习以「海洋生物（Unit 6 In the sea）」为基础。"
+  },
+  {
+    "topicId": "cne_217",
+    "prerequisiteId": "cne_216",
+    "strength": "hard",
+    "reason": "「水果（Unit 8 Yummy fruit）」的学习以「四季（Unit 7 Seasons）」为基础。"
+  },
+  {
+    "topicId": "cne_218",
+    "prerequisiteId": "cne_217",
+    "strength": "hard",
+    "reason": "「五种感觉与感官动词（Unit 9 The five senses）」的学习以「水果（Unit 8 Yummy fruit）」为基础。"
+  },
+  {
+    "topicId": "cne_218",
+    "prerequisiteId": "cne_209",
+    "strength": "soft",
+    "reason": "「五种感觉与感官动词（Unit 9 The five senses）」的学习以「玩具与喜好（Unit 10 I like toys）」为基础。"
+  },
+  {
+    "topicId": "cne_219",
+    "prerequisiteId": "cne_218",
+    "strength": "hard",
+    "reason": "「自我介绍（Unit 10 This is me）」的学习以「五种感觉与感官动词（Unit 9 The five senses）」为基础。"
+  },
+  {
+    "topicId": "cne_219",
+    "prerequisiteId": "cne_212",
+    "strength": "soft",
+    "reason": "「自我介绍（Unit 10 This is me）」的学习以「上学路上（Unit 3 On the way）」为基础。"
+  },
+  {
+    "topicId": "cne_220",
+    "prerequisiteId": "cne_219",
+    "strength": "hard",
+    "reason": "「假期与出游（Unit 1 Holidays）」的学习以「自我介绍（Unit 10 This is me）」为基础。"
+  },
+  {
+    "topicId": "cne_221",
+    "prerequisiteId": "cne_220",
+    "strength": "hard",
+    "reason": "「家务劳动（Unit 2 Housework）」的学习以「假期与出游（Unit 1 Holidays）」为基础。"
+  },
+  {
+    "topicId": "cne_222",
+    "prerequisiteId": "cne_221",
+    "strength": "hard",
+    "reason": "「情绪（Unit 3 Feelings）」的学习以「家务劳动（Unit 2 Housework）」为基础。"
+  },
+  {
+    "topicId": "cne_222",
+    "prerequisiteId": "cne_217",
+    "strength": "soft",
+    "reason": "「情绪（Unit 3 Feelings）」的学习以「水果（Unit 8 Yummy fruit）」为基础。"
+  },
+  {
+    "topicId": "cne_223",
+    "prerequisiteId": "cne_222",
+    "strength": "hard",
+    "reason": "「机器人与 can（Unit 4 I like robots）」的学习以「情绪（Unit 3 Feelings）」为基础。"
+  },
+  {
+    "topicId": "cne_223",
+    "prerequisiteId": "cne_218",
+    "strength": "soft",
+    "reason": "「机器人与 can（Unit 4 I like robots）」的学习以「五种感觉与感官动词（Unit 9 The five senses）」为基础。"
+  },
+  {
+    "topicId": "cne_224",
+    "prerequisiteId": "cne_223",
+    "strength": "hard",
+    "reason": "「朋友与分享（Unit 5 Friends）」的学习以「机器人与 can（Unit 4 I like robots）」为基础。"
+  },
+  {
+    "topicId": "cne_224",
+    "prerequisiteId": "cne_221",
+    "strength": "soft",
+    "reason": "「朋友与分享（Unit 5 Friends）」的学习以「家务劳动（Unit 2 Housework）」为基础。"
+  },
+  {
+    "topicId": "cne_225",
+    "prerequisiteId": "cne_224",
+    "strength": "hard",
+    "reason": "「母亲节（Unit 6 Mothers）」的学习以「朋友与分享（Unit 5 Friends）」为基础。"
+  },
+  {
+    "topicId": "cne_226",
+    "prerequisiteId": "cne_225",
+    "strength": "hard",
+    "reason": "「植物（Unit 7 Plants）」的学习以「母亲节（Unit 6 Mothers）」为基础。"
+  },
+  {
+    "topicId": "cne_226",
+    "prerequisiteId": "cne_222",
+    "strength": "soft",
+    "reason": "「植物（Unit 7 Plants）」的学习以「情绪（Unit 3 Feelings）」为基础。"
+  },
+  {
+    "topicId": "cne_227",
+    "prerequisiteId": "cne_226",
+    "strength": "hard",
+    "reason": "「水边景物（Unit 8 Near the water）」的学习以「植物（Unit 7 Plants）」为基础。"
+  },
+  {
+    "topicId": "cne_228",
+    "prerequisiteId": "cne_227",
+    "strength": "hard",
+    "reason": "「卫生习惯（Unit 9 Wash my hands）」的学习以「水边景物（Unit 8 Near the water）」为基础。"
+  },
+  {
+    "topicId": "cne_228",
+    "prerequisiteId": "cne_225",
+    "strength": "soft",
+    "reason": "「卫生习惯（Unit 9 Wash my hands）」的学习以「母亲节（Unit 6 Mothers）」为基础。"
+  },
+  {
+    "topicId": "cne_229",
+    "prerequisiteId": "cne_228",
+    "strength": "hard",
+    "reason": "「睡前活动（Unit 10 Good night）」的学习以「卫生习惯（Unit 9 Wash my hands）」为基础。"
+  },
+  {
+    "topicId": "cne_001",
+    "prerequisiteId": "cne_229",
+    "strength": "hard",
+    "reason": "「问候与自我介绍（Unit 1 Hello!）」的学习以「睡前活动（Unit 10 Good night）」为基础。"
+  },
+  {
+    "topicId": "cne_002",
+    "prerequisiteId": "cne_001",
+    "strength": "hard",
+    "reason": "「问候与应答（Unit 2 How are you?）」的学习以「问候与自我介绍（Unit 1 Hello!）」为基础。"
+  },
+  {
+    "topicId": "cne_003",
+    "prerequisiteId": "cne_002",
+    "strength": "hard",
+    "reason": "「确认身份与 be 动词疑问句（Unit 3 Are you Kitty?）」的学习以「问候与应答（Unit 2 How are you?）」为基础。"
+  },
+  {
+    "topicId": "cne_003",
+    "prerequisiteId": "cne_223",
+    "strength": "soft",
+    "reason": "「确认身份与 be 动词疑问句（Unit 3 Are you Kitty?）」的学习以「机器人与 can（Unit 4 I like robots）」为基础。"
+  },
+  {
+    "topicId": "cne_004",
+    "prerequisiteId": "cne_003",
+    "strength": "hard",
+    "reason": "「朋友与外貌描述（Unit 4 My friends）」的学习以「确认身份与 be 动词疑问句（Unit 3 Are you Kitty?）」为基础。"
+  },
+  {
+    "topicId": "cne_004",
+    "prerequisiteId": "cne_227",
+    "strength": "soft",
+    "reason": "「朋友与外貌描述（Unit 4 My friends）」的学习以「水边景物（Unit 8 Near the water）」为基础。"
+  },
+  {
+    "topicId": "cne_005",
+    "prerequisiteId": "cne_004",
+    "strength": "hard",
+    "reason": "「家庭成员（Unit 5 My family）」的学习以「朋友与外貌描述（Unit 4 My friends）」为基础。"
+  },
+  {
+    "topicId": "cne_006",
+    "prerequisiteId": "cne_005",
+    "strength": "hard",
+    "reason": "「身体部位与自我介绍（Unit 6 Me）」的学习以「家庭成员（Unit 5 My family）」为基础。"
+  },
+  {
+    "topicId": "cne_006",
+    "prerequisiteId": "cne_002",
+    "strength": "soft",
+    "reason": "「身体部位与自我介绍（Unit 6 Me）」的学习以「问候与应答（Unit 2 How are you?）」为基础。"
+  },
+  {
+    "topicId": "cne_007",
+    "prerequisiteId": "cne_006",
+    "strength": "hard",
+    "reason": "「教室物品与指令（Unit 7 In the classroom）」的学习以「身体部位与自我介绍（Unit 6 Me）」为基础。"
+  },
+  {
+    "topicId": "cne_007",
+    "prerequisiteId": "cne_005",
+    "strength": "soft",
+    "reason": "「教室物品与指令（Unit 7 In the classroom）」的学习以「家庭成员（Unit 5 My family）」为基础。"
+  },
+  {
+    "topicId": "cne_008",
+    "prerequisiteId": "cne_007",
+    "strength": "hard",
+    "reason": "「水果与购物（Unit 8 At the fruit shop）」的学习以「教室物品与指令（Unit 7 In the classroom）」为基础。"
+  },
+  {
+    "topicId": "cne_008",
+    "prerequisiteId": "cne_006",
+    "strength": "soft",
+    "reason": "「水果与购物（Unit 8 At the fruit shop）」的学习以「身体部位与自我介绍（Unit 6 Me）」为基础。"
+  },
+  {
+    "topicId": "cne_009",
+    "prerequisiteId": "cne_008",
+    "strength": "hard",
+    "reason": "「房间物品与方位介词（Unit 9 In my room）」的学习以「水果与购物（Unit 8 At the fruit shop）」为基础。"
+  },
+  {
+    "topicId": "cne_009",
+    "prerequisiteId": "cne_003",
+    "strength": "soft",
+    "reason": "「房间物品与方位介词（Unit 9 In my room）」的学习以「确认身份与 be 动词疑问句（Unit 3 Are you Kitty?）」为基础。"
+  },
+  {
+    "topicId": "cne_010",
+    "prerequisiteId": "cne_009",
+    "strength": "hard",
+    "reason": "「数字 1—20（Unit 10 Numbers）」的学习以「房间物品与方位介词（Unit 9 In my room）」为基础。"
+  },
+  {
+    "topicId": "cne_010",
+    "prerequisiteId": "cne_007",
+    "strength": "soft",
+    "reason": "「数字 1—20（Unit 10 Numbers）」的学习以「教室物品与指令（Unit 7 In the classroom）」为基础。"
+  },
+  {
+    "topicId": "cne_011",
+    "prerequisiteId": "cne_010",
+    "strength": "hard",
+    "reason": "「小动物（Unit 11 Small animals）」的学习以「数字 1—20（Unit 10 Numbers）」为基础。"
+  },
+  {
+    "topicId": "cne_012",
+    "prerequisiteId": "cne_011",
+    "strength": "hard",
+    "reason": "「四季与天气（Unit 12 The four seasons）」的学习以「小动物（Unit 11 Small animals）」为基础。"
+  },
+  {
+    "topicId": "cne_013",
+    "prerequisiteId": "cne_012",
+    "strength": "hard",
+    "reason": "「颜色（Unit 1 Colours）」的学习以「四季与天气（Unit 12 The four seasons）」为基础。"
+  },
+  {
+    "topicId": "cne_013",
+    "prerequisiteId": "cne_011",
+    "strength": "soft",
+    "reason": "「颜色（Unit 1 Colours）」的学习以「小动物（Unit 11 Small animals）」为基础。"
+  },
+  {
+    "topicId": "cne_014",
+    "prerequisiteId": "cne_013",
+    "strength": "hard",
+    "reason": "「味道（Unit 2 Tastes）」的学习以「颜色（Unit 1 Colours）」为基础。"
+  },
+  {
+    "topicId": "cne_015",
+    "prerequisiteId": "cne_014",
+    "strength": "hard",
+    "reason": "「声音与拟声词（Unit 3 Sounds）」的学习以「味道（Unit 2 Tastes）」为基础。"
+  },
+  {
+    "topicId": "cne_016",
+    "prerequisiteId": "cne_015",
+    "strength": "hard",
+    "reason": "「动物园里的动物（Unit 4 Animals in the zoo）」的学习以「声音与拟声词（Unit 3 Sounds）」为基础。"
+  },
+  {
+    "topicId": "cne_016",
+    "prerequisiteId": "cne_014",
+    "strength": "soft",
+    "reason": "「动物园里的动物（Unit 4 Animals in the zoo）」的学习以「味道（Unit 2 Tastes）」为基础。"
+  },
+  {
+    "topicId": "cne_017",
+    "prerequisiteId": "cne_016",
+    "strength": "hard",
+    "reason": "「玩具（Unit 5 Toys）」的学习以「动物园里的动物（Unit 4 Animals in the zoo）」为基础。"
+  },
+  {
+    "topicId": "cne_018",
+    "prerequisiteId": "cne_017",
+    "strength": "hard",
+    "reason": "「食物与饮料（Unit 6 Food and drinks）」的学习以「玩具（Unit 5 Toys）」为基础。"
+  },
+  {
+    "topicId": "cne_019",
+    "prerequisiteId": "cne_018",
+    "strength": "hard",
+    "reason": "「兴趣爱好（Unit 7 Hobbies）」的学习以「食物与饮料（Unit 6 Food and drinks）」为基础。"
+  },
+  {
+    "topicId": "cne_019",
+    "prerequisiteId": "cne_008",
+    "strength": "soft",
+    "reason": "「兴趣爱好（Unit 7 Hobbies）」的学习以「水果与购物（Unit 8 At the fruit shop）」为基础。"
+  },
+  {
+    "topicId": "cne_020",
+    "prerequisiteId": "cne_019",
+    "strength": "hard",
+    "reason": "「生日与年龄（Unit 8 Happy birthday!）」的学习以「兴趣爱好（Unit 7 Hobbies）」为基础。"
+  },
+  {
+    "topicId": "cne_021",
+    "prerequisiteId": "cne_020",
+    "strength": "hard",
+    "reason": "「农场动物（Unit 9 A day on the farm）」的学习以「生日与年龄（Unit 8 Happy birthday!）」为基础。"
+  },
+  {
+    "topicId": "cne_021",
+    "prerequisiteId": "cne_018",
+    "strength": "soft",
+    "reason": "「农场动物（Unit 9 A day on the farm）」的学习以「食物与饮料（Unit 6 Food and drinks）」为基础。"
+  },
+  {
+    "topicId": "cne_022",
+    "prerequisiteId": "cne_021",
+    "strength": "hard",
+    "reason": "「卡通与人物描述（Unit 10 Funny cartoons）」的学习以「农场动物（Unit 9 A day on the farm）」为基础。"
+  },
+  {
+    "topicId": "cne_022",
+    "prerequisiteId": "cne_012",
+    "strength": "soft",
+    "reason": "「卡通与人物描述（Unit 10 Funny cartoons）」的学习以「四季与天气（Unit 12 The four seasons）」为基础。"
+  },
+  {
+    "topicId": "cne_023",
+    "prerequisiteId": "cne_022",
+    "strength": "hard",
+    "reason": "「母亲节与感谢（Unit 11 Mother's Day）」的学习以「卡通与人物描述（Unit 10 Funny cartoons）」为基础。"
+  },
+  {
+    "topicId": "cne_023",
+    "prerequisiteId": "cne_020",
+    "strength": "soft",
+    "reason": "「母亲节与感谢（Unit 11 Mother's Day）」的学习以「生日与年龄（Unit 8 Happy birthday!）」为基础。"
+  },
+  {
+    "topicId": "cne_024",
+    "prerequisiteId": "cne_023",
+    "strength": "hard",
+    "reason": "「故事与复述（Unit 12 Three little pigs）」的学习以「母亲节与感谢（Unit 11 Mother's Day）」为基础。"
+  },
+  {
+    "topicId": "cne_024",
+    "prerequisiteId": "cne_022",
+    "strength": "soft",
+    "reason": "「故事与复述（Unit 12 Three little pigs）」的学习以「卡通与人物描述（Unit 10 Funny cartoons）」为基础。"
+  },
+  {
+    "topicId": "cne_025",
+    "prerequisiteId": "cne_024",
+    "strength": "hard",
+    "reason": "「结识新朋友（Unit 1 Meeting new people）」的学习以「故事与复述（Unit 12 Three little pigs）」为基础。"
+  },
+  {
+    "topicId": "cne_025",
+    "prerequisiteId": "cne_023",
+    "strength": "soft",
+    "reason": "「结识新朋友（Unit 1 Meeting new people）」的学习以「母亲节与感谢（Unit 11 Mother's Day）」为基础。"
+  },
+  {
+    "topicId": "cne_026",
+    "prerequisiteId": "cne_025",
+    "strength": "hard",
+    "reason": "「能力与 can（Unit 2 Can you swim?）」的学习以「结识新朋友（Unit 1 Meeting new people）」为基础。"
+  },
+  {
+    "topicId": "cne_026",
+    "prerequisiteId": "cne_009",
+    "strength": "soft",
+    "reason": "「能力与 can（Unit 2 Can you swim?）」的学习以「房间物品与方位介词（Unit 9 In my room）」为基础。"
+  },
+  {
+    "topicId": "cne_027",
+    "prerequisiteId": "cne_026",
+    "strength": "hard",
+    "reason": "「情绪与感受（Unit 3 Are you happy?）」的学习以「能力与 can（Unit 2 Can you swim?）」为基础。"
+  },
+  {
+    "topicId": "cne_028",
+    "prerequisiteId": "cne_027",
+    "strength": "hard",
+    "reason": "「家庭成员与 have（Unit 4 Do you have any cousins?）」的学习以「情绪与感受（Unit 3 Are you happy?）」为基础。"
+  },
+  {
+    "topicId": "cne_029",
+    "prerequisiteId": "cne_028",
+    "strength": "hard",
+    "reason": "「描述朋友的品质（Unit 5 My friends）」的学习以「家庭成员与 have（Unit 4 Do you have any cousins?）」为基础。"
+  },
+  {
+    "topicId": "cne_029",
+    "prerequisiteId": "cne_024",
+    "strength": "soft",
+    "reason": "「描述朋友的品质（Unit 5 My friends）」的学习以「故事与复述（Unit 12 Three little pigs）」为基础。"
+  },
+  {
+    "topicId": "cne_030",
+    "prerequisiteId": "cne_029",
+    "strength": "hard",
+    "reason": "「职业（Unit 6 My parents）」的学习以「描述朋友的品质（Unit 5 My friends）」为基础。"
+  },
+  {
+    "topicId": "cne_030",
+    "prerequisiteId": "cne_021",
+    "strength": "soft",
+    "reason": "「职业（Unit 6 My parents）」的学习以「农场动物（Unit 9 A day on the farm）」为基础。"
+  },
+  {
+    "topicId": "cne_031",
+    "prerequisiteId": "cne_030",
+    "strength": "hard",
+    "reason": "「学校场所（Unit 7 At school）」的学习以「职业（Unit 6 My parents）」为基础。"
+  },
+  {
+    "topicId": "cne_032",
+    "prerequisiteId": "cne_031",
+    "strength": "hard",
+    "reason": "「购物与价格（Unit 8 At the shop）」的学习以「学校场所（Unit 7 At school）」为基础。"
+  },
+  {
+    "topicId": "cne_032",
+    "prerequisiteId": "cne_025",
+    "strength": "soft",
+    "reason": "「购物与价格（Unit 8 At the shop）」的学习以「结识新朋友（Unit 1 Meeting new people）」为基础。"
+  },
+  {
+    "topicId": "cne_033",
+    "prerequisiteId": "cne_032",
+    "strength": "hard",
+    "reason": "「家务与房间（Unit 9 At home）」的学习以「购物与价格（Unit 8 At the shop）」为基础。"
+  },
+  {
+    "topicId": "cne_033",
+    "prerequisiteId": "cne_031",
+    "strength": "soft",
+    "reason": "「家务与房间（Unit 9 At home）」的学习以「学校场所（Unit 7 At school）」为基础。"
+  },
+  {
+    "topicId": "cne_034",
+    "prerequisiteId": "cne_033",
+    "strength": "hard",
+    "reason": "「周边环境与 there be（Unit 10 Around my home）」的学习以「家务与房间（Unit 9 At home）」为基础。"
+  },
+  {
+    "topicId": "cne_034",
+    "prerequisiteId": "cne_028",
+    "strength": "soft",
+    "reason": "「周边环境与 there be（Unit 10 Around my home）」的学习以「家庭成员与 have（Unit 4 Do you have any cousins?）」为基础。"
+  },
+  {
+    "topicId": "cne_035",
+    "prerequisiteId": "cne_034",
+    "strength": "hard",
+    "reason": "「形状（Unit 11 Shapes）」的学习以「周边环境与 there be（Unit 10 Around my home）」为基础。"
+  },
+  {
+    "topicId": "cne_035",
+    "prerequisiteId": "cne_033",
+    "strength": "soft",
+    "reason": "「形状（Unit 11 Shapes）」的学习以「家务与房间（Unit 9 At home）」为基础。"
+  },
+  {
+    "topicId": "cne_036",
+    "prerequisiteId": "cne_035",
+    "strength": "hard",
+    "reason": "「天气（Unit 12 Weather）」的学习以「形状（Unit 11 Shapes）」为基础。"
+  },
+  {
+    "topicId": "cne_036",
+    "prerequisiteId": "cne_029",
+    "strength": "soft",
+    "reason": "「天气（Unit 12 Weather）」的学习以「描述朋友的品质（Unit 5 My friends）」为基础。"
+  },
+  {
+    "topicId": "cne_037",
+    "prerequisiteId": "cne_036",
+    "strength": "hard",
+    "reason": "「触觉与质地（Unit 1 Touch and feel）」的学习以「天气（Unit 12 Weather）」为基础。"
+  },
+  {
+    "topicId": "cne_037",
+    "prerequisiteId": "cne_035",
+    "strength": "soft",
+    "reason": "「触觉与质地（Unit 1 Touch and feel）」的学习以「形状（Unit 11 Shapes）」为基础。"
+  },
+  {
+    "topicId": "cne_038",
+    "prerequisiteId": "cne_037",
+    "strength": "hard",
+    "reason": "「气味与味道（Unit 2 Smell and taste）」的学习以「触觉与质地（Unit 1 Touch and feel）」为基础。"
+  },
+  {
+    "topicId": "cne_039",
+    "prerequisiteId": "cne_038",
+    "strength": "hard",
+    "reason": "「视觉与观察（Unit 3 Look and see）」的学习以「气味与味道（Unit 2 Smell and taste）」为基础。"
+  },
+  {
+    "topicId": "cne_040",
+    "prerequisiteId": "cne_039",
+    "strength": "hard",
+    "reason": "「学科（Unit 4 Subjects）」的学习以「视觉与观察（Unit 3 Look and see）」为基础。"
+  },
+  {
+    "topicId": "cne_041",
+    "prerequisiteId": "cne_040",
+    "strength": "hard",
+    "reason": "「体育运动（Unit 5 Sport）」的学习以「学科（Unit 4 Subjects）」为基础。"
+  },
+  {
+    "topicId": "cne_042",
+    "prerequisiteId": "cne_041",
+    "strength": "hard",
+    "reason": "「乐器与音乐（Unit 6 Music）」的学习以「体育运动（Unit 5 Sport）」为基础。"
+  },
+  {
+    "topicId": "cne_043",
+    "prerequisiteId": "cne_042",
+    "strength": "hard",
+    "reason": "「一天的作息（Unit 7 My day）」的学习以「乐器与音乐（Unit 6 Music）」为基础。"
+  },
+  {
+    "topicId": "cne_043",
+    "prerequisiteId": "cne_032",
+    "strength": "soft",
+    "reason": "「一天的作息（Unit 7 My day）」的学习以「购物与价格（Unit 8 At the shop）」为基础。"
+  },
+  {
+    "topicId": "cne_044",
+    "prerequisiteId": "cne_043",
+    "strength": "hard",
+    "reason": "「星期（Unit 8 Days of the week）」的学习以「一天的作息（Unit 7 My day）」为基础。"
+  },
+  {
+    "topicId": "cne_044",
+    "prerequisiteId": "cne_042",
+    "strength": "soft",
+    "reason": "「星期（Unit 8 Days of the week）」的学习以「乐器与音乐（Unit 6 Music）」为基础。"
+  },
+  {
+    "topicId": "cne_045",
+    "prerequisiteId": "cne_044",
+    "strength": "hard",
+    "reason": "「国家与通信（Unit 9 A friend in Australia）」的学习以「星期（Unit 8 Days of the week）」为基础。"
+  },
+  {
+    "topicId": "cne_045",
+    "prerequisiteId": "cne_036",
+    "strength": "soft",
+    "reason": "「国家与通信（Unit 9 A friend in Australia）」的学习以「天气（Unit 12 Weather）」为基础。"
+  },
+  {
+    "topicId": "cne_046",
+    "prerequisiteId": "cne_045",
+    "strength": "hard",
+    "reason": "「花园与植物（Unit 10 My garden）」的学习以「国家与通信（Unit 9 A friend in Australia）」为基础。"
+  },
+  {
+    "topicId": "cne_046",
+    "prerequisiteId": "cne_044",
+    "strength": "soft",
+    "reason": "「花园与植物（Unit 10 My garden）」的学习以「星期（Unit 8 Days of the week）」为基础。"
+  },
+  {
+    "topicId": "cne_047",
+    "prerequisiteId": "cne_046",
+    "strength": "hard",
+    "reason": "「节日与活动（Unit 11 Children's Day）」的学习以「花园与植物（Unit 10 My garden）」为基础。"
+  },
+  {
+    "topicId": "cne_047",
+    "prerequisiteId": "cne_043",
+    "strength": "soft",
+    "reason": "「节日与活动（Unit 11 Children's Day）」的学习以「一天的作息（Unit 7 My day）」为基础。"
+  },
+  {
+    "topicId": "cne_048",
+    "prerequisiteId": "cne_047",
+    "strength": "hard",
+    "reason": "「故事与道理（Unit 12 The ugly duckling）」的学习以「节日与活动（Unit 11 Children's Day）」为基础。"
+  },
+  {
+    "topicId": "cne_048",
+    "prerequisiteId": "cne_045",
+    "strength": "soft",
+    "reason": "「故事与道理（Unit 12 The ugly duckling）」的学习以「国家与通信（Unit 9 A friend in Australia）」为基础。"
+  },
+  {
+    "topicId": "cne_049",
+    "prerequisiteId": "cne_048",
+    "strength": "hard",
+    "reason": "「未来职业与理想（Unit 1 My future）」的学习以「故事与道理（Unit 12 The ugly duckling）」为基础。"
+  },
+  {
+    "topicId": "cne_049",
+    "prerequisiteId": "cne_047",
+    "strength": "soft",
+    "reason": "「未来职业与理想（Unit 1 My future）」的学习以「节日与活动（Unit 11 Children's Day）」为基础。"
+  },
+  {
+    "topicId": "cne_050",
+    "prerequisiteId": "cne_049",
+    "strength": "hard",
+    "reason": "「上学方式与交通（Unit 2 Going to school）」的学习以「未来职业与理想（Unit 1 My future）」为基础。"
+  },
+  {
+    "topicId": "cne_050",
+    "prerequisiteId": "cne_034",
+    "strength": "soft",
+    "reason": "「上学方式与交通（Unit 2 Going to school）」的学习以「周边环境与 there be（Unit 10 Around my home）」为基础。"
+  },
+  {
+    "topicId": "cne_051",
+    "prerequisiteId": "cne_050",
+    "strength": "hard",
+    "reason": "「生日与月份（Unit 3 My birthday）」的学习以「上学方式与交通（Unit 2 Going to school）」为基础。"
+  },
+  {
+    "topicId": "cne_051",
+    "prerequisiteId": "cne_049",
+    "strength": "soft",
+    "reason": "「生日与月份（Unit 3 My birthday）」的学习以「未来职业与理想（Unit 1 My future）」为基础。"
+  },
+  {
+    "topicId": "cne_052",
+    "prerequisiteId": "cne_051",
+    "strength": "hard",
+    "reason": "「看望祖辈（Unit 4 Grandparents）」的学习以「生日与月份（Unit 3 My birthday）」为基础。"
+  },
+  {
+    "topicId": "cne_053",
+    "prerequisiteId": "cne_052",
+    "strength": "hard",
+    "reason": "「朋友相处（Unit 5 Friends）」的学习以「看望祖辈（Unit 4 Grandparents）」为基础。"
+  },
+  {
+    "topicId": "cne_053",
+    "prerequisiteId": "cne_048",
+    "strength": "soft",
+    "reason": "「朋友相处（Unit 5 Friends）」的学习以「故事与道理（Unit 12 The ugly duckling）」为基础。"
+  },
+  {
+    "topicId": "cne_054",
+    "prerequisiteId": "cne_053",
+    "strength": "hard",
+    "reason": "「家庭生活与现在进行时（Unit 6 Family life）」的学习以「朋友相处（Unit 5 Friends）」为基础。"
+  },
+  {
+    "topicId": "cne_054",
+    "prerequisiteId": "cne_050",
+    "strength": "soft",
+    "reason": "「家庭生活与现在进行时（Unit 6 Family life）」的学习以「上学方式与交通（Unit 2 Going to school）」为基础。"
+  },
+  {
+    "topicId": "cne_055",
+    "prerequisiteId": "cne_054",
+    "strength": "hard",
+    "reason": "「海滩活动（Unit 7 At the beach）」的学习以「家庭生活与现在进行时（Unit 6 Family life）」为基础。"
+  },
+  {
+    "topicId": "cne_055",
+    "prerequisiteId": "cne_046",
+    "strength": "soft",
+    "reason": "「海滩活动（Unit 7 At the beach）」的学习以「花园与植物（Unit 10 My garden）」为基础。"
+  },
+  {
+    "topicId": "cne_056",
+    "prerequisiteId": "cne_055",
+    "strength": "hard",
+    "reason": "「郊游与野餐（Unit 8 An outing）」的学习以「海滩活动（Unit 7 At the beach）」为基础。"
+  },
+  {
+    "topicId": "cne_056",
+    "prerequisiteId": "cne_052",
+    "strength": "soft",
+    "reason": "「郊游与野餐（Unit 8 An outing）」的学习以「看望祖辈（Unit 4 Grandparents）」为基础。"
+  },
+  {
+    "topicId": "cne_057",
+    "prerequisiteId": "cne_056",
+    "strength": "hard",
+    "reason": "「城市场所与问路（Unit 9 Around the city）」的学习以「郊游与野餐（Unit 8 An outing）」为基础。"
+  },
+  {
+    "topicId": "cne_057",
+    "prerequisiteId": "cne_054",
+    "strength": "soft",
+    "reason": "「城市场所与问路（Unit 9 Around the city）」的学习以「家庭生活与现在进行时（Unit 6 Family life）」为基础。"
+  },
+  {
+    "topicId": "cne_058",
+    "prerequisiteId": "cne_057",
+    "strength": "hard",
+    "reason": "「风与自然现象（Unit 10 Wind）」的学习以「城市场所与问路（Unit 9 Around the city）」为基础。"
+  },
+  {
+    "topicId": "cne_058",
+    "prerequisiteId": "cne_053",
+    "strength": "soft",
+    "reason": "「风与自然现象（Unit 10 Wind）」的学习以「朋友相处（Unit 5 Friends）」为基础。"
+  },
+  {
+    "topicId": "cne_059",
+    "prerequisiteId": "cne_058",
+    "strength": "hard",
+    "reason": "「水与用途（Unit 11 Water）」的学习以「风与自然现象（Unit 10 Wind）」为基础。"
+  },
+  {
+    "topicId": "cne_060",
+    "prerequisiteId": "cne_059",
+    "strength": "hard",
+    "reason": "「火与安全（Unit 12 Fire）」的学习以「水与用途（Unit 11 Water）」为基础。"
+  },
+  {
+    "topicId": "cne_061",
+    "prerequisiteId": "cne_060",
+    "strength": "hard",
+    "reason": "「整理与物主代词（Unit 1 Tidy up!）」的学习以「火与安全（Unit 12 Fire）」为基础。"
+  },
+  {
+    "topicId": "cne_061",
+    "prerequisiteId": "cne_057",
+    "strength": "soft",
+    "reason": "「整理与物主代词（Unit 1 Tidy up!）」的学习以「城市场所与问路（Unit 9 Around the city）」为基础。"
+  },
+  {
+    "topicId": "cne_062",
+    "prerequisiteId": "cne_061",
+    "strength": "hard",
+    "reason": "「新家与房间（Unit 2 Our new home）」的学习以「整理与物主代词（Unit 1 Tidy up!）」为基础。"
+  },
+  {
+    "topicId": "cne_063",
+    "prerequisiteId": "cne_062",
+    "strength": "hard",
+    "reason": "「未来生活（Unit 3 In the future）」的学习以「新家与房间（Unit 2 Our new home）」为基础。"
+  },
+  {
+    "topicId": "cne_063",
+    "prerequisiteId": "cne_060",
+    "strength": "soft",
+    "reason": "「未来生活（Unit 3 In the future）」的学习以「火与安全（Unit 12 Fire）」为基础。"
+  },
+  {
+    "topicId": "cne_064",
+    "prerequisiteId": "cne_063",
+    "strength": "hard",
+    "reason": "「阅读与书籍（Unit 4 Reading is fun）」的学习以「未来生活（Unit 3 In the future）」为基础。"
+  },
+  {
+    "topicId": "cne_065",
+    "prerequisiteId": "cne_064",
+    "strength": "hard",
+    "reason": "「周末活动（Unit 5 At the weekend）」的学习以「阅读与书籍（Unit 4 Reading is fun）」为基础。"
+  },
+  {
+    "topicId": "cne_065",
+    "prerequisiteId": "cne_056",
+    "strength": "soft",
+    "reason": "「周末活动（Unit 5 At the weekend）」的学习以「郊游与野餐（Unit 8 An outing）」为基础。"
+  },
+  {
+    "topicId": "cne_066",
+    "prerequisiteId": "cne_065",
+    "strength": "hard",
+    "reason": "「假期与计划（Unit 6 Holidays）」的学习以「周末活动（Unit 5 At the weekend）」为基础。"
+  },
+  {
+    "topicId": "cne_067",
+    "prerequisiteId": "cne_066",
+    "strength": "hard",
+    "reason": "「学校开放日（Unit 7 Open Day）」的学习以「假期与计划（Unit 6 Holidays）」为基础。"
+  },
+  {
+    "topicId": "cne_068",
+    "prerequisiteId": "cne_067",
+    "strength": "hard",
+    "reason": "「买衣服与价格（Unit 8 Buying clothes）」的学习以「学校开放日（Unit 7 Open Day）」为基础。"
+  },
+  {
+    "topicId": "cne_068",
+    "prerequisiteId": "cne_062",
+    "strength": "soft",
+    "reason": "「买衣服与价格（Unit 8 Buying clothes）」的学习以「新家与房间（Unit 2 Our new home）」为基础。"
+  },
+  {
+    "topicId": "cne_069",
+    "prerequisiteId": "cne_068",
+    "strength": "hard",
+    "reason": "「看病与身体不适（Unit 9 Seeing the Doctor）」的学习以「买衣服与价格（Unit 8 Buying clothes）」为基础。"
+  },
+  {
+    "topicId": "cne_069",
+    "prerequisiteId": "cne_067",
+    "strength": "soft",
+    "reason": "「看病与身体不适（Unit 9 Seeing the Doctor）」的学习以「学校开放日（Unit 7 Open Day）」为基础。"
+  },
+  {
+    "topicId": "cne_070",
+    "prerequisiteId": "cne_069",
+    "strength": "hard",
+    "reason": "「伟大发明（Unit 10 Great inventions）」的学习以「看病与身体不适（Unit 9 Seeing the Doctor）」为基础。"
+  },
+  {
+    "topicId": "cne_070",
+    "prerequisiteId": "cne_064",
+    "strength": "soft",
+    "reason": "「伟大发明（Unit 10 Great inventions）」的学习以「阅读与书籍（Unit 4 Reading is fun）」为基础。"
+  },
+  {
+    "topicId": "cne_071",
+    "prerequisiteId": "cne_070",
+    "strength": "hard",
+    "reason": "「中国传统节日（Unit 11 Chinese festivals）」的学习以「伟大发明（Unit 10 Great inventions）」为基础。"
+  },
+  {
+    "topicId": "cne_072",
+    "prerequisiteId": "cne_071",
+    "strength": "hard",
+    "reason": "「故事与寓意（Unit 12 The giant's garden）」的学习以「中国传统节日（Unit 11 Chinese festivals）」为基础。"
+  },
+  {
+    "topicId": "cne_073",
+    "prerequisiteId": "cne_072",
+    "strength": "hard",
+    "reason": "「成长与变化（Unit 1 Growing up）」的学习以「故事与寓意（Unit 12 The giant's garden）」为基础。"
+  },
+  {
+    "topicId": "cne_073",
+    "prerequisiteId": "cne_068",
+    "strength": "soft",
+    "reason": "「成长与变化（Unit 1 Growing up）」的学习以「买衣服与价格（Unit 8 Buying clothes）」为基础。"
+  },
+  {
+    "topicId": "cne_074",
+    "prerequisiteId": "cne_073",
+    "strength": "hard",
+    "reason": "「假期经历与一般过去时（Unit 2 My summer holiday）」的学习以「成长与变化（Unit 1 Growing up）」为基础。"
+  },
+  {
+    "topicId": "cne_075",
+    "prerequisiteId": "cne_074",
+    "strength": "hard",
+    "reason": "「健康习惯（Unit 3 Healthy or unhealthy?）」的学习以「假期经历与一般过去时（Unit 2 My summer holiday）」为基础。"
+  },
+  {
+    "topicId": "cne_076",
+    "prerequisiteId": "cne_075",
+    "strength": "hard",
+    "reason": "「邻居与社区（Unit 4 Our neighbours）」的学习以「健康习惯（Unit 3 Healthy or unhealthy?）」为基础。"
+  },
+  {
+    "topicId": "cne_076",
+    "prerequisiteId": "cne_069",
+    "strength": "soft",
+    "reason": "「邻居与社区（Unit 4 Our neighbours）」的学习以「看病与身体不适（Unit 9 Seeing the Doctor）」为基础。"
+  },
+  {
+    "topicId": "cne_077",
+    "prerequisiteId": "cne_076",
+    "strength": "hard",
+    "reason": "「濒危动物（Unit 5 Animals in danger）」的学习以「邻居与社区（Unit 4 Our neighbours）」为基础。"
+  },
+  {
+    "topicId": "cne_077",
+    "prerequisiteId": "cne_072",
+    "strength": "soft",
+    "reason": "「濒危动物（Unit 5 Animals in danger）」的学习以「故事与寓意（Unit 12 The giant's garden）」为基础。"
+  },
+  {
+    "topicId": "cne_078",
+    "prerequisiteId": "cne_077",
+    "strength": "hard",
+    "reason": "「网友与网络交流（Unit 6 E-friends）」的学习以「濒危动物（Unit 5 Animals in danger）」为基础。"
+  },
+  {
+    "topicId": "cne_079",
+    "prerequisiteId": "cne_078",
+    "strength": "hard",
+    "reason": "「电影（Unit 7 Seeing a film）」的学习以「网友与网络交流（Unit 6 E-friends）」为基础。"
+  },
+  {
+    "topicId": "cne_079",
+    "prerequisiteId": "cne_076",
+    "strength": "soft",
+    "reason": "「电影（Unit 7 Seeing a film）」的学习以「邻居与社区（Unit 4 Our neighbours）」为基础。"
+  },
+  {
+    "topicId": "cne_080",
+    "prerequisiteId": "cne_079",
+    "strength": "hard",
+    "reason": "「参观博物馆（Unit 8 Visiting museums）」的学习以「电影（Unit 7 Seeing a film）」为基础。"
+  },
+  {
+    "topicId": "cne_080",
+    "prerequisiteId": "cne_078",
+    "strength": "soft",
+    "reason": "「参观博物馆（Unit 8 Visiting museums）」的学习以「网友与网络交流（Unit 6 E-friends）」为基础。"
+  },
+  {
+    "topicId": "cne_081",
+    "prerequisiteId": "cne_080",
+    "strength": "hard",
+    "reason": "「世界名城（Unit 9 Great cities of the world）」的学习以「参观博物馆（Unit 8 Visiting museums）」为基础。"
+  },
+  {
+    "topicId": "cne_082",
+    "prerequisiteId": "cne_081",
+    "strength": "hard",
+    "reason": "「空气与污染（Unit 10 Air）」的学习以「世界名城（Unit 9 Great cities of the world）」为基础。"
+  },
+  {
+    "topicId": "cne_083",
+    "prerequisiteId": "cne_082",
+    "strength": "hard",
+    "reason": "「树与作用（Unit 11 Trees）」的学习以「空气与污染（Unit 10 Air）」为基础。"
+  },
+  {
+    "topicId": "cne_084",
+    "prerequisiteId": "cne_083",
+    "strength": "hard",
+    "reason": "「地球与环保（Unit 12 The Earth）」的学习以「树与作用（Unit 11 Trees）」为基础。"
+  },
+  {
+    "topicId": "cne_085",
+    "prerequisiteId": "cne_084",
+    "strength": "hard",
+    "reason": "「人际关系与共同点（Unit 1 You and me）」的学习以「地球与环保（Unit 12 The Earth）」为基础。"
+  },
+  {
+    "topicId": "cne_085",
+    "prerequisiteId": "cne_079",
+    "strength": "soft",
+    "reason": "「人际关系与共同点（Unit 1 You and me）」的学习以「电影（Unit 7 Seeing a film）」为基础。"
+  },
+  {
+    "topicId": "cne_086",
+    "prerequisiteId": "cne_085",
+    "strength": "hard",
+    "reason": "「生活的变化（Unit 2 Changes in our lives）」的学习以「人际关系与共同点（Unit 1 You and me）」为基础。"
+  },
+  {
+    "topicId": "cne_086",
+    "prerequisiteId": "cne_075",
+    "strength": "soft",
+    "reason": "「生活的变化（Unit 2 Changes in our lives）」的学习以「健康习惯（Unit 3 Healthy or unhealthy?）」为基础。"
+  },
+  {
+    "topicId": "cne_087",
+    "prerequisiteId": "cne_086",
+    "strength": "hard",
+    "reason": "「未来学校（Unit 3 Our school in the future）」的学习以「生活的变化（Unit 2 Changes in our lives）」为基础。"
+  },
+  {
+    "topicId": "cne_087",
+    "prerequisiteId": "cne_084",
+    "strength": "soft",
+    "reason": "「未来学校（Unit 3 Our school in the future）」的学习以「地球与环保（Unit 12 The Earth）」为基础。"
+  },
+  {
+    "topicId": "cne_088",
+    "prerequisiteId": "cne_087",
+    "strength": "hard",
+    "reason": "「艺术与绘画（Unit 4 Art）」的学习以「未来学校（Unit 3 Our school in the future）」为基础。"
+  },
+  {
+    "topicId": "cne_088",
+    "prerequisiteId": "cne_055",
+    "strength": "soft",
+    "reason": "「艺术与绘画（Unit 4 Art）」的学习以「海滩活动（Unit 7 At the beach）」为基础。"
+  },
+  {
+    "topicId": "cne_089",
+    "prerequisiteId": "cne_088",
+    "strength": "hard",
+    "reason": "「手工制作（Unit 5 Crafts）」的学习以「艺术与绘画（Unit 4 Art）」为基础。"
+  },
+  {
+    "topicId": "cne_090",
+    "prerequisiteId": "cne_089",
+    "strength": "hard",
+    "reason": "「体育课（Unit 6 PE lessons）」的学习以「手工制作（Unit 5 Crafts）」为基础。"
+  },
+  {
+    "topicId": "cne_090",
+    "prerequisiteId": "cne_085",
+    "strength": "soft",
+    "reason": "「体育课（Unit 6 PE lessons）」的学习以「人际关系与共同点（Unit 1 You and me）」为基础。"
+  },
+  {
+    "topicId": "cne_091",
+    "prerequisiteId": "cne_090",
+    "strength": "hard",
+    "reason": "「帮助他人（Unit 7 Helping others）」的学习以「体育课（Unit 6 PE lessons）」为基础。"
+  },
+  {
+    "topicId": "cne_092",
+    "prerequisiteId": "cne_091",
+    "strength": "hard",
+    "reason": "「标志与规则（Unit 8 Reading signs）」的学习以「帮助他人（Unit 7 Helping others）」为基础。"
+  },
+  {
+    "topicId": "cne_092",
+    "prerequisiteId": "cne_087",
+    "strength": "soft",
+    "reason": "「标志与规则（Unit 8 Reading signs）」的学习以「未来学校（Unit 3 Our school in the future）」为基础。"
+  },
+  {
+    "topicId": "cne_093",
+    "prerequisiteId": "cne_092",
+    "strength": "hard",
+    "reason": "「废物利用（Unit 9 Reusing things）」的学习以「标志与规则（Unit 8 Reading signs）」为基础。"
+  },
+  {
+    "topicId": "cne_094",
+    "prerequisiteId": "cne_093",
+    "strength": "hard",
+    "reason": "「故事书与阅读（Unit 10 Great storybooks）」的学习以「废物利用（Unit 9 Reusing things）」为基础。"
+  },
+  {
+    "topicId": "cne_095",
+    "prerequisiteId": "cne_094",
+    "strength": "hard",
+    "reason": "「西方节日（Unit 11 Western festivals）」的学习以「故事书与阅读（Unit 10 Great storybooks）」为基础。"
+  },
+  {
+    "topicId": "cne_096",
+    "prerequisiteId": "cne_095",
+    "strength": "hard",
+    "reason": "「故事与寓意（Unit 12 The five peas）」的学习以「西方节日（Unit 11 Western festivals）」为基础。"
+  },
+  {
+    "topicId": "cne_097",
+    "prerequisiteId": "cne_096",
+    "strength": "hard",
+    "reason": "「交友与自我介绍（Unit 1 Making friends）」的学习以「故事与寓意（Unit 12 The five peas）」为基础。"
+  },
+  {
+    "topicId": "cne_097",
+    "prerequisiteId": "cne_091",
+    "strength": "soft",
+    "reason": "「交友与自我介绍（Unit 1 Making friends）」的学习以「帮助他人（Unit 7 Helping others）」为基础。"
+  },
+  {
+    "topicId": "cne_098",
+    "prerequisiteId": "cne_097",
+    "strength": "hard",
+    "reason": "「日常生活与一般现在时（Unit 2 Daily life）」的学习以「交友与自我介绍（Unit 1 Making friends）」为基础。"
+  },
+  {
+    "topicId": "cne_098",
+    "prerequisiteId": "cne_086",
+    "strength": "soft",
+    "reason": "「日常生活与一般现在时（Unit 2 Daily life）」的学习以「生活的变化（Unit 2 Changes in our lives）」为基础。"
+  },
+  {
+    "topicId": "cne_099",
+    "prerequisiteId": "cne_098",
+    "strength": "hard",
+    "reason": "「地球与环境（Unit 3 The earth）」的学习以「日常生活与一般现在时（Unit 2 Daily life）」为基础。"
+  },
+  {
+    "topicId": "cne_099",
+    "prerequisiteId": "cne_089",
+    "strength": "soft",
+    "reason": "「地球与环境（Unit 3 The earth）」的学习以「手工制作（Unit 5 Crafts）」为基础。"
+  },
+  {
+    "topicId": "cne_100",
+    "prerequisiteId": "cne_099",
+    "strength": "hard",
+    "reason": "「季节与天气（Unit 4 Seasons）」的学习以「地球与环境（Unit 3 The earth）」为基础。"
+  },
+  {
+    "topicId": "cne_100",
+    "prerequisiteId": "cne_098",
+    "strength": "soft",
+    "reason": "「季节与天气（Unit 4 Seasons）」的学习以「日常生活与一般现在时（Unit 2 Daily life）」为基础。"
+  },
+  {
+    "topicId": "cne_101",
+    "prerequisiteId": "cne_100",
+    "strength": "hard",
+    "reason": "「太空旅行（Unit 5 Visiting the moon）」的学习以「季节与天气（Unit 4 Seasons）」为基础。"
+  },
+  {
+    "topicId": "cne_101",
+    "prerequisiteId": "cne_096",
+    "strength": "soft",
+    "reason": "「太空旅行（Unit 5 Visiting the moon）」的学习以「故事与寓意（Unit 12 The five peas）」为基础。"
+  },
+  {
+    "topicId": "cne_102",
+    "prerequisiteId": "cne_101",
+    "strength": "hard",
+    "reason": "「亚洲旅行（Unit 6 Travelling around Asia）」的学习以「太空旅行（Unit 5 Visiting the moon）」为基础。"
+  },
+  {
+    "topicId": "cne_102",
+    "prerequisiteId": "cne_099",
+    "strength": "soft",
+    "reason": "「亚洲旅行（Unit 6 Travelling around Asia）」的学习以「地球与环境（Unit 3 The earth）」为基础。"
+  },
+  {
+    "topicId": "cne_103",
+    "prerequisiteId": "cne_102",
+    "strength": "hard",
+    "reason": "「学校社团（Unit 7 School clubs）」的学习以「亚洲旅行（Unit 6 Travelling around Asia）」为基础。"
+  },
+  {
+    "topicId": "cne_103",
+    "prerequisiteId": "cne_097",
+    "strength": "soft",
+    "reason": "「学校社团（Unit 7 School clubs）」的学习以「交友与自我介绍（Unit 1 Making friends）」为基础。"
+  },
+  {
+    "topicId": "cne_104",
+    "prerequisiteId": "cne_103",
+    "strength": "hard",
+    "reason": "「收藏与爱好（Unit 8 Collecting things）」的学习以「学校社团（Unit 7 School clubs）」为基础。"
+  },
+  {
+    "topicId": "cne_104",
+    "prerequisiteId": "cne_102",
+    "strength": "soft",
+    "reason": "「收藏与爱好（Unit 8 Collecting things）」的学习以「亚洲旅行（Unit 6 Travelling around Asia）」为基础。"
+  },
+  {
+    "topicId": "cne_105",
+    "prerequisiteId": "cne_104",
+    "strength": "hard",
+    "reason": "「身边的人（Unit 1 People around us）」的学习以「收藏与爱好（Unit 8 Collecting things）」为基础。"
+  },
+  {
+    "topicId": "cne_105",
+    "prerequisiteId": "cne_101",
+    "strength": "soft",
+    "reason": "「身边的人（Unit 1 People around us）」的学习以「太空旅行（Unit 5 Visiting the moon）」为基础。"
+  },
+  {
+    "topicId": "cne_106",
+    "prerequisiteId": "cne_105",
+    "strength": "hard",
+    "reason": "「世界旅行（Unit 2 Travelling around the world）」的学习以「身边的人（Unit 1 People around us）」为基础。"
+  },
+  {
+    "topicId": "cne_106",
+    "prerequisiteId": "cne_104",
+    "strength": "soft",
+    "reason": "「世界旅行（Unit 2 Travelling around the world）」的学习以「收藏与爱好（Unit 8 Collecting things）」为基础。"
+  },
+  {
+    "topicId": "cne_107",
+    "prerequisiteId": "cne_106",
+    "strength": "hard",
+    "reason": "「动物与宠物（Unit 3 Our animal friends）」的学习以「世界旅行（Unit 2 Travelling around the world）」为基础。"
+  },
+  {
+    "topicId": "cne_108",
+    "prerequisiteId": "cne_107",
+    "strength": "hard",
+    "reason": "「树木与环保（Unit 4 Save the trees）」的学习以「动物与宠物（Unit 3 Our animal friends）」为基础。"
+  },
+  {
+    "topicId": "cne_108",
+    "prerequisiteId": "cne_105",
+    "strength": "soft",
+    "reason": "「树木与环保（Unit 4 Save the trees）」的学习以「身边的人（Unit 1 People around us）」为基础。"
+  },
+  {
+    "topicId": "cne_109",
+    "prerequisiteId": "cne_108",
+    "strength": "hard",
+    "reason": "「水资源（Unit 5 Water）」的学习以「树木与环保（Unit 4 Save the trees）」为基础。"
+  },
+  {
+    "topicId": "cne_109",
+    "prerequisiteId": "cne_107",
+    "strength": "soft",
+    "reason": "「水资源（Unit 5 Water）」的学习以「动物与宠物（Unit 3 Our animal friends）」为基础。"
+  },
+  {
+    "topicId": "cne_110",
+    "prerequisiteId": "cne_109",
+    "strength": "hard",
+    "reason": "「电与用电安全（Unit 6 Electricity）」的学习以「水资源（Unit 5 Water）」为基础。"
+  },
+  {
+    "topicId": "cne_111",
+    "prerequisiteId": "cne_110",
+    "strength": "hard",
+    "reason": "「诗歌（Unit 7 Poems）」的学习以「电与用电安全（Unit 6 Electricity）」为基础。"
+  },
+  {
+    "topicId": "cne_111",
+    "prerequisiteId": "cne_108",
+    "strength": "soft",
+    "reason": "「诗歌（Unit 7 Poems）」的学习以「树木与环保（Unit 4 Save the trees）」为基础。"
+  },
+  {
+    "topicId": "cne_112",
+    "prerequisiteId": "cne_111",
+    "strength": "hard",
+    "reason": "「从爱好到职业（Unit 8 From hobby to career）」的学习以「诗歌（Unit 7 Poems）」为基础。"
+  },
+  {
+    "topicId": "cne_113",
+    "prerequisiteId": "cne_112",
+    "strength": "hard",
+    "reason": "「百科全书与查阅（Unit 1 Encyclopaedias）」的学习以「从爱好到职业（Unit 8 From hobby to career）」为基础。"
+  },
+  {
+    "topicId": "cne_113",
+    "prerequisiteId": "cne_110",
+    "strength": "soft",
+    "reason": "「百科全书与查阅（Unit 1 Encyclopaedias）」的学习以「电与用电安全（Unit 6 Electricity）」为基础。"
+  },
+  {
+    "topicId": "cne_114",
+    "prerequisiteId": "cne_113",
+    "strength": "hard",
+    "reason": "「数字与计算（Unit 2 Numbers）」的学习以「百科全书与查阅（Unit 1 Encyclopaedias）」为基础。"
+  },
+  {
+    "topicId": "cne_115",
+    "prerequisiteId": "cne_114",
+    "strength": "hard",
+    "reason": "「电脑与网络（Unit 3 Computers）」的学习以「数字与计算（Unit 2 Numbers）」为基础。"
+  },
+  {
+    "topicId": "cne_116",
+    "prerequisiteId": "cne_115",
+    "strength": "hard",
+    "reason": "「发明与创造（Unit 4 Inventions）」的学习以「电脑与网络（Unit 3 Computers）」为基础。"
+  },
+  {
+    "topicId": "cne_116",
+    "prerequisiteId": "cne_112",
+    "strength": "soft",
+    "reason": "「发明与创造（Unit 4 Inventions）」的学习以「从爱好到职业（Unit 8 From hobby to career）」为基础。"
+  },
+  {
+    "topicId": "cne_117",
+    "prerequisiteId": "cne_116",
+    "strength": "hard",
+    "reason": "「教育交流（Unit 5 Educational exchanges）」的学习以「发明与创造（Unit 4 Inventions）」为基础。"
+  },
+  {
+    "topicId": "cne_118",
+    "prerequisiteId": "cne_117",
+    "strength": "hard",
+    "reason": "「古代故事（Unit 6 Ancient stories）」的学习以「教育交流（Unit 5 Educational exchanges）」为基础。"
+  },
+  {
+    "topicId": "cne_119",
+    "prerequisiteId": "cne_118",
+    "strength": "hard",
+    "reason": "「记忆与记忆方法（Unit 7 Memory）」的学习以「古代故事（Unit 6 Ancient stories）」为基础。"
+  },
+  {
+    "topicId": "cne_120",
+    "prerequisiteId": "cne_119",
+    "strength": "hard",
+    "reason": "「英语周与活动（Unit 8 English week）」的学习以「记忆与记忆方法（Unit 7 Memory）」为基础。"
+  },
+  {
+    "topicId": "cne_120",
+    "prerequisiteId": "cne_103",
+    "strength": "soft",
+    "reason": "「英语周与活动（Unit 8 English week）」的学习以「学校社团（Unit 7 School clubs）」为基础。"
+  },
+  {
+    "topicId": "cne_121",
+    "prerequisiteId": "cne_120",
+    "strength": "hard",
+    "reason": "「帮助有需要的人（Unit 1 Helping those in need）」的学习以「英语周与活动（Unit 8 English week）」为基础。"
+  },
+  {
+    "topicId": "cne_122",
+    "prerequisiteId": "cne_121",
+    "strength": "hard",
+    "reason": "「肢体语言（Unit 2 Body Language）」的学习以「帮助有需要的人（Unit 1 Helping those in need）」为基础。"
+  },
+  {
+    "topicId": "cne_123",
+    "prerequisiteId": "cne_122",
+    "strength": "hard",
+    "reason": "「传统技艺（Unit 3 Traditional skills）」的学习以「肢体语言（Unit 2 Body Language）」为基础。"
+  },
+  {
+    "topicId": "cne_123",
+    "prerequisiteId": "cne_119",
+    "strength": "soft",
+    "reason": "「传统技艺（Unit 3 Traditional skills）」的学习以「记忆与记忆方法（Unit 7 Memory）」为基础。"
+  },
+  {
+    "topicId": "cne_124",
+    "prerequisiteId": "cne_123",
+    "strength": "hard",
+    "reason": "「卡通与连环画（Unit 4 Cartoons and comic strips）」的学习以「传统技艺（Unit 3 Traditional skills）」为基础。"
+  },
+  {
+    "topicId": "cne_125",
+    "prerequisiteId": "cne_124",
+    "strength": "hard",
+    "reason": "「濒危动物保护（Unit 5 Save the endangered animals）」的学习以「卡通与连环画（Unit 4 Cartoons and comic strips）」为基础。"
+  },
+  {
+    "topicId": "cne_126",
+    "prerequisiteId": "cne_125",
+    "strength": "hard",
+    "reason": "「宠物与责任（Unit 6 Pets）」的学习以「濒危动物保护（Unit 5 Save the endangered animals）」为基础。"
+  },
+  {
+    "topicId": "cne_126",
+    "prerequisiteId": "cne_115",
+    "strength": "soft",
+    "reason": "「宠物与责任（Unit 6 Pets）」的学习以「电脑与网络（Unit 3 Computers）」为基础。"
+  },
+  {
+    "topicId": "cne_127",
+    "prerequisiteId": "cne_126",
+    "strength": "hard",
+    "reason": "「未知世界（Unit 7 The unknown world）」的学习以「宠物与责任（Unit 6 Pets）」为基础。"
+  },
+  {
+    "topicId": "cne_128",
+    "prerequisiteId": "cne_127",
+    "strength": "hard",
+    "reason": "「历史上的智者（Unit 1 Wise men in history）」的学习以「未知世界（Unit 7 The unknown world）」为基础。"
+  },
+  {
+    "topicId": "cne_129",
+    "prerequisiteId": "cne_128",
+    "strength": "hard",
+    "reason": "「伟大头脑与科学发现（Unit 2 Great minds）」的学习以「历史上的智者（Unit 1 Wise men in history）」为基础。"
+  },
+  {
+    "topicId": "cne_129",
+    "prerequisiteId": "cne_125",
+    "strength": "soft",
+    "reason": "「伟大头脑与科学发现（Unit 2 Great minds）」的学习以「濒危动物保护（Unit 5 Save the endangered animals）」为基础。"
+  },
+  {
+    "topicId": "cne_130",
+    "prerequisiteId": "cne_129",
+    "strength": "hard",
+    "reason": "「家庭生活与代际（Unit 3 Family life）」的学习以「伟大头脑与科学发现（Unit 2 Great minds）」为基础。"
+  },
+  {
+    "topicId": "cne_130",
+    "prerequisiteId": "cne_122",
+    "strength": "soft",
+    "reason": "「家庭生活与代际（Unit 3 Family life）」的学习以「肢体语言（Unit 2 Body Language）」为基础。"
+  },
+  {
+    "topicId": "cne_131",
+    "prerequisiteId": "cne_130",
+    "strength": "hard",
+    "reason": "「问题与建议（Unit 4 Problems and advice）」的学习以「家庭生活与代际（Unit 3 Family life）」为基础。"
+  },
+  {
+    "topicId": "cne_131",
+    "prerequisiteId": "cne_100",
+    "strength": "soft",
+    "reason": "「问题与建议（Unit 4 Problems and advice）」的学习以「季节与天气（Unit 4 Seasons）」为基础。"
+  },
+  {
+    "topicId": "cne_132",
+    "prerequisiteId": "cne_131",
+    "strength": "hard",
+    "reason": "「行动与志愿活动（Unit 5 Action!）」的学习以「问题与建议（Unit 4 Problems and advice）」为基础。"
+  },
+  {
+    "topicId": "cne_132",
+    "prerequisiteId": "cne_130",
+    "strength": "soft",
+    "reason": "「行动与志愿活动（Unit 5 Action!）」的学习以「家庭生活与代际（Unit 3 Family life）」为基础。"
+  },
+  {
+    "topicId": "cne_133",
+    "prerequisiteId": "cne_132",
+    "strength": "hard",
+    "reason": "「健康饮食（Unit 6 Healthy diet）」的学习以「行动与志愿活动（Unit 5 Action!）」为基础。"
+  },
+  {
+    "topicId": "cne_133",
+    "prerequisiteId": "cne_128",
+    "strength": "soft",
+    "reason": "「健康饮食（Unit 6 Healthy diet）」的学习以「历史上的智者（Unit 1 Wise men in history）」为基础。"
+  },
+  {
+    "topicId": "cne_134",
+    "prerequisiteId": "cne_133",
+    "strength": "hard",
+    "reason": "「小说阅读（Unit 7 The Adventures of Tom Sawyer）」的学习以「健康饮食（Unit 6 Healthy diet）」为基础。"
+  },
+  {
+    "topicId": "cne_135",
+    "prerequisiteId": "cne_134",
+    "strength": "hard",
+    "reason": "「伟大探索与航行（Unit 1 Great explorations）」的学习以「小说阅读（Unit 7 The Adventures of Tom Sawyer）」为基础。"
+  },
+  {
+    "topicId": "cne_135",
+    "prerequisiteId": "cne_129",
+    "strength": "soft",
+    "reason": "「伟大探索与航行（Unit 1 Great explorations）」的学习以「伟大头脑与科学发现（Unit 2 Great minds）」为基础。"
+  },
+  {
+    "topicId": "cne_136",
+    "prerequisiteId": "cne_135",
+    "strength": "hard",
+    "reason": "「文化冲击（Unit 2 Culture shock）」的学习以「伟大探索与航行（Unit 1 Great explorations）」为基础。"
+  },
+  {
+    "topicId": "cne_137",
+    "prerequisiteId": "cne_136",
+    "strength": "hard",
+    "reason": "「环境问题与保护（Unit 3 The environment）」的学习以「文化冲击（Unit 2 Culture shock）」为基础。"
+  },
+  {
+    "topicId": "cne_138",
+    "prerequisiteId": "cne_137",
+    "strength": "hard",
+    "reason": "「自然灾害（Unit 4 Natural disasters）」的学习以「环境问题与保护（Unit 3 The environment）」为基础。"
+  },
+  {
+    "topicId": "cne_139",
+    "prerequisiteId": "cne_138",
+    "strength": "hard",
+    "reason": "「体育与竞技（Unit 5 Sport）」的学习以「自然灾害（Unit 4 Natural disasters）」为基础。"
+  },
+  {
+    "topicId": "cne_139",
+    "prerequisiteId": "cne_132",
+    "strength": "soft",
+    "reason": "「体育与竞技（Unit 5 Sport）」的学习以「行动与志愿活动（Unit 5 Action!）」为基础。"
+  },
+  {
+    "topicId": "cne_140",
+    "prerequisiteId": "cne_139",
+    "strength": "hard",
+    "reason": "「健康与压力管理（Unit 6 Caring for your health）」的学习以「体育与竞技（Unit 5 Sport）」为基础。"
+  },
+  {
+    "topicId": "cne_140",
+    "prerequisiteId": "cne_134",
+    "strength": "soft",
+    "reason": "「健康与压力管理（Unit 6 Caring for your health）」的学习以「小说阅读（Unit 7 The Adventures of Tom Sawyer）」为基础。"
+  },
+  {
+    "topicId": "cne_141",
+    "prerequisiteId": "cne_140",
+    "strength": "hard",
+    "reason": "「认识世界与高中英语起步（Unit 1 Our world）」的学习以「健康与压力管理（Unit 6 Caring for your health）」为基础。"
+  },
+  {
+    "topicId": "cne_142",
+    "prerequisiteId": "cne_141",
+    "strength": "hard",
+    "reason": "「地点描写与定语从句（Unit 2 Places）」的学习以「认识世界与高中英语起步（Unit 1 Our world）」为基础。"
+  },
+  {
+    "topicId": "cne_142",
+    "prerequisiteId": "cne_131",
+    "strength": "soft",
+    "reason": "「地点描写与定语从句（Unit 2 Places）」的学习以「问题与建议（Unit 4 Problems and advice）」为基础。"
+  },
+  {
+    "topicId": "cne_143",
+    "prerequisiteId": "cne_142",
+    "strength": "hard",
+    "reason": "「选择与一般时态（Unit 3 Choices）」的学习以「地点描写与定语从句（Unit 2 Places）」为基础。"
+  },
+  {
+    "topicId": "cne_144",
+    "prerequisiteId": "cne_143",
+    "strength": "hard",
+    "reason": "「个人空间与书面表达（Unit 4 My space）」的学习以「选择与一般时态（Unit 3 Choices）」为基础。"
+  },
+  {
+    "topicId": "cne_144",
+    "prerequisiteId": "cne_138",
+    "strength": "soft",
+    "reason": "「个人空间与书面表达（Unit 4 My space）」的学习以「自然灾害（Unit 4 Natural disasters）」为基础。"
+  },
+  {
+    "topicId": "cne_145",
+    "prerequisiteId": "cne_144",
+    "strength": "hard",
+    "reason": "「突破极限与非谓语动词（Unit 1 No limits）」的学习以「个人空间与书面表达（Unit 4 My space）」为基础。"
+  },
+  {
+    "topicId": "cne_145",
+    "prerequisiteId": "cne_143",
+    "strength": "soft",
+    "reason": "「突破极限与非谓语动词（Unit 1 No limits）」的学习以「选择与一般时态（Unit 3 Choices）」为基础。"
+  },
+  {
+    "topicId": "cne_146",
+    "prerequisiteId": "cne_145",
+    "strength": "hard",
+    "reason": "「教育之路与阅读策略（Unit 2 Roads to education）」的学习以「突破极限与非谓语动词（Unit 1 No limits）」为基础。"
+  },
+  {
+    "topicId": "cne_146",
+    "prerequisiteId": "cne_144",
+    "strength": "soft",
+    "reason": "「教育之路与阅读策略（Unit 2 Roads to education）」的学习以「个人空间与书面表达（Unit 4 My space）」为基础。"
+  },
+  {
+    "topicId": "cne_147",
+    "prerequisiteId": "cne_146",
+    "strength": "hard",
+    "reason": "「进步、科技与被动语态（Unit 3 Progress）」的学习以「教育之路与阅读策略（Unit 2 Roads to education）」为基础。"
+  },
+  {
+    "topicId": "cne_147",
+    "prerequisiteId": "cne_145",
+    "strength": "soft",
+    "reason": "「进步、科技与被动语态（Unit 3 Progress）」的学习以「突破极限与非谓语动词（Unit 1 No limits）」为基础。"
+  },
+  {
+    "topicId": "cne_148",
+    "prerequisiteId": "cne_147",
+    "strength": "hard",
+    "reason": "「成就与省略、替代（Unit 4 Achievements）」的学习以「进步、科技与被动语态（Unit 3 Progress）」为基础。"
+  },
+  {
+    "topicId": "cne_149",
+    "prerequisiteId": "cne_148",
+    "strength": "hard",
+    "reason": "「媒体与信息素养（Unit 1 The media）」的学习以「成就与省略、替代（Unit 4 Achievements）」为基础。"
+  },
+  {
+    "topicId": "cne_149",
+    "prerequisiteId": "cne_146",
+    "strength": "soft",
+    "reason": "「媒体与信息素养（Unit 1 The media）」的学习以「教育之路与阅读策略（Unit 2 Roads to education）」为基础。"
+  },
+  {
+    "topicId": "cne_150",
+    "prerequisiteId": "cne_149",
+    "strength": "hard",
+    "reason": "「身边事物与名词性从句（Unit 2 The things around us）」的学习以「媒体与信息素养（Unit 1 The media）」为基础。"
+  },
+  {
+    "topicId": "cne_150",
+    "prerequisiteId": "cne_148",
+    "strength": "soft",
+    "reason": "「身边事物与名词性从句（Unit 2 The things around us）」的学习以「成就与省略、替代（Unit 4 Achievements）」为基础。"
+  },
+  {
+    "topicId": "cne_151",
+    "prerequisiteId": "cne_150",
+    "strength": "hard",
+    "reason": "「行为方式与情态动词（Unit 3 The way we are）」的学习以「身边事物与名词性从句（Unit 2 The things around us）」为基础。"
+  },
+  {
+    "topicId": "cne_152",
+    "prerequisiteId": "cne_151",
+    "strength": "hard",
+    "reason": "「旅行故事与叙事写作（Unit 4 Travellers' tales）」的学习以「行为方式与情态动词（Unit 3 The way we are）」为基础。"
+  },
+  {
+    "topicId": "cne_152",
+    "prerequisiteId": "cne_149",
+    "strength": "soft",
+    "reason": "「旅行故事与叙事写作（Unit 4 Travellers' tales）」的学习以「媒体与信息素养（Unit 1 The media）」为基础。"
+  },
+  {
+    "topicId": "cne_153",
+    "prerequisiteId": "cne_152",
+    "strength": "hard",
+    "reason": "「情绪与心理健康（Unit 1 Feeling good）」的学习以「旅行故事与叙事写作（Unit 4 Travellers' tales）」为基础。"
+  },
+  {
+    "topicId": "cne_153",
+    "prerequisiteId": "cne_141",
+    "strength": "soft",
+    "reason": "「情绪与心理健康（Unit 1 Feeling good）」的学习以「认识世界与高中英语起步（Unit 1 Our world）」为基础。"
+  },
+  {
+    "topicId": "cne_154",
+    "prerequisiteId": "cne_153",
+    "strength": "hard",
+    "reason": "「产生影响与议论文写作（Unit 2 Making a difference）」的学习以「情绪与心理健康（Unit 1 Feeling good）」为基础。"
+  },
+  {
+    "topicId": "cne_154",
+    "prerequisiteId": "cne_152",
+    "strength": "soft",
+    "reason": "「产生影响与议论文写作（Unit 2 Making a difference）」的学习以「旅行故事与叙事写作（Unit 4 Travellers' tales）」为基础。"
+  },
+  {
+    "topicId": "cne_155",
+    "prerequisiteId": "cne_154",
+    "strength": "hard",
+    "reason": "「代价、发展与环境（Unit 3 Paying the price）」的学习以「产生影响与议论文写作（Unit 2 Making a difference）」为基础。"
+  },
+  {
+    "topicId": "cne_155",
+    "prerequisiteId": "cne_151",
+    "strength": "soft",
+    "reason": "「代价、发展与环境（Unit 3 Paying the price）」的学习以「行为方式与情态动词（Unit 3 The way we are）」为基础。"
+  },
+  {
+    "topicId": "cne_156",
+    "prerequisiteId": "cne_155",
+    "strength": "hard",
+    "reason": "「感官与描写（Unit 4 The senses）」的学习以「代价、发展与环境（Unit 3 Paying the price）」为基础。"
+  },
+  {
+    "topicId": "cne_156",
+    "prerequisiteId": "cne_154",
+    "strength": "soft",
+    "reason": "「感官与描写（Unit 4 The senses）」的学习以「产生影响与议论文写作（Unit 2 Making a difference）」为基础。"
+  },
+  {
+    "topicId": "cne_157",
+    "prerequisiteId": "cne_156",
+    "strength": "hard",
+    "reason": "「决策与强调句（Unit 1 Decisions）」的学习以「感官与描写（Unit 4 The senses）」为基础。"
+  },
+  {
+    "topicId": "cne_157",
+    "prerequisiteId": "cne_155",
+    "strength": "soft",
+    "reason": "「决策与强调句（Unit 1 Decisions）」的学习以「代价、发展与环境（Unit 3 Paying the price）」为基础。"
+  },
+  {
+    "topicId": "cne_158",
+    "prerequisiteId": "cne_157",
+    "strength": "hard",
+    "reason": "「数字人与长难句分析（Unit 2 Digital humans）」的学习以「决策与强调句（Unit 1 Decisions）」为基础。"
+  },
+  {
+    "topicId": "cne_158",
+    "prerequisiteId": "cne_156",
+    "strength": "soft",
+    "reason": "「数字人与长难句分析（Unit 2 Digital humans）」的学习以「感官与描写（Unit 4 The senses）」为基础。"
+  },
+  {
+    "topicId": "cne_159",
+    "prerequisiteId": "cne_158",
+    "strength": "hard",
+    "reason": "「创造力与词块积累（Unit 3 Creativity）」的学习以「数字人与长难句分析（Unit 2 Digital humans）」为基础。"
+  },
+  {
+    "topicId": "cne_159",
+    "prerequisiteId": "cne_153",
+    "strength": "soft",
+    "reason": "「创造力与词块积累（Unit 3 Creativity）」的学习以「情绪与心理健康（Unit 1 Feeling good）」为基础。"
+  },
+  {
+    "topicId": "cne_160",
+    "prerequisiteId": "cne_159",
+    "strength": "hard",
+    "reason": "「灵感与写作（Unit 4 Inspiration）」的学习以「创造力与词块积累（Unit 3 Creativity）」为基础。"
+  },
+  {
+    "topicId": "cne_160",
+    "prerequisiteId": "cne_158",
+    "strength": "soft",
+    "reason": "「灵感与写作（Unit 4 Inspiration）」的学习以「数字人与长难句分析（Unit 2 Digital humans）」为基础。"
+  },
+  {
+    "topicId": "cne_161",
+    "prerequisiteId": "cne_160",
+    "strength": "hard",
+    "reason": "「全球议题与跨文化交际（Unit 1 Across the globe）」的学习以「灵感与写作（Unit 4 Inspiration）」为基础。"
+  },
+  {
+    "topicId": "cne_162",
+    "prerequisiteId": "cne_161",
+    "strength": "hard",
+    "reason": "「重要之事与倒装强调（Unit 2 Things that matter）」的学习以「全球议题与跨文化交际（Unit 1 Across the globe）」为基础。"
+  },
+  {
+    "topicId": "cne_162",
+    "prerequisiteId": "cne_157",
+    "strength": "soft",
+    "reason": "「重要之事与倒装强调（Unit 2 Things that matter）」的学习以「决策与强调句（Unit 1 Decisions）」为基础。"
+  },
+  {
+    "topicId": "cne_163",
+    "prerequisiteId": "cne_162",
+    "strength": "hard",
+    "reason": "「身心关系与词汇辨析（Unit 3 Mind and body）」的学习以「重要之事与倒装强调（Unit 2 Things that matter）」为基础。"
+  },
+  {
+    "topicId": "cne_163",
+    "prerequisiteId": "cne_159",
+    "strength": "soft",
+    "reason": "「身心关系与词汇辨析（Unit 3 Mind and body）」的学习以「创造力与词块积累（Unit 3 Creativity）」为基础。"
+  },
+  {
+    "topicId": "cne_164",
+    "prerequisiteId": "cne_163",
+    "strength": "hard",
+    "reason": "「语言与词汇的力量（Unit 4 Words）」的学习以「身心关系与词汇辨析（Unit 3 Mind and body）」为基础。"
+  },
+  {
+    "topicId": "cne_165",
+    "prerequisiteId": "cne_164",
+    "strength": "hard",
+    "reason": "「媒体与信息传播（Unit 1 The media and the message）」的学习以「语言与词汇的力量（Unit 4 Words）」为基础。"
+  },
+  {
+    "topicId": "cne_165",
+    "prerequisiteId": "cne_161",
+    "strength": "soft",
+    "reason": "「媒体与信息传播（Unit 1 The media and the message）」的学习以「全球议题与跨文化交际（Unit 1 Across the globe）」为基础。"
+  },
+  {
+    "topicId": "cne_166",
+    "prerequisiteId": "cne_165",
+    "strength": "hard",
+    "reason": "「健康长寿与复杂结构（Unit 2 Live longer, live better?）」的学习以「媒体与信息传播（Unit 1 The media and the message）」为基础。"
+  },
+  {
+    "topicId": "cne_166",
+    "prerequisiteId": "cne_162",
+    "strength": "soft",
+    "reason": "「健康长寿与复杂结构（Unit 2 Live longer, live better?）」的学习以「重要之事与倒装强调（Unit 2 Things that matter）」为基础。"
+  },
+  {
+    "topicId": "cne_167",
+    "prerequisiteId": "cne_166",
+    "strength": "hard",
+    "reason": "「食物与伦理（Unit 3 Food and ethics）」的学习以「健康长寿与复杂结构（Unit 2 Live longer, live better?）」为基础。"
+  },
+  {
+    "topicId": "cne_167",
+    "prerequisiteId": "cne_165",
+    "strength": "soft",
+    "reason": "「食物与伦理（Unit 3 Food and ethics）」的学习以「媒体与信息传播（Unit 1 The media and the message）」为基础。"
+  },
+  {
+    "topicId": "cne_168",
+    "prerequisiteId": "cne_167",
+    "strength": "hard",
+    "reason": "「技术与未来（Unit 4 Technology）」的学习以「食物与伦理（Unit 3 Food and ethics）」为基础。"
+  },
+  {
+    "topicId": "cne_230",
+    "prerequisiteId": "cne_190",
+    "strength": "soft",
+    "reason": "「期末模拟（一年级上册末卷）」的学习以「问候与自我介绍（Unit 1 Greetings）」为基础。"
+  },
+  {
+    "topicId": "cne_230",
+    "prerequisiteId": "cne_199",
+    "strength": "soft",
+    "reason": "「期末模拟（一年级上册末卷）」的学习以「数字 1—10（Unit 10 Fun numbers）」为基础。"
+  },
+  {
+    "topicId": "cne_231",
+    "prerequisiteId": "cne_200",
+    "strength": "soft",
+    "reason": "「期末模拟（一年级下册末卷）」的学习以「返校与问候（Unit 1 Back to school）」为基础。"
+  },
+  {
+    "topicId": "cne_231",
+    "prerequisiteId": "cne_209",
+    "strength": "soft",
+    "reason": "「期末模拟（一年级下册末卷）」的学习以「玩具与喜好（Unit 10 I like toys）」为基础。"
+  },
+  {
+    "topicId": "cne_232",
+    "prerequisiteId": "cne_210",
+    "strength": "soft",
+    "reason": "「期末模拟（二年级上册末卷）」的学习以「早晨的日常（Unit 1 My morning）」为基础。"
+  },
+  {
+    "topicId": "cne_232",
+    "prerequisiteId": "cne_219",
+    "strength": "soft",
+    "reason": "「期末模拟（二年级上册末卷）」的学习以「自我介绍（Unit 10 This is me）」为基础。"
+  },
+  {
+    "topicId": "cne_233",
+    "prerequisiteId": "cne_220",
+    "strength": "soft",
+    "reason": "「期末模拟（二年级下册末卷）」的学习以「假期与出游（Unit 1 Holidays）」为基础。"
+  },
+  {
+    "topicId": "cne_233",
+    "prerequisiteId": "cne_229",
+    "strength": "soft",
+    "reason": "「期末模拟（二年级下册末卷）」的学习以「睡前活动（Unit 10 Good night）」为基础。"
+  },
+  {
+    "topicId": "cne_169",
+    "prerequisiteId": "cne_001",
+    "strength": "soft",
+    "reason": "「期末模拟（三年级上册末卷）」的学习以「问候与自我介绍（Unit 1 Hello!）」为基础。"
+  },
+  {
+    "topicId": "cne_169",
+    "prerequisiteId": "cne_012",
+    "strength": "soft",
+    "reason": "「期末模拟（三年级上册末卷）」的学习以「四季与天气（Unit 12 The four seasons）」为基础。"
+  },
+  {
+    "topicId": "cne_170",
+    "prerequisiteId": "cne_013",
+    "strength": "soft",
+    "reason": "「期末模拟（三年级下册末卷）」的学习以「颜色（Unit 1 Colours）」为基础。"
+  },
+  {
+    "topicId": "cne_170",
+    "prerequisiteId": "cne_024",
+    "strength": "soft",
+    "reason": "「期末模拟（三年级下册末卷）」的学习以「故事与复述（Unit 12 Three little pigs）」为基础。"
+  },
+  {
+    "topicId": "cne_171",
+    "prerequisiteId": "cne_025",
+    "strength": "soft",
+    "reason": "「期末模拟（四年级上册末卷）」的学习以「结识新朋友（Unit 1 Meeting new people）」为基础。"
+  },
+  {
+    "topicId": "cne_171",
+    "prerequisiteId": "cne_036",
+    "strength": "soft",
+    "reason": "「期末模拟（四年级上册末卷）」的学习以「天气（Unit 12 Weather）」为基础。"
+  },
+  {
+    "topicId": "cne_172",
+    "prerequisiteId": "cne_037",
+    "strength": "soft",
+    "reason": "「期末模拟（四年级下册末卷）」的学习以「触觉与质地（Unit 1 Touch and feel）」为基础。"
+  },
+  {
+    "topicId": "cne_172",
+    "prerequisiteId": "cne_048",
+    "strength": "soft",
+    "reason": "「期末模拟（四年级下册末卷）」的学习以「故事与道理（Unit 12 The ugly duckling）」为基础。"
+  },
+  {
+    "topicId": "cne_173",
+    "prerequisiteId": "cne_049",
+    "strength": "soft",
+    "reason": "「期末模拟（五年级上册末卷）」的学习以「未来职业与理想（Unit 1 My future）」为基础。"
+  },
+  {
+    "topicId": "cne_173",
+    "prerequisiteId": "cne_060",
+    "strength": "soft",
+    "reason": "「期末模拟（五年级上册末卷）」的学习以「火与安全（Unit 12 Fire）」为基础。"
+  },
+  {
+    "topicId": "cne_174",
+    "prerequisiteId": "cne_061",
+    "strength": "soft",
+    "reason": "「期末模拟（五年级下册末卷）」的学习以「整理与物主代词（Unit 1 Tidy up!）」为基础。"
+  },
+  {
+    "topicId": "cne_174",
+    "prerequisiteId": "cne_072",
+    "strength": "soft",
+    "reason": "「期末模拟（五年级下册末卷）」的学习以「故事与寓意（Unit 12 The giant's garden）」为基础。"
+  },
+  {
+    "topicId": "cne_175",
+    "prerequisiteId": "cne_073",
+    "strength": "soft",
+    "reason": "「期末模拟（六年级上册末卷）」的学习以「成长与变化（Unit 1 Growing up）」为基础。"
+  },
+  {
+    "topicId": "cne_175",
+    "prerequisiteId": "cne_084",
+    "strength": "soft",
+    "reason": "「期末模拟（六年级上册末卷）」的学习以「地球与环保（Unit 12 The Earth）」为基础。"
+  },
+  {
+    "topicId": "cne_176",
+    "prerequisiteId": "cne_085",
+    "strength": "soft",
+    "reason": "「期末模拟（六年级下册末卷）」的学习以「人际关系与共同点（Unit 1 You and me）」为基础。"
+  },
+  {
+    "topicId": "cne_176",
+    "prerequisiteId": "cne_096",
+    "strength": "soft",
+    "reason": "「期末模拟（六年级下册末卷）」的学习以「故事与寓意（Unit 12 The five peas）」为基础。"
+  },
+  {
+    "topicId": "cne_177",
+    "prerequisiteId": "cne_097",
+    "strength": "soft",
+    "reason": "「期末模拟（七年级上册末卷）」的学习以「交友与自我介绍（Unit 1 Making friends）」为基础。"
+  },
+  {
+    "topicId": "cne_177",
+    "prerequisiteId": "cne_104",
+    "strength": "soft",
+    "reason": "「期末模拟（七年级上册末卷）」的学习以「收藏与爱好（Unit 8 Collecting things）」为基础。"
+  },
+  {
+    "topicId": "cne_178",
+    "prerequisiteId": "cne_105",
+    "strength": "soft",
+    "reason": "「期末模拟（七年级下册末卷）」的学习以「身边的人（Unit 1 People around us）」为基础。"
+  },
+  {
+    "topicId": "cne_178",
+    "prerequisiteId": "cne_112",
+    "strength": "soft",
+    "reason": "「期末模拟（七年级下册末卷）」的学习以「从爱好到职业（Unit 8 From hobby to career）」为基础。"
+  },
+  {
+    "topicId": "cne_179",
+    "prerequisiteId": "cne_113",
+    "strength": "soft",
+    "reason": "「期末模拟（八年级上册末卷）」的学习以「百科全书与查阅（Unit 1 Encyclopaedias）」为基础。"
+  },
+  {
+    "topicId": "cne_179",
+    "prerequisiteId": "cne_120",
+    "strength": "soft",
+    "reason": "「期末模拟（八年级上册末卷）」的学习以「英语周与活动（Unit 8 English week）」为基础。"
+  },
+  {
+    "topicId": "cne_180",
+    "prerequisiteId": "cne_121",
+    "strength": "soft",
+    "reason": "「期末模拟（八年级下册末卷）」的学习以「帮助有需要的人（Unit 1 Helping those in need）」为基础。"
+  },
+  {
+    "topicId": "cne_180",
+    "prerequisiteId": "cne_127",
+    "strength": "soft",
+    "reason": "「期末模拟（八年级下册末卷）」的学习以「未知世界（Unit 7 The unknown world）」为基础。"
+  },
+  {
+    "topicId": "cne_181",
+    "prerequisiteId": "cne_128",
+    "strength": "soft",
+    "reason": "「期末模拟（九年级上册末卷）」的学习以「历史上的智者（Unit 1 Wise men in history）」为基础。"
+  },
+  {
+    "topicId": "cne_181",
+    "prerequisiteId": "cne_134",
+    "strength": "soft",
+    "reason": "「期末模拟（九年级上册末卷）」的学习以「小说阅读（Unit 7 The Adventures of Tom Sawyer）」为基础。"
+  },
+  {
+    "topicId": "cne_182",
+    "prerequisiteId": "cne_135",
+    "strength": "soft",
+    "reason": "「期末模拟（九年级下册末卷）」的学习以「伟大探索与航行（Unit 1 Great explorations）」为基础。"
+  },
+  {
+    "topicId": "cne_182",
+    "prerequisiteId": "cne_140",
+    "strength": "soft",
+    "reason": "「期末模拟（九年级下册末卷）」的学习以「健康与压力管理（Unit 6 Caring for your health）」为基础。"
+  },
+  {
+    "topicId": "cne_183",
+    "prerequisiteId": "cne_141",
+    "strength": "soft",
+    "reason": "「期末模拟（必修第一册册末卷）」的学习以「认识世界与高中英语起步（Unit 1 Our world）」为基础。"
+  },
+  {
+    "topicId": "cne_183",
+    "prerequisiteId": "cne_144",
+    "strength": "soft",
+    "reason": "「期末模拟（必修第一册册末卷）」的学习以「个人空间与书面表达（Unit 4 My space）」为基础。"
+  },
+  {
+    "topicId": "cne_184",
+    "prerequisiteId": "cne_145",
+    "strength": "soft",
+    "reason": "「期末模拟（必修第二册册末卷）」的学习以「突破极限与非谓语动词（Unit 1 No limits）」为基础。"
+  },
+  {
+    "topicId": "cne_184",
+    "prerequisiteId": "cne_148",
+    "strength": "soft",
+    "reason": "「期末模拟（必修第二册册末卷）」的学习以「成就与省略、替代（Unit 4 Achievements）」为基础。"
+  },
+  {
+    "topicId": "cne_185",
+    "prerequisiteId": "cne_149",
+    "strength": "soft",
+    "reason": "「期末模拟（必修第三册册末卷）」的学习以「媒体与信息素养（Unit 1 The media）」为基础。"
+  },
+  {
+    "topicId": "cne_185",
+    "prerequisiteId": "cne_152",
+    "strength": "soft",
+    "reason": "「期末模拟（必修第三册册末卷）」的学习以「旅行故事与叙事写作（Unit 4 Travellers' tales）」为基础。"
+  },
+  {
+    "topicId": "cne_186",
+    "prerequisiteId": "cne_153",
+    "strength": "soft",
+    "reason": "「期末模拟（选择性必修第一册册末卷）」的学习以「情绪与心理健康（Unit 1 Feeling good）」为基础。"
+  },
+  {
+    "topicId": "cne_186",
+    "prerequisiteId": "cne_156",
+    "strength": "soft",
+    "reason": "「期末模拟（选择性必修第一册册末卷）」的学习以「感官与描写（Unit 4 The senses）」为基础。"
+  },
+  {
+    "topicId": "cne_187",
+    "prerequisiteId": "cne_157",
+    "strength": "soft",
+    "reason": "「期末模拟（选择性必修第二册册末卷）」的学习以「决策与强调句（Unit 1 Decisions）」为基础。"
+  },
+  {
+    "topicId": "cne_187",
+    "prerequisiteId": "cne_160",
+    "strength": "soft",
+    "reason": "「期末模拟（选择性必修第二册册末卷）」的学习以「灵感与写作（Unit 4 Inspiration）」为基础。"
+  },
+  {
+    "topicId": "cne_188",
+    "prerequisiteId": "cne_161",
+    "strength": "soft",
+    "reason": "「期末模拟（选择性必修第三册册末卷）」的学习以「全球议题与跨文化交际（Unit 1 Across the globe）」为基础。"
+  },
+  {
+    "topicId": "cne_188",
+    "prerequisiteId": "cne_164",
+    "strength": "soft",
+    "reason": "「期末模拟（选择性必修第三册册末卷）」的学习以「语言与词汇的力量（Unit 4 Words）」为基础。"
+  },
+  {
+    "topicId": "cne_189",
+    "prerequisiteId": "cne_165",
+    "strength": "soft",
+    "reason": "「期末模拟（选择性必修第四册册末卷）」的学习以「媒体与信息传播（Unit 1 The media and the message）」为基础。"
+  },
+  {
+    "topicId": "cne_189",
+    "prerequisiteId": "cne_168",
+    "strength": "soft",
+    "reason": "「期末模拟（选择性必修第四册册末卷）」的学习以「技术与未来（Unit 4 Technology）」为基础。"
+  }
+]

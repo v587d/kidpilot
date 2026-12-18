@@ -1,0 +1,39 @@
+# AGENTS.md — KidPilot
+
+**Budget: ≤800 words. On edit, relocate or condense; never exceed.**
+
+KidPilot is an external [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (dsh) plugin, not dsh core. dsh is a Cordis harness: tools, model adapters, file access, agent loop, and UI are plugins on `ctx`. Extend via documented extension points, never by editing the loop. Privacy: warn users that private data can flow to AI providers; never put credentials or unintended personal data in logs, prompts, or tool results.
+
+## Authorities (read before coding)
+
+- [Architecture and extension points](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/architecture.md)
+- [Plugin anatomy, manifest, patch layers](https://deepseekdocs.com/en/docs/learn/core/plugin-anatomy)
+- [First plugin, effects, inject](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/develop/basic/index.md)
+- [Tool contract](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/cookbook/adding-a-tool.md)
+- [dsh core AGENTS.md](https://github.com/deepseek-ai/deepseek-harness/blob/master/AGENTS.md) — wins on conflict.
+
+Import only from `@deepseek-ai/*`; bare `cordis`/`schemastery` do not resolve in dsh's load closure.
+
+## Layout
+
+`apps/dsh-plugin/src/` is the Harness plugin source. `apps/mcp-server/` is the independent MCP entry and must not depend on Harness packages. `data/@author/project/` stores dataset subsets. `tests/`, `docs/`, and `assets/` hold tests, documentation, and icons. `cordis.yml` is a gitignored overlay. Add a `dsh.bundle`/`dsh.profile` manifest only when publishing.
+
+## Rules
+
+- Function plugin: named-export `name`, `inject`, `Config`, `apply`; **no default export** (class services only). Mixing forms drops the namespace.
+- Declare `inject` before use; undeclared services are denied. Optional services use `ctx.get(name)`.
+- `Config = Schema.object({...})` (`Schema` default import from `@deepseek-ai/schemastery`). Deployment-varying values come from `cordis.yml`; no hardcoded tunables; fail loud at load.
+- Contributions are effects: `ctx.tools.register()`, `ctx.on()`, `ctx.effect()`; return disposers to the fiber, never clean up manually.
+- Tools use `defineTool()`: `execute` returns canonical JSON, not content blocks; check constraints beyond schema; expected failures throw `HarnessError` with a stable `code`; honor `exec.signal`; policy lives in `tools/*` seams.
+- Events: declaration merging with `@mode`/`@param` JSDoc; waterfall listeners must call `next()`; durable facts use session events. Model-visible means logged.
+- ESM (`"type": "module"`), `strict` + `noImplicitAny`; NodeNext relative imports end in `.js`. Document every export; state contracts, not reasoning.
+
+## Verify
+
+Node ≥22. Run `npm install`, `npm run check`, and `npm run build`. Output `apps/dsh-plugin/lib/`. Locally: `dsh web --patch ./cordis.yml`; inspect with `dsh --profile web --dump-config`.
+
+Product-visible changes need Loader-composed integration tests; `tests/index.test.ts` is a placeholder. Update snapshots for model-visible changes; test registration disposal/HMR. One fact, one home: tutorials progress by prerequisite, references by lookup, current tense only. Update README and JSDoc. Never commit secrets; keys come from env or `.env`.
+
+## Editing
+
+Keep rules self-contained; link details instead of restating them. Relocate or condense to stay within budget.

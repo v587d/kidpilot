@@ -1,0 +1,21 @@
+{
+  "id": "momoheal/studyhard",
+  "source": "https://github.com/momoheal/studyhard",
+  "license": "CC-BY-NC-4.0",
+  "status": "supplement",
+  "scope": "Independent upstream dataset, including Shanghai textbook material",
+  "quality": "AI-generated draft, not teacher-reviewed",
+  "dataRoot": "data/",
+  "files": {
+    "topics": "data/topics.json",
+    "dependencies": "data/dependencies.json",
+    "questions": "data/questions.json",
+    "standards": "data/",
+    "documentation": "docs/"
+  },
+  "notes": [
+    "Keep this dataset separate from other datasets.",
+    "Grade 1–2 English standards are marked inferred upstream.",
+    "Topic IDs use the upstream cne_001–cne_233 scheme."
+  ]
+}

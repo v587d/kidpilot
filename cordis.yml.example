@@ -1,0 +1,19 @@
+# Local development overlay. Copy to cordis.yml, then replace the paths with
+# the absolute path to your checkout. A patch does not change the profile's
+# module resolution root, so relative paths do not work here.
+#
+# Build first (`npm run build`) so apps/mcp-server/lib/index.js exists, then
+# restart dsh. The model sees the MCP tools as mcp__kidpilot__*.
+- insert:
+    - id: kidpilot
+      name: '/absolute/path/to/kidpilot/apps/dsh-plugin/src/index.ts'
+    - id: mcp-kidpilot
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: kidpilot
+        transport: stdio
+        command: node
+        args: ['/absolute/path/to/kidpilot/apps/mcp-server/lib/index.js']
+        cwd: '/absolute/path/to/kidpilot'
+        env:
+          KIDPILOT_DATA_DIR: '/absolute/path/to/kidpilot/data'
