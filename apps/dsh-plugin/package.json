@@ -1,14 +1,26 @@
 {
   "name": "@kidpilot/dsh-plugin",
   "version": "0.1.0",
-  "private": true,
   "type": "module",
   "description": "KidPilot plugin for the DeepSeek Harness.",
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "kidpilot"
+  ],
   "license": "MIT",
+  "homepage": "https://github.com/v587d/kidpilot#readme",
+  "bugs": {
+    "url": "https://github.com/v587d/kidpilot/issues"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/v587d/kidpilot.git",
     "directory": "apps/dsh-plugin"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "engines": {
     "node": ">=22"
@@ -18,23 +30,36 @@
   "exports": {
     ".": {
       "types": "./lib/index.d.ts",
-      "import": "./lib/index.js"
-    }
+      "import": "./lib/index.js",
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json"
   },
   "files": [
-    "lib"
+    "lib",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE"
   ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "prepack": "npm run build",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.2.1",
     "@deepseek-ai/dsh-tools": "0.3.0-rc.3"
   },
+  "dependencies": {
+    "@deepseek-ai/schemastery": "^3.20.1"
+  },
   "devDependencies": {
     "@deepseek-ai/cordis": "^4.2.1",
-    "@deepseek-ai/dsh-tools": "0.3.0-rc.3",
-    "@deepseek-ai/schemastery": "^3.20.1"
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.3"
   }
 }

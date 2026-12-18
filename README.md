@@ -3,6 +3,19 @@
 
 > **Scope / 数据范围：** Textbooks and curriculum standards in this project cover **only Shanghai's 5·4 system** (primary grades 1–5, junior grades 6–9); other provinces and municipalities are not included. / 本项目中的教材、课标数据仅包含**上海五四学制**，不包含其他省市；如需支持其他地区，请提 [issue](https://github.com/v587d/kidpilot/issues)。
 
+## npm packages
+
+This monorepo publishes two independent npm packages, each with its own
+version and release cadence:
+
+| Package | Source | Purpose |
+| --- | --- | --- |
+| `@kidpilot/mcp-server` | `apps/mcp-server/` | Standalone stdio MCP server with bundled datasets (`kidpilot-mcp` bin) |
+| `@kidpilot/dsh-plugin` | `apps/dsh-plugin/` | DeepSeek Harness function plugin (`kid_pilot_ping`) with bundle patch |
+
+Neither package is published to npm yet; both are configured for separate
+publication with `publishConfig.access: public`.
+
 ## Use MCP standalone (no repo clone needed)
 
 After `@kidpilot/mcp-server` is published to npm, you do **not** need to clone this repository or install the DeepSeek Harness plugin. The standalone package bundles the datasets and speaks MCP over stdio.

@@ -1,0 +1,5 @@
+# DSH bundle patch for @kidpilot/dsh-plugin.
+# Install with: dsh plugin --profile web add @kidpilot/dsh-plugin
+- insert:
+    - id: kidpilot
+      name: '@kidpilot/dsh-plugin'

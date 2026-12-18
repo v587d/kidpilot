@@ -3,7 +3,18 @@
   "version": "0.1.0",
   "type": "module",
   "description": "Standalone MCP server for KidPilot data.",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "kidpilot",
+    "education",
+    "shanghai"
+  ],
   "license": "MIT AND CC-BY-NC-4.0",
+  "homepage": "https://github.com/v587d/kidpilot#readme",
+  "bugs": {
+    "url": "https://github.com/v587d/kidpilot/issues"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/v587d/kidpilot.git",
