@@ -10,25 +10,25 @@ version and release cadence:
 
 | Package | Source | Purpose |
 | --- | --- | --- |
-| `@kidpilot/mcp-server` | `apps/mcp-server/` | Standalone stdio MCP server with bundled datasets (`kidpilot-mcp` bin) |
-| `@kidpilot/dsh-plugin` | `apps/dsh-plugin/` | DeepSeek Harness function plugin (`kid_pilot_ping`) with bundle patch |
+| `@v587d/kidpilot-mcp` | `apps/mcp-server/` | Standalone stdio MCP server with bundled datasets (`kidpilot-mcp` bin) |
+| `@v587d/kidpilot-dsh-plugin` | `apps/dsh-plugin/` | DeepSeek Harness function plugin (`kid_pilot_ping`) with bundle patch |
 
 Neither package is published to npm yet; both are configured for separate
 publication with `publishConfig.access: public`.
 
 ## Use MCP standalone (no repo clone needed)
 
-After `@kidpilot/mcp-server` is published to npm, you do **not** need to clone this repository or install the DeepSeek Harness plugin. The standalone package bundles the datasets and speaks MCP over stdio.
+After `@v587d/kidpilot-mcp` is published to npm, you do **not** need to clone this repository or install the DeepSeek Harness plugin. The standalone package bundles the datasets and speaks MCP over stdio.
 
 ```sh
 # after npm publish
-npx -y @kidpilot/mcp-server
+npx -y @v587d/kidpilot-mcp
 # or install globally
-npm install -g @kidpilot/mcp-server
+npm install -g @v587d/kidpilot-mcp
 kidpilot-mcp
 ```
 
-> 当前 `@kidpilot/mcp-server` 尚未发布到 npm。在此之前，可从源码构建后运行 `node apps/mcp-server/lib/index.js`（无需安装 DeepSeek Harness 插件），或按 [apps/mcp-server/README.md](apps/mcp-server/README.md) 配置该本地命令；发布到 npm 后上面的 `npx`/全局安装命令即可直接使用，使用者无需克隆整个仓库。
+> 当前 `@v587d/kidpilot-mcp` 尚未发布到 npm。在此之前，可从源码构建后运行 `node apps/mcp-server/lib/index.js`（无需安装 DeepSeek Harness 插件），或按 [apps/mcp-server/README.md](apps/mcp-server/README.md) 配置该本地命令；发布到 npm 后上面的 `npx`/全局安装命令即可直接使用，使用者无需克隆整个仓库。
 
 Register it as a local stdio MCP server in your client. Generic `mcpServers` config:
 
@@ -37,7 +37,7 @@ Register it as a local stdio MCP server in your client. Generic `mcpServers` con
   "mcpServers": {
     "kidpilot": {
       "command": "npx",
-      "args": ["-y", "@kidpilot/mcp-server"]
+      "args": ["-y", "@v587d/kidpilot-mcp"]
     }
   }
 }
@@ -52,7 +52,7 @@ OpenCode V2 (`opencode.jsonc`):
     "servers": {
       "kidpilot": {
         "type": "local",
-        "command": ["npx", "-y", "@kidpilot/mcp-server"]
+        "command": ["npx", "-y", "@v587d/kidpilot-mcp"]
       }
     }
   }
@@ -116,7 +116,7 @@ Source code is licensed under the [MIT License](LICENSE). Bundled datasets under
 `apps/mcp-server/data/` are third-party works licensed under **CC BY-NC 4.0**
 (non-commercial, attribution required); see each dataset's `LICENSE` and
 manifest. The MIT License does not cover those datasets.
-`@kidpilot/mcp-server` packages both, so its SPDX expression is
+`@v587d/kidpilot-mcp` packages both, so its SPDX expression is
 `MIT AND CC-BY-NC-4.0` (see [apps/mcp-server/NOTICE](apps/mcp-server/NOTICE)).
 
 ## Conventions

@@ -18,14 +18,14 @@ After publishing to npm, use it from any MCP-capable client without cloning the
 full KidPilot repository (Node.js >= 22):
 
 ```sh
-npx -y @kidpilot/mcp-server        # run the stdio server directly
+npx -y @v587d/kidpilot-mcp        # run the stdio server directly
 # or install globally
-npm install -g @kidpilot/mcp-server
+npm install -g @v587d/kidpilot-mcp
 kidpilot-mcp
 ```
 
-> `@kidpilot/mcp-server` is not published to npm yet. Until then, build from a
-> source checkout with `npm run build --workspace @kidpilot/mcp-server` and run
+> `@v587d/kidpilot-mcp` is not published to npm yet. Until then, build from a
+> source checkout with `npm run build --workspace @v587d/kidpilot-mcp` and run
 > `node /path/to/kidpilot/apps/mcp-server/lib/index.js` (or use that command in
 > your MCP client configuration below).
 
@@ -37,7 +37,7 @@ config:
   "mcpServers": {
     "kidpilot": {
       "command": "npx",
-      "args": ["-y", "@kidpilot/mcp-server"]
+      "args": ["-y", "@v587d/kidpilot-mcp"]
     }
   }
 }
@@ -52,7 +52,7 @@ OpenCode V2 (`opencode.jsonc`):
     "servers": {
       "kidpilot": {
         "type": "local",
-        "command": ["npx", "-y", "@kidpilot/mcp-server"]
+        "command": ["npx", "-y", "@v587d/kidpilot-mcp"]
       }
     }
   }
@@ -122,9 +122,9 @@ In stdio mode stdout carries only MCP protocol messages; logs go to stderr.
 
 ```sh
 npm install
-npm run build --workspace @kidpilot/mcp-server
+npm run build --workspace @v587d/kidpilot-mcp
 node apps/mcp-server/lib/index.js          # stdio MCP server
-npm run smoke --workspace @kidpilot/mcp-server   # real stdio client self-check
+npm run smoke --workspace @v587d/kidpilot-mcp   # real stdio client self-check
 ```
 
 `npm run build` from the repository root builds both the Harness plugin and this
@@ -140,7 +140,7 @@ bundled `data/` by default; `KIDPILOT_DATA_DIR` overrides it when serving an
 external data directory.
 
 ```sh
-npm pack --workspace @kidpilot/mcp-server   # produces kidpilot-mcp-server-0.1.0.tgz
+npm pack --workspace @v587d/kidpilot-mcp   # produces v587d-kidpilot-mcp-0.1.0.tgz
 ```
 
 ## Connect from DeepSeek Harness

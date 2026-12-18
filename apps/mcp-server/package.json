@@ -1,5 +1,5 @@
 {
-  "name": "@kidpilot/mcp-server",
+  "name": "@v587d/kidpilot-mcp",
   "version": "0.1.0",
   "type": "module",
   "description": "Standalone MCP server for KidPilot data.",

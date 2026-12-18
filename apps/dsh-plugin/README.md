@@ -1,11 +1,11 @@
-# @kidpilot/dsh-plugin
+# @v587d/kidpilot-dsh-plugin
 
 DeepSeek Harness function plugin for KidPilot. It registers the `kid_pilot_ping`
 tool and ships a DSH bundle patch (`cordis.patch.yml`) for mounting through the
 DSH plugin CLI.
 
 > **Scope / 数据范围：** KidPilot textbook and curriculum data (served by the
-> companion `@kidpilot/mcp-server` package) covers **only Shanghai's 5·4
+> companion `@v587d/kidpilot-mcp` package) covers **only Shanghai's 5·4
 > system** (primary grades 1–5, junior grades 6–9); other provinces and
 > municipalities are not included. Please open an
 > [issue](https://github.com/v587d/kidpilot/issues) if you need other regions.
@@ -15,7 +15,7 @@ DSH plugin CLI.
 After this package is published to npm:
 
 ```sh
-dsh plugin --profile web add @kidpilot/dsh-plugin
+dsh plugin --profile web add @v587d/kidpilot-dsh-plugin
 ```
 
 Restart `dsh web`, then verify the mounted row:
@@ -48,19 +48,19 @@ Override it in the DSH patch row config:
 
 The two distributions are separate npm packages:
 
-- `@kidpilot/dsh-plugin` — this DeepSeek Harness plugin.
-- [`@kidpilot/mcp-server`](https://github.com/v587d/kidpilot/tree/main/apps/mcp-server#readme)
+- `@v587d/kidpilot-dsh-plugin` — this DeepSeek Harness plugin.
+- [`@v587d/kidpilot-mcp`](https://github.com/v587d/kidpilot/tree/main/apps/mcp-server#readme)
   — standalone stdio MCP server with the bundled KidPilot datasets.
 
 To use KidPilot dataset tools inside DeepSeek Harness, also configure
-`@kidpilot/mcp-server` with `@deepseek-ai/dsh-mcp-client` as shown in the
+`@v587d/kidpilot-mcp` with `@deepseek-ai/dsh-mcp-client` as shown in the
 [root README](https://github.com/v587d/kidpilot#readme).
 
 ## Development
 
 ```sh
-npm run build --workspace @kidpilot/dsh-plugin
-npm run typecheck --workspace @kidpilot/dsh-plugin
+npm run build --workspace @v587d/kidpilot-dsh-plugin
+npm run typecheck --workspace @v587d/kidpilot-dsh-plugin
 npm run check   # from the repository root: typecheck + tests
 ```
 

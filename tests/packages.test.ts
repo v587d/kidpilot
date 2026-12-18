@@ -20,8 +20,8 @@ describe('npm package split', () => {
     const mcp = readManifest('apps/mcp-server')
     const plugin = readManifest('apps/dsh-plugin')
 
-    expect(mcp.name).toBe('@kidpilot/mcp-server')
-    expect(plugin.name).toBe('@kidpilot/dsh-plugin')
+    expect(mcp.name).toBe('@v587d/kidpilot-mcp')
+    expect(plugin.name).toBe('@v587d/kidpilot-dsh-plugin')
     expect(mcp.name).not.toBe(plugin.name)
     expect(mcp.private).not.toBe(true)
     expect(plugin.private).not.toBe(true)
@@ -33,8 +33,10 @@ describe('npm package split', () => {
 
   it('ships the DSH bundle patch and plugin docs/license', () => {
     const plugin = readManifest('apps/dsh-plugin')
+    const patchPath = resolve(repoRoot, 'apps/dsh-plugin/cordis.patch.yml')
     expect(plugin.dsh?.bundle?.patch).toBe('./cordis.patch.yml')
-    expect(existsSync(resolve(repoRoot, 'apps/dsh-plugin/cordis.patch.yml'))).toBe(true)
+    expect(existsSync(patchPath)).toBe(true)
+    expect(readFileSync(patchPath, 'utf8')).toContain(`name: '${plugin.name}'`)
     expect(existsSync(resolve(repoRoot, 'apps/dsh-plugin/README.md'))).toBe(true)
     expect(existsSync(resolve(repoRoot, 'apps/dsh-plugin/LICENSE'))).toBe(true)
   })

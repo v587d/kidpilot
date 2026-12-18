@@ -1,5 +1,5 @@
 {
-  "name": "@kidpilot/dsh-plugin",
+  "name": "@v587d/kidpilot-dsh-plugin",
   "version": "0.1.0",
   "type": "module",
   "description": "KidPilot plugin for the DeepSeek Harness.",
