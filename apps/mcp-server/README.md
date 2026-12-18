@@ -14,8 +14,8 @@ HTTP entry can be added later without changing the tools.
 
 The MCP server is self-contained: datasets are bundled inside the package and it
 does not depend on the DeepSeek Harness plugin or the rest of the repository.
-After publishing to npm, use it from any MCP-capable client without cloning the
-full KidPilot repository (Node.js >= 22):
+Use it from any MCP-capable client without cloning the full KidPilot repository
+(Node.js >= 22):
 
 ```sh
 npx -y @v587d/kidpilot-mcp        # run the stdio server directly
@@ -24,8 +24,8 @@ npm install -g @v587d/kidpilot-mcp
 kidpilot-mcp
 ```
 
-> `@v587d/kidpilot-mcp` is not published to npm yet. Until then, build from a
-> source checkout with `npm run build --workspace @v587d/kidpilot-mcp` and run
+> Prefer a source checkout? Build with
+> `npm run build --workspace @v587d/kidpilot-mcp` and run
 > `node /path/to/kidpilot/apps/mcp-server/lib/index.js` (or use that command in
 > your MCP client configuration below).
 

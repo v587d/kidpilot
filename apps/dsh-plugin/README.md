@@ -12,7 +12,7 @@ DSH plugin CLI.
 
 ## Install
 
-After this package is published to npm:
+Install from npm:
 
 ```sh
 dsh plugin --profile web add @v587d/kidpilot-dsh
