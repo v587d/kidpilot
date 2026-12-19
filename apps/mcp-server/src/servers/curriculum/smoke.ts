@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { Client } from '@modelcontextprotocol/client'
 import { getDefaultEnvironment, StdioClientTransport } from '@modelcontextprotocol/client/stdio'
 
-const packageDir = fileURLToPath(new URL('..', import.meta.url))
+const packageDir = fileURLToPath(new URL('../../..', import.meta.url))
 const repoRoot = resolve(packageDir, '../..')
 const serverEntry = resolve(packageDir, 'lib/index.js')
 const dataDir = resolve(packageDir, 'data')
@@ -28,7 +28,7 @@ async function callJson(client: Client, name: string, args: JsonObject = {}): Pr
 }
 
 async function main(): Promise<void> {
-  const client = new Client({ name: 'kidpilot-smoke', version: '0.1.0' })
+  const client = new Client({ name: 'kidpilot-smoke', version: '0.2.0' })
   try {
     await client.connect(
       new StdioClientTransport({

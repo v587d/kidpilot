@@ -1,6 +1,6 @@
 {
   "name": "@v587d/kidpilot-dsh",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "type": "module",
   "description": "KidPilot plugin for the DeepSeek Harness.",
   "keywords": [

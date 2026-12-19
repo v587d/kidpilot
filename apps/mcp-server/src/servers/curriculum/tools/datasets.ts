@@ -2,7 +2,7 @@ import * as z from 'zod/v4'
 import type { McpServer } from '@modelcontextprotocol/server'
 import type { DataStore } from '../data/loader.js'
 import type { Dataset } from '../data/types.js'
-import { asToolResult, responseFormatSchema, uniqueSorted, type ToolResult } from '../format.js'
+import { asToolResult, responseFormatSchema, uniqueSorted, type ToolResult } from '../../../shared/format.js'
 import { readOnlyAnnotations } from './shared.js'
 
 const gradeCollator = new Intl.Collator('zh', { numeric: true, sensitivity: 'base' })

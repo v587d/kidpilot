@@ -1,70 +1,88 @@
 # KidPilot
-> The AI Copilot for Kids, Parents & Teachers — use it as a standalone MCP server or as a DeepSeek Harness plugin.
 
-> **Scope:** Textbooks and curriculum standards in this project cover **only Shanghai's 5·4 system** (primary grades 1–5, junior grades 6–9); other provinces and municipalities are not included. Please open an [issue](https://github.com/v587d/kidpilot/issues) if you need another region.
+> The AI Copilot for Kids, Parents & Teachers — standalone curriculum and OCR MCP servers plus a DeepSeek Harness plugin.
+
+> **Scope:** Textbooks and curriculum standards bundled by the curriculum MCP cover **only Shanghai's 5·4 system** (primary grades 1–5, junior grades 6–9); other provinces and municipalities are not included. Please open an [issue](https://github.com/v587d/kidpilot/issues) if you need another region.
 
 ## npm packages
 
-This monorepo publishes two independent npm packages, each with its own
+This monorepo publishes three independent npm packages, each with its own
 version and release cadence:
 
 | Package | Source | Purpose |
 | --- | --- | --- |
-| `@v587d/kidpilot-mcp` | `apps/mcp-server/` | Standalone stdio MCP server with bundled datasets (`kidpilot-mcp` bin) |
+| `@v587d/kidpilot-curriculum-mcp` | `apps/mcp-server/` | Standalone stdio curriculum/question-bank MCP server with bundled datasets (`kidpilot-mcp` bin) |
+| `@v587d/kidpilot-ocr-mcp` | `apps/ocr-mcp-server/` (source in `apps/mcp-server/src/servers/ocr/`) | Standalone stdio OCR MCP server for PaddleOCR AI Studio (`kidpilot-ocr-mcp` bin) |
 | `@v587d/kidpilot-dsh` | `apps/dsh-plugin/` | DeepSeek Harness function plugin (`kid_pilot_ping`) with bundle patch |
 
-Both packages are published to npm. Pushes to `main` run the npm publish
+The former `@v587d/kidpilot-mcp` package name has been renamed to
+`@v587d/kidpilot-curriculum-mcp`. The OCR MCP is a separate package so it can
+be installed and configured without curriculum data or the Harness plugin.
+
+All three packages are published to npm. Pushes to `main` run the npm publish
 workflow; each package is published only when its `package.json` version is not
 already on the registry.
 
 ## Use MCP standalone (no repo clone needed)
 
 To use KidPilot tools in an MCP-capable chat client, you do **not** need to
-clone this repository or install the DeepSeek Harness plugin. Run the standalone
-`@v587d/kidpilot-mcp` package; datasets are bundled and it speaks MCP over
-stdio.
+clone this repository or install the DeepSeek Harness plugin. Both MCP servers
+speak MCP over stdio and bundle their own runtime files:
 
 ```sh
-npx -y @v587d/kidpilot-mcp
-# or install globally
-npm install -g @v587d/kidpilot-mcp
-kidpilot-mcp
+npx -y @v587d/kidpilot-curriculum-mcp   # curriculum datasets and question bank
+npx -y @v587d/kidpilot-ocr-mcp          # PaddleOCR AI Studio OCR
 ```
 
-> Prefer a source checkout? Build with
-> `npm run build --workspace @v587d/kidpilot-mcp` and run
-> `node apps/mcp-server/lib/index.js`; the npm package bundles the same data.
-
-Register it as a local stdio MCP server in your client:
+Register them in a client with the generic `mcpServers` configuration below.
+The OCR row requires your own AI Studio endpoint, token, and allowed directory;
+replace every placeholder and never commit a token:
 
 ```jsonc
 {
   "mcpServers": {
     "kidpilot": {
       "command": "npx",
-      "args": ["-y", "@v587d/kidpilot-mcp"]
+      "args": ["-y", "@v587d/kidpilot-curriculum-mcp"]
+    },
+    "kidpilot-ocr": {
+      "command": "npx",
+      "args": ["-y", "@v587d/kidpilot-ocr-mcp"],
+      "env": {
+        "KIDPILOT_OCR_BACKEND": "aistudio",
+        "KIDPILOT_OCR_ENGINE": "vl",
+        "KIDPILOT_OCR_API_URL": "https://your-aistudio-endpoint",
+        "KIDPILOT_OCR_TOKEN": "<set-from-environment-or-secret-store>",
+        "KIDPILOT_OCR_ALLOWED_DIRS": "/absolute/path/to/allowed-uploads"
+      }
     }
   }
 }
 ```
 
-Then ask in chat, for example: “Use kidpilot to look up the Grade 7 math topics
-on linear equations in one variable and their prerequisite chain, then create
-three practice questions.” Data is loaded from the bundle by default; set
-`KIDPILOT_DATA_DIR` only to serve an external data directory. See
-[apps/mcp-server/README.md](apps/mcp-server/README.md) for the 8 tools,
-`response_format`, and client details.
+Then ask in chat, for example: “Use kidpilot to look up the Grade 7 math
+topics on linear equations in one variable and their prerequisite chain, then
+create three practice questions.” For OCR, pass a local file path inside the
+allowed directory and ask to parse the page or recognize a cropped formula.
+
+For curriculum server defaults, `KIDPILOT_DATA_DIR` is only needed to serve an
+external data directory. See [apps/mcp-server/README.md](apps/mcp-server/README.md)
+for the 8 curriculum tools, canonical IDs, and data notes, and
+[apps/ocr-mcp-server/README.md](apps/ocr-mcp-server/README.md) for the 3 OCR
+tools, privacy/security limits, mock backend, and environment variables.
 
 ## Layout
 
 ```text
-apps/dsh-plugin/  DeepSeek Harness function-plugin entry
-apps/mcp-server/  standalone MCP server (stdio) with bundled data/
-tests/          package-level tests
-docs/dev/       how-tos and decision records
-docs/refs/      external links and reference material
-assets/         icons and static assets
-AGENTS.md       standing rules for coding agents — read first
+apps/dsh-plugin/       DeepSeek Harness function-plugin entry
+apps/mcp-server/       curriculum MCP package, bundled data/, shared MCP helpers,
+                       and server sources under src/servers/curriculum/ and src/servers/ocr/
+apps/ocr-mcp-server/   OCR MCP package wrapper compiling servers/ocr/ + shared helpers
+tests/                 package-level and MCP unit/integration tests
+docs/dev/              how-tos and decision records
+docs/refs/             external links and reference material
+assets/                icons and static assets
+AGENTS.md              standing rules for coding agents — read first
 ```
 
 ## Local development
@@ -72,7 +90,8 @@ AGENTS.md       standing rules for coding agents — read first
 ```sh
 npm install
 npm run check          # typecheck + test
-npm run build          # output to apps/*/lib/
+npm run build          # outputs apps/*/lib/
+npm run smoke          # real stdio self-checks for both MCP servers
 ```
 
 To test the local DeepSeek Harness overlay:
@@ -80,15 +99,14 @@ To test the local DeepSeek Harness overlay:
 ```sh
 cp cordis.yml.example cordis.yml
 # replace the paths in cordis.yml with your checkout's absolute paths
-npm run build           # the MCP row launches apps/mcp-server/lib/index.js
+npm run build
 dsh web --patch ./cordis.yml
-dsh --profile web --dump-config   # confirm kidpilot and mcp-kidpilot appear
+dsh --profile web --dump-config   # confirm kidpilot, mcp-kidpilot, and mcp-kidpilot-ocr appear
 ```
 
-`cordis.yml` holds machine-specific absolute paths and is gitignored. The MCP
-row exposes `mcp__kidpilot__*` tools; see [apps/mcp-server/README.md](apps/mcp-server/README.md)
-for the tool list, direct stdio usage (`node apps/mcp-server/lib/index.js`),
-and `KIDPILOT_DATA_DIR`.
+`cordis.yml` holds machine-specific absolute paths and secrets are not committed.
+The example includes the curriculum MCP row and an optional OCR MCP row; see the
+package READMEs for direct stdio entry points and environment variables.
 
 ## Configuration
 
@@ -116,28 +134,36 @@ KidPilot builds on the work of the open-source community:
   Harness package.
 - **[Model Context Protocol](https://modelcontextprotocol.io/)** and the
   [TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk)
-  maintainers — the protocol and server SDK used by the standalone MCP server.
+  maintainers — the protocol and server SDK used by both MCP packages.
+- **PaddleOCR / Baidu AI Studio** — the hosted OCR API and documentation used
+  by `@v587d/kidpilot-ocr-mcp` (the OCR server sends user-selected files to
+  the configured AI Studio endpoint).
 
 Dataset licenses and attribution requirements are described under
 [License](#license) and in each dataset's `LICENSE` and `manifest.json`.
 
 ## Privacy
 
-Using the MCP server or plugin sends data to an AI service provider. Do not put
-credentials, personal data, or anything you do not want to leave your machine
-into prompts, tool arguments or results, or session logs. Review what is shared
-before enabling the MCP server or plugin. Never commit secrets:
-`DEEPSEEK_API_KEY` and optional `DEEPSEEK_BASE_URL` come from the environment
-or a root `.env`.
+Using either MCP server or the plugin sends data to a service provider. The
+curriculum server returns local dataset content into the MCP client's model
+context. The OCR server sends selected image/PDF bytes Base64-encoded to the
+configured OCR endpoint and returns recognized text/blocks into model context.
+Do not put credentials, personal data, or anything you do not want to leave
+your machine into prompts, tool arguments or results, or session logs. Review
+what is shared before enabling a server or the plugin. Never commit secrets:
+`KIDPILOT_OCR_TOKEN`, `DEEPSEEK_API_KEY`, and optional `DEEPSEEK_BASE_URL` come
+from the environment or a local `.env` file; `.env` is gitignored.
 
 ## License
 
-Source code is licensed under the [MIT License](LICENSE). Bundled datasets under
-`apps/mcp-server/data/` are third-party works licensed under **CC BY-NC 4.0**
-(non-commercial, attribution required); see each dataset's `LICENSE` and
-manifest. The MIT License does not cover those datasets.
-`@v587d/kidpilot-mcp` packages both, so its SPDX expression is
-`MIT AND CC-BY-NC-4.0` (see [apps/mcp-server/NOTICE](apps/mcp-server/NOTICE)).
+Source code is licensed under the [MIT License](LICENSE). The
+`@v587d/kidpilot-curriculum-mcp` package also bundles datasets under
+`apps/mcp-server/data/` that are third-party works licensed under
+**CC BY-NC 4.0** (non-commercial, attribution required); see each dataset's
+`LICENSE` and manifest. The MIT License does not cover those datasets, so that
+package's SPDX expression is `MIT AND CC-BY-NC-4.0` (see
+[apps/mcp-server/NOTICE](apps/mcp-server/NOTICE)). The OCR package and DSH
+plugin are MIT-licensed and bundle no third-party datasets.
 
 ## Conventions
 

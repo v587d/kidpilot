@@ -1,0 +1,53 @@
+{
+  "name": "@v587d/kidpilot-ocr-mcp",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Standalone MCP server for KidPilot OCR via the PaddleOCR AI Studio REST API.",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "kidpilot",
+    "ocr",
+    "paddleocr",
+    "education"
+  ],
+  "license": "MIT",
+  "homepage": "https://github.com/v587d/kidpilot/tree/main/apps/ocr-mcp-server#readme",
+  "bugs": {
+    "url": "https://github.com/v587d/kidpilot/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/v587d/kidpilot.git",
+    "directory": "apps/ocr-mcp-server"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "kidpilot-ocr-mcp": "lib/servers/ocr/index.js"
+  },
+  "main": "./lib/servers/ocr/index.js",
+  "files": [
+    "lib",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepack": "npm run build",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node ./lib/servers/ocr/index.js",
+    "smoke": "node ./lib/servers/ocr/smoke.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "^2.3.1",
+    "zod": "^4.2.0"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "^2.3.1"
+  }
+}

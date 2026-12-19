@@ -1,6 +1,6 @@
 /** Shared data model for normalized KidPilot datasets. */
 
-export type Format = 'markdown' | 'json'
+export type { Format } from '../../../shared/format.js'
 export type GradeValue = string | number
 
 export interface CatalogEntry {

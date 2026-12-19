@@ -2,7 +2,7 @@
 
 **Budget: ≤800 words. On edit, relocate or condense; never exceed.**
 
-KidPilot is an external [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (dsh) plugin, not dsh core. dsh is a Cordis harness: tools, model adapters, file access, agent loop, and UI are plugins on `ctx`. Extend via documented extension points, never by editing the loop. Privacy: warn users that private data can flow to AI providers; never put credentials or unintended personal data in logs, prompts, or tool results.
+KidPilot is an external [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (dsh) plugin, not dsh core. dsh is a Cordis harness: tools, model adapters, file access, agent loop, and UI are plugins on `ctx`. Extend via documented extension points, never by editing the loop. Privacy: warn users that private data can flow to AI providers; OCR uploads local files to its configured API, so keep path whitelists, max-size/magic-byte checks, and secret redaction; never put credentials or unintended personal data in logs, prompts, or tool results.
 
 ## Authorities (read before coding)
 
@@ -16,7 +16,7 @@ Import only from `@deepseek-ai/*`; bare `cordis`/`schemastery` do not resolve in
 
 ## Layout
 
-`apps/dsh-plugin/src/` is the Harness plugin source. `apps/mcp-server/` is the independent MCP entry and must not depend on Harness packages; `apps/mcp-server/data/@author/project/` stores dataset subsets bundled with the server. `tests/`, `docs/`, and `assets/` hold tests, documentation, and icons. `cordis.yml` is a gitignored overlay. Add a `dsh.bundle`/`dsh.profile` manifest only when publishing.
+`apps/dsh-plugin/src/` is the Harness plugin source. `apps/mcp-server/` is the independent curriculum MCP package and shared MCP code; its MCP server sources live under `src/servers/<name>/` and bundled dataset subsets under `data/@author/project/`. `apps/ocr-mcp-server/` is the publishable OCR package wrapper compiling `servers/ocr/` and shared helpers from `apps/mcp-server/src/`; neither MCP package may depend on Harness packages or each other. `tests/`, `docs/`, and `assets/` hold tests, documentation, and icons. `cordis.yml` is a gitignored overlay. Add a `dsh.bundle`/`dsh.profile` manifest only when publishing.
 
 ## Rules
 

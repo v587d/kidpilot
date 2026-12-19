@@ -3,7 +3,7 @@ import type { McpServer } from '@modelcontextprotocol/server'
 import type { DataStore } from '../data/loader.js'
 import type { Dataset, Question } from '../data/types.js'
 import { filterQuestions, questionFacets } from '../data/query.js'
-import { fitPage, responseFormatSchema, type ToolResult } from '../format.js'
+import { fitPage, responseFormatSchema, type ToolResult } from '../../../shared/format.js'
 import {
   datasetSchema,
   gradeSchema,

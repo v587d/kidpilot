@@ -2,7 +2,7 @@ import * as z from 'zod/v4'
 import type { McpServer } from '@modelcontextprotocol/server'
 import type { DataStore } from '../data/loader.js'
 import { explorePrerequisites, type PrerequisiteResult } from '../data/query.js'
-import { asToolResult, responseFormatSchema, type ToolResult } from '../format.js'
+import { asToolResult, responseFormatSchema, type ToolResult } from '../../../shared/format.js'
 import { datasetSchema, readOnlyAnnotations } from './shared.js'
 
 function renderMarkdown(

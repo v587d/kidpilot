@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'apps/mcp-server/**'
+      - 'apps/ocr-mcp-server/**'
       - 'apps/dsh-plugin/**'
       - 'package.json'
       - 'package-lock.json'
@@ -28,11 +29,12 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm run build
+      - run: npm run smoke
       - name: Publish new package versions
         shell: bash
         run: |
           set -euo pipefail
-          for directory in apps/mcp-server apps/dsh-plugin; do
+          for directory in apps/mcp-server apps/ocr-mcp-server apps/dsh-plugin; do
             name="$(node -p "require('./${directory}/package.json').name")"
             version="$(node -p "require('./${directory}/package.json').version")"
             if npm view "${name}@${version}" version >/dev/null 2>&1; then

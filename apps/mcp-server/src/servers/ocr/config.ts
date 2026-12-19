@@ -1,0 +1,135 @@
+import { resolve } from 'node:path'
+import { CodedError } from '../../shared/errors.js'
+import type { OcrEngine } from './presets.js'
+import type { OcrBackend } from './types.js'
+
+/** Default request timeout in milliseconds. */
+export const DEFAULT_OCR_TIMEOUT_MS = 30_000
+/** Default maximum image or PDF file size in bytes (10 MB). */
+export const DEFAULT_OCR_MAX_IMAGE_BYTES = 10 * 1024 * 1024
+/** Default backend. */
+export const DEFAULT_OCR_BACKEND: OcrBackend = 'aistudio'
+/** Default engine. */
+export const DEFAULT_OCR_ENGINE: OcrEngine = 'vl'
+
+const BACKENDS: readonly OcrBackend[] = ['aistudio', 'mock']
+const ENGINES: readonly OcrEngine[] = ['vl', 'structure', 'ppocr']
+
+/** Validated runtime configuration for the OCR MCP server. */
+export interface OcrConfig {
+  backend: OcrBackend
+  engine: OcrEngine
+  /** Required when backend is `aistudio`. */
+  apiUrl?: string
+  /** Required when backend is `aistudio`; never log or return this value. */
+  token?: string
+  timeoutMs: number
+  maxImageBytes: number
+  allowedDirs: string[]
+  /** Optional custom fixture JSON path for the mock backend. */
+  mockFixture?: string
+}
+
+function configError(message: string): CodedError {
+  return new CodedError('OCR_CONFIG_INVALID', message)
+}
+
+function parsePositiveInt(
+  env: NodeJS.ProcessEnv,
+  name: string,
+  fallback: number,
+): number {
+  const raw = env[name]?.trim()
+  if (!raw) return fallback
+  if (!/^\d+$/.test(raw)) {
+    throw configError(`${name} must be a positive integer.`)
+  }
+  const value = Number(raw)
+  if (!Number.isSafeInteger(value) || value <= 0) {
+    throw configError(`${name} must be a positive integer.`)
+  }
+  return value
+}
+
+function parseAllowedDirs(raw: string | undefined): string[] {
+  const dirs = (raw ?? '')
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0)
+    .map((entry) => resolve(entry))
+  if (dirs.length === 0) {
+    throw configError('KIDPILOT_OCR_ALLOWED_DIRS must list at least one directory.')
+  }
+  return dirs
+}
+
+function validateHttpUrl(raw: string): string {
+  let parsed: URL
+  try {
+    parsed = new URL(raw)
+  } catch {
+    throw configError('KIDPILOT_OCR_API_URL must be a valid http:// or https:// URL.')
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw configError('KIDPILOT_OCR_API_URL must use http:// or https://.')
+  }
+  return parsed.toString()
+}
+
+/** Parse and validate OCR environment variables; fail loud on invalid values. */
+export function loadOcrConfig(env: NodeJS.ProcessEnv = process.env): OcrConfig {
+  const rawBackend = env.KIDPILOT_OCR_BACKEND?.trim() || DEFAULT_OCR_BACKEND
+  if (!BACKENDS.includes(rawBackend as OcrBackend)) {
+    throw configError(`KIDPILOT_OCR_BACKEND must be one of: ${BACKENDS.join(', ')}.`)
+  }
+  const backend = rawBackend as OcrBackend
+
+  const rawEngine = env.KIDPILOT_OCR_ENGINE?.trim() || DEFAULT_OCR_ENGINE
+  if (!ENGINES.includes(rawEngine as OcrEngine)) {
+    throw configError(`KIDPILOT_OCR_ENGINE must be one of: ${ENGINES.join(', ')}.`)
+  }
+  const engine = rawEngine as OcrEngine
+
+  const rawApiUrl = env.KIDPILOT_OCR_API_URL?.trim() || ''
+  let apiUrl: string | undefined
+  if (rawApiUrl) {
+    apiUrl = validateHttpUrl(rawApiUrl)
+  } else if (backend === 'aistudio') {
+    throw configError('KIDPILOT_OCR_API_URL is required when KIDPILOT_OCR_BACKEND=aistudio.')
+  }
+
+  const rawToken = env.KIDPILOT_OCR_TOKEN?.trim() || ''
+  let token: string | undefined
+  if (rawToken) {
+    token = rawToken
+  } else if (backend === 'aistudio') {
+    throw configError('KIDPILOT_OCR_TOKEN is required when KIDPILOT_OCR_BACKEND=aistudio.')
+  }
+
+  const timeoutMs = parsePositiveInt(
+    env,
+    'KIDPILOT_OCR_TIMEOUT_MS',
+    DEFAULT_OCR_TIMEOUT_MS,
+  )
+  const maxImageBytes = parsePositiveInt(
+    env,
+    'KIDPILOT_OCR_MAX_IMAGE_BYTES',
+    DEFAULT_OCR_MAX_IMAGE_BYTES,
+  )
+  const allowedDirs = parseAllowedDirs(env.KIDPILOT_OCR_ALLOWED_DIRS)
+
+  const rawFixture = env.KIDPILOT_OCR_MOCK_FIXTURE?.trim() || ''
+  const mockFixture = rawFixture ? resolve(rawFixture) : undefined
+
+  const config: OcrConfig = {
+    backend,
+    engine,
+    timeoutMs,
+    maxImageBytes,
+    allowedDirs,
+  }
+  if (apiUrl !== undefined) config.apiUrl = apiUrl
+  if (token !== undefined) config.token = token
+  if (mockFixture !== undefined) config.mockFixture = mockFixture
+  return config
+}

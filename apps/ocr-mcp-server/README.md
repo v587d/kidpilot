@@ -1,0 +1,199 @@
+# @v587d/kidpilot-ocr-mcp
+
+Standalone stdio Model Context Protocol server for OCR of homework and exam
+images or PDFs. It calls a hosted PaddleOCR AI Studio REST API and returns
+normalized text, LaTeX, Markdown, and reading-order blocks.
+
+The OCR source lives in `apps/mcp-server/src/servers/ocr/`; this workspace wraps
+and compiles that source plus the shared MCP layer into `lib/`. It is
+independent from the DeepSeek Harness plugin and from the companion
+[`@v587d/kidpilot-curriculum-mcp`](https://github.com/v587d/kidpilot/tree/main/apps/mcp-server#readme)
+package; no curriculum datasets are bundled here.
+
+> **Privacy warning:** When `KIDPILOT_OCR_BACKEND=aistudio`, the selected local
+> image or PDF is Base64-encoded and sent to the configured OCR endpoint.
+> OCR text and blocks are returned into the MCP client's model context and may
+> become part of session logs. Do not send credentials or unintended personal
+> data. Review the provider's data-handling terms before use.
+
+## Tools
+
+All tools are read-only and accept `response_format: "markdown" | "json"`
+(default `markdown`). JSON results use the normalized snake-less fields defined
+in the server types, including `pageCount`, `fileType`, and `logId`.
+
+| Tool | Inputs | Behavior |
+| --- | --- | --- |
+| `ocr_health` | `{ response_format? }` | Reports backend, engine, endpoint/token configured booleans (never secret values), allowed directory count, and capabilities. Never makes a paid OCR inference request. |
+| `ocr_parse_page` | `{ filePath, enableChart?, useDocUnwarping?, lowContrastHandwriting?, response_format? }` | Validates a local file, runs full-page OCR/PDF parsing, and returns per-page Markdown, blocks, warnings, and privacy flags. |
+| `ocr_recognize_region` | `{ filePath, mode: "ocr" \| "formula" \| "table", response_format? }` | Re-recognizes a pre-cropped local image as plain text, a math formula (LaTeX-friendly), or a table. Use it for low-confidence regions from `ocr_parse_page`. |
+
+Every response has raw image output disabled (`visualize: false` is forced on
+all API payloads). The server never returns `ocrImage`,
+`docPreprocessingImage`, `inputImage`, or other Base64 images.
+
+**Responsibility boundary:** the OCR API only returns text, LaTeX, Markdown,
+and coordinates. It does not grade answers or produce red-cross/red-check
+marks or suspected-lucky-guess labels. Downstream agents should combine OCR
+output with a multimodal model and the curriculum MCP's `check_answer` tool
+for grading and mistake analysis.
+
+## Install and use standalone
+
+Run directly with `npx` or install globally (Node.js >= 22):
+
+```sh
+npx -y @v587d/kidpilot-ocr-mcp        # stdio server
+npm install -g @v587d/kidpilot-ocr-mcp
+kidpilot-ocr-mcp
+```
+
+Register it as a local stdio MCP server in any MCP-capable client. Supply
+secrets from your environment or secret store; the placeholder below is not a
+real token:
+
+```jsonc
+{
+  "mcpServers": {
+    "kidpilot-ocr": {
+      "command": "npx",
+      "args": ["-y", "@v587d/kidpilot-ocr-mcp"],
+      "env": {
+        "KIDPILOT_OCR_BACKEND": "aistudio",
+        "KIDPILOT_OCR_ENGINE": "vl",
+        "KIDPILOT_OCR_API_URL": "https://your-aistudio-endpoint",
+        "KIDPILOT_OCR_TOKEN": "<set-from-environment-or-secret-store>",
+        "KIDPILOT_OCR_ALLOWED_DIRS": "/absolute/path/to/allowed-uploads"
+      }
+    }
+  }
+}
+```
+
+Some clients support their own environment expansion syntax; replace the
+placeholder accordingly. Never commit the token.
+
+### Offline mock mode
+
+For CI, tests, and local UI integration without a network call, set
+`KIDPILOT_OCR_BACKEND=mock`. The mock adapter returns deterministic fixture
+pages and region results and still enforces the allowed-directory, size, and
+format checks:
+
+```sh
+KIDPILOT_OCR_BACKEND=mock \
+KIDPILOT_OCR_ALLOWED_DIRS=/absolute/path/to/allowed-uploads \
+node apps/ocr-mcp-server/lib/servers/ocr/index.js
+```
+
+`KIDPILOT_OCR_MOCK_FIXTURE` may point to a JSON fixture overriding the default
+data. Supported shape:
+
+```jsonc
+{
+  "pages": [
+    { "markdown": "# Page", "blocks": [{ "type": "text", "text": "..." }] }
+  ],
+  "warnings": [],
+  "regions": {
+    "ocr": { "text": "...", "confidence": 0.98 },
+    "formula": { "text": "x = 4", "blocks": [{ "type": "formula", "text": "x = 4" }] },
+    "table": { "text": "| A | B |" }
+  }
+}
+```
+
+A nested `{ "parse": { "pages": [...], "warnings": [...] }, "regions": ... }`
+shape is also accepted. Missing fields fall back to the built-in fixture.
+
+## Configuration
+
+| Variable | Default | Rules |
+| --- | --- | --- |
+| `KIDPILOT_OCR_BACKEND` | `aistudio` | `aistudio` or `mock`; any other value fails startup. |
+| `KIDPILOT_OCR_ENGINE` | `vl` | `vl` (PaddleOCR-VL), `structure` (PP-StructureV3), or `ppocr` (PP-OCRv5/v6); invalid values fail startup. |
+| `KIDPILOT_OCR_API_URL` | required for `aistudio` | Must be a valid `https://` or `http://` URL; optional in `mock` mode. |
+| `KIDPILOT_OCR_TOKEN` | required for `aistudio` | Sent only as `Authorization: token <TOKEN>`; never printed to stderr/stdout or returned by tools. |
+| `KIDPILOT_OCR_TIMEOUT_MS` | `30000` | Positive integer request timeout in milliseconds (suggested range `5000..120000`). |
+| `KIDPILOT_OCR_MAX_IMAGE_BYTES` | `10485760` (10 MB) | Positive integer maximum size per image or PDF. |
+| `KIDPILOT_OCR_ALLOWED_DIRS` | required | Comma-separated local directories; file paths are resolved with realpath and must stay inside them. |
+| `KIDPILOT_OCR_MOCK_FIXTURE` | optional | JSON fixture path for `mock` mode. |
+
+The server validates configuration at startup and exits non-zero with a clear
+stderr message on invalid or missing values. Stdout carries only MCP protocol
+messages; logs go to stderr.
+
+## API payload presets
+
+`apps/mcp-server/src/servers/ocr/presets.ts` builds engine-specific request
+payloads for the hosted PaddleOCR API:
+
+- `vl`: PaddleOCR-VL (layout detection, unwarping, reading-order tuning, low
+  temperature).
+- `structure`: PP-StructureV3 (formula, table, text-line orientation, layout
+  detection).
+- `ppocr`: PP-OCRv5/v6 (text detection/recognition with orientation).
+- All full-page and cropped-region payloads force `visualize: false`.
+- VL region recognition sets `useLayoutDetection: false` and uses
+  `promptLabel: "ocr" | "formula" | "table"` so the prompt label takes effect.
+
+Reference API documentation:
+
+- PP-OCRv5 / v6: <https://ai.baidu.com/ai-doc/AISTUDIO/Kmfl2ycs0>
+- PP-StructureV3: <https://ai.baidu.com/ai-doc/AISTUDIO/Bmfz6me8d>
+- PaddleOCR-VL: <https://ai.baidu.com/ai-doc/AISTUDIO/Vmkz2nz1p>
+
+## Security and error codes
+
+`loadValidatedFile` resolves the requested path and configured directories with
+`fs.realpath`, rejects paths outside `KIDPILOT_OCR_ALLOWED_DIRS`, checks the
+file is a regular file within `KIDPILOT_OCR_MAX_IMAGE_BYTES`, and verifies magic
+bytes for PDF (`%PDF-`), PNG, JPEG, and WebP. File bytes are passed to the
+adapter in memory without caching or writing to disk.
+
+| Error code | Meaning |
+| --- | --- |
+| `OCR_CONFIG_INVALID` | Missing/invalid API URL, token, allowed directories, enums, or limits. |
+| `OCR_PATH_DENIED` | Path does not resolve inside the allowed directories or is not a regular file. |
+| `OCR_IMAGE_TOO_LARGE` | File exceeds `KIDPILOT_OCR_MAX_IMAGE_BYTES`. |
+| `OCR_UNSUPPORTED_FORMAT` | File is not PDF, PNG, JPEG, or WebP by magic bytes. |
+| `OCR_TIMEOUT` | HTTP request exceeded `KIDPILOT_OCR_TIMEOUT_MS`. |
+| `OCR_API_ERROR` | Non-2xx response, API `errorCode !== 0`, or request failure. |
+| `OCR_INVALID_RESPONSE` | Response is missing expected fields such as `layoutParsingResults` or `ocrResults`. |
+
+Errors and logs never include the token or uploaded Base64 content.
+
+## Build and verify
+
+```sh
+npm install
+npm run check                              # typecheck + unit tests
+npm run build                              # builds all packages including this server
+npm run smoke --workspace @v587d/kidpilot-ocr-mcp
+node apps/ocr-mcp-server/lib/servers/ocr/index.js   # stdio server entry
+```
+
+The package compiles `apps/mcp-server/src/shared/` and
+`apps/mcp-server/src/servers/ocr/` into `apps/ocr-mcp-server/lib/`, preserving
+the deployed layout `lib/servers/ocr/index.js`.
+
+## Packaging (maintainers)
+
+`npm pack --workspace @v587d/kidpilot-ocr-mcp` produces a self-contained package
+containing `lib/`, `README.md`, and `LICENSE`. Pushing to `main` runs the npm
+publish workflow; the package is published only when its `package.json`
+version is not already on the registry.
+
+## Acknowledgements
+
+- PaddleOCR and Baidu AI Studio for the hosted OCR API and API documentation.
+- [Model Context Protocol](https://modelcontextprotocol.io/) and the
+  [TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk)
+  maintainers for the protocol and server SDK.
+- The KidPilot curriculum data and Harness plugin contributors; see the
+  [root README](https://github.com/v587d/kidpilot#acknowledgements).
+
+## License
+
+MIT — see [LICENSE](./LICENSE). No third-party datasets are bundled in this
+package.

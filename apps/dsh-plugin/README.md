@@ -5,9 +5,9 @@ tool and ships a DSH bundle patch (`cordis.patch.yml`) for mounting through the
 DSH plugin CLI.
 
 > **Scope:** KidPilot textbook and curriculum data (served by the companion
-> `@v587d/kidpilot-mcp` package) covers **only Shanghai's 5·4 system**
-> (primary grades 1–5, junior grades 6–9); other provinces and municipalities
-> are not included. Please open an
+> `@v587d/kidpilot-curriculum-mcp` package) covers **only Shanghai's 5·4
+> system** (primary grades 1–5, junior grades 6–9); other provinces and
+> municipalities are not included. Please open an
 > [issue](https://github.com/v587d/kidpilot/issues) if you need other regions.
 
 ## Install
@@ -44,17 +44,23 @@ Override it in the DSH patch row config:
     greeting: "Hello, KidPilot here."
 ```
 
-## Relationship to the MCP server
+## Relationship to the MCP servers
 
-The two distributions are separate npm packages:
+The distributions are separate npm packages:
 
 - `@v587d/kidpilot-dsh` — this DeepSeek Harness plugin.
-- [`@v587d/kidpilot-mcp`](https://github.com/v587d/kidpilot/tree/main/apps/mcp-server#readme)
-  — standalone stdio MCP server with the bundled KidPilot datasets.
+- [`@v587d/kidpilot-curriculum-mcp`](https://github.com/v587d/kidpilot/tree/main/apps/mcp-server#readme)
+  — standalone stdio MCP server with the bundled Shanghai 5·4 curriculum
+  datasets and question bank (formerly `@v587d/kidpilot-mcp`).
+- [`@v587d/kidpilot-ocr-mcp`](https://github.com/v587d/kidpilot/tree/main/apps/ocr-mcp-server#readme)
+  — standalone stdio MCP server for PaddleOCR AI Studio OCR of local images
+  and PDFs; requires its own API configuration and privacy review.
 
-To use KidPilot dataset tools inside DeepSeek Harness, also configure
-`@v587d/kidpilot-mcp` with `@deepseek-ai/dsh-mcp-client` as shown in the
-[root README](https://github.com/v587d/kidpilot#readme).
+To use KidPilot dataset or OCR tools inside DeepSeek Harness, also configure
+`@v587d/kidpilot-curriculum-mcp` and/or `@v587d/kidpilot-ocr-mcp` with
+`@deepseek-ai/dsh-mcp-client` as shown in the
+[root README](https://github.com/v587d/kidpilot#readme) and
+`cordis.yml.example`.
 
 ## Development
 

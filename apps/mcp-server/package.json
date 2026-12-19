@@ -1,13 +1,14 @@
 {
-  "name": "@v587d/kidpilot-mcp",
-  "version": "0.1.1",
+  "name": "@v587d/kidpilot-curriculum-mcp",
+  "version": "0.2.0",
   "type": "module",
-  "description": "Standalone MCP server for KidPilot data.",
+  "description": "Standalone MCP server for KidPilot curriculum and question-bank data.",
   "keywords": [
     "mcp",
     "model-context-protocol",
     "kidpilot",
     "education",
+    "curriculum",
     "shanghai"
   ],
   "license": "MIT AND CC-BY-NC-4.0",
@@ -33,6 +34,7 @@
   "files": [
     "lib",
     "data",
+    "README.md",
     "LICENSE",
     "NOTICE"
   ],
@@ -41,7 +43,7 @@
     "prepack": "npm run build",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "start": "node ./lib/index.js",
-    "smoke": "node ./lib/smoke.js"
+    "smoke": "node ./lib/servers/curriculum/smoke.js"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.3.1",

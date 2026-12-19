@@ -23,6 +23,6 @@ export function chooseDataDir(candidates: DataDirCandidates): string {
 export function resolveDataDir(env: NodeJS.ProcessEnv = process.env): string {
   return chooseDataDir({
     envDir: env.KIDPILOT_DATA_DIR,
-    packageDataDir: fileURLToPath(new URL('../data/', import.meta.url)),
+    packageDataDir: fileURLToPath(new URL('../../../data/', import.meta.url)),
   })
 }

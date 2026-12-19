@@ -3,7 +3,7 @@ import type { McpServer } from '@modelcontextprotocol/server'
 import type { DataStore } from '../data/loader.js'
 import type { Dataset } from '../data/types.js'
 import { searchStandards, toStandardCard, type StandardCard } from '../data/query.js'
-import { asToolResult, fitPage, responseFormatSchema, uniqueSorted, type ToolResult } from '../format.js'
+import { asToolResult, fitPage, responseFormatSchema, uniqueSorted, type ToolResult } from '../../../shared/format.js'
 import {
   datasetSchema,
   readOnlyAnnotations,

@@ -1,8 +1,10 @@
-# KidPilot MCP server
+# @v587d/kidpilot-curriculum-mcp
 
-Standalone Model Context Protocol server for the curated KidPilot datasets under
-`data/@<author>/<project>/`. It is independent from the DeepSeek Harness plugin:
-it does not depend on Cordis, dsh packages, or the `apps/dsh-plugin` workspace.
+Standalone Model Context Protocol server for the curated KidPilot curriculum
+datasets under `data/@<author>/<project>/`. It was formerly published as
+`@v587d/kidpilot-mcp`; the CLI bin remains `kidpilot-mcp`. It is independent
+from the DeepSeek Harness plugin and from the OCR MCP package: it does not
+depend on Cordis, dsh packages, `apps/dsh-plugin`, or OCR code.
 
 > **Scope:** Textbooks and curriculum standards bundled here cover **only
 > Shanghai's 5·4 system** (primary grades 1–5, junior grades 6–9); other
@@ -21,16 +23,17 @@ Use it from any MCP-capable client without cloning the full KidPilot repository
 (Node.js >= 22):
 
 ```sh
-npx -y @v587d/kidpilot-mcp        # run the stdio server directly
+npx -y @v587d/kidpilot-curriculum-mcp   # run the stdio server directly
 # or install globally
-npm install -g @v587d/kidpilot-mcp
+npm install -g @v587d/kidpilot-curriculum-mcp
 kidpilot-mcp
 ```
 
 > Prefer a source checkout? Build with
-> `npm run build --workspace @v587d/kidpilot-mcp` and run
-> `node /path/to/kidpilot/apps/mcp-server/lib/index.js` (or use that command in
-> your MCP client configuration below).
+> `npm run build --workspace @v587d/kidpilot-curriculum-mcp` and run
+> `node /path/to/kidpilot/apps/mcp-server/lib/index.js` (compatibility entry) or
+> `node /path/to/kidpilot/apps/mcp-server/lib/servers/curriculum/index.js` (or
+> use that command in your MCP client configuration below).
 
 Register it as a local stdio MCP server in your client:
 
@@ -39,7 +42,7 @@ Register it as a local stdio MCP server in your client:
   "mcpServers": {
     "kidpilot": {
       "command": "npx",
-      "args": ["-y", "@v587d/kidpilot-mcp"]
+      "args": ["-y", "@v587d/kidpilot-curriculum-mcp"]
     }
   }
 }
@@ -52,6 +55,11 @@ as the local command. The bundled `data/` directory is used by default; set
 Once connected, ask in chat, for example: “Use kidpilot to search the Grade 7
 math topics on linear equations in one variable and create three practice
 questions.” The 8 read-only tools are listed below.
+
+The separate `@v587d/kidpilot-ocr-mcp` package handles OCR for local images and
+PDFs and lives in `apps/ocr-mcp-server/` (source in
+`apps/mcp-server/src/servers/ocr/`). Datasets are never shared or merged between
+packages.
 
 ## Canonical IDs and datasets
 
@@ -108,13 +116,14 @@ In stdio mode stdout carries only MCP protocol messages; logs go to stderr.
 
 ```sh
 npm install
-npm run build --workspace @v587d/kidpilot-mcp
-node apps/mcp-server/lib/index.js          # stdio MCP server
-npm run smoke --workspace @v587d/kidpilot-mcp   # real stdio client self-check
+npm run build --workspace @v587d/kidpilot-curriculum-mcp
+node apps/mcp-server/lib/index.js                              # stdio MCP server (bin shim)
+node apps/mcp-server/lib/servers/curriculum/index.js          # server entry
+npm run smoke --workspace @v587d/kidpilot-curriculum-mcp      # real stdio client self-check
 ```
 
-`npm run build` from the repository root builds both the Harness plugin and this
-server; `npm run check` runs typecheck and tests.
+`npm run build` from the repository root builds all packages; `npm run check`
+runs typecheck and tests; `npm run smoke` runs both MCP stdio self-checks.
 
 ## Packaging (maintainers)
 
@@ -126,8 +135,12 @@ bundled `data/` by default; `KIDPILOT_DATA_DIR` overrides it when serving an
 external data directory.
 
 ```sh
-npm pack --workspace @v587d/kidpilot-mcp   # produces a .tgz package
+npm pack --workspace @v587d/kidpilot-curriculum-mcp   # produces a .tgz package
 ```
+
+`lib/index.js` is a small compatibility shim importing
+`./servers/curriculum/index.js`, so older scripts using
+`node apps/mcp-server/lib/index.js` keep working.
 
 ## Data notes
 
@@ -180,4 +193,5 @@ each dataset's `LICENSE`. The package SPDX expression is `MIT AND CC-BY-NC-4.0`.
 Tool results come from local files and are returned into the MCP client's model
 context. Do not send credentials or personal data in tool arguments; answers,
 explanations, and tutoring content returned by tools become part of the session
-log on the client side.
+log on the client side. The separate OCR package sends selected user files to a
+configured OCR endpoint; review its privacy notes before enabling it.

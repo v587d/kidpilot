@@ -1,5 +1,7 @@
 import * as z from 'zod/v4'
-import type { Format } from './data/types.js'
+
+/** Tool response format. */
+export type Format = 'markdown' | 'json'
 
 /** Shared response_format input schema. */
 export const responseFormatSchema = z

@@ -9,7 +9,7 @@ import {
   responseFormatSchema,
   type PageMeta,
   type ToolResult,
-} from '../format.js'
+} from '../../../shared/format.js'
 import {
   datasetSchema,
   gradeSchema,

@@ -5,7 +5,7 @@ import type {
   Topic,
   TopicMapping,
 } from './types.js'
-import { truncateText, uniqueSorted } from '../format.js'
+import { truncateText, uniqueSorted } from '../../../shared/format.js'
 
 const collator = new Intl.Collator('zh', { numeric: true, sensitivity: 'base' })
 

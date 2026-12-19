@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { fileURLToPath } from 'node:url'
 import { resolve } from 'node:path'
-import { chooseDataDir } from '../apps/mcp-server/src/config.js'
-import { loadDataStore, inferSubject } from '../apps/mcp-server/src/data/loader.js'
-import { gradeAnswer } from '../apps/mcp-server/src/data/grading.js'
+import { chooseDataDir } from '../apps/mcp-server/src/servers/curriculum/config.js'
+import { loadDataStore, inferSubject } from '../apps/mcp-server/src/servers/curriculum/data/loader.js'
+import { gradeAnswer } from '../apps/mcp-server/src/servers/curriculum/data/grading.js'
 import {
   explorePrerequisites,
   filterQuestions,
@@ -13,9 +13,9 @@ import {
   searchStandards,
   searchTopics,
   topicFacets,
-} from '../apps/mcp-server/src/data/query.js'
-import { fitPage } from '../apps/mcp-server/src/format.js'
-import type { Question, RawQuestion } from '../apps/mcp-server/src/data/types.js'
+} from '../apps/mcp-server/src/servers/curriculum/data/query.js'
+import { fitPage } from '../apps/mcp-server/src/shared/format.js'
+import type { Question, RawQuestion } from '../apps/mcp-server/src/servers/curriculum/data/types.js'
 
 const dataDir = fileURLToPath(new URL('../apps/mcp-server/data/', import.meta.url))
 const store = loadDataStore(dataDir)

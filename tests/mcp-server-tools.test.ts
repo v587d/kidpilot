@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { fileURLToPath } from 'node:url'
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client'
-import { createServer } from '../apps/mcp-server/src/server.js'
-import { loadDataStore, type DataStore } from '../apps/mcp-server/src/data/loader.js'
+import { createServer } from '../apps/mcp-server/src/servers/curriculum/server.js'
+import { loadDataStore, type DataStore } from '../apps/mcp-server/src/servers/curriculum/data/loader.js'
 
 const dataDir = fileURLToPath(new URL('../apps/mcp-server/data/', import.meta.url))
 let store: DataStore

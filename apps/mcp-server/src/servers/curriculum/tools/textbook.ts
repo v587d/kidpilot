@@ -11,7 +11,7 @@ import {
   type TextbookOverview,
   type TextbookUnit,
 } from '../data/query.js'
-import { asToolResult, fitPage, responseFormatSchema, type ToolResult } from '../format.js'
+import { asToolResult, fitPage, responseFormatSchema, type ToolResult } from '../../../shared/format.js'
 import {
   datasetSchema,
   gradeSchema,
