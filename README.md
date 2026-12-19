@@ -68,7 +68,7 @@ allowed directory and ask to parse the page or recognize a cropped formula.
 For curriculum server defaults, `KIDPILOT_DATA_DIR` is only needed to serve an
 external data directory. See [apps/mcp-server/README.md](apps/mcp-server/README.md)
 for the 8 curriculum tools, canonical IDs, and data notes, and
-[apps/mcp-server/README.ocr.md](apps/mcp-server/README.ocr.md) for the 3 OCR
+[apps/mcp-server/OCR_README.md](apps/mcp-server/OCR_README.md) for the 3 OCR
 tools, privacy/security limits, mock backend, and environment variables.
 
 ## Layout
@@ -76,7 +76,7 @@ tools, privacy/security limits, mock backend, and environment variables.
 ```text
 apps/dsh-plugin/       DeepSeek Harness function-plugin entry
 apps/mcp-server/       both MCP servers under src/servers/curriculum/ and src/servers/ocr/,
-                       shared MCP helpers, bundled curriculum data/, README.ocr.md,
+                       shared MCP helpers, bundled curriculum data/, OCR_README.md,
                        package.ocr.json (OCR package manifest), and build output lib/
 scripts/               npm packaging/publish helpers (OCR package assembled at publish time)
 tests/                 package-level and MCP unit/integration tests

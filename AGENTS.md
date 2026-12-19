@@ -16,7 +16,7 @@ Import only from `@deepseek-ai/*`; bare `cordis`/`schemastery` do not resolve in
 
 ## Layout
 
-`apps/dsh-plugin/src/` is the Harness plugin source. `apps/mcp-server/` contains both independent MCP servers under `src/servers/<name>/` (curriculum and OCR), shared MCP code, bundled dataset subsets under `data/@author/project/`, and the OCR package metadata (`package.ocr.json`, `README.ocr.md`); `scripts/publish-npm.mjs` assembles the OCR package at publish time without a separate `apps/` package directory. Neither MCP server may depend on Harness packages or on each other. `tests/`, `docs/`, `scripts/`, and `assets/` hold tests, documentation, release helpers, and icons. `cordis.yml` is a gitignored overlay. Add a `dsh.bundle`/`dsh.profile` manifest only when publishing.
+`apps/dsh-plugin/src/` is the Harness plugin source. `apps/mcp-server/` contains both independent MCP servers under `src/servers/<name>/` (curriculum and OCR), shared MCP code, bundled dataset subsets under `data/@author/project/`, and the OCR package metadata (`package.ocr.json`, `OCR_README.md`); `scripts/publish-npm.mjs` assembles the OCR package at publish time without a separate `apps/` package directory. Neither MCP server may depend on Harness packages or on each other. `tests/`, `docs/`, `scripts/`, and `assets/` hold tests, documentation, release helpers, and icons. `cordis.yml` is a gitignored overlay. Add a `dsh.bundle`/`dsh.profile` manifest only when publishing.
 
 ## Rules
 

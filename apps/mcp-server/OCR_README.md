@@ -8,7 +8,7 @@ The OCR source lives in `apps/mcp-server/src/servers/ocr/`, alongside the
 curriculum server under `apps/mcp-server/src/servers/curriculum/`. It is
 compiled with the shared MCP layer into `apps/mcp-server/lib/` and published as
 this separate npm package from the same directory (manifest
-`apps/mcp-server/package.ocr.json`, README `apps/mcp-server/README.ocr.md`),
+`apps/mcp-server/package.ocr.json`, README `apps/mcp-server/OCR_README.md`),
 without a separate `apps/` package directory. It is independent from the
 DeepSeek Harness plugin and from the companion
 [`@v587d/kidpilot-curriculum-mcp`](https://github.com/v587d/kidpilot/tree/main/apps/mcp-server#readme)
@@ -185,7 +185,7 @@ layout `lib/servers/ocr/index.js`.
 
 From the repository root, `npm run pack:ocr` assembles
 `apps/mcp-server/lib/servers/ocr/`, `apps/mcp-server/lib/shared/`,
-`apps/mcp-server/README.ocr.md` (as `README.md`), `LICENSE`, and
+`apps/mcp-server/OCR_README.md` (as `README.md`), `LICENSE`, and
 `apps/mcp-server/package.ocr.json` (as `package.json`) into a self-contained
 tarball. Pushing to `main` runs `scripts/publish-npm.mjs`; this package is
 published only when its version in `package.ocr.json` is not already on the

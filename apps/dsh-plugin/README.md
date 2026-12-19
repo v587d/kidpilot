@@ -52,7 +52,7 @@ The distributions are separate npm packages:
 - [`@v587d/kidpilot-curriculum-mcp`](https://github.com/v587d/kidpilot/tree/main/apps/mcp-server#readme)
   — standalone stdio MCP server with the bundled Shanghai 5·4 curriculum
   datasets and question bank (formerly `@v587d/kidpilot-mcp`).
-- [`@v587d/kidpilot-ocr-mcp`](https://github.com/v587d/kidpilot/blob/main/apps/mcp-server/README.ocr.md)
+- [`@v587d/kidpilot-ocr-mcp`](https://github.com/v587d/kidpilot/blob/main/apps/mcp-server/OCR_README.md)
   — standalone stdio MCP server for PaddleOCR AI Studio OCR of local images
   and PDFs; built from `apps/mcp-server/src/servers/ocr/` and published
   separately, with its own API configuration and privacy review.

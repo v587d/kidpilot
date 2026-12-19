@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -46,8 +46,12 @@ describe('npm package split', () => {
     expect(existsSync(resolve(repoRoot, 'apps/ocr-mcp-server'))).toBe(false)
     expect(existsSync(resolve(repoRoot, 'apps/mcp-server/src/servers/curriculum/index.ts'))).toBe(true)
     expect(existsSync(resolve(repoRoot, 'apps/mcp-server/src/servers/ocr/index.ts'))).toBe(true)
-    expect(existsSync(resolve(repoRoot, 'apps/mcp-server/README.ocr.md'))).toBe(true)
+    expect(existsSync(resolve(repoRoot, 'apps/mcp-server/OCR_README.md'))).toBe(true)
     expect(existsSync(resolve(repoRoot, 'apps/mcp-server/package.ocr.json'))).toBe(true)
+    const rootReadmes = readdirSync(resolve(repoRoot, 'apps/mcp-server')).filter((name) =>
+      /^readme/i.test(name),
+    )
+    expect(rootReadmes).toEqual(['README.md'])
     expect(existsSync(resolve(repoRoot, 'scripts/pack-ocr-mcp.mjs'))).toBe(true)
     expect(existsSync(resolve(repoRoot, 'scripts/publish-npm.mjs'))).toBe(true)
   })

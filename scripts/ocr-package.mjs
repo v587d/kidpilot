@@ -29,7 +29,7 @@ export function createOcrStagingDir() {
   const required = [
     resolve(libDir, 'servers/ocr/index.js'),
     resolve(libDir, 'shared/stdio.js'),
-    resolve(packageDir, 'README.ocr.md'),
+    resolve(packageDir, 'OCR_README.md'),
     resolve(packageDir, 'LICENSE'),
   ]
   for (const file of required) {
@@ -42,7 +42,7 @@ export function createOcrStagingDir() {
   mkdirSync(join(staging, 'lib/servers'), { recursive: true })
   cpSync(resolve(libDir, 'servers/ocr'), join(staging, 'lib/servers/ocr'), { recursive: true })
   cpSync(resolve(libDir, 'shared'), join(staging, 'lib/shared'), { recursive: true })
-  cpSync(resolve(packageDir, 'README.ocr.md'), join(staging, 'README.md'))
+  cpSync(resolve(packageDir, 'OCR_README.md'), join(staging, 'README.md'))
   cpSync(resolve(packageDir, 'LICENSE'), join(staging, 'LICENSE'))
   chmodSync(join(staging, 'lib/servers/ocr/index.js'), 0o755)
   writeFileSync(

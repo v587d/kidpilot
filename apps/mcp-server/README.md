@@ -7,7 +7,7 @@ from the DeepSeek Harness plugin and from the OCR server: its runtime code does
 not import Cordis, dsh packages, `apps/dsh-plugin`, or OCR modules. The same
 `apps/mcp-server/` source tree also contains the OCR server under
 `src/servers/ocr/`, published separately as `@v587d/kidpilot-ocr-mcp` (see
-[README.ocr.md](./README.ocr.md)).
+[OCR_README.md](./OCR_README.md)).
 
 > **Scope:** Textbooks and curriculum standards bundled here cover **only
 > Shanghai's 5·4 system** (primary grades 1–5, junior grades 6–9); other
@@ -61,7 +61,7 @@ questions.” The 8 read-only tools are listed below.
 
 The OCR server (`@v587d/kidpilot-ocr-mcp`) is built from
 `apps/mcp-server/src/servers/ocr/` and packaged separately; see
-[README.ocr.md](./README.ocr.md) for its 3 tools, environment variables,
+[OCR_README.md](./OCR_README.md) for its 3 tools, environment variables,
 privacy/security limits, and packaging commands. Datasets are never shared or
 merged between packages.
 
@@ -149,7 +149,7 @@ npm pack --workspace @v587d/kidpilot-curriculum-mcp   # produces a .tgz package
 `node apps/mcp-server/lib/index.js` keep working.
 
 The OCR package is built from the same directory: its manifest is
-`package.ocr.json`, its README is `README.ocr.md`, and the release script
+`package.ocr.json`, its README is `OCR_README.md`, and the release script
 assembles and packs it without a separate `apps/` package directory:
 
 ```sh
