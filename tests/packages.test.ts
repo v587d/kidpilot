@@ -10,18 +10,19 @@ interface PackageManifest {
   publishConfig?: { access?: string }
   files?: string[]
   bin?: Record<string, string>
+  scripts?: Record<string, string>
   dsh?: { bundle?: { patch?: string } }
 }
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url))
-const readManifest = (relativeDir: string): PackageManifest =>
-  JSON.parse(readFileSync(resolve(repoRoot, relativeDir, 'package.json'), 'utf8')) as PackageManifest
+const readJson = <T>(relativePath: string): T =>
+  JSON.parse(readFileSync(resolve(repoRoot, relativePath), 'utf8')) as T
 
 describe('npm package split', () => {
   it('publishes curriculum MCP, OCR MCP, and DSH plugin as separate packages', () => {
-    const curriculum = readManifest('apps/mcp-server')
-    const ocr = readManifest('apps/ocr-mcp-server')
-    const plugin = readManifest('apps/dsh-plugin')
+    const curriculum = readJson<PackageManifest>('apps/mcp-server/package.json')
+    const ocr = readJson<PackageManifest>('apps/mcp-server/package.ocr.json')
+    const plugin = readJson<PackageManifest>('apps/dsh-plugin/package.json')
 
     expect(curriculum.name).toBe('@v587d/kidpilot-curriculum-mcp')
     expect(ocr.name).toBe('@v587d/kidpilot-ocr-mcp')
@@ -37,10 +38,22 @@ describe('npm package split', () => {
 
     expect(curriculum.bin?.['kidpilot-mcp']).toBe('lib/index.js')
     expect(ocr.bin?.['kidpilot-ocr-mcp']).toBe('lib/servers/ocr/index.js')
+    expect(curriculum.scripts?.['smoke:curriculum']).toBeDefined()
+    expect(curriculum.scripts?.['smoke:ocr']).toBeDefined()
+  })
+
+  it('keeps both MCP servers inside apps/mcp-server as documented', () => {
+    expect(existsSync(resolve(repoRoot, 'apps/ocr-mcp-server'))).toBe(false)
+    expect(existsSync(resolve(repoRoot, 'apps/mcp-server/src/servers/curriculum/index.ts'))).toBe(true)
+    expect(existsSync(resolve(repoRoot, 'apps/mcp-server/src/servers/ocr/index.ts'))).toBe(true)
+    expect(existsSync(resolve(repoRoot, 'apps/mcp-server/README.ocr.md'))).toBe(true)
+    expect(existsSync(resolve(repoRoot, 'apps/mcp-server/package.ocr.json'))).toBe(true)
+    expect(existsSync(resolve(repoRoot, 'scripts/pack-ocr-mcp.mjs'))).toBe(true)
+    expect(existsSync(resolve(repoRoot, 'scripts/publish-npm.mjs'))).toBe(true)
   })
 
   it('ships the DSH bundle patch and plugin docs/license', () => {
-    const plugin = readManifest('apps/dsh-plugin')
+    const plugin = readJson<PackageManifest>('apps/dsh-plugin/package.json')
     const patchPath = resolve(repoRoot, 'apps/dsh-plugin/cordis.patch.yml')
     expect(plugin.dsh?.bundle?.patch).toBe('./cordis.patch.yml')
     expect(existsSync(patchPath)).toBe(true)
@@ -50,14 +63,12 @@ describe('npm package split', () => {
   })
 
   it('keeps the MCP servers independent from DeepSeek Harness packages', () => {
-    const curriculumTsconfig = readFileSync(resolve(repoRoot, 'apps/mcp-server/tsconfig.json'), 'utf8')
-    const ocrTsconfig = readFileSync(resolve(repoRoot, 'apps/ocr-mcp-server/tsconfig.json'), 'utf8')
-    expect(curriculumTsconfig).not.toContain('dsh-plugin')
-    expect(ocrTsconfig).not.toContain('dsh-plugin')
+    const tsconfig = readFileSync(resolve(repoRoot, 'apps/mcp-server/tsconfig.json'), 'utf8')
+    expect(tsconfig).not.toContain('dsh-plugin')
     expect(readFileSync(resolve(repoRoot, 'apps/mcp-server/package.json'), 'utf8')).not.toContain(
       '@deepseek-ai/',
     )
-    expect(readFileSync(resolve(repoRoot, 'apps/ocr-mcp-server/package.json'), 'utf8')).not.toContain(
+    expect(readFileSync(resolve(repoRoot, 'apps/mcp-server/package.ocr.json'), 'utf8')).not.toContain(
       '@deepseek-ai/',
     )
   })

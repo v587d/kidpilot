@@ -24,7 +24,7 @@
         serverName: kidpilot_ocr
         transport: stdio
         command: node
-        args: ['/absolute/path/to/kidpilot/apps/ocr-mcp-server/lib/servers/ocr/index.js']
+        args: ['/absolute/path/to/kidpilot/apps/mcp-server/lib/servers/ocr/index.js']
         cwd: '/absolute/path/to/kidpilot'
         env:
           # Use backend=mock for offline local runs without an OCR API token.

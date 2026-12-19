@@ -1,6 +1,6 @@
 {
   "name": "kidpilot",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "type": "module",
   "description": "The AI Copilot for Kids, Parents & Teachers — standalone MCP servers and a DeepSeek harness plugin.",
@@ -16,12 +16,14 @@
     "apps/*"
   ],
   "scripts": {
-    "build": "npm run build --workspace @v587d/kidpilot-dsh && npm run build --workspace @v587d/kidpilot-curriculum-mcp && npm run build --workspace @v587d/kidpilot-ocr-mcp",
-    "typecheck": "npm run typecheck --workspace @v587d/kidpilot-dsh && npm run typecheck --workspace @v587d/kidpilot-curriculum-mcp && npm run typecheck --workspace @v587d/kidpilot-ocr-mcp",
+    "build": "npm run build --workspace @v587d/kidpilot-dsh && npm run build --workspace @v587d/kidpilot-curriculum-mcp",
+    "typecheck": "npm run typecheck --workspace @v587d/kidpilot-dsh && npm run typecheck --workspace @v587d/kidpilot-curriculum-mcp",
     "test": "vitest run",
     "test:watch": "vitest",
     "check": "npm run typecheck && npm test",
-    "smoke": "npm run smoke --workspace @v587d/kidpilot-curriculum-mcp && npm run smoke --workspace @v587d/kidpilot-ocr-mcp"
+    "smoke": "npm run smoke --workspace @v587d/kidpilot-curriculum-mcp",
+    "pack:ocr": "node scripts/pack-ocr-mcp.mjs",
+    "publish:packages": "node scripts/publish-npm.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

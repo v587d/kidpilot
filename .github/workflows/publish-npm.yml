@@ -5,8 +5,8 @@ on:
     branches: [main]
     paths:
       - 'apps/mcp-server/**'
-      - 'apps/ocr-mcp-server/**'
       - 'apps/dsh-plugin/**'
+      - 'scripts/**'
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/publish-npm.yml'
@@ -31,16 +31,4 @@ jobs:
       - run: npm run build
       - run: npm run smoke
       - name: Publish new package versions
-        shell: bash
-        run: |
-          set -euo pipefail
-          for directory in apps/mcp-server apps/ocr-mcp-server apps/dsh-plugin; do
-            name="$(node -p "require('./${directory}/package.json').name")"
-            version="$(node -p "require('./${directory}/package.json').version")"
-            if npm view "${name}@${version}" version >/dev/null 2>&1; then
-              echo "${name}@${version} is already published; skipping."
-            else
-              echo "Publishing ${name}@${version}..."
-              npm publish --workspace "${name}"
-            fi
-          done
+        run: node scripts/publish-npm.mjs

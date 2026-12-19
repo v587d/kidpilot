@@ -52,9 +52,10 @@ The distributions are separate npm packages:
 - [`@v587d/kidpilot-curriculum-mcp`](https://github.com/v587d/kidpilot/tree/main/apps/mcp-server#readme)
   — standalone stdio MCP server with the bundled Shanghai 5·4 curriculum
   datasets and question bank (formerly `@v587d/kidpilot-mcp`).
-- [`@v587d/kidpilot-ocr-mcp`](https://github.com/v587d/kidpilot/tree/main/apps/ocr-mcp-server#readme)
+- [`@v587d/kidpilot-ocr-mcp`](https://github.com/v587d/kidpilot/blob/main/apps/mcp-server/README.ocr.md)
   — standalone stdio MCP server for PaddleOCR AI Studio OCR of local images
-  and PDFs; requires its own API configuration and privacy review.
+  and PDFs; built from `apps/mcp-server/src/servers/ocr/` and published
+  separately, with its own API configuration and privacy review.
 
 To use KidPilot dataset or OCR tools inside DeepSeek Harness, also configure
 `@v587d/kidpilot-curriculum-mcp` and/or `@v587d/kidpilot-ocr-mcp` with

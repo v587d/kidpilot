@@ -4,10 +4,6 @@
     "rootDir": "src",
     "outDir": "lib"
   },
-  "include": [
-    "src/index.ts",
-    "src/shared/**/*.ts",
-    "src/servers/curriculum/**/*.ts"
-  ],
+  "include": ["src/**/*.ts"],
   "exclude": ["node_modules", "lib"]
 }

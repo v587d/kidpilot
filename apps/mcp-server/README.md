@@ -3,8 +3,11 @@
 Standalone Model Context Protocol server for the curated KidPilot curriculum
 datasets under `data/@<author>/<project>/`. It was formerly published as
 `@v587d/kidpilot-mcp`; the CLI bin remains `kidpilot-mcp`. It is independent
-from the DeepSeek Harness plugin and from the OCR MCP package: it does not
-depend on Cordis, dsh packages, `apps/dsh-plugin`, or OCR code.
+from the DeepSeek Harness plugin and from the OCR server: its runtime code does
+not import Cordis, dsh packages, `apps/dsh-plugin`, or OCR modules. The same
+`apps/mcp-server/` source tree also contains the OCR server under
+`src/servers/ocr/`, published separately as `@v587d/kidpilot-ocr-mcp` (see
+[README.ocr.md](./README.ocr.md)).
 
 > **Scope:** Textbooks and curriculum standards bundled here cover **only
 > Shanghai's 5·4 system** (primary grades 1–5, junior grades 6–9); other
@@ -31,9 +34,9 @@ kidpilot-mcp
 
 > Prefer a source checkout? Build with
 > `npm run build --workspace @v587d/kidpilot-curriculum-mcp` and run
-> `node /path/to/kidpilot/apps/mcp-server/lib/index.js` (compatibility entry) or
-> `node /path/to/kidpilot/apps/mcp-server/lib/servers/curriculum/index.js` (or
-> use that command in your MCP client configuration below).
+> `node /path/to/kidpilot/apps/mcp-server/lib/index.js` (compatibility entry),
+> `node /path/to/kidpilot/apps/mcp-server/lib/servers/curriculum/index.js`, or
+> `node /path/to/kidpilot/apps/mcp-server/lib/servers/ocr/index.js` for OCR.
 
 Register it as a local stdio MCP server in your client:
 
@@ -56,10 +59,11 @@ Once connected, ask in chat, for example: “Use kidpilot to search the Grade 7
 math topics on linear equations in one variable and create three practice
 questions.” The 8 read-only tools are listed below.
 
-The separate `@v587d/kidpilot-ocr-mcp` package handles OCR for local images and
-PDFs and lives in `apps/ocr-mcp-server/` (source in
-`apps/mcp-server/src/servers/ocr/`). Datasets are never shared or merged between
-packages.
+The OCR server (`@v587d/kidpilot-ocr-mcp`) is built from
+`apps/mcp-server/src/servers/ocr/` and packaged separately; see
+[README.ocr.md](./README.ocr.md) for its 3 tools, environment variables,
+privacy/security limits, and packaging commands. Datasets are never shared or
+merged between packages.
 
 ## Canonical IDs and datasets
 
@@ -116,14 +120,16 @@ In stdio mode stdout carries only MCP protocol messages; logs go to stderr.
 
 ```sh
 npm install
-npm run build --workspace @v587d/kidpilot-curriculum-mcp
-node apps/mcp-server/lib/index.js                              # stdio MCP server (bin shim)
-node apps/mcp-server/lib/servers/curriculum/index.js          # server entry
-npm run smoke --workspace @v587d/kidpilot-curriculum-mcp      # real stdio client self-check
+npm run build --workspace @v587d/kidpilot-curriculum-mcp   # builds curriculum + OCR lib/
+node apps/mcp-server/lib/index.js                              # stdio curriculum MCP (bin shim)
+node apps/mcp-server/lib/servers/curriculum/index.js          # curriculum server entry
+node apps/mcp-server/lib/servers/ocr/index.js                 # OCR server entry
+npm run smoke --workspace @v587d/kidpilot-curriculum-mcp      # smoke:curriculum + smoke:ocr
 ```
 
-`npm run build` from the repository root builds all packages; `npm run check`
-runs typecheck and tests; `npm run smoke` runs both MCP stdio self-checks.
+`npm run build` from the repository root builds DSH plugin and both MCP
+servers; `npm run check` runs typecheck and tests; `npm run smoke` runs both
+MCP stdio self-checks.
 
 ## Packaging (maintainers)
 
@@ -141,6 +147,14 @@ npm pack --workspace @v587d/kidpilot-curriculum-mcp   # produces a .tgz package
 `lib/index.js` is a small compatibility shim importing
 `./servers/curriculum/index.js`, so older scripts using
 `node apps/mcp-server/lib/index.js` keep working.
+
+The OCR package is built from the same directory: its manifest is
+`package.ocr.json`, its README is `README.ocr.md`, and the release script
+assembles and packs it without a separate `apps/` package directory:
+
+```sh
+npm run pack:ocr   # from the repository root; writes the OCR .tgz
+```
 
 ## Data notes
 

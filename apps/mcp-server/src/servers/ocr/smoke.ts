@@ -36,7 +36,7 @@ async function main(): Promise<void> {
   ])
   await writeFile(imagePath, pngBytes)
 
-  const client = new Client({ name: 'kidpilot-ocr-smoke', version: '0.1.1' })
+  const client = new Client({ name: 'kidpilot-ocr-smoke', version: '0.1.2' })
   try {
     await client.connect(
       new StdioClientTransport({

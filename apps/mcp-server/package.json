@@ -1,14 +1,15 @@
 {
   "name": "@v587d/kidpilot-curriculum-mcp",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "type": "module",
-  "description": "Standalone MCP server for KidPilot curriculum and question-bank data.",
+  "description": "Standalone MCP servers for KidPilot curriculum data and PaddleOCR AI Studio OCR.",
   "keywords": [
     "mcp",
     "model-context-protocol",
     "kidpilot",
     "education",
     "curriculum",
+    "ocr",
     "shanghai"
   ],
   "license": "MIT AND CC-BY-NC-4.0",
@@ -43,8 +44,10 @@
     "prepack": "npm run build",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "start": "node ./lib/index.js",
-    "postbuild": "node ../../scripts/make-executable.mjs lib/index.js",
-    "smoke": "node ./lib/servers/curriculum/smoke.js"
+    "postbuild": "node ../../scripts/make-executable.mjs lib/index.js lib/servers/ocr/index.js",
+    "smoke": "npm run smoke:curriculum && npm run smoke:ocr",
+    "smoke:curriculum": "node ./lib/servers/curriculum/smoke.js",
+    "smoke:ocr": "node ./lib/servers/ocr/smoke.js"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.3.1",

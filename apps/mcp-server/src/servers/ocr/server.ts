@@ -8,7 +8,7 @@ import { registerRecognizeRegionTools } from './tools/recognize-region.js'
 /** MCP server implementation name. */
 export const OCR_SERVER_NAME = 'kidpilot-ocr'
 /** MCP server implementation version. */
-export const OCR_SERVER_VERSION = '0.1.1'
+export const OCR_SERVER_VERSION = '0.1.2'
 
 /** Model-facing guidance published through MCP server instructions. */
 export const OCR_SERVER_INSTRUCTIONS = [

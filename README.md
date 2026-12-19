@@ -12,7 +12,7 @@ version and release cadence:
 | Package | Source | Purpose |
 | --- | --- | --- |
 | `@v587d/kidpilot-curriculum-mcp` | `apps/mcp-server/` | Standalone stdio curriculum/question-bank MCP server with bundled datasets (`kidpilot-mcp` bin) |
-| `@v587d/kidpilot-ocr-mcp` | `apps/ocr-mcp-server/` (source in `apps/mcp-server/src/servers/ocr/`) | Standalone stdio OCR MCP server for PaddleOCR AI Studio (`kidpilot-ocr-mcp` bin) |
+| `@v587d/kidpilot-ocr-mcp` | `apps/mcp-server/src/servers/ocr/` (published from `apps/mcp-server/`) | Standalone stdio OCR MCP server for PaddleOCR AI Studio (`kidpilot-ocr-mcp` bin) |
 | `@v587d/kidpilot-dsh` | `apps/dsh-plugin/` | DeepSeek Harness function plugin (`kid_pilot_ping`) with bundle patch |
 
 The former `@v587d/kidpilot-mcp` package name has been renamed to
@@ -68,16 +68,17 @@ allowed directory and ask to parse the page or recognize a cropped formula.
 For curriculum server defaults, `KIDPILOT_DATA_DIR` is only needed to serve an
 external data directory. See [apps/mcp-server/README.md](apps/mcp-server/README.md)
 for the 8 curriculum tools, canonical IDs, and data notes, and
-[apps/ocr-mcp-server/README.md](apps/ocr-mcp-server/README.md) for the 3 OCR
+[apps/mcp-server/README.ocr.md](apps/mcp-server/README.ocr.md) for the 3 OCR
 tools, privacy/security limits, mock backend, and environment variables.
 
 ## Layout
 
 ```text
 apps/dsh-plugin/       DeepSeek Harness function-plugin entry
-apps/mcp-server/       curriculum MCP package, bundled data/, shared MCP helpers,
-                       and server sources under src/servers/curriculum/ and src/servers/ocr/
-apps/ocr-mcp-server/   OCR MCP package wrapper compiling servers/ocr/ + shared helpers
+apps/mcp-server/       both MCP servers under src/servers/curriculum/ and src/servers/ocr/,
+                       shared MCP helpers, bundled curriculum data/, README.ocr.md,
+                       package.ocr.json (OCR package manifest), and build output lib/
+scripts/               npm packaging/publish helpers (OCR package assembled at publish time)
 tests/                 package-level and MCP unit/integration tests
 docs/dev/              how-tos and decision records
 docs/refs/             external links and reference material
