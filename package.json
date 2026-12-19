@@ -1,6 +1,6 @@
 {
   "name": "kidpilot",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
   "description": "The AI Copilot for Kids, Parents & Teachers — standalone MCP servers and a DeepSeek harness plugin.",

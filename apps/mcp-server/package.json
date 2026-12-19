@@ -1,6 +1,6 @@
 {
   "name": "@v587d/kidpilot-curriculum-mcp",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "type": "module",
   "description": "Standalone MCP server for KidPilot curriculum and question-bank data.",
   "keywords": [
@@ -43,6 +43,7 @@
     "prepack": "npm run build",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "start": "node ./lib/index.js",
+    "postbuild": "node ../../scripts/make-executable.mjs lib/index.js",
     "smoke": "node ./lib/servers/curriculum/smoke.js"
   },
   "dependencies": {
