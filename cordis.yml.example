@@ -1,6 +1,10 @@
-# Local development overlay. Copy to cordis.yml, then replace the paths with
-# the absolute path to your checkout. A patch does not change the profile's
-# module resolution root, so relative paths do not work here.
+# Local source-development overlay only. Normal installs use the published
+# bundle instead: dsh plugin --profile web add @v587d/kidpilot-dsh (its patch
+# mounts the curriculum MCP automatically).
+#
+# Copy this file to cordis.yml, then replace the paths with the absolute path
+# to your checkout. A patch does not change the profile's module resolution
+# root, so relative paths do not work here.
 #
 # Build first (`npm run build`) so the lib/ entries exist, then restart dsh.
 # The model sees the curriculum MCP tools as mcp__kidpilot__* and the OCR MCP

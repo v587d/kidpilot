@@ -1,5 +1,14 @@
 # DSH bundle patch for @v587d/kidpilot-dsh.
 # Install with: dsh plugin --profile web add @v587d/kidpilot-dsh
+# The curriculum MCP row starts via npx; first launch needs network access to
+# populate the npm cache (Node.js >= 22).
 - insert:
     - id: kidpilot
       name: '@v587d/kidpilot-dsh'
+    - id: mcp-kidpilot
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: kidpilot
+        transport: stdio
+        command: npx
+        args: ['-y', '@v587d/kidpilot-curriculum-mcp']

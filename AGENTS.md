@@ -32,7 +32,13 @@ Import only from `@deepseek-ai/*`; bare `cordis`/`schemastery` do not resolve in
 
 Node ≥22. Run `npm install`, `npm run check`, and `npm run build`. Output `apps/dsh-plugin/lib/`. Locally: `dsh web --patch ./cordis.yml`; inspect with `dsh --profile web --dump-config`.
 
-Product-visible changes need Loader-composed integration tests; `tests/index.test.ts` is a placeholder. Update snapshots for model-visible changes; test registration disposal/HMR. One fact, one home: tutorials progress by prerequisite, references by lookup, current tense only. Update README and JSDoc. Never commit secrets; keys come from env or `.env`.
+Product-visible changes need Cordis/plugin integration tests; `tests/index.test.ts`
+covers mount, tool execution, disposal, and HMR reload, while package tests
+verify the bundle patch that mounts the curriculum MCP. Update snapshots for
+model-visible changes. To verify a profile composition locally, use a temporary
+`DSH_HOME` with `dsh plugin add` and `dsh --dump-config`. One fact, one home:
+tutorials progress by prerequisite, references by lookup, current tense only.
+Update README and JSDoc. Never commit secrets; keys come from env or `.env`.
 
 ## Editing
 

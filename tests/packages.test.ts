@@ -62,9 +62,25 @@ describe('npm package split', () => {
   it('ships the DSH bundle patch and plugin docs/license', () => {
     const plugin = readJson<PackageManifest>('apps/dsh-plugin/package.json')
     const patchPath = resolve(repoRoot, 'apps/dsh-plugin/cordis.patch.yml')
+    const patch = readFileSync(patchPath, 'utf8')
     expect(plugin.dsh?.bundle?.patch).toBe('./cordis.patch.yml')
     expect(existsSync(patchPath)).toBe(true)
-    expect(readFileSync(patchPath, 'utf8')).toContain(`name: '${plugin.name}'`)
+    expect(patch).toContain(`name: '${plugin.name}'`)
+
+    const lines = patch.split(/\r?\n/)
+    const insertIndex = lines.indexOf('- insert:')
+    expect(insertIndex).toBeGreaterThanOrEqual(0)
+    const rows = lines.filter((line) => line.startsWith('    - id:'))
+    expect(rows).toEqual([
+      '    - id: kidpilot',
+      '    - id: mcp-kidpilot',
+    ])
+    expect(patch).toMatch(
+      /^ {6}name: '@deepseek-ai\/dsh-mcp-client'\n {6}config:\n {8}serverName: kidpilot\n {8}transport: stdio\n {8}command: npx\n {8}args: \['-y', '@v587d\/kidpilot-curriculum-mcp'\]$/m,
+    )
+    expect(patch).not.toContain('mcp-kidpilot-ocr')
+    expect(patch).not.toContain('@v587d/kidpilot-ocr-mcp')
+
     expect(existsSync(resolve(repoRoot, 'apps/dsh-plugin/README.md'))).toBe(true)
     expect(existsSync(resolve(repoRoot, 'apps/dsh-plugin/LICENSE'))).toBe(true)
   })

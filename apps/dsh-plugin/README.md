@@ -1,8 +1,8 @@
 # @v587d/kidpilot-dsh
 
 DeepSeek Harness function plugin for KidPilot. It registers the `kid_pilot_ping`
-tool and ships a DSH bundle patch (`cordis.patch.yml`) for mounting through the
-DSH plugin CLI.
+tool and ships a DSH bundle patch (`cordis.patch.yml`) that also mounts the
+KidPilot curriculum MCP server through `@deepseek-ai/dsh-mcp-client`.
 
 > **Scope:** KidPilot textbook and curriculum data (served by the companion
 > `@v587d/kidpilot-curriculum-mcp` package) covers **only Shanghai's 5·4
@@ -18,11 +18,18 @@ Install from npm:
 dsh plugin --profile web add @v587d/kidpilot-dsh
 ```
 
-Restart `dsh web`, then verify the mounted row:
+Restart `dsh web`, then verify the mounted rows:
 
 ```sh
-dsh web --dump-config | grep -B1 -A2 kidpilot
+dsh web --dump-config | grep -E 'id: (kidpilot|mcp-kidpilot)'
 ```
+
+The bundle patch launches the curriculum MCP with
+`npx -y @v587d/kidpilot-curriculum-mcp`. First launch needs Node.js >= 22 and
+network access to populate the npx cache; later launches reuse it. The patch
+follows the latest published curriculum package; if its tool schema ever
+changes incompatibly, a major `@v587d/kidpilot-dsh` release will pin a
+compatible semver range.
 
 For local development, use the manual overlay in
 [`cordis.yml.example`](https://github.com/v587d/kidpilot/blob/main/cordis.yml.example)
@@ -44,24 +51,61 @@ Override it in the DSH patch row config:
     greeting: "Hello, KidPilot here."
 ```
 
+## Curriculum MCP (mounted by default)
+
+The bundle patch inserts `mcp-kidpilot` using `@deepseek-ai/dsh-mcp-client`,
+so the curriculum tools appear as `mcp__kidpilot__*` after restart with no
+paths or environment variables to edit. The server reads the bundled Shanghai
+5·4 datasets from its npm package, and the model receives returned dataset
+content in its context.
+
+## OCR MCP (opt-in)
+
+OCR is not mounted by default. It uploads selected local images or PDFs to the
+configured PaddleOCR AI Studio endpoint, so enable it only after reviewing that
+privacy boundary. Add this top-level row to
+`$DSH_HOME/profiles/web/cordis.patch.yml` (or a `--patch` overlay):
+
+```yaml
+- id: mcp-kidpilot-ocr
+  name: '@deepseek-ai/dsh-mcp-client'
+  config:
+    serverName: kidpilot_ocr
+    transport: stdio
+    command: npx
+    args: ['-y', '@v587d/kidpilot-ocr-mcp']
+    expandTemplates: true
+    env:
+      KIDPILOT_OCR_API_URL: 'https://your-aistudio-endpoint'
+      KIDPILOT_OCR_TOKEN: '${credential:KIDPILOT_OCR_TOKEN}'
+      KIDPILOT_OCR_ALLOWED_DIRS: '/absolute/path/to/kidpilot-uploads'
+```
+
+- `KIDPILOT_OCR_TOKEN` must be mapped explicitly because the stdio client
+  scrubs ambient `*TOKEN*` variables. With `expandTemplates: true`, the local
+  credential provider resolves `${credential:...}` from
+  `~/.dsh/.credentials.yaml`, the launch environment, the project `.env`, or
+  `$DSH_HOME/.env`, and redacts the value from MCP diagnostics.
+- `KIDPILOT_OCR_ALLOWED_DIRS` is a comma-separated list and must use absolute
+  paths; `~` is not expanded. Create a dedicated upload directory first.
+- `KIDPILOT_OCR_BACKEND` defaults to `aistudio` and `KIDPILOT_OCR_ENGINE` to
+  `vl`; set `KIDPILOT_OCR_BACKEND: mock` only for offline testing.
+
 ## Relationship to the MCP servers
 
-The distributions are separate npm packages:
+The distributions remain separate npm packages:
 
-- `@v587d/kidpilot-dsh` — this DeepSeek Harness plugin.
+- `@v587d/kidpilot-dsh` — this DeepSeek Harness plugin and its bundle patch.
 - [`@v587d/kidpilot-curriculum-mcp`](https://github.com/v587d/kidpilot/tree/main/apps/mcp-server#readme)
   — standalone stdio MCP server with the bundled Shanghai 5·4 curriculum
-  datasets and question bank.
+  datasets and question bank; mounted automatically by this plugin's patch.
 - [`@v587d/kidpilot-ocr-mcp`](https://github.com/v587d/kidpilot/blob/main/apps/mcp-server/OCR_README.md)
   — standalone stdio MCP server for PaddleOCR AI Studio OCR of local images
   and PDFs; built from `apps/mcp-server/src/servers/ocr/` and published
   separately, with its own API configuration and privacy review.
 
-To use KidPilot dataset or OCR tools inside DeepSeek Harness, also configure
-`@v587d/kidpilot-curriculum-mcp` and/or `@v587d/kidpilot-ocr-mcp` with
-`@deepseek-ai/dsh-mcp-client` as shown in the
-[root README](https://github.com/v587d/kidpilot#readme) and
-`cordis.yml.example`.
+Both MCP servers are also usable outside DeepSeek Harness as shown in the
+[root README](https://github.com/v587d/kidpilot#readme).
 
 ## Development
 
