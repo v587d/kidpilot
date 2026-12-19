@@ -3,16 +3,13 @@ import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import {
-  cleanupOcrStagingDir,
-  createOcrStagingDir,
+  cleanupStagingDir,
+  createStagingDir,
+  readPublishedManifest,
   repoRoot,
-} from './ocr-package.mjs'
+} from './mcp-packages.mjs'
 
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'
-
-function readJson(relativePath) {
-  return JSON.parse(readFileSync(resolve(repoRoot, relativePath), 'utf8'))
-}
 
 function run(args, cwd = repoRoot) {
   const result = spawnSync(npm, args, { cwd, env: process.env, stdio: 'inherit' })
@@ -31,25 +28,32 @@ function isPublished(name, version) {
   return result.status === 0
 }
 
-const curriculum = readJson('apps/mcp-server/package.json')
-const ocr = readJson('apps/mcp-server/package.ocr.json')
-const dsh = readJson('apps/dsh-plugin/package.json')
+const curriculum = readPublishedManifest('curriculum')
+const ocr = readPublishedManifest('ocr')
+const dsh = JSON.parse(readFileSync(resolve(repoRoot, 'apps/dsh-plugin/package.json'), 'utf8'))
 
 const packages = [
   {
     name: curriculum.name,
     version: curriculum.version,
-    publish: () => run(['publish', '--workspace', curriculum.name]),
+    publish: () => {
+      const staging = createStagingDir('curriculum')
+      try {
+        run(['publish', '--access', 'public'], staging)
+      } finally {
+        cleanupStagingDir(staging)
+      }
+    },
   },
   {
     name: ocr.name,
     version: ocr.version,
     publish: () => {
-      const staging = createOcrStagingDir()
+      const staging = createStagingDir('ocr')
       try {
         run(['publish', '--access', 'public'], staging)
       } finally {
-        cleanupOcrStagingDir(staging)
+        cleanupStagingDir(staging)
       }
     },
   },

@@ -173,7 +173,7 @@ Errors and logs never include the token or uploaded Base64 content.
 npm install
 npm run check                                              # typecheck + unit tests
 npm run build                                              # builds DSH + both MCP servers
-npm run smoke --workspace @v587d/kidpilot-curriculum-mcp   # smoke:curriculum + smoke:ocr
+npm run smoke --workspace apps/mcp-server   # smoke:curriculum + smoke:ocr
 node apps/mcp-server/lib/servers/ocr/index.js              # stdio server entry
 ```
 
@@ -183,7 +183,7 @@ layout `lib/servers/ocr/index.js`.
 
 ## Packaging (maintainers)
 
-From the repository root, `npm run pack:ocr` assembles
+From the repository root, `npm run pack:ocr` stages
 `apps/mcp-server/lib/servers/ocr/`, `apps/mcp-server/lib/shared/`,
 `apps/mcp-server/OCR_README.md` (as `README.md`), `LICENSE`, and
 `apps/mcp-server/package.ocr.json` (as `package.json`) into a self-contained

@@ -17,11 +17,12 @@ version and release cadence:
 
 Both MCP servers live under `apps/mcp-server/src/servers/`, with shared MCP
 code in `apps/mcp-server/src/shared/`. The `apps/mcp-server/` workspace also
-holds the curriculum datasets and package metadata (`package.json`,
-`data/`), plus the OCR package manifest (`package.ocr.json`) and docs
-(`OCR_README.md`); both MCP packages are built and published from there. The
-OCR MCP is a separate package so it can be installed and configured without
-curriculum data or the Harness plugin.
+holds the curriculum datasets and both published package manifests
+(`package.curriculum.json`, `package.ocr.json`), plus OCR docs
+(`OCR_README.md`); `package.json` is the private build workspace. Both MCP
+packages are staged and published from there. The OCR MCP is a separate package
+so it can be installed and configured without curriculum data or the Harness
+plugin.
 
 All three packages are published to npm. Pushes to `main` run the npm publish
 workflow; each package is published only when its manifest version is not
@@ -81,8 +82,9 @@ tools, privacy/security limits, mock backend, and environment variables.
 apps/dsh-plugin/       DeepSeek Harness function-plugin entry
 apps/mcp-server/       both MCP servers under src/servers/curriculum/ and src/servers/ocr/,
                        shared MCP helpers, bundled curriculum data/, OCR_README.md,
-                       package.ocr.json (OCR package manifest), and build output lib/
-scripts/               npm packaging/publish helpers (OCR package assembled at publish time)
+                       package.curriculum.json + package.ocr.json (published manifests),
+                       private package.json (build workspace), and build output lib/
+scripts/               npm packaging/publish helpers (both MCP packages staged at publish time)
 tests/                 package-level and MCP unit/integration tests
 docs/dev/              how-tos and decision records
 docs/refs/             external links and reference material

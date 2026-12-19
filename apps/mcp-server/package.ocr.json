@@ -1,6 +1,6 @@
 {
   "name": "@v587d/kidpilot-ocr-mcp",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "type": "module",
   "description": "Standalone MCP server for KidPilot OCR via the PaddleOCR AI Studio REST API.",
   "keywords": [

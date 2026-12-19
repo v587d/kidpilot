@@ -29,7 +29,7 @@ npx -y @v587d/kidpilot-curriculum-mcp   # run the stdio server directly
 ```
 
 > Prefer a source checkout? Build with
-> `npm run build --workspace @v587d/kidpilot-curriculum-mcp` and run
+> `npm run build --workspace apps/mcp-server` and run
 > `node /path/to/kidpilot/apps/mcp-server/lib/index.js` (compatibility entry),
 > `node /path/to/kidpilot/apps/mcp-server/lib/servers/curriculum/index.js`, or
 > `node /path/to/kidpilot/apps/mcp-server/lib/servers/ocr/index.js` for OCR.
@@ -116,11 +116,11 @@ In stdio mode stdout carries only MCP protocol messages; logs go to stderr.
 
 ```sh
 npm install
-npm run build --workspace @v587d/kidpilot-curriculum-mcp   # builds curriculum + OCR lib/
+npm run build --workspace apps/mcp-server                     # builds curriculum + OCR lib/
 node apps/mcp-server/lib/index.js                              # stdio curriculum MCP (bin shim)
 node apps/mcp-server/lib/servers/curriculum/index.js          # curriculum server entry
 node apps/mcp-server/lib/servers/ocr/index.js                 # OCR server entry
-npm run smoke --workspace @v587d/kidpilot-curriculum-mcp      # smoke:curriculum + smoke:ocr
+npm run smoke --workspace apps/mcp-server                     # smoke:curriculum + smoke:ocr
 ```
 
 `npm run build` from the repository root builds DSH plugin and both MCP
@@ -130,21 +130,22 @@ MCP stdio self-checks.
 ## Packaging (maintainers)
 
 For maintainers: datasets live inside the package at `apps/mcp-server/data/` and
-are tracked in git, so the package directory is self-contained. `npm pack` /
-`npm publish` includes `lib/`, `data/` (catalog, manifests, datasets, README,
-licenses), `LICENSE`, `NOTICE`, and the CLI bin. The server reads the
-bundled `data/` by default; `KIDPILOT_DATA_DIR` overrides it when serving an
-external data directory.
+are tracked in git, so the package directory is self-contained. The published
+curriculum manifest is `package.curriculum.json`; `apps/mcp-server/package.json`
+is the private build workspace. The release helper stages `lib/`, `data/`,
+`README.md`, `LICENSE`, `NOTICE`, and the manifest into a self-contained npm
+package. The server reads the bundled `data/` by default; `KIDPILOT_DATA_DIR`
+overrides it when serving an external data directory.
 
 ```sh
-npm pack --workspace @v587d/kidpilot-curriculum-mcp   # produces a .tgz package
+npm run pack:curriculum   # from the repository root; writes curriculum .tgz
 ```
 
 `lib/index.js` is a small compatibility shim importing
 `./servers/curriculum/index.js`, so older scripts using
 `node apps/mcp-server/lib/index.js` keep working.
 
-The OCR package is built from the same directory: its manifest is
+The OCR package is staged from the same directory: its manifest is
 `package.ocr.json`, its README is `OCR_README.md`, and the release script
 assembles and packs it without a separate `apps/` package directory:
 

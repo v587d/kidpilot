@@ -3,15 +3,21 @@ import { spawnSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import {
-  cleanupOcrStagingDir,
-  createOcrStagingDir,
+  cleanupStagingDir,
+  createStagingDir,
   repoRoot,
-} from './ocr-package.mjs'
+} from './mcp-packages.mjs'
 
-const destination = resolve(process.argv[2] ?? repoRoot)
+const kind = process.argv[2]
+if (kind !== 'curriculum' && kind !== 'ocr') {
+  console.error('Usage: node scripts/pack-mcp.mjs <curriculum|ocr> [destination]')
+  process.exit(1)
+}
+
+const destination = resolve(process.argv[3] ?? repoRoot)
 mkdirSync(destination, { recursive: true })
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'
-const staging = createOcrStagingDir()
+const staging = createStagingDir(kind)
 try {
   const result = spawnSync(npm, ['pack', '--pack-destination', destination], {
     cwd: staging,
@@ -21,5 +27,5 @@ try {
   if (result.error) throw result.error
   if (result.status !== 0) process.exit(result.status ?? 1)
 } finally {
-  cleanupOcrStagingDir(staging)
+  cleanupStagingDir(staging)
 }
