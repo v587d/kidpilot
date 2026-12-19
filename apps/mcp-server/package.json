@@ -1,6 +1,6 @@
 {
   "name": "@v587d/kidpilot-curriculum-mcp",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "type": "module",
   "description": "Standalone MCP servers for KidPilot curriculum data and PaddleOCR AI Studio OCR.",
   "keywords": [

@@ -28,7 +28,7 @@ async function callJson(client: Client, name: string, args: JsonObject = {}): Pr
 }
 
 async function main(): Promise<void> {
-  const client = new Client({ name: 'kidpilot-smoke', version: '0.2.3' })
+  const client = new Client({ name: 'kidpilot-smoke', version: '0.2.4' })
   try {
     await client.connect(
       new StdioClientTransport({

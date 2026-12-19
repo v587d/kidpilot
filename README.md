@@ -11,16 +11,20 @@ version and release cadence:
 
 | Package | Source | Purpose |
 | --- | --- | --- |
-| `@v587d/kidpilot-curriculum-mcp` | `apps/mcp-server/` | Standalone stdio curriculum/question-bank MCP server with bundled datasets (`kidpilot-mcp` bin) |
-| `@v587d/kidpilot-ocr-mcp` | `apps/mcp-server/src/servers/ocr/` (published from `apps/mcp-server/`) | Standalone stdio OCR MCP server for PaddleOCR AI Studio (`kidpilot-ocr-mcp` bin) |
+| `@v587d/kidpilot-curriculum-mcp` | `apps/mcp-server/src/servers/curriculum/` | Standalone stdio curriculum/question-bank MCP server with bundled datasets |
+| `@v587d/kidpilot-ocr-mcp` | `apps/mcp-server/src/servers/ocr/` | Standalone stdio OCR MCP server for PaddleOCR AI Studio |
 | `@v587d/kidpilot-dsh` | `apps/dsh-plugin/` | DeepSeek Harness function plugin (`kid_pilot_ping`) with bundle patch |
 
-The former `@v587d/kidpilot-mcp` package name has been renamed to
-`@v587d/kidpilot-curriculum-mcp`. The OCR MCP is a separate package so it can
-be installed and configured without curriculum data or the Harness plugin.
+Both MCP servers live under `apps/mcp-server/src/servers/`, with shared MCP
+code in `apps/mcp-server/src/shared/`. The `apps/mcp-server/` workspace also
+holds the curriculum datasets and package metadata (`package.json`,
+`data/`), plus the OCR package manifest (`package.ocr.json`) and docs
+(`OCR_README.md`); both MCP packages are built and published from there. The
+OCR MCP is a separate package so it can be installed and configured without
+curriculum data or the Harness plugin.
 
 All three packages are published to npm. Pushes to `main` run the npm publish
-workflow; each package is published only when its `package.json` version is not
+workflow; each package is published only when its manifest version is not
 already on the registry.
 
 ## Use MCP standalone (no repo clone needed)

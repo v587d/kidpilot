@@ -1,10 +1,9 @@
 # @v587d/kidpilot-curriculum-mcp
 
 Standalone Model Context Protocol server for the curated KidPilot curriculum
-datasets under `data/@<author>/<project>/`. It was formerly published as
-`@v587d/kidpilot-mcp`; the CLI bin remains `kidpilot-mcp`. It is independent
-from the DeepSeek Harness plugin and from the OCR server: its runtime code does
-not import Cordis, dsh packages, `apps/dsh-plugin`, or OCR modules. The same
+datasets under `data/@<author>/<project>/`. It is independent from the
+DeepSeek Harness plugin and from the OCR server: its runtime code does not
+import Cordis, dsh packages, `apps/dsh-plugin`, or OCR modules. The same
 `apps/mcp-server/` source tree also contains the OCR server under
 `src/servers/ocr/`, published separately as `@v587d/kidpilot-ocr-mcp` (see
 [OCR_README.md](./OCR_README.md)).
@@ -27,9 +26,6 @@ Use it from any MCP-capable client without cloning the full KidPilot repository
 
 ```sh
 npx -y @v587d/kidpilot-curriculum-mcp   # run the stdio server directly
-# or install globally
-npm install -g @v587d/kidpilot-curriculum-mcp
-kidpilot-mcp
 ```
 
 > Prefer a source checkout? Build with
@@ -136,7 +132,7 @@ MCP stdio self-checks.
 For maintainers: datasets live inside the package at `apps/mcp-server/data/` and
 are tracked in git, so the package directory is self-contained. `npm pack` /
 `npm publish` includes `lib/`, `data/` (catalog, manifests, datasets, README,
-licenses), `LICENSE`, `NOTICE`, and the `kidpilot-mcp` bin. The server reads the
+licenses), `LICENSE`, `NOTICE`, and the CLI bin. The server reads the
 bundled `data/` by default; `KIDPILOT_DATA_DIR` overrides it when serving an
 external data directory.
 
