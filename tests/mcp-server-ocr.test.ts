@@ -4,7 +4,11 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client'
 import { CodedError } from '../apps/mcp-server/src/shared/errors.js'
-import { loadOcrConfig, type OcrConfig } from '../apps/mcp-server/src/servers/ocr/config.js'
+import {
+  DEFAULT_OCR_JOB_URL,
+  loadOcrConfig,
+  type OcrConfig,
+} from '../apps/mcp-server/src/servers/ocr/config.js'
 import {
   buildPagePayload,
   buildRegionPayload,
@@ -127,7 +131,7 @@ describe('OCR API presets', () => {
 
 describe('OCR configuration', () => {
   const baseEnv = {
-    KIDPILOT_OCR_API_URL: 'https://ocr.example.test/api',
+    PADDLE_JOB_URL: 'https://ocr.example.test/api',
     PADDLE_OCR_TOKEN: SECRET_TOKEN,
     KIDPILOT_OCR_ALLOWED_DIRS: '/tmp/a, /tmp/b',
   }
@@ -143,10 +147,18 @@ describe('OCR configuration', () => {
     expect(config.allowedDirs).toHaveLength(2)
   })
 
+  it('defaults PADDLE_JOB_URL to the official AI Studio job endpoint', () => {
+    const config = loadOcrConfig({ PADDLE_OCR_TOKEN: SECRET_TOKEN })
+    expect(config.backend).toBe('aistudio')
+    expect(config.engine).toBe('vl')
+    expect(config.apiUrl).toBe(DEFAULT_OCR_JOB_URL)
+    expect(DEFAULT_OCR_JOB_URL).toBe('https://paddleocr.aistudio-app.com/api/v2/ocr/jobs')
+  })
+
   it('supports mock mode without API URL/token and validates numeric limits', () => {
     const config = loadOcrConfig({
-      KIDPILOT_OCR_BACKEND: 'mock',
-      KIDPILOT_OCR_ENGINE: 'structure',
+      BACKEND: 'mock',
+      PADDLE_OCR_ENGINE: 'structure',
       KIDPILOT_OCR_TIMEOUT_MS: '1500',
       KIDPILOT_OCR_MAX_IMAGE_BYTES: '2048',
       KIDPILOT_OCR_ALLOWED_DIRS: '/tmp/allowed',
@@ -163,24 +175,22 @@ describe('OCR configuration', () => {
 
   it('defaults KIDPILOT_OCR_ALLOWED_DIRS to <DSH_HOME>/storages/kidpilot-uploads when omitted', () => {
     const withDshHome = loadOcrConfig({
-      KIDPILOT_OCR_BACKEND: 'mock',
+      BACKEND: 'mock',
       DSH_HOME: '/tmp/custom-dsh-home',
     })
     expect(withDshHome.allowedDirs).toEqual([resolve('/tmp/custom-dsh-home', 'storages', 'kidpilot-uploads')])
 
-    const withoutDshHome = loadOcrConfig({ KIDPILOT_OCR_BACKEND: 'mock' })
+    const withoutDshHome = loadOcrConfig({ BACKEND: 'mock' })
     expect(withoutDshHome.allowedDirs[0]).toMatch(/\.dsh[\\/]storages[\\/]kidpilot-uploads$/)
   })
 
   it('fails loud for invalid values without leaking the token', () => {
-    expect(() => loadOcrConfig({ ...baseEnv, KIDPILOT_OCR_BACKEND: 'local' })).toThrow(
-      /KIDPILOT_OCR_BACKEND/,
+    expect(() => loadOcrConfig({ ...baseEnv, BACKEND: 'local' })).toThrow(/BACKEND/)
+    expect(() => loadOcrConfig({ ...baseEnv, PADDLE_OCR_ENGINE: 'v2' })).toThrow(
+      /PADDLE_OCR_ENGINE/,
     )
-    expect(() => loadOcrConfig({ ...baseEnv, KIDPILOT_OCR_ENGINE: 'v2' })).toThrow(
-      /KIDPILOT_OCR_ENGINE/,
-    )
-    expect(() => loadOcrConfig({ ...baseEnv, KIDPILOT_OCR_API_URL: 'ftp://x' })).toThrow(
-      /KIDPILOT_OCR_API_URL/,
+    expect(() => loadOcrConfig({ ...baseEnv, PADDLE_JOB_URL: 'ftp://x' })).toThrow(
+      /PADDLE_JOB_URL/,
     )
     expect(() => loadOcrConfig({ ...baseEnv, PADDLE_OCR_TOKEN: '' })).toThrow(
       /PADDLE_OCR_TOKEN/,
@@ -192,7 +202,7 @@ describe('OCR configuration', () => {
       /KIDPILOT_OCR_TIMEOUT_MS/,
     )
     try {
-      loadOcrConfig({ ...baseEnv, KIDPILOT_OCR_ENGINE: 'invalid' })
+      loadOcrConfig({ ...baseEnv, PADDLE_OCR_ENGINE: 'invalid' })
     } catch (error) {
       expect((error as Error).message).not.toContain(SECRET_TOKEN)
     }

@@ -362,16 +362,16 @@ function capabilities(): string[] {
 
 function validateOptions(options: AiStudioHttpAdapterOptions): void {
   if (!options.apiUrl || !options.apiUrl.trim()) {
-    throw new CodedError('OCR_CONFIG_INVALID', 'KIDPILOT_OCR_API_URL is required.')
+    throw new CodedError('OCR_CONFIG_INVALID', 'PADDLE_JOB_URL is required.')
   }
   let url: URL
   try {
     url = new URL(options.apiUrl)
   } catch {
-    throw new CodedError('OCR_CONFIG_INVALID', 'KIDPILOT_OCR_API_URL must be a valid URL.')
+    throw new CodedError('OCR_CONFIG_INVALID', 'PADDLE_JOB_URL must be a valid URL.')
   }
   if (url.protocol !== 'https:' && url.protocol !== 'http:') {
-    throw new CodedError('OCR_CONFIG_INVALID', 'KIDPILOT_OCR_API_URL must use http:// or https://.')
+    throw new CodedError('OCR_CONFIG_INVALID', 'PADDLE_JOB_URL must use http:// or https://.')
   }
   if (!options.token || !options.token.trim()) {
     throw new CodedError('OCR_CONFIG_INVALID', 'PADDLE_OCR_TOKEN is required.')

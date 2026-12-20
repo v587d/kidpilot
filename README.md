@@ -40,9 +40,11 @@ npx -y @v587d/kidpilot-ocr-mcp          # PaddleOCR AI Studio OCR
 ```
 
 Register them in a client with the generic `mcpServers` configuration below.
-The OCR row requires your own AI Studio endpoint and token. Uploads are limited
-to an allowed directory that defaults to
-`<DSH_HOME or ~/.dsh>/storages/kidpilot-uploads` unless you set
+The OCR row requires your own `PADDLE_OCR_TOKEN`; it calls the official AI
+Studio job endpoint by default
+(`https://paddleocr.aistudio-app.com/api/v2/ocr/jobs`), so set `PADDLE_JOB_URL`
+only to override it. Uploads are limited to an allowed directory that defaults
+to `<DSH_HOME or ~/.dsh>/storages/kidpilot-uploads` unless you set
 `KIDPILOT_OCR_ALLOWED_DIRS`. Replace every placeholder and never commit a token:
 
 ```jsonc
@@ -56,9 +58,8 @@ to an allowed directory that defaults to
       "command": "npx",
       "args": ["-y", "@v587d/kidpilot-ocr-mcp"],
       "env": {
-        "KIDPILOT_OCR_BACKEND": "aistudio",
-        "KIDPILOT_OCR_ENGINE": "vl",
-        "KIDPILOT_OCR_API_URL": "https://your-aistudio-endpoint",
+        "BACKEND": "aistudio",
+        "PADDLE_OCR_ENGINE": "vl",
         "PADDLE_OCR_TOKEN": "<set-from-environment-or-secret-store>",
         // Optional; defaults to <DSH_HOME or ~/.dsh>/storages/kidpilot-uploads.
         "KIDPILOT_OCR_ALLOWED_DIRS": "/absolute/path/to/allowed-uploads"
@@ -105,7 +106,8 @@ boundary first:
     args: ['-y', '@v587d/kidpilot-ocr-mcp']
     expandTemplates: true
     env:
-      KIDPILOT_OCR_API_URL: 'https://your-aistudio-endpoint'
+      BACKEND: 'aistudio'
+      PADDLE_OCR_ENGINE: 'vl'
       PADDLE_OCR_TOKEN: '${credential:PADDLE_OCR_TOKEN}'
 ```
 
@@ -115,9 +117,12 @@ provider resolves it from `~/.dsh/.credentials.yaml`, the launch environment,
 the project `.env`, or `$DSH_HOME/.env`, and redacts it from MCP diagnostics.
 Uploads default to `<DSH_HOME or ~/.dsh>/storages/kidpilot-uploads`; set
 `KIDPILOT_OCR_ALLOWED_DIRS` to a comma-separated list of absolute paths to
-override that (`~` is not expanded). `KIDPILOT_OCR_BACKEND` and
-`KIDPILOT_OCR_ENGINE` default to `aistudio` and `vl`; see
-[apps/dsh-plugin/README.md](apps/dsh-plugin/README.md) for details.
+override that (`~` is not expanded). `BACKEND` and `PADDLE_OCR_ENGINE` default
+to `aistudio` and `vl`; set `BACKEND: mock` only for offline testing.
+`PADDLE_JOB_URL` defaults to the official AI Studio job endpoint
+(`https://paddleocr.aistudio-app.com/api/v2/ocr/jobs`), so set it only to
+override that endpoint. See [apps/dsh-plugin/README.md](apps/dsh-plugin/README.md)
+for details.
 
 For curriculum server defaults, `KIDPILOT_DATA_DIR` is only needed to serve an
 external data directory. See [apps/mcp-server/README.md](apps/mcp-server/README.md)

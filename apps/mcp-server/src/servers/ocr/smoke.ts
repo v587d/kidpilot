@@ -36,7 +36,7 @@ async function main(): Promise<void> {
   ])
   await writeFile(imagePath, pngBytes)
 
-  const client = new Client({ name: 'kidpilot-ocr-smoke', version: '0.2.0' })
+  const client = new Client({ name: 'kidpilot-ocr-smoke', version: '0.3.0' })
   try {
     await client.connect(
       new StdioClientTransport({
@@ -45,8 +45,8 @@ async function main(): Promise<void> {
         cwd: packageDir,
         env: {
           ...getDefaultEnvironment(),
-          KIDPILOT_OCR_BACKEND: 'mock',
-          KIDPILOT_OCR_ENGINE: 'vl',
+          BACKEND: 'mock',
+          PADDLE_OCR_ENGINE: 'vl',
           KIDPILOT_OCR_ALLOWED_DIRS: workDir,
           KIDPILOT_OCR_MAX_IMAGE_BYTES: '1048576',
         },

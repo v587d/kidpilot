@@ -12,6 +12,8 @@ export const DEFAULT_OCR_MAX_IMAGE_BYTES = 10 * 1024 * 1024
 export const DEFAULT_OCR_BACKEND: OcrBackend = 'aistudio'
 /** Default engine. */
 export const DEFAULT_OCR_ENGINE: OcrEngine = 'vl'
+/** Official PaddleOCR AI Studio job endpoint. */
+export const DEFAULT_OCR_JOB_URL = 'https://paddleocr.aistudio-app.com/api/v2/ocr/jobs'
 
 const BACKENDS: readonly OcrBackend[] = ['aistudio', 'mock']
 const ENGINES: readonly OcrEngine[] = ['vl', 'structure', 'ppocr']
@@ -20,7 +22,7 @@ const ENGINES: readonly OcrEngine[] = ['vl', 'structure', 'ppocr']
 export interface OcrConfig {
   backend: OcrBackend
   engine: OcrEngine
-  /** Required when backend is `aistudio`. */
+  /** AI Studio job URL; defaults to {@link DEFAULT_OCR_JOB_URL} for `aistudio`. */
   apiUrl?: string
   /** Required when backend is `aistudio`; never log or return this value. */
   token?: string
@@ -78,34 +80,34 @@ function validateHttpUrl(raw: string): string {
   try {
     parsed = new URL(raw)
   } catch {
-    throw configError('KIDPILOT_OCR_API_URL must be a valid http:// or https:// URL.')
+    throw configError('PADDLE_JOB_URL must be a valid http:// or https:// URL.')
   }
   if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-    throw configError('KIDPILOT_OCR_API_URL must use http:// or https://.')
+    throw configError('PADDLE_JOB_URL must use http:// or https://.')
   }
   return parsed.toString()
 }
 
 /** Parse and validate OCR environment variables; fail loud on invalid values. */
 export function loadOcrConfig(env: NodeJS.ProcessEnv = process.env): OcrConfig {
-  const rawBackend = env.KIDPILOT_OCR_BACKEND?.trim() || DEFAULT_OCR_BACKEND
+  const rawBackend = env.BACKEND?.trim() || DEFAULT_OCR_BACKEND
   if (!BACKENDS.includes(rawBackend as OcrBackend)) {
-    throw configError(`KIDPILOT_OCR_BACKEND must be one of: ${BACKENDS.join(', ')}.`)
+    throw configError(`BACKEND must be one of: ${BACKENDS.join(', ')}.`)
   }
   const backend = rawBackend as OcrBackend
 
-  const rawEngine = env.KIDPILOT_OCR_ENGINE?.trim() || DEFAULT_OCR_ENGINE
+  const rawEngine = env.PADDLE_OCR_ENGINE?.trim() || DEFAULT_OCR_ENGINE
   if (!ENGINES.includes(rawEngine as OcrEngine)) {
-    throw configError(`KIDPILOT_OCR_ENGINE must be one of: ${ENGINES.join(', ')}.`)
+    throw configError(`PADDLE_OCR_ENGINE must be one of: ${ENGINES.join(', ')}.`)
   }
   const engine = rawEngine as OcrEngine
 
-  const rawApiUrl = env.KIDPILOT_OCR_API_URL?.trim() || ''
+  const rawJobUrl = env.PADDLE_JOB_URL?.trim() || ''
   let apiUrl: string | undefined
-  if (rawApiUrl) {
-    apiUrl = validateHttpUrl(rawApiUrl)
+  if (rawJobUrl) {
+    apiUrl = validateHttpUrl(rawJobUrl)
   } else if (backend === 'aistudio') {
-    throw configError('KIDPILOT_OCR_API_URL is required when KIDPILOT_OCR_BACKEND=aistudio.')
+    apiUrl = DEFAULT_OCR_JOB_URL
   }
 
   const rawToken = env.PADDLE_OCR_TOKEN?.trim() || ''
@@ -113,7 +115,7 @@ export function loadOcrConfig(env: NodeJS.ProcessEnv = process.env): OcrConfig {
   if (rawToken) {
     token = rawToken
   } else if (backend === 'aistudio') {
-    throw configError('PADDLE_OCR_TOKEN is required when KIDPILOT_OCR_BACKEND=aistudio.')
+    throw configError('PADDLE_OCR_TOKEN is required when BACKEND=aistudio.')
   }
 
   const timeoutMs = parsePositiveInt(

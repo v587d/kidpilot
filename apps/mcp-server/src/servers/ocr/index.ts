@@ -22,7 +22,7 @@ function buildAdapter(config: OcrConfig): OcrAdapter {
     })
   }
   if (!config.apiUrl || !config.token) {
-    throw new CodedError('OCR_CONFIG_INVALID', 'AI Studio backend requires API URL and token.')
+    throw new CodedError('OCR_CONFIG_INVALID', 'AI Studio backend requires PADDLE_JOB_URL and PADDLE_OCR_TOKEN.')
   }
   return createAiStudioHttpAdapter({
     apiUrl: config.apiUrl,

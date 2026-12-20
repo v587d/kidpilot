@@ -14,7 +14,7 @@ DeepSeek Harness plugin and from the companion
 [`@v587d/kidpilot-curriculum-mcp`](https://github.com/v587d/kidpilot/tree/main/apps/mcp-server#readme)
 package; no curriculum datasets are bundled here.
 
-> **Privacy warning:** When `KIDPILOT_OCR_BACKEND=aistudio`, the selected local
+> **Privacy warning:** When `BACKEND=aistudio`, the selected local
 > image or PDF is Base64-encoded and sent to the configured OCR endpoint.
 > OCR text and blocks are returned into the MCP client's model context and may
 > become part of session logs. Do not send credentials or unintended personal
@@ -63,10 +63,10 @@ real token:
       "command": "npx",
       "args": ["-y", "@v587d/kidpilot-ocr-mcp"],
       "env": {
-        "KIDPILOT_OCR_BACKEND": "aistudio",
-        "KIDPILOT_OCR_ENGINE": "vl",
-        "KIDPILOT_OCR_API_URL": "https://your-aistudio-endpoint",
+        "BACKEND": "aistudio",
+        "PADDLE_OCR_ENGINE": "vl",
         "PADDLE_OCR_TOKEN": "<set-from-environment-or-secret-store>",
+        // Optional; defaults to <DSH_HOME or ~/.dsh>/storages/kidpilot-uploads.
         "KIDPILOT_OCR_ALLOWED_DIRS": "/absolute/path/to/allowed-uploads"
       }
     }
@@ -75,19 +75,21 @@ real token:
 ```
 
 Some clients support their own environment expansion syntax; replace the
-placeholder accordingly. Never commit the token. `KIDPILOT_OCR_ALLOWED_DIRS`
+placeholder accordingly. Never commit the token. `PADDLE_JOB_URL` is optional
+and defaults to the official AI Studio job endpoint
+`https://paddleocr.aistudio-app.com/api/v2/ocr/jobs`. `KIDPILOT_OCR_ALLOWED_DIRS`
 is optional; when omitted, uploads are restricted to
 `<DSH_HOME or ~/.dsh>/storages/kidpilot-uploads`.
 
 ### Offline mock mode
 
 For CI, tests, and local UI integration without a network call, set
-`KIDPILOT_OCR_BACKEND=mock`. The mock adapter returns deterministic fixture
+`BACKEND=mock`. The mock adapter returns deterministic fixture
 pages and region results and still enforces the allowed-directory, size, and
 format checks:
 
 ```sh
-KIDPILOT_OCR_BACKEND=mock \
+BACKEND=mock \
 KIDPILOT_OCR_ALLOWED_DIRS=/absolute/path/to/allowed-uploads \
 node apps/mcp-server/lib/servers/ocr/index.js
 ```
@@ -116,9 +118,9 @@ shape is also accepted. Missing fields fall back to the built-in fixture.
 
 | Variable | Default | Rules |
 | --- | --- | --- |
-| `KIDPILOT_OCR_BACKEND` | `aistudio` | `aistudio` or `mock`; any other value fails startup. |
-| `KIDPILOT_OCR_ENGINE` | `vl` | `vl` (PaddleOCR-VL), `structure` (PP-StructureV3), or `ppocr` (PP-OCRv5/v6); invalid values fail startup. |
-| `KIDPILOT_OCR_API_URL` | required for `aistudio` | Must be a valid `https://` or `http://` URL; optional in `mock` mode. |
+| `BACKEND` | `aistudio` | `aistudio` or `mock`; any other value fails startup. |
+| `PADDLE_OCR_ENGINE` | `vl` | `vl` (PaddleOCR-VL), `structure` (PP-StructureV3), or `ppocr` (PP-OCRv5/v6); invalid values fail startup. |
+| `PADDLE_JOB_URL` | `https://paddleocr.aistudio-app.com/api/v2/ocr/jobs` | Optional override for the AI Studio job endpoint; must be a valid `https://` or `http://` URL. |
 | `PADDLE_OCR_TOKEN` | required for `aistudio` | Sent only as `Authorization: token <TOKEN>`; never printed to stderr/stdout or returned by tools. |
 | `KIDPILOT_OCR_TIMEOUT_MS` | `30000` | Positive integer request timeout in milliseconds (suggested range `5000..120000`). |
 | `KIDPILOT_OCR_MAX_IMAGE_BYTES` | `10485760` (10 MB) | Positive integer maximum size per image or PDF. |
@@ -159,7 +161,7 @@ adapter in memory without caching or writing to disk.
 
 | Error code | Meaning |
 | --- | --- |
-| `OCR_CONFIG_INVALID` | Missing/invalid API URL, token, allowed directories, enums, or limits. |
+| `OCR_CONFIG_INVALID` | Missing/invalid job URL, token, allowed directories, enums, or limits. |
 | `OCR_PATH_DENIED` | Path does not resolve inside the allowed directories or is not a regular file. |
 | `OCR_IMAGE_TOO_LARGE` | File exceeds `KIDPILOT_OCR_MAX_IMAGE_BYTES`. |
 | `OCR_UNSUPPORTED_FORMAT` | File is not PDF, PNG, JPEG, or WebP by magic bytes. |

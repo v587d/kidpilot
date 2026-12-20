@@ -79,7 +79,8 @@ privacy boundary. Add this top-level row to
     args: ['-y', '@v587d/kidpilot-ocr-mcp']
     expandTemplates: true
     env:
-      KIDPILOT_OCR_API_URL: 'https://your-aistudio-endpoint'
+      BACKEND: 'aistudio'
+      PADDLE_OCR_ENGINE: 'vl'
       PADDLE_OCR_TOKEN: '${credential:PADDLE_OCR_TOKEN}'
 ```
 
@@ -91,8 +92,10 @@ privacy boundary. Add this top-level row to
 - `KIDPILOT_OCR_ALLOWED_DIRS` is optional. When unset, uploads are allowed
   under `<DSH_HOME or ~/.dsh>/storages/kidpilot-uploads`; a custom
   comma-separated list must use absolute paths (`~` is not expanded).
-- `KIDPILOT_OCR_BACKEND` defaults to `aistudio` and `KIDPILOT_OCR_ENGINE` to
-  `vl`; set `KIDPILOT_OCR_BACKEND: mock` only for offline testing.
+- `BACKEND` defaults to `aistudio` and `PADDLE_OCR_ENGINE` to `vl`; set
+  `BACKEND: mock` only for offline testing. `PADDLE_JOB_URL` defaults to
+  `https://paddleocr.aistudio-app.com/api/v2/ocr/jobs`; set it only to
+  override the official endpoint.
 
 ## Relationship to the MCP servers
 
