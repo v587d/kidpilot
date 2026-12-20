@@ -75,7 +75,9 @@ real token:
 ```
 
 Some clients support their own environment expansion syntax; replace the
-placeholder accordingly. Never commit the token.
+placeholder accordingly. Never commit the token. `KIDPILOT_OCR_ALLOWED_DIRS`
+is optional; when omitted, uploads are restricted to
+`<DSH_HOME or ~/.dsh>/storages/kidpilot-uploads`.
 
 ### Offline mock mode
 

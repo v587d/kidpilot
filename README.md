@@ -40,8 +40,10 @@ npx -y @v587d/kidpilot-ocr-mcp          # PaddleOCR AI Studio OCR
 ```
 
 Register them in a client with the generic `mcpServers` configuration below.
-The OCR row requires your own AI Studio endpoint, token, and allowed directory;
-replace every placeholder and never commit a token:
+The OCR row requires your own AI Studio endpoint and token. Uploads are limited
+to an allowed directory that defaults to
+`<DSH_HOME or ~/.dsh>/storages/kidpilot-uploads` unless you set
+`KIDPILOT_OCR_ALLOWED_DIRS`. Replace every placeholder and never commit a token:
 
 ```jsonc
 {
@@ -58,6 +60,7 @@ replace every placeholder and never commit a token:
         "KIDPILOT_OCR_ENGINE": "vl",
         "KIDPILOT_OCR_API_URL": "https://your-aistudio-endpoint",
         "PADDLE_OCR_TOKEN": "<set-from-environment-or-secret-store>",
+        // Optional; defaults to <DSH_HOME or ~/.dsh>/storages/kidpilot-uploads.
         "KIDPILOT_OCR_ALLOWED_DIRS": "/absolute/path/to/allowed-uploads"
       }
     }
@@ -68,7 +71,8 @@ replace every placeholder and never commit a token:
 Then ask in chat, for example: “Use kidpilot to look up the Grade 7 math
 topics on linear equations in one variable and their prerequisite chain, then
 create three practice questions.” For OCR, pass a local file path inside the
-allowed directory and ask to parse the page or recognize a cropped formula.
+allowed uploads directory and ask to parse the page or recognize a cropped
+formula.
 
 ## Use in DeepSeek Harness
 
