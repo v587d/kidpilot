@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import {
@@ -8,11 +7,10 @@ import {
   readPublishedManifest,
   repoRoot,
 } from './mcp-packages.mjs'
-
-const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'
+import { spawnNpmSync } from './npm-exec.mjs'
 
 function run(args, cwd = repoRoot) {
-  const result = spawnSync(npm, args, { cwd, env: process.env, stdio: 'inherit' })
+  const result = spawnNpmSync(args, { cwd, stdio: 'inherit' })
   if (result.error) throw result.error
   if (result.status !== 0) {
     throw new Error(`npm ${args.join(' ')} exited with status ${result.status}`)
@@ -20,9 +18,8 @@ function run(args, cwd = repoRoot) {
 }
 
 function isPublished(name, version) {
-  const result = spawnSync(npm, ['view', `${name}@${version}`, 'version'], {
+  const result = spawnNpmSync(['view', `${name}@${version}`, 'version'], {
     cwd: repoRoot,
-    env: process.env,
     stdio: 'ignore',
   })
   return result.status === 0
