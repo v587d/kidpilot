@@ -15,8 +15,11 @@ function renderMarkdown(result: OcrHealthResult): string {
     `- Endpoint configured: ${result.endpointConfigured ? 'yes' : 'no'}`,
     `- Token configured: ${result.tokenConfigured ? 'yes' : 'no'}`,
     `- Allowed directories: ${result.allowedDirsCount}`,
-    `- Capabilities: ${result.capabilities.join(', ')}`,
   ]
+  if (result.missingAllowedDirsCount !== undefined) {
+    lines.push(`- Missing allowed directories: ${result.missingAllowedDirsCount}`)
+  }
+  lines.push(`- Capabilities: ${result.capabilities.join(', ')}`)
   return lines.join('\n')
 }
 
@@ -31,7 +34,7 @@ export function registerHealthTools(
     {
       title: 'Check OCR MCP health',
       description:
-        'Report OCR configuration completeness and capabilities without making a paid inference request. Returns backend, engine, endpoint/token configured booleans (never secret values), allowed directory count, and capabilities.',
+        'Report OCR configuration completeness and capabilities without making a paid inference request. Returns backend, engine, endpoint/token configured booleans (never secret values), existing and missing allowed directory counts, and capabilities. ok is false when the endpoint, token, or an existing allowed directory is missing.',
       inputSchema: z.strictObject({
         response_format: responseFormatSchema,
       }),

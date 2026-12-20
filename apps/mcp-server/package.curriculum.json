@@ -1,6 +1,6 @@
 {
   "name": "@v587d/kidpilot-curriculum-mcp",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "type": "module",
   "description": "Standalone MCP server for KidPilot curriculum data and question bank.",
   "keywords": [

@@ -410,7 +410,7 @@ export function registerTopicTools(server: McpServer, store: DataStore): void {
           'Use one of these replacement targets:',
           ...resolution.targets.map(
             (target) =>
-              `- ${target.id}${target.name ? ` — ${target.name}` : ''}${target.resolved ? '' : ' (target not present in this filtered dataset)'}`,
+              `- ${target.id}${target.name ? ` — ${target.name}` : ''}${target.resolved ? '' : ' (target not present in this dataset)'}`,
           ),
         ]
         return asToolResult(response_format, lines.join('\n'), json)

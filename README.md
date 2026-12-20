@@ -44,8 +44,9 @@ The OCR row requires your own `PADDLE_OCR_TOKEN`; it calls the official AI
 Studio job endpoint by default
 (`https://paddleocr.aistudio-app.com/api/v2/ocr/jobs`), so set `PADDLE_JOB_URL`
 only to override it. Uploads are limited to an allowed directory that defaults
-to `<DSH_HOME or ~/.dsh>/storages/kidpilot-uploads` unless you set
-`KIDPILOT_OCR_ALLOWED_DIRS`. Replace every placeholder and never commit a token:
+to `<DSH_HOME or ~/.dsh>/storages/kidpilot-uploads` (created on startup when
+unset) unless you set `KIDPILOT_OCR_ALLOWED_DIRS`. Replace every placeholder
+and never commit a token:
 
 ```jsonc
 {
@@ -115,7 +116,8 @@ boundary first:
 ambient `*TOKEN*` variables. With `expandTemplates: true`, the local credential
 provider resolves it from `~/.dsh/.credentials.yaml`, the launch environment,
 the project `.env`, or `$DSH_HOME/.env`, and redacts it from MCP diagnostics.
-Uploads default to `<DSH_HOME or ~/.dsh>/storages/kidpilot-uploads`; set
+Uploads default to `<DSH_HOME or ~/.dsh>/storages/kidpilot-uploads` (created on
+startup when `KIDPILOT_OCR_ALLOWED_DIRS` is unset); set
 `KIDPILOT_OCR_ALLOWED_DIRS` to a comma-separated list of absolute paths to
 override that (`~` is not expanded). `BACKEND` and `PADDLE_OCR_ENGINE` default
 to `aistudio` and `vl`; set `BACKEND: mock` only for offline testing.
@@ -213,8 +215,8 @@ configured OCR endpoint and returns recognized text/blocks into model context.
 Do not put credentials, personal data, or anything you do not want to leave
 your machine into prompts, tool arguments or results, or session logs. Review
 what is shared before enabling a server or the plugin. Never commit secrets:
-`PADDLE_OCR_TOKEN`, `DEEPSEEK_API_KEY`, and optional `DEEPSEEK_BASE_URL` come
-from the environment or a local `.env` file; `.env` is gitignored.
+`PADDLE_OCR_TOKEN` comes from the environment or a local `.env` file; `.env`
+is gitignored (see `.env.example`).
 
 ## License
 

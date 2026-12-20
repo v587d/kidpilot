@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { mkdirSync } from 'node:fs'
 import { CodedError } from '../../shared/errors.js'
 import { startStdioServer } from '../../shared/stdio.js'
 import { createAiStudioHttpAdapter } from './adapters/aistudio-http.js'
@@ -12,6 +13,18 @@ const tag = 'kidpilot-ocr-mcp'
 function errorText(error: unknown): string {
   if (error instanceof CodedError) return `[${error.code}] ${error.message}`
   return error instanceof Error ? error.message : String(error)
+}
+
+/** Create the default uploads directory when KIDPILOT_OCR_ALLOWED_DIRS is unset. */
+function ensureDefaultUploadsDir(env: NodeJS.ProcessEnv, config: OcrConfig): void {
+  if (env.KIDPILOT_OCR_ALLOWED_DIRS?.trim()) return
+  const dir = config.allowedDirs[0]
+  if (!dir) return
+  try {
+    mkdirSync(dir, { recursive: true })
+  } catch (error) {
+    console.error(`[${tag}] Could not create the default uploads directory: ${errorText(error)}`)
+  }
 }
 
 function buildAdapter(config: OcrConfig): OcrAdapter {
@@ -42,6 +55,7 @@ function main(): void {
     console.error(`[${tag}] Failed to start: ${errorText(error)}`)
     process.exit(1)
   }
+  ensureDefaultUploadsDir(process.env, config)
 
   startStdioServer(
     tag,

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { SERVER_VERSION } from '../apps/mcp-server/src/servers/curriculum/server.js'
+import { OCR_SERVER_VERSION } from '../apps/mcp-server/src/servers/ocr/server.js'
 
 interface PackageManifest {
   name: string
@@ -42,6 +44,13 @@ describe('npm package split', () => {
     expect(ocr.bin?.['kidpilot-ocr-mcp']).toBe('lib/servers/ocr/index.js')
     expect(workspace.scripts?.['smoke:curriculum']).toBeDefined()
     expect(workspace.scripts?.['smoke:ocr']).toBeDefined()
+  })
+
+  it('keeps MCP server version constants in sync with published manifests', () => {
+    const curriculum = readJson<PackageManifest>('apps/mcp-server/package.curriculum.json')
+    const ocr = readJson<PackageManifest>('apps/mcp-server/package.ocr.json')
+    expect(SERVER_VERSION).toBe(curriculum.version)
+    expect(OCR_SERVER_VERSION).toBe(ocr.version)
   })
 
   it('keeps both MCP servers inside apps/mcp-server as documented', () => {

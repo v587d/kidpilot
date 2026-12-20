@@ -11,7 +11,7 @@ import { registerTopicTools } from './tools/topics.js'
 /** MCP server implementation name. */
 export const SERVER_NAME = 'kidpilot'
 /** MCP server implementation version. */
-export const SERVER_VERSION = '0.2.6'
+export const SERVER_VERSION = '0.2.7'
 
 /** Model-facing guidance published through MCP server instructions. */
 export const SERVER_INSTRUCTIONS = [

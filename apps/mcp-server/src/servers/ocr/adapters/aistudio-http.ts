@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { CodedError } from '../../../shared/errors.js'
 import {
   buildPagePayload,
@@ -388,7 +389,7 @@ export class AiStudioHttpAdapter implements OcrAdapter {
   private readonly apiUrl: string
   private readonly token: string
   private readonly timeoutMs: number
-  private readonly allowedDirsCount: number
+  private readonly allowedDirs: string[]
   private readonly fetchImpl: typeof fetch | undefined
 
   constructor(options: AiStudioHttpAdapterOptions) {
@@ -396,20 +397,24 @@ export class AiStudioHttpAdapter implements OcrAdapter {
     this.apiUrl = options.apiUrl
     this.token = options.token
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
-    this.allowedDirsCount = options.allowedDirs?.length ?? 0
+    this.allowedDirs = options.allowedDirs ?? []
     this.fetchImpl = options.fetchImpl
   }
 
   health(engine: OcrEngine): OcrHealthResult {
-    return {
-      ok: Boolean(this.apiUrl && this.token && this.allowedDirsCount > 0),
+    const existingDirs = this.allowedDirs.filter((dir) => existsSync(dir))
+    const missingAllowedDirsCount = this.allowedDirs.length - existingDirs.length
+    const health: OcrHealthResult = {
+      ok: Boolean(this.apiUrl && this.token && existingDirs.length > 0),
       backend: this.backend,
       engine,
       endpointConfigured: Boolean(this.apiUrl),
       tokenConfigured: Boolean(this.token),
-      allowedDirsCount: this.allowedDirsCount,
+      allowedDirsCount: existingDirs.length,
       capabilities: capabilities(),
     }
+    if (missingAllowedDirsCount > 0) health.missingAllowedDirsCount = missingAllowedDirsCount
+    return health
   }
 
   async parsePage(input: OcrParseInput): Promise<OcrParseResult> {
@@ -499,6 +504,16 @@ export class AiStudioHttpAdapter implements OcrAdapter {
       throw new CodedError('OCR_API_ERROR', 'No fetch implementation is available.')
     }
 
+    const abortError = (): CodedError | undefined => {
+      if (timeoutSignal.aborted) {
+        return new CodedError('OCR_TIMEOUT', `OCR request timed out after ${this.timeoutMs} ms.`)
+      }
+      if (externalSignal?.aborted) {
+        return new CodedError('OCR_API_ERROR', 'OCR request was cancelled.')
+      }
+      return undefined
+    }
+
     let timer: ReturnType<typeof setTimeout> | undefined
     const timeoutFailure = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
@@ -506,9 +521,26 @@ export class AiStudioHttpAdapter implements OcrAdapter {
       }, this.timeoutMs)
     })
 
+    try {
+      // The timeout covers both waiting for response headers and reading the body.
+      return await Promise.race([this.send(fetchImpl, payload, signal, abortError), timeoutFailure])
+    } catch (error) {
+      if (error instanceof CodedError) throw error
+      throw abortError() ?? new CodedError('OCR_API_ERROR', 'OCR request failed before receiving a response.')
+    } finally {
+      if (timer !== undefined) clearTimeout(timer)
+    }
+  }
+
+  private async send(
+    fetchImpl: typeof fetch,
+    payload: JsonRecord,
+    signal: AbortSignal,
+    abortError: () => CodedError | undefined,
+  ): Promise<JsonRecord> {
     let response: Response
     try {
-      const request = fetchImpl(this.apiUrl, {
+      response = await fetchImpl(this.apiUrl, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -517,21 +549,13 @@ export class AiStudioHttpAdapter implements OcrAdapter {
         body: JSON.stringify(stripUndefined(payload)),
         signal,
       })
-      response = await Promise.race([request, timeoutFailure])
     } catch (error) {
       if (error instanceof CodedError) throw error
-      if (timeoutSignal.aborted) {
-        throw new CodedError('OCR_TIMEOUT', `OCR request timed out after ${this.timeoutMs} ms.`)
-      }
-      if (externalSignal?.aborted) {
-        throw new CodedError('OCR_API_ERROR', 'OCR request was cancelled.')
-      }
-      throw new CodedError('OCR_API_ERROR', 'OCR request failed before receiving a response.')
-    } finally {
-      if (timer !== undefined) clearTimeout(timer)
+      throw abortError() ?? new CodedError('OCR_API_ERROR', 'OCR request failed before receiving a response.')
     }
 
     if (!response.ok) {
+      await response.body?.cancel().catch(() => undefined)
       throw new CodedError('OCR_API_ERROR', `AI Studio API returned HTTP ${response.status}.`)
     }
 
@@ -539,7 +563,7 @@ export class AiStudioHttpAdapter implements OcrAdapter {
     try {
       data = await response.json()
     } catch {
-      throw new CodedError('OCR_INVALID_RESPONSE', 'AI Studio API returned invalid JSON.')
+      throw abortError() ?? new CodedError('OCR_INVALID_RESPONSE', 'AI Studio API returned invalid JSON.')
     }
     if (!isRecord(data)) {
       throw new CodedError('OCR_INVALID_RESPONSE', 'AI Studio API returned an unexpected response.')

@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { CodedError } from '../../../shared/errors.js'
 import type { OcrEngine, OcrRegionMode } from '../presets.js'
 import type {
@@ -239,23 +239,27 @@ function capabilities(): string[] {
 export class MockOcrAdapter implements OcrAdapter {
   readonly backend = 'mock' as const
   private readonly fixture: MockFixture
-  private readonly allowedDirsCount: number
+  private readonly allowedDirs: string[]
 
   constructor(options: MockAdapterOptions = {}) {
     this.fixture = loadFixture(options)
-    this.allowedDirsCount = options.allowedDirs?.length ?? 0
+    this.allowedDirs = options.allowedDirs ?? []
   }
 
   health(engine: OcrEngine): OcrHealthResult {
-    return {
-      ok: true,
+    const existingDirs = this.allowedDirs.filter((dir) => existsSync(dir))
+    const missingAllowedDirsCount = this.allowedDirs.length - existingDirs.length
+    const health: OcrHealthResult = {
+      ok: existingDirs.length > 0,
       backend: this.backend,
       engine,
       endpointConfigured: false,
       tokenConfigured: false,
-      allowedDirsCount: this.allowedDirsCount,
+      allowedDirsCount: existingDirs.length,
       capabilities: capabilities(),
     }
+    if (missingAllowedDirsCount > 0) health.missingAllowedDirsCount = missingAllowedDirsCount
+    return health
   }
 
   async parsePage(input: OcrParseInput): Promise<OcrParseResult> {

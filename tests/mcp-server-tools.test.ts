@@ -172,6 +172,48 @@ describe('MCP tools over an in-memory transport', () => {
     expect(match!.has_figure).toBe(true)
   })
 
+  it('hides choice text for hideChoiceText figure questions unless answers are requested', async () => {
+    const topicId = '@xiaoyang111222/cn-math-taxonomy:cnm_p014'
+    const hidden = await callJson('get_questions', {
+      topic_ids: [topicId],
+      include_answers: false,
+      limit: 20,
+    })
+    expect(hidden.filters).toMatchObject({ topic_ids: [topicId] })
+    const items = hidden.items as Array<Record<string, unknown>>
+    const target = items.find((item) => item.id === `${topicId}_q1`)
+    expect(target).toBeDefined()
+    expect(target!.hide_choice_text).toBe(true)
+    const choices = target!.choices as Array<Record<string, unknown>>
+    expect(choices.length).toBeGreaterThan(0)
+    expect(choices.every((choice) => choice.text === undefined && choice.has_figure === true)).toBe(true)
+    expect(target!.answer).toBeUndefined()
+
+    const markdown = await client.callTool({
+      name: 'get_questions',
+      arguments: { topic_ids: [topicId], include_answers: false, limit: 20 },
+    })
+    expect(firstText(markdown)).toContain('choice text hidden')
+
+    const rawIdLookup = await callJson('get_questions', {
+      topic_ids: ['cnm_p014'],
+      dataset: 'xiaoyang111222/cn-math-taxonomy',
+      include_answers: false,
+    })
+    expect(rawIdLookup.filters).toMatchObject({ topic_ids: [topicId] })
+
+    const withAnswers = await callJson('get_questions', {
+      topic_ids: [topicId],
+      include_answers: true,
+      limit: 20,
+    })
+    const revealed = (withAnswers.items as Array<Record<string, unknown>>).find(
+      (item) => item.id === `${topicId}_q1`,
+    )
+    expect(revealed?.hide_choice_text).toBeUndefined()
+    expect((revealed?.choices as Array<Record<string, unknown>>)[0]?.text).toBe('长方体')
+  })
+
   it('searches standards and resolves exact standard IDs', async () => {
     const standards = await callJson('search_standards', { subject: 'math', limit: 2 })
     const items = standards.items as Array<Record<string, unknown>>

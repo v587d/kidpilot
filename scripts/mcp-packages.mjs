@@ -34,6 +34,9 @@ function requireFiles(files) {
   }
 }
 
+// Smoke scripts import the dev-only MCP client, so they are not shipped.
+const excludeSmoke = (source) => !/[\\/]smoke\.(?:js|d\.ts|js\.map)$/.test(source)
+
 function createCurriculumStagingDir() {
   const libDir = resolve(packageDir, 'lib')
   const dataDir = resolve(packageDir, 'data')
@@ -50,6 +53,7 @@ function createCurriculumStagingDir() {
   cpSync(resolve(libDir, 'index.js'), join(staging, 'lib/index.js'))
   cpSync(resolve(libDir, 'servers/curriculum'), join(staging, 'lib/servers/curriculum'), {
     recursive: true,
+    filter: excludeSmoke,
   })
   cpSync(resolve(libDir, 'shared'), join(staging, 'lib/shared'), { recursive: true })
   cpSync(dataDir, join(staging, 'data'), { recursive: true })
@@ -74,7 +78,10 @@ function createOcrStagingDir() {
   ])
 
   const staging = mkdtempSync(join(tmpdir(), 'kidpilot-ocr-mcp-'))
-  cpSync(resolve(libDir, 'servers/ocr'), join(staging, 'lib/servers/ocr'), { recursive: true })
+  cpSync(resolve(libDir, 'servers/ocr'), join(staging, 'lib/servers/ocr'), {
+    recursive: true,
+    filter: excludeSmoke,
+  })
   cpSync(resolve(libDir, 'shared'), join(staging, 'lib/shared'), { recursive: true })
   cpSync(resolve(packageDir, 'OCR_README.md'), join(staging, 'README.md'))
   cpSync(resolve(packageDir, 'LICENSE'), join(staging, 'LICENSE'))

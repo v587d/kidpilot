@@ -90,8 +90,8 @@ privacy boundary. Add this top-level row to
   `~/.dsh/.credentials.yaml`, the launch environment, the project `.env`, or
   `$DSH_HOME/.env`, and redacts the value from MCP diagnostics.
 - `KIDPILOT_OCR_ALLOWED_DIRS` is optional. When unset, uploads are allowed
-  under `<DSH_HOME or ~/.dsh>/storages/kidpilot-uploads`; a custom
-  comma-separated list must use absolute paths (`~` is not expanded).
+  under `<DSH_HOME or ~/.dsh>/storages/kidpilot-uploads` (created on startup); a
+  custom comma-separated list must use absolute paths (`~` is not expanded).
 - `BACKEND` defaults to `aistudio` and `PADDLE_OCR_ENGINE` to `vl`; set
   `BACKEND: mock` only for offline testing. `PADDLE_JOB_URL` defaults to
   `https://paddleocr.aistudio-app.com/api/v2/ocr/jobs`; set it only to

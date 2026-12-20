@@ -18,6 +18,9 @@ function toQuestionCard(
 ): Record<string, unknown> {
   const raw = question.raw
   const hasFigure = Boolean(raw.figure || raw.choices?.some((choice) => typeof choice.figure === 'string'))
+  // Figure questions with hideChoiceText show the answer label in the choice
+  // text, so hide it from learner-facing output unless answers were requested.
+  const choiceTextHidden = raw.hideChoiceText === true && !includeAnswers
   const card: Record<string, unknown> = {
     id: question.id,
     dataset: question.dataset.namespace,
@@ -27,11 +30,12 @@ function toQuestionCard(
     prompt: raw.prompt,
     has_figure: hasFigure,
   }
+  if (choiceTextHidden) card.hide_choice_text = true
   if (question.topic?.name) card.topic_name = question.topic.name
   if (raw.choices) {
     card.choices = raw.choices.map((choice) => {
       const output: Record<string, unknown> = { key: choice.key }
-      if (choice.text !== undefined) output.text = choice.text
+      if (choice.text !== undefined && !choiceTextHidden) output.text = choice.text
       if (choice.figure) {
         if (includeFigures) output.figure = choice.figure
         else output.has_figure = true
@@ -65,6 +69,11 @@ function renderQuestionCard(card: Record<string, unknown>, index: number): strin
         lines.push(`      Figure: ${choice.figure}`)
       }
     }
+  }
+  if (card.hide_choice_text === true) {
+    lines.push(
+      '   [choice text hidden for this figure question; call get_questions with include_answers=true to view]',
+    )
   }
   const choices = Array.isArray(card.choices) ? (card.choices as Array<Record<string, unknown>>) : []
   const hasChoiceFigures = choices.some((choice) => choice.has_figure === true)
@@ -126,6 +135,7 @@ export function registerQuestionTools(server: McpServer, store: DataStore): void
       const selected = store.selectDatasets(args.dataset)
       let candidates: Question[]
       let scopeDatasets: Dataset[]
+      let resolvedTopicIds: string[] = []
 
       if (args.topic_ids && args.topic_ids.length > 0) {
         const byId = new Map<string, Question>()
@@ -138,6 +148,7 @@ export function registerQuestionTools(server: McpServer, store: DataStore): void
               `Topic ID "${input}" is a historical alias, not a current topic. Resolve it with get_topic first; targets: ${targets}.`,
             )
           }
+          resolvedTopicIds.push(resolution.topic.id)
           topicDatasets.add(resolution.dataset)
           for (const question of resolution.dataset.questionsByTopic.get(resolution.topic.rawId) ?? []) {
             byId.set(question.id, question)
@@ -146,6 +157,7 @@ export function registerQuestionTools(server: McpServer, store: DataStore): void
         candidates = [...byId.values()]
         scopeDatasets = [...topicDatasets].sort((a, b) => a.index - b.index)
       } else {
+        resolvedTopicIds = []
         candidates = selected.flatMap((dataset) => dataset.questions)
         scopeDatasets = selected
       }
@@ -161,7 +173,7 @@ export function registerQuestionTools(server: McpServer, store: DataStore): void
       )
       const window = cards.slice(args.offset, args.offset + args.limit)
       const filters: Record<string, unknown> = {}
-      if (args.topic_ids) filters.topic_ids = args.topic_ids
+      if (args.topic_ids) filters.topic_ids = resolvedTopicIds
       if (args.subject) filters.subject = args.subject
       if (args.grade !== undefined) filters.grade = args.grade
       if (args.difficulty) filters.difficulty = args.difficulty

@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Client } from '@modelcontextprotocol/client'
 import { getDefaultEnvironment, StdioClientTransport } from '@modelcontextprotocol/client/stdio'
+import { SERVER_VERSION } from './server.js'
 
 const packageDir = fileURLToPath(new URL('../../..', import.meta.url))
 const repoRoot = resolve(packageDir, '../..')
@@ -28,7 +29,7 @@ async function callJson(client: Client, name: string, args: JsonObject = {}): Pr
 }
 
 async function main(): Promise<void> {
-  const client = new Client({ name: 'kidpilot-smoke', version: '0.2.6' })
+  const client = new Client({ name: 'kidpilot-smoke', version: SERVER_VERSION })
   try {
     await client.connect(
       new StdioClientTransport({

@@ -306,6 +306,12 @@ describe('OCR file security', () => {
       'OCR_UNSUPPORTED_FORMAT',
     )
   })
+
+  it('fails with a config error when no configured allowed directory exists', async () => {
+    const missingDir = join(root, 'does-not-exist')
+    const error = await expectOcrError(loadValidatedFile(pngPath, [missingDir], 1024), 'OCR_CONFIG_INVALID')
+    expect(error.message).toContain('KIDPILOT_OCR_ALLOWED_DIRS')
+  })
 })
 
 describe('AI Studio HTTP adapter', () => {
@@ -577,6 +583,64 @@ describe('AI Studio HTTP adapter', () => {
       'OCR_TIMEOUT',
     )
     expect(timeoutFailure.message).not.toContain(SECRET_TOKEN)
+  })
+
+  it('reports missing allowed directories in health instead of claiming ok', () => {
+    const missingDir = join(tmpdir(), `kidpilot-missing-${Date.now()}-${Math.random().toString(36).slice(2)}`)
+    const adapter = createAiStudioHttpAdapter({
+      ...adapterOptions,
+      allowedDirs: [missingDir],
+    })
+    expect(adapter.health('vl')).toMatchObject({
+      ok: false,
+      allowedDirsCount: 0,
+      missingAllowedDirsCount: 1,
+    })
+    const mock = createMockAdapter({ allowedDirs: [missingDir] })
+    expect(mock.health('vl')).toMatchObject({
+      ok: false,
+      allowedDirsCount: 0,
+      missingAllowedDirsCount: 1,
+    })
+  })
+
+  it('classifies timeouts and cancellation during response body reads', async () => {
+    const stalledBody = () =>
+      mockFetch(
+        (_url, init) =>
+          new Response(
+            new ReadableStream({
+              start(controller) {
+                init.signal?.addEventListener('abort', () => {
+                  controller.error(new DOMException('Aborted', 'AbortError'))
+                })
+              },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+      )
+
+    const timedOut = stalledBody()
+    const timeout = await expectOcrError(
+      createAiStudioHttpAdapter({
+        ...adapterOptions,
+        timeoutMs: 25,
+        fetchImpl: timedOut.fetchImpl,
+      }).parsePage({ fileBase64: PNG_BASE64, fileType: 1, engine: 'vl' }),
+      'OCR_TIMEOUT',
+    )
+    expect(timeout.message).toContain('timed out')
+
+    const cancelledBody = stalledBody()
+    const controller = new AbortController()
+    const pending = createAiStudioHttpAdapter({
+      ...adapterOptions,
+      timeoutMs: 5000,
+      fetchImpl: cancelledBody.fetchImpl,
+    }).parsePage({ fileBase64: PNG_BASE64, fileType: 1, engine: 'vl', signal: controller.signal })
+    setTimeout(() => controller.abort(), 15)
+    const cancelled = await expectOcrError(pending, 'OCR_API_ERROR')
+    expect(cancelled.message).toContain('cancelled')
   })
 })
 

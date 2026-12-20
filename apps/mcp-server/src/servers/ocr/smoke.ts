@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Client } from '@modelcontextprotocol/client'
 import { getDefaultEnvironment, StdioClientTransport } from '@modelcontextprotocol/client/stdio'
+import { OCR_SERVER_VERSION } from './server.js'
 
 const packageDir = fileURLToPath(new URL('../../..', import.meta.url))
 const serverEntry = resolve(packageDir, 'lib/servers/ocr/index.js')
@@ -36,7 +37,7 @@ async function main(): Promise<void> {
   ])
   await writeFile(imagePath, pngBytes)
 
-  const client = new Client({ name: 'kidpilot-ocr-smoke', version: '0.3.0' })
+  const client = new Client({ name: 'kidpilot-ocr-smoke', version: OCR_SERVER_VERSION })
   try {
     await client.connect(
       new StdioClientTransport({

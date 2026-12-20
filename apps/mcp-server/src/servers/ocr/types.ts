@@ -64,6 +64,9 @@ export interface OcrHealthResult {
   engine: OcrEngine
   endpointConfigured: boolean
   tokenConfigured: boolean
+  /** Number of configured allowed directories that currently exist on disk. */
   allowedDirsCount: number
+  /** Number of configured allowed directories missing on disk; omitted when zero. */
+  missingAllowedDirsCount?: number
   capabilities: string[]
 }

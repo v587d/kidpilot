@@ -79,6 +79,12 @@ export async function loadValidatedFile(
       // A configured directory that does not exist cannot authorize any file.
     }
   }
+  if (resolvedAllowed.length === 0) {
+    throw new CodedError(
+      'OCR_CONFIG_INVALID',
+      'None of the configured upload directories exist. Create one or set KIDPILOT_OCR_ALLOWED_DIRS to an existing directory.',
+    )
+  }
 
   let sourcePath: string
   try {

@@ -28,7 +28,7 @@ in the server types, including `pageCount`, `fileType`, and `logId`.
 
 | Tool | Inputs | Behavior |
 | --- | --- | --- |
-| `ocr_health` | `{ response_format? }` | Reports backend, engine, endpoint/token configured booleans (never secret values), allowed directory count, and capabilities. Never makes a paid OCR inference request. |
+| `ocr_health` | `{ response_format? }` | Reports backend, engine, endpoint/token configured booleans (never secret values), existing and missing allowed-directory counts, and capabilities. `ok` is false when the endpoint, token, or an existing allowed directory is missing. Never makes a paid OCR inference request. |
 | `ocr_parse_page` | `{ filePath, enableChart?, useDocUnwarping?, lowContrastHandwriting?, response_format? }` | Validates a local file, runs full-page OCR/PDF parsing, and returns per-page Markdown, blocks, warnings, and privacy flags. |
 | `ocr_recognize_region` | `{ filePath, mode: "ocr" \| "formula" \| "table", response_format? }` | Re-recognizes a pre-cropped local image as plain text, a math formula (LaTeX-friendly), or a table. Use it for low-confidence regions from `ocr_parse_page`. |
 
@@ -79,7 +79,8 @@ placeholder accordingly. Never commit the token. `PADDLE_JOB_URL` is optional
 and defaults to the official AI Studio job endpoint
 `https://paddleocr.aistudio-app.com/api/v2/ocr/jobs`. `KIDPILOT_OCR_ALLOWED_DIRS`
 is optional; when omitted, uploads are restricted to
-`<DSH_HOME or ~/.dsh>/storages/kidpilot-uploads`.
+`<DSH_HOME or ~/.dsh>/storages/kidpilot-uploads`, which the server creates on
+startup.
 
 ### Offline mock mode
 
@@ -124,7 +125,7 @@ shape is also accepted. Missing fields fall back to the built-in fixture.
 | `PADDLE_OCR_TOKEN` | required for `aistudio` | Sent only as `Authorization: token <TOKEN>`; never printed to stderr/stdout or returned by tools. |
 | `KIDPILOT_OCR_TIMEOUT_MS` | `30000` | Positive integer request timeout in milliseconds (suggested range `5000..120000`). |
 | `KIDPILOT_OCR_MAX_IMAGE_BYTES` | `10485760` (10 MB) | Positive integer maximum size per image or PDF. |
-| `KIDPILOT_OCR_ALLOWED_DIRS` | `<DSH_HOME or ~/.dsh>/storages/kidpilot-uploads` | Optional comma-separated local directories; file paths are resolved with realpath and must stay inside them. |
+| `KIDPILOT_OCR_ALLOWED_DIRS` | `<DSH_HOME or ~/.dsh>/storages/kidpilot-uploads` (created on startup when unset) | Optional comma-separated local directories; file paths are resolved with realpath and must stay inside them. Directories that do not exist cannot authorize files. |
 | `KIDPILOT_OCR_MOCK_FIXTURE` | optional | JSON fixture path for `mock` mode. |
 
 The server validates configuration at startup and exits non-zero with a clear
@@ -157,11 +158,14 @@ Reference API documentation:
 `fs.realpath`, rejects paths outside `KIDPILOT_OCR_ALLOWED_DIRS`, checks the
 file is a regular file within `KIDPILOT_OCR_MAX_IMAGE_BYTES`, and verifies magic
 bytes for PDF (`%PDF-`), PNG, JPEG, and WebP. File bytes are passed to the
-adapter in memory without caching or writing to disk.
+adapter in memory without caching or writing to disk. `ocr_health` reports only
+directories that currently exist and counts missing ones separately, so a
+missing default directory shows `ok: false` instead of failing later on every
+file.
 
 | Error code | Meaning |
 | --- | --- |
-| `OCR_CONFIG_INVALID` | Missing/invalid job URL, token, allowed directories, enums, or limits. |
+| `OCR_CONFIG_INVALID` | Missing/invalid job URL, token, allowed directories, enums, or limits; also raised when none of the configured allowed directories exist. |
 | `OCR_PATH_DENIED` | Path does not resolve inside the allowed directories or is not a regular file. |
 | `OCR_IMAGE_TOO_LARGE` | File exceeds `KIDPILOT_OCR_MAX_IMAGE_BYTES`. |
 | `OCR_UNSUPPORTED_FORMAT` | File is not PDF, PNG, JPEG, or WebP by magic bytes. |
