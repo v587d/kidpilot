@@ -59,7 +59,7 @@ real token:
 ```jsonc
 {
   "mcpServers": {
-    "kidpilot-ocr": {
+    "kidpilot-ocr-mcp": {
       "command": "npx",
       "args": ["-y", "@v587d/kidpilot-ocr-mcp"],
       "env": {

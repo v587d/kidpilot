@@ -39,7 +39,7 @@ Register it as a local stdio MCP server in your client:
 ```jsonc
 {
   "mcpServers": {
-    "kidpilot": {
+    "kidpilot-curriculum-mcp": {
       "command": "npx",
       "args": ["-y", "@v587d/kidpilot-curriculum-mcp"]
     }

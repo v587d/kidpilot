@@ -48,11 +48,11 @@ to an allowed directory that defaults to
 ```jsonc
 {
   "mcpServers": {
-    "kidpilot": {
+    "kidpilot-curriculum-mcp": {
       "command": "npx",
       "args": ["-y", "@v587d/kidpilot-curriculum-mcp"]
     },
-    "kidpilot-ocr": {
+    "kidpilot-ocr-mcp": {
       "command": "npx",
       "args": ["-y", "@v587d/kidpilot-ocr-mcp"],
       "env": {
