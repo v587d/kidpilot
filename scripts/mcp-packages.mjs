@@ -47,7 +47,11 @@ function createCurriculumStagingDir() {
   ])
 
   const staging = mkdtempSync(join(tmpdir(), 'kidpilot-curriculum-mcp-'))
-  cpSync(libDir, join(staging, 'lib'), { recursive: true })
+  cpSync(resolve(libDir, 'index.js'), join(staging, 'lib/index.js'))
+  cpSync(resolve(libDir, 'servers/curriculum'), join(staging, 'lib/servers/curriculum'), {
+    recursive: true,
+  })
+  cpSync(resolve(libDir, 'shared'), join(staging, 'lib/shared'), { recursive: true })
   cpSync(dataDir, join(staging, 'data'), { recursive: true })
   cpSync(resolve(packageDir, 'README.md'), join(staging, 'README.md'))
   cpSync(resolve(packageDir, 'LICENSE'), join(staging, 'LICENSE'))

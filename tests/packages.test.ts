@@ -80,6 +80,7 @@ describe('npm package split', () => {
     )
     expect(patch).not.toContain('mcp-kidpilot-ocr')
     expect(patch).not.toContain('@v587d/kidpilot-ocr-mcp')
+    expect(patch).not.toContain('KIDPILOT_OCR_TOKEN')
 
     expect(existsSync(resolve(repoRoot, 'apps/dsh-plugin/README.md'))).toBe(true)
     expect(existsSync(resolve(repoRoot, 'apps/dsh-plugin/LICENSE'))).toBe(true)

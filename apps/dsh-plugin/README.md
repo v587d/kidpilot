@@ -31,9 +31,12 @@ follows the latest published curriculum package; if its tool schema ever
 changes incompatibly, a major `@v587d/kidpilot-dsh` release will pin a
 compatible semver range.
 
-For local development, use the manual overlay in
-[`cordis.yml.example`](https://github.com/v587d/kidpilot/blob/main/cordis.yml.example)
-or point a DSH profile patch at the built `apps/dsh-plugin/lib/index.js`.
+For local development, pass the bundled patch directly to DSH:
+
+```sh
+npm run build
+dsh web --patch ./apps/dsh-plugin/cordis.patch.yml
+```
 
 ## Configuration
 
@@ -77,17 +80,17 @@ privacy boundary. Add this top-level row to
     expandTemplates: true
     env:
       KIDPILOT_OCR_API_URL: 'https://your-aistudio-endpoint'
-      KIDPILOT_OCR_TOKEN: '${credential:KIDPILOT_OCR_TOKEN}'
-      KIDPILOT_OCR_ALLOWED_DIRS: '/absolute/path/to/kidpilot-uploads'
+      PADDLE_OCR_TOKEN: '${credential:PADDLE_OCR_TOKEN}'
 ```
 
-- `KIDPILOT_OCR_TOKEN` must be mapped explicitly because the stdio client
+- `PADDLE_OCR_TOKEN` must be mapped explicitly because the stdio client
   scrubs ambient `*TOKEN*` variables. With `expandTemplates: true`, the local
   credential provider resolves `${credential:...}` from
   `~/.dsh/.credentials.yaml`, the launch environment, the project `.env`, or
   `$DSH_HOME/.env`, and redacts the value from MCP diagnostics.
-- `KIDPILOT_OCR_ALLOWED_DIRS` is a comma-separated list and must use absolute
-  paths; `~` is not expanded. Create a dedicated upload directory first.
+- `KIDPILOT_OCR_ALLOWED_DIRS` is optional. When unset, uploads are allowed
+  under `<DSH_HOME or ~/.dsh>/storages/kidpilot-uploads`; a custom
+  comma-separated list must use absolute paths (`~` is not expanded).
 - `KIDPILOT_OCR_BACKEND` defaults to `aistudio` and `KIDPILOT_OCR_ENGINE` to
   `vl`; set `KIDPILOT_OCR_BACKEND: mock` only for offline testing.
 

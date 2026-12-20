@@ -16,13 +16,13 @@ Import only from `@deepseek-ai/*`; bare `cordis`/`schemastery` do not resolve in
 
 ## Layout
 
-`apps/dsh-plugin/src/` is the Harness plugin source. `apps/mcp-server/` contains both independent MCP servers under `src/servers/<name>/` (curriculum and OCR), shared MCP code, bundled dataset subsets under `data/@author/project/`, both published manifests (`package.curriculum.json`, `package.ocr.json`), and OCR docs (`OCR_README.md`); its `package.json` is a private build workspace and `scripts/publish-npm.mjs` stages/publishes both packages without a separate `apps/` package directory. Neither MCP server may depend on Harness packages or on each other. `tests/`, `docs/`, `scripts/`, and `assets/` hold tests, documentation, release helpers, and icons. `cordis.yml` is a gitignored overlay. Add a `dsh.bundle`/`dsh.profile` manifest only when publishing.
+`apps/dsh-plugin/src/` is the Harness plugin source. `apps/mcp-server/` contains both independent MCP servers under `src/servers/<name>/` (curriculum and OCR), shared MCP code, bundled dataset subsets under `data/@author/project/`, both published manifests (`package.curriculum.json`, `package.ocr.json`), and OCR docs (`OCR_README.md`); its `package.json` is a private build workspace and `scripts/publish-npm.mjs` stages/publishes both packages without a separate `apps/` package directory. Neither MCP server may depend on Harness packages or on each other. `tests/`, `docs/`, `scripts/`, and `assets/` hold tests, documentation, release helpers, and icons. `apps/dsh-plugin/cordis.patch.yml` is the committed bundle patch (no secrets or machine paths; secrets live in `~/.dsh/.credentials.yaml`).
 
 ## Rules
 
 - Function plugin: named-export `name`, `inject`, `Config`, `apply`; **no default export** (class services only). Mixing forms drops the namespace.
 - Declare `inject` before use; undeclared services are denied. Optional services use `ctx.get(name)`.
-- `Config = Schema.object({...})` (`Schema` default import from `@deepseek-ai/schemastery`). Deployment-varying values come from `cordis.yml`; no hardcoded tunables; fail loud at load.
+- `Config = Schema.object({...})` (`Schema` default import from `@deepseek-ai/schemastery`). Deployment-varying values come from patch/settings config; no hardcoded tunables; fail loud at load.
 - Contributions are effects: `ctx.tools.register()`, `ctx.on()`, `ctx.effect()`; return disposers to the fiber, never clean up manually.
 - Tools use `defineTool()`: `execute` returns canonical JSON, not content blocks; check constraints beyond schema; expected failures throw `HarnessError` with a stable `code`; honor `exec.signal`; policy lives in `tools/*` seams.
 - Events: declaration merging with `@mode`/`@param` JSDoc; waterfall listeners must call `next()`; durable facts use session events. Model-visible means logged.
@@ -30,7 +30,7 @@ Import only from `@deepseek-ai/*`; bare `cordis`/`schemastery` do not resolve in
 
 ## Verify
 
-Node ≥22. Run `npm install`, `npm run check`, and `npm run build`. Output `apps/dsh-plugin/lib/`. Locally: `dsh web --patch ./cordis.yml`; inspect with `dsh --profile web --dump-config`.
+Node ≥22. Run `npm install`, `npm run check`, and `npm run build`. Output `apps/dsh-plugin/lib/`. Locally: `dsh web --patch ./apps/dsh-plugin/cordis.patch.yml`; inspect with `dsh --profile web --dump-config`.
 
 Product-visible changes need Cordis/plugin integration tests; `tests/index.test.ts`
 covers mount, tool execution, disposal, and HMR reload, while package tests

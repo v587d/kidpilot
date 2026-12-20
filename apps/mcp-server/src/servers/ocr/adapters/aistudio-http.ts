@@ -374,7 +374,7 @@ function validateOptions(options: AiStudioHttpAdapterOptions): void {
     throw new CodedError('OCR_CONFIG_INVALID', 'KIDPILOT_OCR_API_URL must use http:// or https://.')
   }
   if (!options.token || !options.token.trim()) {
-    throw new CodedError('OCR_CONFIG_INVALID', 'KIDPILOT_OCR_TOKEN is required.')
+    throw new CodedError('OCR_CONFIG_INVALID', 'PADDLE_OCR_TOKEN is required.')
   }
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
   if (!Number.isInteger(timeoutMs) || timeoutMs <= 0) {

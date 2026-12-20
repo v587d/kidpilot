@@ -1,4 +1,5 @@
-import { resolve } from 'node:path'
+import { homedir } from 'node:os'
+import { join, resolve } from 'node:path'
 import { CodedError } from '../../shared/errors.js'
 import type { OcrEngine } from './presets.js'
 import type { OcrBackend } from './types.js'
@@ -51,8 +52,17 @@ function parsePositiveInt(
   return value
 }
 
-function parseAllowedDirs(raw: string | undefined): string[] {
-  const dirs = (raw ?? '')
+/** Resolve the default OCR uploads directory under DSH's storages folder. */
+export function defaultAllowedUploadsDir(env: NodeJS.ProcessEnv = process.env): string {
+  const dshHome = env.DSH_HOME?.trim() || join(homedir(), '.dsh')
+  return resolve(dshHome, 'storages', 'kidpilot-uploads')
+}
+
+function parseAllowedDirs(raw: string | undefined, env: NodeJS.ProcessEnv): string[] {
+  if (raw === undefined) {
+    return [defaultAllowedUploadsDir(env)]
+  }
+  const dirs = raw
     .split(',')
     .map((entry) => entry.trim())
     .filter((entry) => entry.length > 0)
@@ -98,12 +108,12 @@ export function loadOcrConfig(env: NodeJS.ProcessEnv = process.env): OcrConfig {
     throw configError('KIDPILOT_OCR_API_URL is required when KIDPILOT_OCR_BACKEND=aistudio.')
   }
 
-  const rawToken = env.KIDPILOT_OCR_TOKEN?.trim() || ''
+  const rawToken = env.PADDLE_OCR_TOKEN?.trim() || ''
   let token: string | undefined
   if (rawToken) {
     token = rawToken
   } else if (backend === 'aistudio') {
-    throw configError('KIDPILOT_OCR_TOKEN is required when KIDPILOT_OCR_BACKEND=aistudio.')
+    throw configError('PADDLE_OCR_TOKEN is required when KIDPILOT_OCR_BACKEND=aistudio.')
   }
 
   const timeoutMs = parsePositiveInt(
@@ -116,7 +126,7 @@ export function loadOcrConfig(env: NodeJS.ProcessEnv = process.env): OcrConfig {
     'KIDPILOT_OCR_MAX_IMAGE_BYTES',
     DEFAULT_OCR_MAX_IMAGE_BYTES,
   )
-  const allowedDirs = parseAllowedDirs(env.KIDPILOT_OCR_ALLOWED_DIRS)
+  const allowedDirs = parseAllowedDirs(env.KIDPILOT_OCR_ALLOWED_DIRS, env)
 
   const rawFixture = env.KIDPILOT_OCR_MOCK_FIXTURE?.trim() || ''
   const mockFixture = rawFixture ? resolve(rawFixture) : undefined

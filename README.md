@@ -57,7 +57,7 @@ replace every placeholder and never commit a token:
         "KIDPILOT_OCR_BACKEND": "aistudio",
         "KIDPILOT_OCR_ENGINE": "vl",
         "KIDPILOT_OCR_API_URL": "https://your-aistudio-endpoint",
-        "KIDPILOT_OCR_TOKEN": "<set-from-environment-or-secret-store>",
+        "PADDLE_OCR_TOKEN": "<set-from-environment-or-secret-store>",
         "KIDPILOT_OCR_ALLOWED_DIRS": "/absolute/path/to/allowed-uploads"
       }
     }
@@ -102,17 +102,18 @@ boundary first:
     expandTemplates: true
     env:
       KIDPILOT_OCR_API_URL: 'https://your-aistudio-endpoint'
-      KIDPILOT_OCR_TOKEN: '${credential:KIDPILOT_OCR_TOKEN}'
-      KIDPILOT_OCR_ALLOWED_DIRS: '/absolute/path/to/kidpilot-uploads'
+      PADDLE_OCR_TOKEN: '${credential:PADDLE_OCR_TOKEN}'
 ```
 
-`KIDPILOT_OCR_TOKEN` must be mapped explicitly because the stdio client scrubs
+`PADDLE_OCR_TOKEN` must be mapped explicitly because the stdio client scrubs
 ambient `*TOKEN*` variables. With `expandTemplates: true`, the local credential
 provider resolves it from `~/.dsh/.credentials.yaml`, the launch environment,
 the project `.env`, or `$DSH_HOME/.env`, and redacts it from MCP diagnostics.
-`KIDPILOT_OCR_ALLOWED_DIRS` requires absolute paths (`~` is not expanded).
-`KIDPILOT_OCR_BACKEND` and `KIDPILOT_OCR_ENGINE` default to `aistudio` and
-`vl`; see [apps/dsh-plugin/README.md](apps/dsh-plugin/README.md) for details.
+Uploads default to `<DSH_HOME or ~/.dsh>/storages/kidpilot-uploads`; set
+`KIDPILOT_OCR_ALLOWED_DIRS` to a comma-separated list of absolute paths to
+override that (`~` is not expanded). `KIDPILOT_OCR_BACKEND` and
+`KIDPILOT_OCR_ENGINE` default to `aistudio` and `vl`; see
+[apps/dsh-plugin/README.md](apps/dsh-plugin/README.md) for details.
 
 For curriculum server defaults, `KIDPILOT_DATA_DIR` is only needed to serve an
 external data directory. See [apps/mcp-server/README.md](apps/mcp-server/README.md)
@@ -145,19 +146,20 @@ npm run build          # outputs apps/*/lib/
 npm run smoke          # real stdio self-checks for both MCP servers
 ```
 
-To test the local DeepSeek Harness overlay:
+To test the local DeepSeek Harness bundle patch:
 
 ```sh
-cp cordis.yml.example cordis.yml
-# replace the paths in cordis.yml with your checkout's absolute paths
 npm run build
-dsh web --patch ./cordis.yml
-dsh --profile web --dump-config   # confirm kidpilot, mcp-kidpilot, and mcp-kidpilot-ocr appear
+dsh web --patch ./apps/dsh-plugin/cordis.patch.yml
+dsh --profile web --dump-config   # confirm kidpilot and mcp-kidpilot appear
 ```
 
-`cordis.yml` holds machine-specific absolute paths and secrets are not committed.
-The example includes the curriculum MCP row and an optional OCR MCP row; see the
-package READMEs for direct stdio entry points and environment variables.
+`apps/dsh-plugin/cordis.patch.yml` holds only portable declarations (no personal
+paths or plaintext secrets). For opt-in OCR, store `PADDLE_OCR_TOKEN` in
+`~/.dsh/.credentials.yaml` under `refs:` and mount the OCR row shown under
+[Use in DeepSeek Harness](#use-in-deepseek-harness); uploads default to
+`<DSH_HOME or ~/.dsh>/storages/kidpilot-uploads` unless overridden via
+`KIDPILOT_OCR_ALLOWED_DIRS`.
 
 ## Configuration
 
@@ -202,7 +204,7 @@ configured OCR endpoint and returns recognized text/blocks into model context.
 Do not put credentials, personal data, or anything you do not want to leave
 your machine into prompts, tool arguments or results, or session logs. Review
 what is shared before enabling a server or the plugin. Never commit secrets:
-`KIDPILOT_OCR_TOKEN`, `DEEPSEEK_API_KEY`, and optional `DEEPSEEK_BASE_URL` come
+`PADDLE_OCR_TOKEN`, `DEEPSEEK_API_KEY`, and optional `DEEPSEEK_BASE_URL` come
 from the environment or a local `.env` file; `.env` is gitignored.
 
 ## License

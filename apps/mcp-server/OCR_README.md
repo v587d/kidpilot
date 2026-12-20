@@ -66,7 +66,7 @@ real token:
         "KIDPILOT_OCR_BACKEND": "aistudio",
         "KIDPILOT_OCR_ENGINE": "vl",
         "KIDPILOT_OCR_API_URL": "https://your-aistudio-endpoint",
-        "KIDPILOT_OCR_TOKEN": "<set-from-environment-or-secret-store>",
+        "PADDLE_OCR_TOKEN": "<set-from-environment-or-secret-store>",
         "KIDPILOT_OCR_ALLOWED_DIRS": "/absolute/path/to/allowed-uploads"
       }
     }
@@ -117,10 +117,10 @@ shape is also accepted. Missing fields fall back to the built-in fixture.
 | `KIDPILOT_OCR_BACKEND` | `aistudio` | `aistudio` or `mock`; any other value fails startup. |
 | `KIDPILOT_OCR_ENGINE` | `vl` | `vl` (PaddleOCR-VL), `structure` (PP-StructureV3), or `ppocr` (PP-OCRv5/v6); invalid values fail startup. |
 | `KIDPILOT_OCR_API_URL` | required for `aistudio` | Must be a valid `https://` or `http://` URL; optional in `mock` mode. |
-| `KIDPILOT_OCR_TOKEN` | required for `aistudio` | Sent only as `Authorization: token <TOKEN>`; never printed to stderr/stdout or returned by tools. |
+| `PADDLE_OCR_TOKEN` | required for `aistudio` | Sent only as `Authorization: token <TOKEN>`; never printed to stderr/stdout or returned by tools. |
 | `KIDPILOT_OCR_TIMEOUT_MS` | `30000` | Positive integer request timeout in milliseconds (suggested range `5000..120000`). |
 | `KIDPILOT_OCR_MAX_IMAGE_BYTES` | `10485760` (10 MB) | Positive integer maximum size per image or PDF. |
-| `KIDPILOT_OCR_ALLOWED_DIRS` | required | Comma-separated local directories; file paths are resolved with realpath and must stay inside them. |
+| `KIDPILOT_OCR_ALLOWED_DIRS` | `<DSH_HOME or ~/.dsh>/storages/kidpilot-uploads` | Optional comma-separated local directories; file paths are resolved with realpath and must stay inside them. |
 | `KIDPILOT_OCR_MOCK_FIXTURE` | optional | JSON fixture path for `mock` mode. |
 
 The server validates configuration at startup and exits non-zero with a clear

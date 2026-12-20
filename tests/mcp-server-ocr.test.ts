@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client'
 import { CodedError } from '../apps/mcp-server/src/shared/errors.js'
 import { loadOcrConfig, type OcrConfig } from '../apps/mcp-server/src/servers/ocr/config.js'
@@ -128,7 +128,7 @@ describe('OCR API presets', () => {
 describe('OCR configuration', () => {
   const baseEnv = {
     KIDPILOT_OCR_API_URL: 'https://ocr.example.test/api',
-    KIDPILOT_OCR_TOKEN: SECRET_TOKEN,
+    PADDLE_OCR_TOKEN: SECRET_TOKEN,
     KIDPILOT_OCR_ALLOWED_DIRS: '/tmp/a, /tmp/b',
   }
 
@@ -158,7 +158,18 @@ describe('OCR configuration', () => {
     expect(config.token).toBeUndefined()
     expect(config.timeoutMs).toBe(1500)
     expect(config.maxImageBytes).toBe(2048)
-    expect(config.mockFixture).toBe('/tmp/fixture.json')
+    expect(config.mockFixture).toBe(resolve('/tmp/fixture.json'))
+  })
+
+  it('defaults KIDPILOT_OCR_ALLOWED_DIRS to <DSH_HOME>/storages/kidpilot-uploads when omitted', () => {
+    const withDshHome = loadOcrConfig({
+      KIDPILOT_OCR_BACKEND: 'mock',
+      DSH_HOME: '/tmp/custom-dsh-home',
+    })
+    expect(withDshHome.allowedDirs).toEqual([resolve('/tmp/custom-dsh-home', 'storages', 'kidpilot-uploads')])
+
+    const withoutDshHome = loadOcrConfig({ KIDPILOT_OCR_BACKEND: 'mock' })
+    expect(withoutDshHome.allowedDirs[0]).toMatch(/\.dsh[\\/]storages[\\/]kidpilot-uploads$/)
   })
 
   it('fails loud for invalid values without leaking the token', () => {
@@ -171,8 +182,8 @@ describe('OCR configuration', () => {
     expect(() => loadOcrConfig({ ...baseEnv, KIDPILOT_OCR_API_URL: 'ftp://x' })).toThrow(
       /KIDPILOT_OCR_API_URL/,
     )
-    expect(() => loadOcrConfig({ ...baseEnv, KIDPILOT_OCR_TOKEN: '' })).toThrow(
-      /KIDPILOT_OCR_TOKEN/,
+    expect(() => loadOcrConfig({ ...baseEnv, PADDLE_OCR_TOKEN: '' })).toThrow(
+      /PADDLE_OCR_TOKEN/,
     )
     expect(() => loadOcrConfig({ ...baseEnv, KIDPILOT_OCR_ALLOWED_DIRS: ' , ' })).toThrow(
       /KIDPILOT_OCR_ALLOWED_DIRS/,
@@ -198,6 +209,8 @@ describe('OCR file security', () => {
   let pdfPath: string
   let textPath: string
   let bigPath: string
+  let linkedPath: string
+  let linkCreated = false
 
   beforeAll(async () => {
     root = await mkdtemp(join(tmpdir(), 'kidpilot-ocr-security-'))
@@ -211,6 +224,7 @@ describe('OCR file security', () => {
     pdfPath = join(allowedDir, 'page.pdf')
     textPath = join(allowedDir, 'notes.txt')
     bigPath = join(allowedDir, 'big.png')
+    linkedPath = join(allowedDir, 'linked')
     await writeFile(pngPath, PNG_BYTES)
     await writeFile(jpgPath, Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0]))
     await writeFile(
@@ -221,7 +235,13 @@ describe('OCR file security', () => {
     await writeFile(textPath, 'not an image')
     await writeFile(bigPath, Buffer.concat([PNG_BYTES, Buffer.alloc(2048)]))
     await writeFile(join(siblingDir, 'escape.png'), PNG_BYTES)
-    await symlink(join(siblingDir, 'escape.png'), join(allowedDir, 'link.png'))
+    try {
+      await symlink(siblingDir, linkedPath, 'junction')
+      linkCreated = true
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code
+      if (code !== 'EPERM' && code !== 'EACCES') throw error
+    }
   })
 
   afterAll(async () => {
@@ -239,7 +259,7 @@ describe('OCR file security', () => {
     expect((await loadValidatedFile(pdfPath, [allowedDir], max)).fileType).toBe(0)
   })
 
-  it('blocks path traversal, siblings with shared prefixes, symlinks, directories, and missing files', async () => {
+  it('blocks path traversal, siblings with shared prefixes, directories, and missing files', async () => {
     await expectOcrError(
       loadValidatedFile(join(allowedDir, '..', 'allowed-evil', 'escape.png'), [allowedDir], 1024),
       'OCR_PATH_DENIED',
@@ -248,13 +268,19 @@ describe('OCR file security', () => {
       loadValidatedFile(join(siblingDir, 'escape.png'), [allowedDir], 1024),
       'OCR_PATH_DENIED',
     )
-    await expectOcrError(
-      loadValidatedFile(join(allowedDir, 'link.png'), [allowedDir], 1024),
-      'OCR_PATH_DENIED',
-    )
     await expectOcrError(loadValidatedFile(allowedDir, [allowedDir], 1024), 'OCR_PATH_DENIED')
     await expectOcrError(
       loadValidatedFile(join(allowedDir, 'missing.png'), [allowedDir], 1024),
+      'OCR_PATH_DENIED',
+    )
+  })
+
+  it('blocks symlinks/junctions escaping allowed directories when supported', async (ctx) => {
+    if (!linkCreated) {
+      ctx.skip()
+    }
+    await expectOcrError(
+      loadValidatedFile(join(linkedPath, 'escape.png'), [allowedDir], 1024),
       'OCR_PATH_DENIED',
     )
   })

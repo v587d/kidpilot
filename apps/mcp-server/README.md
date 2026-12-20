@@ -186,8 +186,7 @@ KidPilot builds on the work of the open-source community:
   math and English dataset, including its tutoring content.
 - **[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)**
   contributors — the plugin and MCP extension platform used by the DeepSeek
-  Harness package (see `cordis.yml.example` in the repository root for a local
-  integration example).
+  Harness package (see `apps/dsh-plugin/cordis.patch.yml` for the bundle patch).
 - **[Model Context Protocol](https://modelcontextprotocol.io/)** and the
   [TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk)
   maintainers — the protocol and server SDK used by this package.
