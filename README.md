@@ -1,6 +1,6 @@
 # KidPilot
 
-> The AI Copilot for Kids, Parents & Teachers — standalone curriculum and OCR MCP servers plus a DeepSeek Harness plugin.
+> The AI Copilot for Kids — standalone MCP servers plus a DeepSeek Harness plugin.
 
 > **Scope:** Textbooks and curriculum standards bundled by the curriculum MCP cover **only Shanghai's 5·4 system** (primary grades 1–5, junior grades 6–9); other provinces and municipalities are not included. Please open an [issue](https://github.com/v587d/kidpilot/issues) if you need another region.
 
