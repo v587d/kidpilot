@@ -141,6 +141,9 @@ describe('OCR configuration', () => {
     expect(config.backend).toBe('aistudio')
     expect(config.engine).toBe('vl')
     expect(config.timeoutMs).toBe(30_000)
+    expect(config.pollIntervalMs).toBe(5_000)
+    expect(config.pollTimeoutMs).toBe(300_000)
+    expect(config.model).toBeUndefined()
     expect(config.maxImageBytes).toBe(10 * 1024 * 1024)
     expect(config.apiUrl).toBe('https://ocr.example.test/api')
     expect(config.token).toBe(SECRET_TOKEN)
@@ -160,6 +163,9 @@ describe('OCR configuration', () => {
       BACKEND: 'mock',
       PADDLE_OCR_ENGINE: 'structure',
       KIDPILOT_OCR_TIMEOUT_MS: '1500',
+      KIDPILOT_OCR_POLL_INTERVAL_MS: '250',
+      KIDPILOT_OCR_POLL_TIMEOUT_MS: '9000',
+      PADDLE_OCR_MODEL: 'PaddleOCR-VL-1.6',
       KIDPILOT_OCR_MAX_IMAGE_BYTES: '2048',
       KIDPILOT_OCR_ALLOWED_DIRS: '/tmp/allowed',
       KIDPILOT_OCR_MOCK_FIXTURE: '/tmp/fixture.json',
@@ -169,6 +175,9 @@ describe('OCR configuration', () => {
     expect(config.apiUrl).toBeUndefined()
     expect(config.token).toBeUndefined()
     expect(config.timeoutMs).toBe(1500)
+    expect(config.pollIntervalMs).toBe(250)
+    expect(config.pollTimeoutMs).toBe(9000)
+    expect(config.model).toBe('PaddleOCR-VL-1.6')
     expect(config.maxImageBytes).toBe(2048)
     expect(config.mockFixture).toBe(resolve('/tmp/fixture.json'))
   })
@@ -314,52 +323,92 @@ describe('OCR file security', () => {
   })
 })
 
-describe('AI Studio HTTP adapter', () => {
+describe('AI Studio HTTP adapter (async jobs)', () => {
   const adapterOptions = {
     apiUrl: 'https://ocr.example.test/api',
     token: SECRET_TOKEN,
     timeoutMs: 5000,
+    pollIntervalMs: 1,
+    pollTimeoutMs: 5000,
     allowedDirs: ['/tmp'],
   }
 
-  it('normalizes layoutParsingResults with authorization header, fallback warning, and privacy', async () => {
+  function mockJobFetch(options: {
+    result?: Record<string, unknown>
+    lines?: string[]
+    states?: string[]
+    logId?: string
+    failMessage?: string
+  }) {
+    const states = options.states ?? ['running', 'done']
+    let pollIndex = 0
+    return mockFetch((url, init) => {
+      if (init.method === 'POST') {
+        return jsonResponse({ code: 0, msg: 'success', data: { jobId: 'job-1' } })
+      }
+      if (url.endsWith('/job-1')) {
+        const state = states[Math.min(pollIndex, states.length - 1)] ?? 'done'
+        pollIndex += 1
+        if (state === 'failed') {
+          return jsonResponse({ code: 0, data: { state: 'failed', errorMsg: options.failMessage ?? 'OCR failed' } })
+        }
+        if (state === 'done') {
+          return jsonResponse({
+            code: 0,
+            data: {
+              state: 'done',
+              ...(options.logId ? { logId: options.logId } : {}),
+              resultUrl: { jsonUrl: 'https://ocr.example.test/result.jsonl' },
+            },
+          })
+        }
+        return jsonResponse({ code: 0, data: { state, extractProgress: { totalPages: 1, extractedPages: 0 } } })
+      }
+      if (url === 'https://ocr.example.test/result.jsonl') {
+        const lines = options.lines ?? [JSON.stringify({ result: options.result ?? {} })]
+        return new Response(lines.join('\n'), {
+          status: 200,
+          headers: { 'Content-Type': 'application/x-ndjson' },
+        })
+      }
+      throw new Error(`unexpected URL ${url}`)
+    })
+  }
+
+  it('submits a multipart job, polls asynchronously, and normalizes layoutParsingResults', async () => {
     const rawImage = 'RAW_IMAGE_BASE64_SHOULD_NOT_LEAK'
-    const { fetchImpl, calls } = mockFetch(() =>
-      jsonResponse({
-        logId: 'log-123',
-        errorCode: 0,
-        result: {
-          ocrImage: rawImage,
-          layoutParsingResults: [
-            {
-              markdown: { text: '# Homework\n\n1. 2x + 3 = 11' },
-              prunedResult: {
-                parsing_res_list: [
-                  { block_label: 'text', block_content: '1.', block_bbox: [0, 0, 10, 10] },
-                  {
-                    block_label: 'formula',
-                    block_content: '2x + 3 = 11',
-                    block_score: 0.91,
-                    block_bbox: [
-                      [0, 20],
-                      [100, 20],
-                      [100, 40],
-                      [0, 40],
-                    ],
-                  },
-                  { block_label: 'table', block_content: '| A | B |', block_score: 0.88 },
-                ],
-              },
+    const { fetchImpl, calls } = mockJobFetch({
+      logId: 'log-123',
+      result: {
+        layoutParsingResults: [
+          {
+            markdown: { text: '# Homework\n\n1. 2x + 3 = 11' },
+            prunedResult: {
+              parsing_res_list: [
+                { block_label: 'text', block_content: '1.', block_bbox: [0, 0, 10, 10] },
+                {
+                  block_label: 'formula',
+                  block_content: '2x + 3 = 11',
+                  block_score: 0.91,
+                  block_bbox: [
+                    [0, 20],
+                    [100, 20],
+                    [100, 40],
+                    [0, 40],
+                  ],
+                },
+                { block_label: 'table', block_content: '| A | B |', block_score: 0.88 },
+              ],
             },
-            {
-              markdown: { text: 'second page fallback' },
-              prunedResult: 'not json',
-              ocrImage: rawImage,
-            },
-          ],
-        },
-      }),
-    )
+          },
+          {
+            markdown: { text: 'second page fallback' },
+            prunedResult: 'not json',
+            ocrImage: rawImage,
+          },
+        ],
+      },
+    })
     const adapter = createAiStudioHttpAdapter({ ...adapterOptions, fetchImpl })
     const result = await adapter.parsePage({
       fileBase64: PNG_BASE64,
@@ -392,53 +441,94 @@ describe('AI Studio HTTP adapter', () => {
     expect(JSON.stringify(result)).not.toContain(rawImage)
     expect(JSON.stringify(result)).not.toContain('data:image')
 
-    expect(calls).toHaveLength(1)
+    expect(calls).toHaveLength(4)
     expect(calls[0]!.url).toBe('https://ocr.example.test/api')
     expect(calls[0]!.init.method).toBe('POST')
-    const headers = calls[0]!.init.headers as Record<string, string>
-    expect(headers.Authorization).toBe(`token ${SECRET_TOKEN}`)
-    expect(headers['Content-Type']).toBe('application/json')
-    const body = JSON.parse(String(calls[0]!.init.body)) as Record<string, unknown>
-    expect(body.file).toBe(PNG_BASE64)
-    expect(body.fileType).toBe(1)
-    expect(body.visualize).toBe(false)
-    expect(body.useChartRecognition).toBe(true)
-    expect(body.layoutThreshold).toBe(0.4)
-    expect(body.useLayoutDetection).toBe(true)
+    const submitHeaders = calls[0]!.init.headers as Record<string, string>
+    expect(submitHeaders.Authorization).toBe(`Bearer ${SECRET_TOKEN}`)
+    expect(submitHeaders['Content-Type']).toBeUndefined()
+    const form = calls[0]!.init.body as FormData
+    expect(form.get('model')).toBe('PaddleOCR-VL-1.8')
+    const optional = JSON.parse(String(form.get('optionalPayload'))) as Record<string, unknown>
+    expect(optional).toMatchObject({
+      visualize: false,
+      returnMarkdownImages: true,
+      useChartRecognition: true,
+      layoutThreshold: 0.4,
+      useLayoutDetection: true,
+    })
+    const file = form.get('file') as File
+    expect(file.name).toBe('upload.png')
+    expect(file.size).toBe(PNG_BYTES.length)
+
+    expect(calls[1]!.url).toBe('https://ocr.example.test/api/job-1')
+    expect(calls[1]!.init.method).toBe('GET')
+    expect((calls[1]!.init.headers as Record<string, string>).Authorization).toBe(`Bearer ${SECRET_TOKEN}`)
+    expect(calls[2]!.url).toBe('https://ocr.example.test/api/job-1')
+    expect(calls[3]!.url).toBe('https://ocr.example.test/result.jsonl')
+    expect(calls[3]!.init.method).toBe('GET')
+    expect(calls[3]!.init.headers).toBeUndefined()
   })
 
-  it('normalizes ocrResults rows, scores, polygons, and logId', async () => {
-    const { fetchImpl, calls } = mockFetch(() =>
-      jsonResponse({
-        logId: 456,
-        errorCode: 0,
-        result: {
-          ocrResults: [
-            {
-              ocrImage: 'RAW_OCR_IMAGE',
-              prunedResult: {
-                rec_texts: ['1+1=2', 'hello'],
-                rec_scores: [0.99, 0.87],
-                rec_polys: [
-                  [
-                    [0, 0],
-                    [10, 0],
-                    [10, 10],
-                    [0, 10],
-                  ],
-                  [
-                    [0, 20],
-                    [20, 20],
-                    [20, 30],
-                    [0, 30],
-                  ],
-                ],
+  it('keeps figure crops from markdown.images as data URLs without embedding them in markdown text', async () => {
+    const jpegBase64 = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(64, 7)]).toString('base64')
+    const pngDataUrl = `data:image/png;base64,${Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(48, 1)]).toString('base64')}`
+    const { fetchImpl } = mockJobFetch({
+      result: {
+        layoutParsingResults: [
+          {
+            markdown: {
+              text: '看图回答\n<div style="text-align: center;"><img src="imgs/img_in_image_box_1_2_3_4.jpg" /></div>\n![](imgs/img_in_image_box_5_6_7_8.png)',
+              images: {
+                'imgs/img_in_image_box_1_2_3_4.jpg': jpegBase64,
+                './imgs/img_in_image_box_5_6_7_8.png': pngDataUrl,
+                'imgs/empty.jpg': '',
               },
             },
-          ],
-        },
-      }),
-    )
+            prunedResult: { parsing_res_list: [{ block_label: 'text', block_content: '看图回答' }] },
+          },
+        ],
+      },
+    })
+    const adapter = createAiStudioHttpAdapter({ ...adapterOptions, fetchImpl })
+    const result = await adapter.parsePage({ fileBase64: PNG_BASE64, fileType: 1, engine: 'vl' })
+    expect(result.pages[0]!.markdown).toContain('imgs/img_in_image_box_1_2_3_4.jpg')
+    expect(result.pages[0]!.images).toEqual({
+      'imgs/img_in_image_box_1_2_3_4.jpg': `data:image/jpeg;base64,${jpegBase64}`,
+      'imgs/img_in_image_box_5_6_7_8.png': pngDataUrl,
+    })
+    expect(JSON.stringify(result.pages[0]!.blocks)).not.toContain(jpegBase64)
+  })
+
+  it('normalizes ocrResults rows from an async PP-OCR job', async () => {
+    const { fetchImpl, calls } = mockJobFetch({
+      logId: '456',
+      result: {
+        ocrResults: [
+          {
+            ocrImage: 'RAW_OCR_IMAGE',
+            prunedResult: {
+              rec_texts: ['1+1=2', 'hello'],
+              rec_scores: [0.99, 0.87],
+              rec_polys: [
+                [
+                  [0, 0],
+                  [10, 0],
+                  [10, 10],
+                  [0, 10],
+                ],
+                [
+                  [0, 20],
+                  [20, 20],
+                  [20, 30],
+                  [0, 30],
+                ],
+              ],
+            },
+          },
+        ],
+      },
+    })
     const adapter = createAiStudioHttpAdapter({ ...adapterOptions, fetchImpl })
     const result = await adapter.parsePage({
       fileBase64: PNG_BASE64,
@@ -457,30 +547,29 @@ describe('AI Studio HTTP adapter', () => {
     ])
     expect(result.pages[0]!.blocks[0]!.bbox).toHaveLength(4)
     expect(JSON.stringify(result)).not.toContain('RAW_OCR_IMAGE')
-    const body = JSON.parse(String(calls[0]!.init.body)) as Record<string, unknown>
-    expect(body.visualize).toBe(false)
-    expect(body.useDocUnwarping).toBe(false)
+    const form = calls[0]!.init.body as FormData
+    expect(form.get('model')).toBe('PP-OCRv6')
+    const optional = JSON.parse(String(form.get('optionalPayload'))) as Record<string, unknown>
+    expect(optional.visualize).toBe(false)
+    expect(optional.useDocUnwarping).toBe(false)
   })
 
-  it('normalizes cropped-region responses and sends region preset flags', async () => {
-    const { fetchImpl, calls } = mockFetch(() =>
-      jsonResponse({
-        logId: 'region-log',
-        errorCode: 0,
-        result: {
-          layoutParsingResults: [
-            {
-              markdown: { text: 'x = 4' },
-              prunedResult: {
-                parsing_res_list: [
-                  { block_label: 'formula', block_content: 'x = 4', block_score: 0.9 },
-                ],
-              },
+  it('normalizes cropped-region async responses and sends region preset flags', async () => {
+    const { fetchImpl, calls } = mockJobFetch({
+      logId: 'region-log',
+      result: {
+        layoutParsingResults: [
+          {
+            markdown: { text: 'x = 4' },
+            prunedResult: {
+              parsing_res_list: [
+                { block_label: 'formula', block_content: 'x = 4', block_score: 0.9 },
+              ],
             },
-          ],
-        },
-      }),
-    )
+          },
+        ],
+      },
+    })
     const adapter = createAiStudioHttpAdapter({ ...adapterOptions, fetchImpl })
     const result = await adapter.recognizeRegion({
       fileBase64: PNG_BASE64,
@@ -497,16 +586,29 @@ describe('AI Studio HTTP adapter', () => {
     })
     expect(result.confidence).toBeCloseTo(0.9)
     expect(result.blocks[0]).toMatchObject({ type: 'formula', text: 'x = 4', confidence: 0.9 })
-    const body = JSON.parse(String(calls[0]!.init.body)) as Record<string, unknown>
-    expect(body.useLayoutDetection).toBe(false)
-    expect(body.promptLabel).toBe('formula')
-    expect(body.minPixels).toBe(512 * 512)
-    expect(body.visualize).toBe(false)
+    const form = calls[0]!.init.body as FormData
+    const optional = JSON.parse(String(form.get('optionalPayload'))) as Record<string, unknown>
+    expect(optional.useLayoutDetection).toBe(false)
+    expect(optional.promptLabel).toBe('formula')
+    expect(optional.minPixels).toBe(512 * 512)
+    expect(optional.visualize).toBe(false)
   })
 
-  it('reports HTTP, API, invalid response, and timeout errors without leaking secrets', async () => {
+  it('supports a configured model override', async () => {
+    const { fetchImpl, calls } = mockJobFetch({ result: { layoutParsingResults: [] } })
+    const adapter = createAiStudioHttpAdapter({
+      ...adapterOptions,
+      model: 'PaddleOCR-VL-1.6',
+      fetchImpl,
+    })
+    await adapter.parsePage({ fileBase64: PNG_BASE64, fileType: 1, engine: 'vl' })
+    const form = calls[0]!.init.body as FormData
+    expect(form.get('model')).toBe('PaddleOCR-VL-1.6')
+  })
+
+  it('reports HTTP, API, job, invalid response, and timeout errors without leaking secrets', async () => {
     const http500 = mockFetch(() => new Response('nope', { status: 500 }))
-    await expectOcrError(
+    const httpFailure = await expectOcrError(
       createAiStudioHttpAdapter({ ...adapterOptions, fetchImpl: http500.fetchImpl }).parsePage({
         fileBase64: PNG_BASE64,
         fileType: 1,
@@ -514,10 +616,30 @@ describe('AI Studio HTTP adapter', () => {
       }),
       'OCR_API_ERROR',
     )
+    expect(httpFailure.message).toContain('HTTP 500')
+    expect(httpFailure.message).toContain('nope')
+
+    const http500Json = mockFetch(() => jsonResponse({
+      traceId: 'trace-123',
+      code: 500,
+      msg: 'Internal Server Error',
+    }, 500))
+    const httpJsonFailure = await expectOcrError(
+      createAiStudioHttpAdapter({ ...adapterOptions, fetchImpl: http500Json.fetchImpl }).parsePage({
+        fileBase64: PNG_BASE64,
+        fileType: 1,
+        engine: 'vl',
+      }),
+      'OCR_API_ERROR',
+    )
+    expect(httpJsonFailure.message).toContain('HTTP 500')
+    expect(httpJsonFailure.message).toContain('Internal Server Error')
+    expect(httpJsonFailure.message).toContain('traceId trace-123')
+    expect(httpJsonFailure.message).not.toContain(SECRET_TOKEN)
 
     const leakedMessage = `bad token ${SECRET_TOKEN} ${'A'.repeat(120)}`
     const apiError = mockFetch(() =>
-      jsonResponse({ errorCode: 1001, errorMsg: leakedMessage, result: { ocrImage: 'RAW' } }),
+      jsonResponse({ code: 1001, msg: leakedMessage, data: { result: { ocrImage: 'RAW' } } }),
     )
     const apiFailure = await expectOcrError(
       createAiStudioHttpAdapter({ ...adapterOptions, fetchImpl: apiError.fetchImpl }).parsePage({
@@ -532,6 +654,19 @@ describe('AI Studio HTTP adapter', () => {
     expect(apiFailure.message).not.toContain('A'.repeat(120))
     expect(apiFailure.message).not.toContain('RAW')
 
+    const failedJob = mockJobFetch({ states: ['failed'], failMessage: `quota exceeded for ${SECRET_TOKEN}` })
+    const jobFailure = await expectOcrError(
+      createAiStudioHttpAdapter({ ...adapterOptions, fetchImpl: failedJob.fetchImpl }).parsePage({
+        fileBase64: PNG_BASE64,
+        fileType: 1,
+        engine: 'vl',
+      }),
+      'OCR_API_ERROR',
+    )
+    expect(jobFailure.message).toContain('job failed')
+    expect(jobFailure.message).toContain('quota exceeded')
+    expect(jobFailure.message).not.toContain(SECRET_TOKEN)
+
     const invalidJson = mockFetch(() => new Response('not-json', { status: 200 }))
     await expectOcrError(
       createAiStudioHttpAdapter({ ...adapterOptions, fetchImpl: invalidJson.fetchImpl }).parsePage({
@@ -542,7 +677,7 @@ describe('AI Studio HTTP adapter', () => {
       'OCR_INVALID_RESPONSE',
     )
 
-    const missingLayout = mockFetch(() => jsonResponse({ errorCode: 0, result: {} }))
+    const missingLayout = mockJobFetch({ result: {} })
     await expectOcrError(
       createAiStudioHttpAdapter({ ...adapterOptions, fetchImpl: missingLayout.fetchImpl }).parsePage({
         fileBase64: PNG_BASE64,
@@ -552,7 +687,7 @@ describe('AI Studio HTTP adapter', () => {
       'OCR_INVALID_RESPONSE',
     )
 
-    const missingOcr = mockFetch(() => jsonResponse({ errorCode: 0, result: {} }))
+    const missingOcr = mockJobFetch({ result: {} })
     await expectOcrError(
       createAiStudioHttpAdapter({ ...adapterOptions, fetchImpl: missingOcr.fetchImpl }).parsePage({
         fileBase64: PNG_BASE64,
@@ -583,6 +718,22 @@ describe('AI Studio HTTP adapter', () => {
       'OCR_TIMEOUT',
     )
     expect(timeoutFailure.message).not.toContain(SECRET_TOKEN)
+
+    const pollingJob = mockJobFetch({ states: ['running'] })
+    const pollTimeout = await expectOcrError(
+      createAiStudioHttpAdapter({
+        ...adapterOptions,
+        pollIntervalMs: 1,
+        pollTimeoutMs: 15,
+        fetchImpl: pollingJob.fetchImpl,
+      }).parsePage({
+        fileBase64: PNG_BASE64,
+        fileType: 1,
+        engine: 'vl',
+      }),
+      'OCR_TIMEOUT',
+    )
+    expect(pollTimeout.message).toContain('did not finish')
   })
 
   it('reports missing allowed directories in health instead of claiming ok', () => {
@@ -674,6 +825,8 @@ describe('OCR MCP tools over in-memory transport (mock adapter)', () => {
       backend: 'mock',
       engine: 'vl',
       timeoutMs: 1000,
+      pollIntervalMs: 1000,
+      pollTimeoutMs: 5000,
       maxImageBytes: 1024,
       allowedDirs: [workDir],
     }
@@ -729,6 +882,8 @@ describe('OCR MCP tools over in-memory transport (mock adapter)', () => {
       apiUrl: 'https://ocr.example.test/api',
       token: SECRET_TOKEN,
       timeoutMs: 1000,
+      pollIntervalMs: 1000,
+      pollTimeoutMs: 5000,
       maxImageBytes: 1024,
       allowedDirs: ['/tmp'],
     })

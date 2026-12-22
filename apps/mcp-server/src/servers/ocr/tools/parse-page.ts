@@ -38,8 +38,24 @@ function renderText(result: OcrParseResult, format: Format): string {
   return toolResult.content[0]?.text ?? ''
 }
 
+function withoutPageImages(result: OcrParseResult): OcrParseResult {
+  if (!result.pages.some((page) => page.images)) return result
+  return {
+    ...result,
+    pages: result.pages.map((page) => {
+      const stripped: OcrParseResult['pages'][number] = {
+        pageIndex: page.pageIndex,
+        markdown: page.markdown,
+        blocks: page.blocks,
+      }
+      if (page.logId !== undefined) stripped.logId = page.logId
+      return stripped
+    }),
+  }
+}
+
 function limitWarning(result: OcrParseResult, format: Format): OcrParseResult {
-  if (renderText(result, format).length <= CHARACTER_LIMIT) return result
+  if (renderText(withoutPageImages(result), format).length <= CHARACTER_LIMIT) return result
   return {
     ...result,
     warnings: [
@@ -60,7 +76,7 @@ export function registerParsePageTools(
     {
       title: 'Parse a homework or exam page',
       description:
-        'Validate a local PNG, JPEG, WebP, or PDF file inside KIDPILOT_OCR_ALLOWED_DIRS, send it to the configured PaddleOCR engine, and return normalized per-page Markdown/blocks with raw images suppressed. Supports optional chart recognition, document unwarping, and low-contrast handwriting tuning. Results contain text/LaTeX/Markdown only, not grading marks.',
+        'Validate a local PNG, JPEG, WebP, or PDF file inside KIDPILOT_OCR_ALLOWED_DIRS, send it to the configured PaddleOCR engine, and return normalized per-page Markdown/blocks with raw page images suppressed. Figure crops referenced by the Markdown are returned separately as pages[].images (data URLs) so clients can render them; Markdown output never embeds Base64. Supports optional chart recognition, document unwarping, and low-contrast handwriting tuning. Results contain text/LaTeX/Markdown only, not grading marks.',
       inputSchema: z.strictObject({
         filePath: z
           .string()

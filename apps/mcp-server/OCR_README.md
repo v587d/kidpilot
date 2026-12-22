@@ -4,6 +4,11 @@ Standalone stdio Model Context Protocol server for OCR of homework and exam
 images or PDFs. It calls a hosted PaddleOCR AI Studio REST API and returns
 normalized text, LaTeX, Markdown, and reading-order blocks.
 
+The AI Studio backend uses the asynchronous job API: it uploads the file as
+`multipart/form-data`, polls the job until `done`/`failed`, downloads the
+returned JSONL pages, and then normalizes the same page/block shapes returned
+by the tools.
+
 The OCR source lives in `apps/mcp-server/src/servers/ocr/`, alongside the
 curriculum server under `apps/mcp-server/src/servers/curriculum/`. It is
 compiled with the shared MCP layer into `apps/mcp-server/lib/` and published as
@@ -16,9 +21,10 @@ package; no curriculum datasets are bundled here.
 
 > **Privacy warning:** When `BACKEND=aistudio`, the selected local
 > image or PDF is Base64-encoded and sent to the configured OCR endpoint.
-> OCR text and blocks are returned into the MCP client's model context and may
-> become part of session logs. Do not send credentials or unintended personal
-> data. Review the provider's data-handling terms before use.
+> OCR text, blocks, and figure crops (`pages[].images`) are returned into the
+> MCP client's model context and may become part of session logs. Do not send
+> credentials or unintended personal data. Review the provider's data-handling
+> terms before use.
 
 ## Tools
 
@@ -29,12 +35,16 @@ in the server types, including `pageCount`, `fileType`, and `logId`.
 | Tool | Inputs | Behavior |
 | --- | --- | --- |
 | `ocr_health` | `{ response_format? }` | Reports backend, engine, endpoint/token configured booleans (never secret values), existing and missing allowed-directory counts, and capabilities. `ok` is false when the endpoint, token, or an existing allowed directory is missing. Never makes a paid OCR inference request. |
-| `ocr_parse_page` | `{ filePath, enableChart?, useDocUnwarping?, lowContrastHandwriting?, response_format? }` | Validates a local file, runs full-page OCR/PDF parsing, and returns per-page Markdown, blocks, warnings, and privacy flags. |
+| `ocr_parse_page` | `{ filePath, enableChart?, useDocUnwarping?, lowContrastHandwriting?, response_format? }` | Validates a local file, runs full-page OCR/PDF parsing, and returns per-page Markdown, blocks, figure crops, warnings, and privacy flags. |
 | `ocr_recognize_region` | `{ filePath, mode: "ocr" \| "formula" \| "table", response_format? }` | Re-recognizes a pre-cropped local image as plain text, a math formula (LaTeX-friendly), or a table. Use it for low-confidence regions from `ocr_parse_page`. |
 
-Every response has raw image output disabled (`visualize: false` is forced on
-all API payloads). The server never returns `ocrImage`,
-`docPreprocessingImage`, `inputImage`, or other Base64 images.
+Every response has raw page image output disabled (`visualize: false` is forced
+on all API payloads). The server never returns `ocrImage`,
+`docPreprocessingImage`, `inputImage`, or other Base64 page images. Figure
+crops referenced by the Markdown are requested separately
+(`returnMarkdownImages: true`) and returned as `pages[].images` (relative
+`imgs/...` path → `data:image/...;base64,...` data URL, or a pre-signed URL when
+the service runs in URL-return mode); Markdown output never embeds Base64.
 
 **Responsibility boundary:** the OCR API only returns text, LaTeX, Markdown,
 and coordinates. It does not grade answers or produce red-cross/red-check
@@ -47,7 +57,7 @@ for grading and mistake analysis.
 Run directly with `npx` or install globally (Node.js >= 22):
 
 ```sh
-npx -y @v587d/kidpilot-ocr-mcp        # stdio server
+npx -y @v587d/kidpilot-ocr-mcp@latest # stdio server
 npm install -g @v587d/kidpilot-ocr-mcp
 kidpilot-ocr-mcp
 ```
@@ -61,7 +71,7 @@ real token:
   "mcpServers": {
     "kidpilot-ocr-mcp": {
       "command": "npx",
-      "args": ["-y", "@v587d/kidpilot-ocr-mcp"],
+      "args": ["-y", "@v587d/kidpilot-ocr-mcp@latest"],
       "env": {
         "BACKEND": "aistudio",
         "PADDLE_OCR_ENGINE": "vl",
@@ -122,8 +132,11 @@ shape is also accepted. Missing fields fall back to the built-in fixture.
 | `BACKEND` | `aistudio` | `aistudio` or `mock`; any other value fails startup. |
 | `PADDLE_OCR_ENGINE` | `vl` | `vl` (PaddleOCR-VL), `structure` (PP-StructureV3), or `ppocr` (PP-OCRv5/v6); invalid values fail startup. |
 | `PADDLE_JOB_URL` | `https://paddleocr.aistudio-app.com/api/v2/ocr/jobs` | Optional override for the AI Studio job endpoint; must be a valid `https://` or `http://` URL. |
-| `PADDLE_OCR_TOKEN` | required for `aistudio` | Sent only as `Authorization: token <TOKEN>`; never printed to stderr/stdout or returned by tools. |
-| `KIDPILOT_OCR_TIMEOUT_MS` | `30000` | Positive integer request timeout in milliseconds (suggested range `5000..120000`). |
+| `PADDLE_OCR_TOKEN` | required for `aistudio` | Sent only as `Authorization: Bearer <TOKEN>`; never printed to stderr/stdout or returned by tools. |
+| `PADDLE_OCR_MODEL` | engine-derived | Optional model override. Defaults: `vl` → `PaddleOCR-VL-1.8`, `structure` → `PP-StructureV3`, `ppocr` → `PP-OCRv6`. |
+| `KIDPILOT_OCR_TIMEOUT_MS` | `30000` | Positive integer timeout for one HTTP request (suggested range `5000..120000`). |
+| `KIDPILOT_OCR_POLL_INTERVAL_MS` | `5000` | Positive integer delay between async job polls. |
+| `KIDPILOT_OCR_POLL_TIMEOUT_MS` | `300000` | Positive integer maximum wait for one async OCR job. |
 | `KIDPILOT_OCR_MAX_IMAGE_BYTES` | `10485760` (10 MB) | Positive integer maximum size per image or PDF. |
 | `KIDPILOT_OCR_ALLOWED_DIRS` | `<DSH_HOME or ~/.dsh>/storages/kidpilot-uploads` (created on startup when unset) | Optional comma-separated local directories; file paths are resolved with realpath and must stay inside them. Directories that do not exist cannot authorize files. |
 | `KIDPILOT_OCR_MOCK_FIXTURE` | optional | JSON fixture path for `mock` mode. |
@@ -134,8 +147,8 @@ messages; logs go to stderr.
 
 ## API payload presets
 
-`apps/mcp-server/src/servers/ocr/presets.ts` builds engine-specific request
-payloads for the hosted PaddleOCR API:
+`apps/mcp-server/src/servers/ocr/presets.ts` builds engine-specific
+`optionalPayload` objects for the hosted PaddleOCR async job API:
 
 - `vl`: PaddleOCR-VL (layout detection, unwarping, reading-order tuning, low
   temperature).
@@ -145,12 +158,15 @@ payloads for the hosted PaddleOCR API:
 - All full-page and cropped-region payloads force `visualize: false`.
 - VL region recognition sets `useLayoutDetection: false` and uses
   `promptLabel: "ocr" | "formula" | "table"` so the prompt label takes effect.
+- The job request sends `model`, JSON-encoded `optionalPayload`, and the file
+  as multipart fields. Results are read from `data.resultUrl.jsonUrl` JSONL.
 
 Reference API documentation:
 
 - PP-OCRv5 / v6: <https://ai.baidu.com/ai-doc/AISTUDIO/Kmfl2ycs0>
 - PP-StructureV3: <https://ai.baidu.com/ai-doc/AISTUDIO/Bmfz6me8d>
 - PaddleOCR-VL: <https://ai.baidu.com/ai-doc/AISTUDIO/Vmkz2nz1p>
+- Official API TypeScript SDK (async submit/poll/JSONL): <https://www.paddleocr.ai/latest/version3.x/inference_deployment/serving/paddleocr_official_api/typescript.html>
 
 ## Security and error codes
 
@@ -169,9 +185,9 @@ file.
 | `OCR_PATH_DENIED` | Path does not resolve inside the allowed directories or is not a regular file. |
 | `OCR_IMAGE_TOO_LARGE` | File exceeds `KIDPILOT_OCR_MAX_IMAGE_BYTES`. |
 | `OCR_UNSUPPORTED_FORMAT` | File is not PDF, PNG, JPEG, or WebP by magic bytes. |
-| `OCR_TIMEOUT` | HTTP request exceeded `KIDPILOT_OCR_TIMEOUT_MS`. |
-| `OCR_API_ERROR` | Non-2xx response, API `errorCode !== 0`, or request failure. |
-| `OCR_INVALID_RESPONSE` | Response is missing expected fields such as `layoutParsingResults` or `ocrResults`. |
+| `OCR_TIMEOUT` | An HTTP request exceeded `KIDPILOT_OCR_TIMEOUT_MS`, or the job did not finish within `KIDPILOT_OCR_POLL_TIMEOUT_MS`. |
+| `OCR_API_ERROR` | Non-2xx response, API `code !== 0`, failed job state, or request failure. |
+| `OCR_INVALID_RESPONSE` | Response is missing `data.jobId`, `resultUrl.jsonUrl`, or expected page fields such as `layoutParsingResults` or `ocrResults`. |
 
 Errors and logs never include the token or uploaded Base64 content.
 

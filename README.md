@@ -13,7 +13,7 @@ version and release cadence:
 | --- | --- | --- |
 | `@v587d/kidpilot-curriculum-mcp` | `apps/mcp-server/src/servers/curriculum/` | Standalone stdio curriculum/question-bank MCP server with bundled datasets |
 | `@v587d/kidpilot-ocr-mcp` | `apps/mcp-server/src/servers/ocr/` | Standalone stdio OCR MCP server for PaddleOCR AI Studio |
-| `@v587d/kidpilot-dsh` | `apps/dsh-plugin/` | DeepSeek Harness function plugin (`kid_pilot_ping`) with bundle patch |
+| `@v587d/kidpilot-dsh` | `apps/dsh-plugin/` | DeepSeek Harness function plugin with the v2 family mistake-notebook workbench, grading/tutoring tools, spaced review, printable exams, local state, and bundle patch |
 
 Both MCP servers live under `apps/mcp-server/src/servers/`, with shared MCP
 code in `apps/mcp-server/src/shared/`. The `apps/mcp-server/` workspace also
@@ -36,7 +36,7 @@ speak MCP over stdio and bundle their own runtime files:
 
 ```sh
 npx -y @v587d/kidpilot-curriculum-mcp   # curriculum datasets and question bank
-npx -y @v587d/kidpilot-ocr-mcp          # PaddleOCR AI Studio OCR
+npx -y @v587d/kidpilot-ocr-mcp@latest   # PaddleOCR AI Studio OCR
 ```
 
 Register them in a client with the generic `mcpServers` configuration below.
@@ -57,7 +57,7 @@ and never commit a token:
     },
     "kidpilot-ocr-mcp": {
       "command": "npx",
-      "args": ["-y", "@v587d/kidpilot-ocr-mcp"],
+      "args": ["-y", "@v587d/kidpilot-ocr-mcp@latest"],
       "env": {
         "BACKEND": "aistudio",
         "PADDLE_OCR_ENGINE": "vl",
@@ -100,11 +100,12 @@ boundary first:
 ```yaml
 - id: mcp-kidpilot-ocr
   name: '@deepseek-ai/dsh-mcp-client'
+  inject: [credentials]
   config:
     serverName: kidpilot_ocr
     transport: stdio
     command: npx
-    args: ['-y', '@v587d/kidpilot-ocr-mcp']
+    args: ['-y', '@v587d/kidpilot-ocr-mcp@latest']
     expandTemplates: true
     env:
       BACKEND: 'aistudio'
@@ -112,7 +113,8 @@ boundary first:
       PADDLE_OCR_TOKEN: '${credential:PADDLE_OCR_TOKEN}'
 ```
 
-`PADDLE_OCR_TOKEN` must be mapped explicitly because the stdio client scrubs
+`inject: [credentials]` makes this row wait for the credentials provider, which
+is required for `${credential:...}` templates. `PADDLE_OCR_TOKEN` must be mapped explicitly because the stdio client scrubs
 ambient `*TOKEN*` variables. With `expandTemplates: true`, the local credential
 provider resolves it from `~/.dsh/.credentials.yaml`, the launch environment,
 the project `.env`, or `$DSH_HOME/.env`, and redacts it from MCP diagnostics.
@@ -123,8 +125,19 @@ override that (`~` is not expanded). `BACKEND` and `PADDLE_OCR_ENGINE` default
 to `aistudio` and `vl`; set `BACKEND: mock` only for offline testing.
 `PADDLE_JOB_URL` defaults to the official AI Studio job endpoint
 (`https://paddleocr.aistudio-app.com/api/v2/ocr/jobs`), so set it only to
-override that endpoint. See [apps/dsh-plugin/README.md](apps/dsh-plugin/README.md)
-for details.
+override that endpoint. The OCR MCP submits an asynchronous multipart job,
+polls `GET /jobs/{jobId}` (default every 5 s, overall wait up to 5 min), then
+downloads and normalizes the returned JSONL pages. Optional model/poll
+overrides are documented in [apps/mcp-server/OCR_README.md](apps/mcp-server/OCR_README.md).
+See [apps/dsh-plugin/README.md](apps/dsh-plugin/README.md) for details.
+
+The 录入 → 图片上传 tab calls `mcp__kidpilot_ocr__ocr_parse_page` automatically
+for every added image. It expects the row's `serverName` to match the plugin's
+`ocrServerName` (default `kidpilot_ocr`) and stages images in `ocrInputDir`
+(default `<DSH_HOME>/storages/kidpilot-uploads`, the OCR allow-list default).
+If you customize `KIDPILOT_OCR_ALLOWED_DIRS`, point `ocrInputDir` at one of
+those directories. Without the OCR MCP, image uploads still work but show an
+actionable unavailable message and can be completed with manual entry.
 
 For curriculum server defaults, `KIDPILOT_DATA_DIR` is only needed to serve an
 external data directory. See [apps/mcp-server/README.md](apps/mcp-server/README.md)
@@ -143,6 +156,7 @@ apps/mcp-server/       both MCP servers under src/servers/curriculum/ and src/se
 scripts/               npm packaging/publish helpers (both MCP packages staged at publish time)
 tests/                 package-level and MCP unit/integration tests
 docs/dev/              how-tos and decision records
+docs/prd/              product design and interaction prototype
 docs/refs/             external links and reference material
 assets/                icons and static assets
 AGENTS.md              standing rules for coding agents — read first
@@ -180,7 +194,33 @@ Plugin configuration is supplied through the DSH patch row for `kidpilot`:
 - id: kidpilot
   config:
     greeting: "Hi, I'm KidPilot."
+    storageBackend: json        # or opt-in sqlite
+    maxHintAttempts: 3
+    defaultDedupThreshold: 0.9
+    defaultMasteryThreshold: 50
+    defaultConfirmBeforeImport: true
+    maxUploadImageBytes: 10485760   # 1–50 MiB; default 10 MiB
+    maxIntakeImages: 200            # bulk image batch cap (1–500)
+    ocrServerName: kidpilot_ocr     # MCP serverName for automatic OCR
+    ocrTimeoutMs: 120000
+    llmTimeoutMs: 60000             # solution-generation timeout (10s–10min)
+    # ocrInputDir defaults to <DSH_HOME or ~/.dsh>/storages/kidpilot-uploads
+    # storageDir defaults to <DSH_HOME or ~/.dsh>/storages/kidpilot-state
 ```
+
+The plugin keeps the five original homework-session tools and adds the v2
+mistake-notebook lifecycle: `kidpilot_upsert_mistake`,
+`kidpilot_get_review_queue`, `kidpilot_record_practice`,
+`kidpilot_create_exam`, and `kidpilot_submit_exam_results`. Reference answers
+remain gated until tutoring reaches `reveal`/`done`. After restarting `dsh
+web`, open **KidPilot** in the left sidebar for the warm, light six-view
+workbench: 录入 (intake), 错题本 (notebook), 今日复习 (spaced review), 知识点
+(curriculum/prerequisite view), 统计 (error and practice statistics), and
+试卷 (A4 printable exams with source-ID result backfill). The workbench calls
+the authenticated `/kidpilot/api` endpoints and supports student/parent roles,
+settings, and complete JSON backup/restore. See
+[apps/dsh-plugin/README.md](apps/dsh-plugin/README.md) for tool contracts,
+route details, and error codes.
 
 ## Acknowledgements
 

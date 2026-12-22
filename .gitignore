@@ -8,3 +8,4 @@ cordis.yml
 Microsoft/
 *.log
 .DS_Store
+.workbuddy-ai/

@@ -27,6 +27,12 @@ export interface OcrPageResult {
   pageIndex: number
   markdown: string
   blocks: OcrBlock[]
+  /**
+   * Figure crops referenced by the page Markdown, keyed by the relative path
+   * used in the Markdown (for example `imgs/img_in_image_box_....jpg`).
+   * Values are `data:image/...;base64,...` URLs or remote pre-signed URLs.
+   */
+  images?: Record<string, string>
   /** API request trace ID (`logId`) for debugging without logging content. */
   logId?: string
 }

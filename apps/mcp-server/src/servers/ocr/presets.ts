@@ -13,7 +13,9 @@ export interface PagePresetOptions {
 /**
  * Build API optional payload for full-page homework/exam parsing.
  * Caller attaches `file` (Base64 or URL) and `fileType` (0=PDF, 1=image).
- * `visualize` is always forced off so the API never returns image Base64.
+ * `visualize` is always forced off so the API never returns visualization images.
+ * `returnMarkdownImages` keeps the figure crops referenced by the Markdown
+ * (returned separately as `markdown.images`, never embedded in the text).
  */
 export function buildPagePayload(
   engine: OcrEngine,
@@ -34,6 +36,7 @@ export function buildPagePayload(
       repetitionPenalty: 1.08,
       prettifyMarkdown: true,
       showFormulaNumber: false,
+      returnMarkdownImages: true,
       visualize: false,
     }
   }
@@ -54,6 +57,7 @@ export function buildPagePayload(
       textDetLimitType: 'max',
       textDetLimitSideLen: 1600,
       textRecScoreThresh: 0.25,
+      returnMarkdownImages: true,
       visualize: false,
     }
   }

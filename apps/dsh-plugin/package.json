@@ -3,6 +3,7 @@
   "version": "0.1.6",
   "type": "module",
   "description": "KidPilot plugin for the DeepSeek Harness.",
+  "icon": "assets/kidpilot-icon.svg",
   "keywords": [
     "deepseek-harness",
     "dsh",
@@ -33,21 +34,31 @@
       "import": "./lib/index.js",
       "default": "./lib/index.js"
     },
+    "./client": {
+      "default": "./lib/client.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
     "lib",
     "cordis.patch.yml",
+    "assets/kidpilot-icon.svg",
     "README.md",
     "LICENSE"
   ],
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-workspace"
+      ]
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "node ../../scripts/build-dsh-plugin-client.mjs && tsc -p tsconfig.json",
     "prepack": "npm run build",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
@@ -56,6 +67,7 @@
     "@deepseek-ai/dsh-tools": "0.3.0-rc.3"
   },
   "dependencies": {
+    "@deepseek-ai/dsh-error": "0.3.0-rc.3",
     "@deepseek-ai/schemastery": "^3.20.1"
   },
   "devDependencies": {

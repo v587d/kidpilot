@@ -14,6 +14,10 @@ export const DEFAULT_OCR_BACKEND: OcrBackend = 'aistudio'
 export const DEFAULT_OCR_ENGINE: OcrEngine = 'vl'
 /** Official PaddleOCR AI Studio job endpoint. */
 export const DEFAULT_OCR_JOB_URL = 'https://paddleocr.aistudio-app.com/api/v2/ocr/jobs'
+/** Default delay between async job polls (5 seconds). */
+export const DEFAULT_OCR_POLL_INTERVAL_MS = 5_000
+/** Default maximum wait for one async OCR job (5 minutes). */
+export const DEFAULT_OCR_POLL_TIMEOUT_MS = 300_000
 
 const BACKENDS: readonly OcrBackend[] = ['aistudio', 'mock']
 const ENGINES: readonly OcrEngine[] = ['vl', 'structure', 'ppocr']
@@ -27,6 +31,10 @@ export interface OcrConfig {
   /** Required when backend is `aistudio`; never log or return this value. */
   token?: string
   timeoutMs: number
+  pollIntervalMs: number
+  pollTimeoutMs: number
+  /** Optional PaddleOCR model name override; defaults are mapped from `engine`. */
+  model?: string
   maxImageBytes: number
   allowedDirs: string[]
   /** Optional custom fixture JSON path for the mock backend. */
@@ -123,6 +131,17 @@ export function loadOcrConfig(env: NodeJS.ProcessEnv = process.env): OcrConfig {
     'KIDPILOT_OCR_TIMEOUT_MS',
     DEFAULT_OCR_TIMEOUT_MS,
   )
+  const pollIntervalMs = parsePositiveInt(
+    env,
+    'KIDPILOT_OCR_POLL_INTERVAL_MS',
+    DEFAULT_OCR_POLL_INTERVAL_MS,
+  )
+  const pollTimeoutMs = parsePositiveInt(
+    env,
+    'KIDPILOT_OCR_POLL_TIMEOUT_MS',
+    DEFAULT_OCR_POLL_TIMEOUT_MS,
+  )
+  const rawModel = env.PADDLE_OCR_MODEL?.trim() || ''
   const maxImageBytes = parsePositiveInt(
     env,
     'KIDPILOT_OCR_MAX_IMAGE_BYTES',
@@ -137,11 +156,14 @@ export function loadOcrConfig(env: NodeJS.ProcessEnv = process.env): OcrConfig {
     backend,
     engine,
     timeoutMs,
+    pollIntervalMs,
+    pollTimeoutMs,
     maxImageBytes,
     allowedDirs,
   }
   if (apiUrl !== undefined) config.apiUrl = apiUrl
   if (token !== undefined) config.token = token
+  if (rawModel) config.model = rawModel
   if (mockFixture !== undefined) config.mockFixture = mockFixture
   return config
 }

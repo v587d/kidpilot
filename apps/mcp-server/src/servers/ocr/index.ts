@@ -40,7 +40,10 @@ function buildAdapter(config: OcrConfig): OcrAdapter {
   return createAiStudioHttpAdapter({
     apiUrl: config.apiUrl,
     token: config.token,
+    model: config.model,
     timeoutMs: config.timeoutMs,
+    pollIntervalMs: config.pollIntervalMs,
+    pollTimeoutMs: config.pollTimeoutMs,
     allowedDirs: config.allowedDirs,
   })
 }

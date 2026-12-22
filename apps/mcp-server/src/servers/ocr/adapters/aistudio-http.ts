@@ -22,7 +22,11 @@ type JsonRecord = Record<string, unknown>
 export interface AiStudioHttpAdapterOptions {
   apiUrl: string
   token: string
+  /** Optional model override; defaults to the model mapped from the engine. */
+  model?: string
   timeoutMs?: number
+  pollIntervalMs?: number
+  pollTimeoutMs?: number
   allowedDirs?: string[]
   /** Test seam; defaults to global `fetch` at request time. */
   fetchImpl?: typeof fetch
@@ -169,6 +173,41 @@ function extractMarkdownText(value: unknown): string {
   return ''
 }
 
+const DATA_IMAGE_URL_PATTERN = /^data:image\/[a-z0-9.+-]+;base64,/i
+const BASE64_BODY_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/
+
+/**
+ * Normalize one `markdown.images` entry into a data URL (plain Base64 input)
+ * or keep an already-resolved `data:` / `http(s):` URL.
+ */
+function normalizeMarkdownImage(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const trimmed = value.trim()
+  if (!trimmed) return undefined
+  if (DATA_IMAGE_URL_PATTERN.test(trimmed)) return trimmed
+  if (/^https?:\/\//i.test(trimmed)) return trimmed
+  const compact = trimmed.replace(/\s+/g, '')
+  if (compact.length < 64 || !BASE64_BODY_PATTERN.test(compact)) return undefined
+  const head = Buffer.from(compact.slice(0, 24), 'base64')
+  let mime = 'image/jpeg'
+  if (head[0] === 0x89 && head[1] === 0x50 && head[2] === 0x4e && head[3] === 0x47) mime = 'image/png'
+  else if (head[0] === 0x47 && head[1] === 0x49 && head[2] === 0x46) mime = 'image/gif'
+  else if (head.length >= 12 && head.subarray(0, 4).toString('ascii') === 'RIFF' && head.subarray(8, 12).toString('ascii') === 'WEBP') mime = 'image/webp'
+  return `data:${mime};base64,${compact}`
+}
+
+function extractMarkdownImages(value: unknown): Record<string, string> | undefined {
+  if (!isRecord(value) || !isRecord(value.images)) return undefined
+  const images: Record<string, string> = {}
+  for (const [rawKey, rawValue] of Object.entries(value.images)) {
+    const key = rawKey.trim().replace(/^\.?\//, '')
+    if (!key) continue
+    const normalized = normalizeMarkdownImage(rawValue)
+    if (normalized) images[key] = normalized
+  }
+  return Object.keys(images).length > 0 ? images : undefined
+}
+
 function parsePrunedRecord(pruned: unknown, pageIndex: number, warnings: string[]): JsonRecord | undefined {
   if (typeof pruned === 'string') {
     try {
@@ -258,7 +297,9 @@ function layoutPages(
   const pages: OcrPageResult[] = []
   for (let index = 0; index < rawPages.length; index++) {
     const item = isRecord(rawPages[index]) ? (rawPages[index] as JsonRecord) : {}
-    const markdown = extractMarkdownText(item.markdown ?? item.markdownText ?? item.text)
+    const markdownSource = item.markdown ?? item.markdownText ?? item.text
+    const markdown = extractMarkdownText(markdownSource)
+    const markdownImages = extractMarkdownImages(markdownSource)
     const blocks = extractLayoutBlocks(item.prunedResult ?? item.pruned_result, index, warnings)
     const pageBlocks =
       blocks.length > 0
@@ -271,6 +312,7 @@ function layoutPages(
       markdown,
       blocks: pageBlocks,
     }
+    if (markdownImages) page.images = markdownImages
     if (logId !== undefined) page.logId = logId
     pages.push(page)
   }
@@ -361,6 +403,69 @@ function capabilities(): string[] {
   ]
 }
 
+const DEFAULT_POLL_INTERVAL_MS = 5_000
+const DEFAULT_POLL_TIMEOUT_MS = 300_000
+const MODEL_BY_ENGINE: Record<OcrEngine, string> = {
+  vl: 'PaddleOCR-VL-1.8',
+  structure: 'PP-StructureV3',
+  ppocr: 'PP-OCRv6',
+}
+
+function uploadFileInfo(fileBase64: string, fileType: 0 | 1): { fileName: string; mimeType: string } {
+  const head = Buffer.from(fileBase64.slice(0, 32), 'base64')
+  if (fileType === 0 || head.subarray(0, 4).toString('ascii') === '%PDF') {
+    return { fileName: 'upload.pdf', mimeType: 'application/pdf' }
+  }
+  if (head.length >= 8 && head[0] === 0x89 && head[1] === 0x50 && head[2] === 0x4e && head[3] === 0x47) {
+    return { fileName: 'upload.png', mimeType: 'image/png' }
+  }
+  if (head.length >= 3 && head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff) {
+    return { fileName: 'upload.jpg', mimeType: 'image/jpeg' }
+  }
+  if (head.length >= 12 && head.subarray(0, 4).toString('ascii') === 'RIFF' && head.subarray(8, 12).toString('ascii') === 'WEBP') {
+    return { fileName: 'upload.webp', mimeType: 'image/webp' }
+  }
+  return { fileName: 'upload.png', mimeType: 'image/png' }
+}
+
+function errorDetailFromText(text: string, token: string, fileBase64?: string): string {
+  const raw = text.slice(0, 4000)
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (isRecord(parsed)) {
+      const message = sanitizeApiMessage(
+        parsed.msg ?? parsed.message ?? parsed.errorMsg ?? parsed.error_message ?? parsed.error,
+        token,
+        fileBase64,
+      )
+      const traceId = stringValue(parsed.traceId ?? parsed.trace_id)
+      return [message, traceId ? `traceId ${traceId}` : undefined].filter(Boolean).join(' · ')
+    }
+  } catch {
+    // Fall back to the sanitized plain-text body.
+  }
+  return sanitizeApiMessage(raw, token, fileBase64) ?? ''
+}
+
+function delay(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new CodedError('OCR_API_ERROR', 'OCR request was cancelled.'))
+      return
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    const onAbort = (): void => {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', onAbort)
+      reject(new CodedError('OCR_API_ERROR', 'OCR request was cancelled.'))
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
 function validateOptions(options: AiStudioHttpAdapterOptions): void {
   if (!options.apiUrl || !options.apiUrl.trim()) {
     throw new CodedError('OCR_CONFIG_INVALID', 'PADDLE_JOB_URL is required.')
@@ -381,22 +486,39 @@ function validateOptions(options: AiStudioHttpAdapterOptions): void {
   if (!Number.isInteger(timeoutMs) || timeoutMs <= 0) {
     throw new CodedError('OCR_CONFIG_INVALID', 'OCR timeout must be a positive integer.')
   }
+  const pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS
+  if (!Number.isInteger(pollIntervalMs) || pollIntervalMs <= 0) {
+    throw new CodedError('OCR_CONFIG_INVALID', 'OCR poll interval must be a positive integer.')
+  }
+  const pollTimeoutMs = options.pollTimeoutMs ?? DEFAULT_POLL_TIMEOUT_MS
+  if (!Number.isInteger(pollTimeoutMs) || pollTimeoutMs <= 0) {
+    throw new CodedError('OCR_CONFIG_INVALID', 'OCR poll timeout must be a positive integer.')
+  }
+  if (options.model !== undefined && options.model.trim().length === 0) {
+    throw new CodedError('OCR_CONFIG_INVALID', 'PADDLE_OCR_MODEL must not be empty.')
+  }
 }
 
-/** Direct HTTP adapter for the hosted PaddleOCR AI Studio REST API. */
+/** Direct HTTP adapter for the hosted PaddleOCR AI Studio asynchronous job API. */
 export class AiStudioHttpAdapter implements OcrAdapter {
   readonly backend = 'aistudio' as const
   private readonly apiUrl: string
   private readonly token: string
+  private readonly model: string | undefined
   private readonly timeoutMs: number
+  private readonly pollIntervalMs: number
+  private readonly pollTimeoutMs: number
   private readonly allowedDirs: string[]
   private readonly fetchImpl: typeof fetch | undefined
 
   constructor(options: AiStudioHttpAdapterOptions) {
     validateOptions(options)
-    this.apiUrl = options.apiUrl
+    this.apiUrl = options.apiUrl.replace(/\/+$/, '')
     this.token = options.token
+    this.model = options.model?.trim() || undefined
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
+    this.pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS
+    this.pollTimeoutMs = options.pollTimeoutMs ?? DEFAULT_POLL_TIMEOUT_MS
     this.allowedDirs = options.allowedDirs ?? []
     this.fetchImpl = options.fetchImpl
   }
@@ -418,33 +540,25 @@ export class AiStudioHttpAdapter implements OcrAdapter {
   }
 
   async parsePage(input: OcrParseInput): Promise<OcrParseResult> {
-    const payload = buildPagePayload(input.engine, {
+    const optionalPayload = buildPagePayload(input.engine, {
       enableChart: input.enableChart,
       useDocUnwarping: input.useDocUnwarping,
       lowContrastHandwriting: input.lowContrastHandwriting,
     })
-    const data = await this.post(
-      {
-        file: input.fileBase64,
-        fileType: input.fileType,
-        ...payload,
-      },
-      input.signal,
-    )
-    const result = this.resultRecord(data)
-    const logId = extractLogId(data)
-    const warnings: string[] = []
-    const pages =
-      input.engine === 'ppocr'
-        ? ocrPages(result, logId, warnings)
-        : layoutPages(result, logId, warnings)
+    const job = await this.runJob({
+      engine: input.engine,
+      fileBase64: input.fileBase64,
+      fileType: input.fileType,
+      optionalPayload,
+      signal: input.signal,
+    })
     return {
       engine: input.engine,
       backend: this.backend,
       fileType: input.fileType,
-      pageCount: pages.length,
-      pages,
-      warnings,
+      pageCount: job.pages.length,
+      pages: job.pages,
+      warnings: job.warnings,
       privacy: {
         rawImageReturned: false,
         visualizeForcedOff: true,
@@ -453,24 +567,16 @@ export class AiStudioHttpAdapter implements OcrAdapter {
   }
 
   async recognizeRegion(input: OcrRegionInput): Promise<OcrRegionResult> {
-    const payload = buildRegionPayload(input.engine, input.mode)
-    const data = await this.post(
-      {
-        file: input.fileBase64,
-        fileType: input.fileType,
-        ...payload,
-      },
-      input.signal,
-    )
-    const result = this.resultRecord(data)
-    const logId = extractLogId(data)
-    const warnings: string[] = []
-    const pages =
-      input.engine === 'ppocr'
-        ? ocrPages(result, logId, warnings)
-        : layoutPages(result, logId, warnings)
-    const blocks = reindexBlocks(pages.flatMap((page) => page.blocks))
-    const text = pages
+    const optionalPayload = buildRegionPayload(input.engine, input.mode)
+    const job = await this.runJob({
+      engine: input.engine,
+      fileBase64: input.fileBase64,
+      fileType: input.fileType,
+      optionalPayload,
+      signal: input.signal,
+    })
+    const blocks = reindexBlocks(job.pages.flatMap((page) => page.blocks))
+    const text = job.pages
       .map((page) => page.markdown)
       .filter((markdown) => markdown.trim().length > 0)
       .join('\n\n')
@@ -480,110 +586,228 @@ export class AiStudioHttpAdapter implements OcrAdapter {
       mode: input.mode,
       text,
       blocks,
-      warnings,
+      warnings: job.warnings,
     }
     const confidence = averageConfidence(blocks)
     if (confidence !== undefined) output.confidence = confidence
-    if (logId !== undefined) output.logId = logId
+    if (job.logId !== undefined) output.logId = job.logId
     return output
   }
 
-  private resultRecord(data: JsonRecord): JsonRecord {
-    const result = data.result
-    if (!isRecord(result)) {
-      throw new CodedError('OCR_INVALID_RESPONSE', 'AI Studio response is missing result.')
+  private async runJob(input: {
+    engine: OcrEngine
+    fileBase64: string
+    fileType: 0 | 1
+    optionalPayload: Record<string, unknown>
+    signal?: AbortSignal
+  }): Promise<{ pages: OcrPageResult[]; warnings: string[]; logId?: string }> {
+    const model = this.model ?? MODEL_BY_ENGINE[input.engine]
+    const jobId = await this.submitJob(input.fileBase64, input.fileType, model, input.optionalPayload, input.signal)
+    const deadline = Date.now() + this.pollTimeoutMs
+    let data: JsonRecord
+    while (true) {
+      const poll = await this.requestJson(
+        `${this.apiUrl}/${encodeURIComponent(jobId)}`,
+        { method: 'GET', headers: { Authorization: `Bearer ${this.token}` } },
+        input.signal,
+        input.fileBase64,
+      )
+      const payload = this.unwrapEnvelope(poll)
+      const state = stringValue(payload.state)
+      if (state === 'done') {
+        data = payload
+        break
+      }
+      if (state === 'failed') {
+        const errorMessage = sanitizeApiMessage(
+          payload.errorMsg ?? payload.error_message ?? payload.message,
+          this.token,
+          input.fileBase64,
+        )
+        throw new CodedError(
+          'OCR_API_ERROR',
+          `AI Studio OCR job failed${errorMessage ? `: ${errorMessage}` : ''}.`,
+        )
+      }
+      if (state !== 'pending' && state !== 'running') {
+        throw new CodedError(
+          'OCR_INVALID_RESPONSE',
+          `AI Studio OCR job returned unexpected state "${state ?? ''}".`,
+        )
+      }
+      const remaining = deadline - Date.now()
+      if (remaining <= 0) {
+        throw new CodedError('OCR_TIMEOUT', `OCR job did not finish within ${this.pollTimeoutMs} ms.`)
+      }
+      await delay(Math.min(this.pollIntervalMs, remaining), input.signal)
     }
-    return result
+    const logId = extractLogId(data) ?? jobId
+    const warnings: string[] = []
+    const pages = await this.loadResultPages(data, logId, input.fileBase64, input.signal, warnings)
+    if (pages.length === 0) warnings.push('AI Studio API returned no pages.')
+    const resultLogId = pages.find((page) => page.logId !== undefined)?.logId ?? logId
+    return { pages, warnings, logId: resultLogId }
   }
 
-  private async post(payload: JsonRecord, externalSignal?: AbortSignal): Promise<JsonRecord> {
+  private async submitJob(
+    fileBase64: string,
+    fileType: 0 | 1,
+    model: string,
+    optionalPayload: Record<string, unknown>,
+    externalSignal?: AbortSignal,
+  ): Promise<string> {
+    const form = new FormData()
+    form.append('model', model)
+    form.append('optionalPayload', JSON.stringify(optionalPayload))
+    const bytes = Buffer.from(fileBase64, 'base64')
+    const file = uploadFileInfo(fileBase64, fileType)
+    form.append('file', new Blob([bytes], { type: file.mimeType }), file.fileName)
+    const response = await this.requestJson(
+      this.apiUrl,
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${this.token}` },
+        body: form,
+      },
+      externalSignal,
+      fileBase64,
+    )
+    const payload = this.unwrapEnvelope(response)
+    const jobId = stringValue(payload.jobId ?? payload.job_id)
+    if (!jobId) {
+      throw new CodedError('OCR_INVALID_RESPONSE', 'AI Studio job response is missing data.jobId.')
+    }
+    return jobId
+  }
+
+  private async loadResultPages(
+    data: JsonRecord,
+    logId: string,
+    fileBase64: string,
+    signal: AbortSignal | undefined,
+    warnings: string[],
+  ): Promise<OcrPageResult[]> {
+    const resultUrl = isRecord(data.resultUrl)
+      ? stringValue(data.resultUrl.jsonUrl ?? data.resultUrl.json_url)
+      : undefined
+    if (resultUrl) {
+      const text = await this.requestText(
+        new URL(resultUrl, `${this.apiUrl}/`).toString(),
+        { method: 'GET' },
+        signal,
+        fileBase64,
+      )
+      const pages: OcrPageResult[] = []
+      const lines = text.split(/\r?\n/).map((line) => line.trim()).filter((line) => line.length > 0)
+      for (const line of lines) {
+        let parsed: unknown
+        try {
+          parsed = JSON.parse(line)
+        } catch {
+          throw new CodedError('OCR_INVALID_RESPONSE', 'AI Studio result JSONL contains invalid JSON.')
+        }
+        const lineLogId = isRecord(parsed) ? stringValue(parsed.logId ?? parsed.log_id) : undefined
+        const result = isRecord(parsed) && isRecord(parsed.result) ? parsed.result : parsed
+        if (!isRecord(result)) {
+          throw new CodedError('OCR_INVALID_RESPONSE', 'AI Studio result line is missing result.')
+        }
+        const pageList = this.pagesFromResult(result, lineLogId ?? logId, warnings)
+        for (const page of pageList) pages.push({ ...page, pageIndex: pages.length })
+      }
+      return pages
+    }
+    if (isRecord(data.result)) return this.pagesFromResult(data.result, logId, warnings)
+    throw new CodedError('OCR_INVALID_RESPONSE', 'AI Studio job result is missing resultUrl.jsonUrl.')
+  }
+
+  private pagesFromResult(result: JsonRecord, logId: string, warnings: string[]): OcrPageResult[] {
+    if (Array.isArray(result.layoutParsingResults)) return layoutPages(result, logId, warnings)
+    if (Array.isArray(result.ocrResults)) return ocrPages(result, logId, warnings)
+    throw new CodedError('OCR_INVALID_RESPONSE', 'AI Studio result has no layoutParsingResults or ocrResults.')
+  }
+
+  private unwrapEnvelope(data: unknown): JsonRecord {
+    if (!isRecord(data)) {
+      throw new CodedError('OCR_INVALID_RESPONSE', 'AI Studio API returned an unexpected response.')
+    }
+    const code = data.code ?? data.errorCode ?? data.error_code
+    if (code !== undefined && code !== null && Number(code) !== 0) {
+      const message = sanitizeApiMessage(
+        data.msg ?? data.message ?? data.errorMsg ?? data.error_message ?? data.error,
+        this.token,
+      )
+      const traceId = stringValue(data.traceId ?? data.trace_id)
+      throw new CodedError(
+        'OCR_API_ERROR',
+        `AI Studio API error ${String(code).slice(0, 64)}${message ? `: ${message}` : ''}${traceId ? ` · traceId ${traceId}` : ''}.`,
+      )
+    }
+    return isRecord(data.data) ? data.data : data
+  }
+
+  private async requestJson(
+    url: string,
+    init: RequestInit,
+    externalSignal: AbortSignal | undefined,
+    fileBase64?: string,
+  ): Promise<unknown> {
+    const text = await this.requestText(url, init, externalSignal, fileBase64)
+    try {
+      return JSON.parse(text)
+    } catch {
+      throw new CodedError('OCR_INVALID_RESPONSE', 'AI Studio API returned invalid JSON.')
+    }
+  }
+
+  private async requestText(
+    url: string,
+    init: RequestInit,
+    externalSignal: AbortSignal | undefined,
+    fileBase64?: string,
+  ): Promise<string> {
     const timeoutSignal = AbortSignal.timeout(this.timeoutMs)
     const signal = externalSignal ? AbortSignal.any([externalSignal, timeoutSignal]) : timeoutSignal
     const fetchImpl = this.fetchImpl ?? globalThis.fetch
     if (typeof fetchImpl !== 'function') {
       throw new CodedError('OCR_API_ERROR', 'No fetch implementation is available.')
     }
-
-    const abortError = (): CodedError | undefined => {
+    const classifyFailure = (): CodedError => {
       if (timeoutSignal.aborted) {
         return new CodedError('OCR_TIMEOUT', `OCR request timed out after ${this.timeoutMs} ms.`)
       }
       if (externalSignal?.aborted) {
         return new CodedError('OCR_API_ERROR', 'OCR request was cancelled.')
       }
-      return undefined
+      return new CodedError('OCR_API_ERROR', 'OCR request failed before receiving a response.')
     }
 
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const timeoutFailure = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => {
-        reject(new CodedError('OCR_TIMEOUT', `OCR request timed out after ${this.timeoutMs} ms.`))
-      }, this.timeoutMs)
-    })
-
-    try {
-      // The timeout covers both waiting for response headers and reading the body.
-      return await Promise.race([this.send(fetchImpl, payload, signal, abortError), timeoutFailure])
-    } catch (error) {
-      if (error instanceof CodedError) throw error
-      throw abortError() ?? new CodedError('OCR_API_ERROR', 'OCR request failed before receiving a response.')
-    } finally {
-      if (timer !== undefined) clearTimeout(timer)
-    }
-  }
-
-  private async send(
-    fetchImpl: typeof fetch,
-    payload: JsonRecord,
-    signal: AbortSignal,
-    abortError: () => CodedError | undefined,
-  ): Promise<JsonRecord> {
     let response: Response
     try {
-      response = await fetchImpl(this.apiUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `token ${this.token}`,
-        },
-        body: JSON.stringify(stripUndefined(payload)),
-        signal,
-      })
+      response = await fetchImpl(url, { ...init, signal })
     } catch (error) {
       if (error instanceof CodedError) throw error
-      throw abortError() ?? new CodedError('OCR_API_ERROR', 'OCR request failed before receiving a response.')
+      throw classifyFailure()
+    }
+
+    let text: string
+    try {
+      text = await response.text()
+    } catch (error) {
+      if (error instanceof CodedError) throw error
+      throw classifyFailure()
     }
 
     if (!response.ok) {
-      await response.body?.cancel().catch(() => undefined)
-      throw new CodedError('OCR_API_ERROR', `AI Studio API returned HTTP ${response.status}.`)
-    }
-
-    let data: unknown
-    try {
-      data = await response.json()
-    } catch {
-      throw abortError() ?? new CodedError('OCR_INVALID_RESPONSE', 'AI Studio API returned invalid JSON.')
-    }
-    if (!isRecord(data)) {
-      throw new CodedError('OCR_INVALID_RESPONSE', 'AI Studio API returned an unexpected response.')
-    }
-
-    const code = data.errorCode ?? data.error_code
-    if (code !== undefined && code !== null && Number(code) !== 0) {
-      const rawMessage =
-        data.errorMsg ?? data.error_message ?? data.message ?? data.msg ?? data.error
-      const message = sanitizeApiMessage(
-        rawMessage,
-        this.token,
-        typeof payload.file === 'string' ? payload.file : undefined,
-      )
+      const detail = errorDetailFromText(text, this.token, fileBase64)
       throw new CodedError(
         'OCR_API_ERROR',
-        `AI Studio API error ${String(code).slice(0, 64)}${message ? `: ${message}` : ''}.`,
+        `AI Studio API returned HTTP ${response.status}${detail ? `: ${detail}` : ''}.`,
       )
     }
-    return data
+    if (!text.trim()) {
+      throw new CodedError('OCR_INVALID_RESPONSE', 'AI Studio API returned an empty response.')
+    }
+    return text
   }
 }
 
