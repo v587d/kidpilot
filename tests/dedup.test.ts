@@ -4,7 +4,9 @@ import {
   defaultPaperTier,
   findDuplicateMistake,
   generateShortId,
+  migratePaperTierLabel,
   normalizeStem,
+  wrongAnswersDiffer,
 } from '../apps/dsh-plugin/src/dedup.js'
 import type { MistakeItemRecord } from '../apps/dsh-plugin/src/types.js'
 
@@ -19,7 +21,7 @@ function makeItem(id: string, stem: string): MistakeItemRecord {
     wrongAnswer: null,
     mistakeType: null,
     difficulty: 3,
-    paperTier: 'A卷',
+    paperTier: '基础',
     gradeTerm: '七年级上',
     topicTags: [],
     canonicalTopicIds: [],
@@ -57,6 +59,22 @@ describe('normalizeStem & computeStemSimilarity', () => {
   })
 })
 
+describe('wrongAnswersDiffer', () => {
+  it('treats whitespace and full-width symbol variants as the same answer', () => {
+    expect(wrongAnswersDiffer('$8 + 5 = 13$（支）', '$8+5＝13$（支）')).toBe(false)
+  })
+
+  it('detects genuinely different wrong answers', () => {
+    expect(wrongAnswersDiffer('$8 + 5 = 13$（支）', '$8 \\times 5 = 40$（支）')).toBe(true)
+  })
+
+  it('never reports a conflict when either side is empty', () => {
+    expect(wrongAnswersDiffer(null, '$13$')).toBe(false)
+    expect(wrongAnswersDiffer('$13$', '   ')).toBe(false)
+    expect(wrongAnswersDiffer(null, null)).toBe(false)
+  })
+})
+
 describe('findDuplicateMistake', () => {
   it('matches items at or above threshold and returns null otherwise', () => {
     const existing = [
@@ -74,12 +92,23 @@ describe('findDuplicateMistake', () => {
 })
 
 describe('defaultPaperTier', () => {
-  it('maps 1..3 stars to A卷 and 4..5 stars to B卷', () => {
-    expect(defaultPaperTier(1)).toBe('A卷')
-    expect(defaultPaperTier(2)).toBe('A卷')
-    expect(defaultPaperTier(3)).toBe('A卷')
-    expect(defaultPaperTier(4)).toBe('B卷')
-    expect(defaultPaperTier(5)).toBe('B卷')
+  it('maps 1..3 stars to 基础 and 4..5 stars to 提高', () => {
+    expect(defaultPaperTier(1)).toBe('基础')
+    expect(defaultPaperTier(2)).toBe('基础')
+    expect(defaultPaperTier(3)).toBe('基础')
+    expect(defaultPaperTier(4)).toBe('提高')
+    expect(defaultPaperTier(5)).toBe('提高')
+  })
+})
+
+describe('migratePaperTierLabel', () => {
+  it('renames legacy A卷/B卷 labels to 基础/提高 and leaves custom labels alone', () => {
+    expect(migratePaperTierLabel('A卷')).toBe('基础')
+    expect(migratePaperTierLabel('B卷')).toBe('提高')
+    expect(migratePaperTierLabel('基础')).toBe('基础')
+    expect(migratePaperTierLabel('提高')).toBe('提高')
+    expect(migratePaperTierLabel('其他')).toBe('其他')
+    expect(migratePaperTierLabel('压轴卷')).toBe('压轴卷')
   })
 })
 

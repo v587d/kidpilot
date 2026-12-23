@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import { validateCanonicalIds } from './canonical.js'
-import { computeStemSimilarity, findDuplicateMistake } from './dedup.js'
+import { computeStemSimilarity, defaultPaperTier, findDuplicateMistake, wrongAnswersDiffer } from './dedup.js'
 import {
   createExam,
   recordPractice,
@@ -16,6 +16,8 @@ import {
 } from './domain.js'
 import {
   KidPilotError,
+  KIDPILOT_CURRICULUM_FAILED,
+  KIDPILOT_CURRICULUM_UNAVAILABLE,
   KIDPILOT_EXAM_NOT_FOUND,
   KIDPILOT_INVALID_INPUT,
   KIDPILOT_LLM_UNAVAILABLE,
@@ -32,7 +34,7 @@ import {
 } from './exam-builder.js'
 import { buildIntakeDrafts, type BuildIntakeDraftsResult, type IntakeFigure, type IntakeOcrResult } from './intake.js'
 import { deriveReviewState, getDueReviewQueue } from './review-engine.js'
-import { generateSolution, MAX_SOLVE_STEM_CHARS, type LlmServiceLike } from './solve.js'
+import { generateSolution, gradeAnswer, MAX_GRADE_ANSWER_CHARS, MAX_SOLVE_STEM_CHARS, type LlmServiceLike } from './solve.js'
 import { isSolutionUnlocked } from './state-machine.js'
 import {
   computeErrorStats,
@@ -138,6 +140,8 @@ function statusForCode(code: string | undefined): number {
     case 'KIDPILOT_OCR_FAILED':
     case 'KIDPILOT_LLM_UNAVAILABLE':
     case 'KIDPILOT_LLM_FAILED':
+    case 'KIDPILOT_CURRICULUM_UNAVAILABLE':
+    case 'KIDPILOT_CURRICULUM_FAILED':
       return 503
     default:
       return 500
@@ -298,6 +302,9 @@ function safeReviewItem(
     paperTier: item.paperTier,
     gradeTerm: item.gradeTerm,
     topicTags: item.topicTags,
+    canonicalTopicIds: item.canonicalTopicIds ?? [],
+    customKnowledgePoints: item.customKnowledgePoints ?? [],
+    prerequisiteIds: item.prerequisiteIds ?? [],
     masteryProb: item.masteryProb,
     masterySource: item.masterySource,
     masteryNote: item.masteryNote,
@@ -400,6 +407,21 @@ function readToolJson(value: unknown): unknown {
     return JSON.parse(text)
   } catch (error) {
     throw kidpilotError(KIDPILOT_OCR_FAILED, 'OCR tool returned an invalid JSON result.', error)
+  }
+}
+
+function readCurriculumToolJson(value: unknown): unknown {
+  if (isRecord(value) && isRecord(value.structuredContent) && Object.keys(value.structuredContent).length > 0) {
+    return value.structuredContent
+  }
+  const text = readToolText(value)
+  if (!text) {
+    throw kidpilotError(KIDPILOT_CURRICULUM_FAILED, '课程数据服务没有返回可用结果。')
+  }
+  try {
+    return JSON.parse(text)
+  } catch (error) {
+    throw kidpilotError(KIDPILOT_CURRICULUM_FAILED, '课程数据服务返回的结果无法解析。', error)
   }
 }
 
@@ -555,6 +577,26 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
       })
     } finally {
       clearTimeout(timer)
+    }
+  }
+
+  const CURRICULUM_SERVER_NAME = 'kidpilot'
+
+  const executeCurriculumTool = async (rawName: string, args: JsonRecord): Promise<unknown> => {
+    const publicName = `mcp__${CURRICULUM_SERVER_NAME}__${rawName}`
+    const tool = getExternalTool(publicName)
+    if (!tool) {
+      throw kidpilotError(
+        KIDPILOT_CURRICULUM_UNAVAILABLE,
+        `Curriculum tool "${publicName}" is not available. Mount the curriculum MCP server (mcp-kidpilot) in DSH.`,
+      )
+    }
+    try {
+      return await tool.execute(args, { signal: new AbortController().signal } as never)
+    } catch (error) {
+      if (error instanceof KidPilotError) throw error
+      const detail = sanitizeLogMessage(error) || 'unknown curriculum error'
+      throw kidpilotError(KIDPILOT_CURRICULUM_FAILED, `Curriculum tool "${publicName}" failed: ${detail}`, error)
     }
   }
 
@@ -1032,6 +1074,147 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
         ok(generated)
         return
       }
+      if (method === 'POST' && suffix === '/grade-answer') {
+        const stem = typeof input.stem === 'string' ? input.stem.trim() : ''
+        const studentAnswer = typeof input.studentAnswer === 'string' ? input.studentAnswer.trim() : ''
+        const referenceAnswer = typeof input.referenceAnswer === 'string' ? input.referenceAnswer.trim() : ''
+        if (!stem) {
+          throw kidpilotError(KIDPILOT_INVALID_INPUT, 'stem is required for AI grading.')
+        }
+        if (!studentAnswer) {
+          throw kidpilotError(KIDPILOT_INVALID_INPUT, 'studentAnswer is required for AI grading.')
+        }
+        if (stem.length > MAX_SOLVE_STEM_CHARS) {
+          throw kidpilotError(
+            KIDPILOT_INVALID_INPUT,
+            `stem is too long for AI grading (max ${MAX_SOLVE_STEM_CHARS} characters).`,
+          )
+        }
+        if (studentAnswer.length > MAX_GRADE_ANSWER_CHARS || referenceAnswer.length > MAX_GRADE_ANSWER_CHARS) {
+          throw kidpilotError(
+            KIDPILOT_INVALID_INPUT,
+            `answer text is too long for AI grading (max ${MAX_GRADE_ANSWER_CHARS} characters).`,
+          )
+        }
+        const llm = deps.getLlm?.()
+        if (!llm || typeof llm.stream !== 'function' || typeof llm.listProviders !== 'function') {
+          throw kidpilotError(
+            KIDPILOT_LLM_UNAVAILABLE,
+            'No DSH LLM service is available for AI grading.',
+          )
+        }
+        const graded = await gradeAnswer(
+          llm,
+          { stem, studentAnswer, ...(referenceAnswer ? { referenceAnswer } : {}) },
+          { timeoutMs: deps.config.llmTimeoutMs },
+        )
+        ok(graded)
+        return
+      }
+
+      /* ------------------------------ Curriculum ------------------------------ */
+      if (method === 'GET' && suffix === '/curriculum/topics') {
+        const query = (queryString(url, 'query') ?? '').trim()
+        const subject = (queryString(url, 'subject') ?? '').trim()
+        const gradeRaw = (queryString(url, 'grade') ?? '').trim()
+        const limitRaw = Number(queryString(url, 'limit') ?? '30')
+        const offsetRaw = Number(queryString(url, 'offset') ?? '0')
+        const limit = Number.isFinite(limitRaw) ? Math.max(1, Math.min(50, Math.trunc(limitRaw))) : 30
+        const offset = Number.isFinite(offsetRaw) ? Math.max(0, Math.trunc(offsetRaw)) : 0
+        const args: JsonRecord = { limit, offset, response_format: 'json' }
+        if (query) args.query = query
+        if (subject) args.subject = subject
+        if (gradeRaw) args.grade = /^\d+$/.test(gradeRaw) ? Number(gradeRaw) : gradeRaw
+        const readSearchResult = async (searchArgs: JsonRecord): Promise<{ items: JsonRecord[]; total: number; offset: number }> => {
+          const value = await executeCurriculumTool('search_topics', searchArgs)
+          const parsed = readCurriculumToolJson(value)
+          if (!isRecord(parsed) || !Array.isArray(parsed.items)) {
+            throw kidpilotError(KIDPILOT_CURRICULUM_FAILED, '课程数据服务返回的知识点列表格式不正确。')
+          }
+          const items = parsed.items
+            .filter(isRecord)
+            .map((topic) => ({
+              id: typeof topic.id === 'string' ? topic.id : '',
+              name: typeof topic.name === 'string' ? topic.name : '',
+              subject: typeof topic.subject === 'string' ? topic.subject : '',
+              grade: topic.grade === undefined ? '' : String(topic.grade),
+              semester: typeof topic.semester === 'string' ? topic.semester : '',
+              domain: typeof topic.domain === 'string' ? topic.domain : '',
+              chapter: typeof topic.chapter === 'string' ? topic.chapter : '',
+              type: typeof topic.type === 'string' ? topic.type : '',
+              description: typeof topic.description === 'string' ? topic.description : '',
+            }))
+            .filter((topic) => topic.id.length > 0)
+          return {
+            items,
+            total: typeof parsed.total === 'number' ? parsed.total : items.length,
+            offset: typeof parsed.offset === 'number' ? parsed.offset : offset,
+          }
+        }
+        let result = await readSearchResult(args)
+        let loosenedQuery: string | null = null
+        // Long Chinese phrases (e.g. 乘法应用题) rarely match a single topic field verbatim:
+        // when an exact query finds nothing, retry with 2-character chunks from the phrase.
+        if (result.items.length === 0 && query.length >= 3) {
+          const chunks: string[] = []
+          for (let index = 0; index + 2 <= query.length && chunks.length < 4; index += 2) {
+            const chunk = query.slice(index, index + 2).trim()
+            if (chunk.length === 2 && chunk !== query && !chunks.includes(chunk)) chunks.push(chunk)
+          }
+          for (const chunk of chunks) {
+            const loosened = await readSearchResult({ ...args, query: chunk })
+            if (loosened.items.length > 0) {
+              result = loosened
+              loosenedQuery = chunk
+              break
+            }
+          }
+        }
+        ok({
+          available: true,
+          items: result.items,
+          total: result.total,
+          offset: result.offset,
+          returned: result.items.length,
+          ...(loosenedQuery ? { loosenedQuery } : {}),
+        })
+        return
+      }
+      if (method === 'GET' && suffix === '/curriculum/resolve') {
+        const ids = (queryString(url, 'ids') ?? '')
+          .split(',')
+          .map((id) => id.trim())
+          .filter(Boolean)
+        if (ids.length === 0) {
+          ok({ items: [] })
+          return
+        }
+        if (ids.length > 30) {
+          throw kidpilotError(KIDPILOT_INVALID_INPUT, 'At most 30 topic ids can be resolved at once.')
+        }
+        const items = await Promise.all(ids.map(async (id) => {
+          try {
+            const value = await executeCurriculumTool('get_topic', { topic_id: id, response_format: 'json' })
+            const parsed = readCurriculumToolJson(value)
+            if (isRecord(parsed) && typeof parsed.name === 'string' && parsed.name.trim().length > 0) {
+              return {
+                id,
+                name: parsed.name.trim(),
+                subject: typeof parsed.subject === 'string' ? parsed.subject : '',
+                grade: parsed.grade === undefined ? '' : String(parsed.grade),
+                semester: typeof parsed.semester === 'string' ? parsed.semester : '',
+                domain: typeof parsed.domain === 'string' ? parsed.domain : '',
+              }
+            }
+          } catch (error) {
+            // Unknown ids are still returned so the UI can show the raw id; a missing server must surface as 503.
+            if (error instanceof KidPilotError && error.code === KIDPILOT_CURRICULUM_UNAVAILABLE) throw error
+          }
+          return { id, name: '', subject: '', grade: '', semester: '', domain: '' }
+        }))
+        ok({ items })
+        return
+      }
 
       /* ------------------------------- Notebooks ------------------------------ */
       if (method === 'GET' && suffix === '/notebooks') {
@@ -1071,6 +1254,7 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
         }
         const preferences = deps.store.getPreferences()
         const match = findDuplicateMistake(input.stem, deps.store.listMistakes(), preferences.dedupThreshold)
+        const incomingWrongAnswer = typeof input.wrongAnswer === 'string' ? input.wrongAnswer : ''
         ok({
           duplicate: match !== null,
           matched: match !== null,
@@ -1080,6 +1264,8 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
               id: match.item.id,
               shortId: match.item.shortId,
               stem: match.item.stem,
+              wrongAnswer: match.item.wrongAnswer,
+              wrongAnswerSame: !wrongAnswersDiffer(match.item.wrongAnswer, incomingWrongAnswer),
               similarity: match.similarity,
             }
             : null,
@@ -1088,6 +1274,8 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
               id: match.item.id,
               shortId: match.item.shortId,
               stem: match.item.stem,
+              wrongAnswer: match.item.wrongAnswer,
+              wrongAnswerSame: !wrongAnswersDiffer(match.item.wrongAnswer, incomingWrongAnswer),
               createdAt: match.item.createdAt,
               similarity: match.similarity,
             }
@@ -1168,7 +1356,7 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
               }
               patch.difficulty = value as MistakeItemRecord['difficulty']
               if (!('paperTier' in input)) {
-                patch.paperTier = value <= 3 ? 'A卷' : 'B卷'
+                patch.paperTier = defaultPaperTier(value as MistakeItemRecord['difficulty'])
               }
             }
             const MISTAKE_TYPE_VALUES = ['careless', 'calculation', 'concept', 'prerequisite_gap', 'reading']
@@ -1193,6 +1381,16 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
                 throw kidpilotError(KIDPILOT_INVALID_INPUT, 'topicTags must be an array of strings.')
               }
               patch.topicTags = [...new Set((input.topicTags as string[]).map((tag) => tag.trim()).filter(Boolean))]
+            }
+            if ('customKnowledgePoints' in input) {
+              if (!Array.isArray(input.customKnowledgePoints) || input.customKnowledgePoints.some((point) => typeof point !== 'string')) {
+                throw kidpilotError(KIDPILOT_INVALID_INPUT, 'customKnowledgePoints must be an array of strings.')
+              }
+              const points = [...new Set((input.customKnowledgePoints as string[]).map((point) => point.trim()).filter(Boolean))]
+              if (points.length > 30 || points.some((point) => point.length > 80)) {
+                throw kidpilotError(KIDPILOT_INVALID_INPUT, 'customKnowledgePoints must contain at most 30 entries of 80 characters or fewer.')
+              }
+              patch.customKnowledgePoints = points
             }
             if ('canonicalTopicIds' in input || 'prerequisiteIds' in input) {
               if ('canonicalTopicIds' in input) {
@@ -1321,7 +1519,6 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
                   mistakeId: item.id,
                   source: 'tutor',
                   result,
-                  gradingSource: 'llm_inferred',
                   note,
                 }) as unknown as JsonRecord
               }

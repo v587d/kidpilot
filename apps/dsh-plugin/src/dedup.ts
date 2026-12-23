@@ -66,6 +66,21 @@ export function computeStemSimilarity(a: string, b: string): number {
   return union === 0 ? 0 : intersection / union
 }
 
+/**
+ * Return whether two wrong answers are both present and differ after the same
+ * normalization used for stems. An empty or missing answer never conflicts,
+ * so callers can keep the existing answer and record nothing extra.
+ */
+export function wrongAnswersDiffer(
+  existing: string | null | undefined,
+  incoming: string | null | undefined,
+): boolean {
+  const a = String(existing ?? '').trim()
+  const b = String(incoming ?? '').trim()
+  if (a.length === 0 || b.length === 0) return false
+  return normalizeStem(a) !== normalizeStem(b)
+}
+
 /** Best duplicate candidate discovered above the configured similarity threshold. */
 export interface DuplicateMatch {
   item: MistakeItemRecord
@@ -92,11 +107,23 @@ export function findDuplicateMistake(
 }
 
 /**
- * Map a 1..5 difficulty star rating to the default paper tier when none is manually specified.
- * 1..3 stars default to `A卷`, 4..5 stars default to `B卷`.
+ * Map a 1..5 difficulty star rating to the default difficulty group when none is manually specified.
+ * 1..3 stars default to `基础`, 4..5 stars default to `提高`.
  */
-export function defaultPaperTier(difficulty: DifficultyLevel): 'A卷' | 'B卷' {
-  return difficulty <= 3 ? 'A卷' : 'B卷'
+export function defaultPaperTier(difficulty: DifficultyLevel): '基础' | '提高' {
+  return difficulty <= 3 ? '基础' : '提高'
+}
+
+/** Legacy difficulty-group labels written by older versions (A卷/B卷). */
+const LEGACY_PAPER_TIER_LABELS: Record<string, string> = { 'A卷': '基础', 'B卷': '提高' }
+
+/**
+ * Rename legacy `A卷`/`B卷` difficulty groups to `基础`/`提高`; other values pass through unchanged.
+ * @param value - stored or user-provided difficulty-group label.
+ * @returns the current label.
+ */
+export function migratePaperTierLabel(value: string): string {
+  return LEGACY_PAPER_TIER_LABELS[value] ?? value
 }
 
 /**

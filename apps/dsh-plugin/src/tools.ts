@@ -5,6 +5,7 @@ import { validateCanonicalIds } from './canonical.js'
 import {
   createExam,
   recordPractice,
+  setMistakeTopics,
   submitExamResults,
   upsertMistake,
 } from './domain.js'
@@ -666,7 +667,7 @@ export function registerKidPilotTools(
       },
       subject: { type: 'string', description: 'Subject label such as 数学 or 英语; defaults to the notebook subject.' },
       difficulty: { type: 'number', description: 'Difficulty from 1 (easiest) to 5 (hardest); defaults to 3.' },
-      paperTier: { type: 'string', description: 'Paper tier; defaults to A卷 for 1-3 stars and B卷 for 4-5 stars.' },
+      paperTier: { type: 'string', description: 'Difficulty group; defaults to 基础 for 1-3 stars and 提高 for 4-5 stars.' },
       gradeTerm: { type: 'string', description: 'Grade/term label such as 七年级上.' },
       topicTags: { type: 'array', items: { type: 'string' }, description: 'Friendly Chinese topic tags.' },
       canonicalTopicIds: { type: 'array', items: { type: 'string' }, description: 'Canonical curriculum topic IDs.' },
@@ -914,6 +915,48 @@ export function registerKidPilotTools(
     async execute(args, exec) {
       exec.signal.throwIfAborted()
       return submitExamResults(store, config, args as unknown as Record<string, unknown>)
+    },
+  }))
+
+  register(defineTool({
+    name: 'kidpilot_set_mistake_topics',
+    description:
+      'Replace the knowledge points associated with an existing mistake item. Call mcp__kidpilot__search_topics first, then pass the matched canonical topic IDs (format @author/project:raw_id) here. Custom knowledge point names that are not in the curriculum data are also allowed via customKnowledgePoints.',
+    parameters: {
+      mistakeId: { type: 'string', required: true, description: 'Mistake ID or six-character short ID.' },
+      canonicalTopicIds: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'Canonical curriculum topic IDs matched from mcp__kidpilot__search_topics; replaces the existing list.',
+      },
+      customKnowledgePoints: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'Custom knowledge point names not present in the curriculum data; replaces the existing list.',
+      },
+      prerequisiteIds: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'Canonical prerequisite topic IDs; replaces the existing list when provided.',
+      },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          mistakeId: { type: 'string', required: true },
+          shortId: { type: 'string', required: true },
+          canonicalTopicIds: { type: 'array', items: { type: 'string' }, required: true },
+          customKnowledgePoints: { type: 'array', items: { type: 'string' }, required: true },
+          prerequisiteIds: { type: 'array', items: { type: 'string' }, required: true },
+        },
+      },
+      render: renderJson,
+    },
+    async execute(args, exec) {
+      exec.signal.throwIfAborted()
+      return setMistakeTopics(store, args as unknown as Record<string, unknown>)
     },
   }))
 

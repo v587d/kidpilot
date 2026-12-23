@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -37,7 +37,7 @@ function makeMistake(overrides: Partial<MistakeItemRecord> = {}): MistakeItemRec
     wrongAnswer: 'x = 2',
     mistakeType: 'calculation',
     difficulty: 2,
-    paperTier: 'A卷',
+    paperTier: '基础',
     gradeTerm: '七年级上',
     topicTags: ['一元一次方程'],
     canonicalTopicIds: [],
@@ -204,5 +204,24 @@ describe('v2 store contract', () => {
     store.createMistake(makeMistake())
     expect(() => store.importBackup({ schemaVersion: 2 })).toThrowError()
     expect(store.listMistakes()).toHaveLength(1)
+  })
+
+  it('migrates legacy A卷/B卷 difficulty groups and preference labels to 基础/提高 on read', () => {
+    const dir = makeTempDir()
+    writeFileSync(join(dir, 'mistakes.json'), JSON.stringify([
+      makeMistake({ paperTier: 'A卷' }),
+      makeMistake({ id: 'mis_2', shortId: 'B8k3Qr', paperTier: 'B卷' }),
+    ]))
+    writeFileSync(join(dir, 'preferences.json'), JSON.stringify({ paperTierLabels: ['A卷', 'B卷', '其他'] }))
+    const store = new JsonHomeworkStore(dir)
+    try {
+      expect(store.listMistakes().map((item) => item.paperTier)).toEqual(['基础', '提高'])
+      expect(store.getPreferences().paperTierLabels).toEqual(['基础', '提高', '其他'])
+      store.updateMistake('mis_1', { masteryProb: 60 })
+      const persisted = JSON.parse(readFileSync(join(dir, 'mistakes.json'), 'utf8')) as Array<{ paperTier: string }>
+      expect(persisted.map((item) => item.paperTier)).toEqual(['基础', '提高'])
+    } finally {
+      store.close()
+    }
   })
 })

@@ -120,7 +120,7 @@ function loadClient() {
 const now = '2026-12-22T08:00:00.000Z'
 const item = {
   id: 'mis_1', shortId: 'A7k2Pq', notebookId: 'nb_default_math', stem: '解方程 $2x+4=10$', wrongAnswer: 'x=2',
-  mistakeType: 'calculation', mistakeTypes: ['calculation'], subject: '数学', difficulty: 3, paperTier: 'A卷', gradeTerm: '七年级上',
+  mistakeType: 'calculation', mistakeTypes: ['calculation'], subject: '数学', difficulty: 3, paperTier: '基础', gradeTerm: '七年级上',
   topicTags: ['一元一次方程', '移项'], canonicalTopicIds: ['@author/project:raw_1'], prerequisiteIds: ['@author/project:raw_0'],
   gradingSource: 'deterministic', masteryProb: 56, masterySource: 'rule', masteryNote: '规则兜底', reviewRound: 1,
   nextReviewAt: now, cachedVariant: null, createdAt: now, updatedAt: now,
@@ -162,7 +162,7 @@ describe('KidPilot v2 client render smoke', () => {
       notebookCount: 1, mistakeCount: 1, dueCount: 1, masteredCount: 1, reviewingCount: 0, newCount: 0,
       notebooks: [{ id: 'nb_default_math', name: '数学', subject: 'math', stage: '上海五四制' }],
     }
-    root.states[2] = { confirmBeforeImport: true, dedupThreshold: 0.9, masteryThreshold: 50, enableSvgAnimation: false, enableGeoGebra: false, paperTierLabels: ['A卷', 'B卷', '其他'] }
+    root.states[2] = { confirmBeforeImport: true, dedupThreshold: 0.9, masteryThreshold: 50, enableSvgAnimation: false, enableGeoGebra: false, paperTierLabels: ['基础', '提高', '其他'] }
 
     root.states[0] = 'notebook'
     app.rerender()
@@ -174,8 +174,25 @@ describe('KidPilot v2 client render smoke', () => {
     expect(html).toContain('已掌握')
     expect(html).not.toContain('@author/project')
     expect(html).not.toContain('hint_1')
+    expect(app.hostElementsOf('input').some((element) => String(element.props.placeholder || '') === '搜索题目或 6 位短 ID…')).toBe(true)
+    expect(app.hostElementsOf('input').some((element) => String(element.props.placeholder || '').includes('知识点'))).toBe(false)
+    expect(html).toContain('标签筛选')
+    expect(html).toContain('全部标签')
+    expect(html).toContain('难度分组')
+    expect(html).not.toContain('全部知识点')
+    expect(html).not.toContain('搜索题目、知识点')
+    notebook.states[2] = { q: '一元一次方程', gradeTerm: '', status: '', tag: '', paperTier: '' }
+    html = app.rerender()
+    expect(html).toContain('没有符合筛选条件的错题')
+    notebook.states[2] = { q: 'A7k2Pq', gradeTerm: '', status: '', tag: '', paperTier: '' }
+    html = app.rerender()
+    expect(html).toContain('A7k2Pq')
+    expect(html).toContain('清空筛选')
+    notebook.states[2] = { q: '', gradeTerm: '', status: '', tag: '', paperTier: '' }
+    html = app.rerender()
 
     root.states[0] = 'detail'
+    root.states[1] = 'parent'
     root.states[10] = 'mis_1'
     app.rerender()
     const detailView = app.storeOf('DetailView')
@@ -183,24 +200,79 @@ describe('KidPilot v2 client render smoke', () => {
     detailView.states[1] = false
     html = app.rerender()
     expect(html).toContain('已掌握概率')
-    expect(html).toContain('先修知识链')
+    expect(html).not.toContain('先修知识链')
+    expect(html).not.toContain('先修链')
     expect(html).toContain('x=3')
     expect(html).toContain('规则兜底')
     expect(html).toContain('错误作答')
     expect(html).not.toContain('我的错误作答')
     expect(html).toContain('科目')
+    expect(html).toContain('难度分组')
+    expect(html).not.toContain('卷别')
     expect(html).not.toContain('还没有录入完整解析')
+    expect(html).toContain('手动关联')
+    expect(html).toContain('AI 判断')
+    expect(html).toContain('手动关联知识点')
+    expect(html).toContain('AI 判断知识点')
+    expect(html).not.toContain('手动关联先修知识点')
+    expect(html).not.toContain('AI 判断知识点与先修')
+    expect(html).toContain('直接关联知识点（1）')
+    expect(html).toContain('先修知识点（1）')
+    expect(html).toContain('自定义知识点（0）')
+    expect(html).not.toContain('移除知识点')
+    expect(html).not.toContain('移除先修知识点')
+    expect(html).toContain('筛选标签')
+    expect(html).not.toContain('（# 话题）')
+    expect(html).toContain('#一元一次方程')
+    expect(html).toContain('raw_1')
+    expect(html).toContain('仅供参考')
+    expect(html).toContain('练习与变式历史（1）')
+    expect(html).not.toContain('查看来源试卷')
+    detailView.states[6] = true
+    html = app.rerender()
+    expect(html).toContain('查看来源试卷')
+    detailView.states[6] = false
+    detailView.states[9] = true
+    detailView.states[13] = [
+      { id: '@xiaoyang111222/cn-math-taxonomy:cnm_p038', name: '乘法的初步认识', subject: 'math', grade: '2', semester: '上', domain: '数与代数' },
+      { id: '@xiaoyang111222/cn-math-taxonomy:cnm_p039', name: '乘法口诀', subject: 'math', grade: '2', semester: '上', domain: '数与代数' },
+    ]
+    detailView.states[17] = ['@xiaoyang111222/cn-math-taxonomy:cnm_p038', '@xiaoyang111222/cn-math-taxonomy:cnm_p039']
+    detailView.states[20] = ['自编口诀']
+    detailView.states[22] = ['@author/project:raw_0']
+    html = app.rerender()
+    expect(html).toContain('设为先修')
+    expect(html).toContain('勾选结果会实时显示在上面的三个分类里，点「保存知识点」后生效。')
+    expect(html).toContain('直接关联知识点（2）')
+    expect(html).toContain('先修知识点（1）')
+    expect(html).toContain('自定义知识点（1）')
+    expect(html).not.toContain('已选知识点')
+    expect(html).not.toContain('已选先修知识点')
+    expect(html).toContain('保存知识点（已选 4）')
+    expect(html).toContain('取消不会保存这次的勾选；保存后会替换这道题当前的三类知识点。')
+    detailView.states[9] = false
+    detailView.states[13] = []
+    detailView.states[17] = []
+    detailView.states[20] = []
+    detailView.states[22] = []
     detailView.states[3] = true
     detailView.states[4] = {
       stem: detail.stem, wrongAnswer: detail.wrongAnswer, answer: detail.answer,
-      mistakeTypes: ['calculation'], subject: '数学', difficulty: 3, gradeTerm: '七年级上', paperTier: 'A卷', topicTags: '#一元一次方程',
+      mistakeTypes: ['calculation'], subject: '数学', difficulty: 3, gradeTerm: '七年级上', paperTier: '基础', topicTags: '#一元一次方程',
     }
     html = app.rerender()
     expect(html).toContain('保存修改')
     expect(html).toContain('错因（可多选）')
-    expect(html).toContain('筛选标签（用 # 分隔）')
+    expect(html).toContain('筛选标签')
+    expect(app.hostElementsOf('button').some((element) => element.props['aria-haspopup'] === 'listbox')).toBe(true)
+    const gradeTrigger = app.hostElementsOf('button').find((element) => element.props['aria-label'] === '年级/学期')
+    expect(gradeTrigger).toBeTruthy()
+    ;(gradeTrigger!.props.onClick as () => void)()
+    html = app.rerender()
     expect(html).toContain('高三下')
+    expect(html).not.toContain('<select>')
     detailView.states[3] = false
+    root.states[1] = 'student'
 
     root.states[0] = 'review'
     app.rerender()
@@ -274,8 +346,9 @@ describe('KidPilot v2 client render smoke', () => {
     variant.states[3] = 'x=1'
     variant.states[10] = false
     html = app.rerender()
-    expect(html).toContain('严格比对判题')
-    expect(html).toContain('AI 语义评估')
+    expect(html).toContain('AI 判定')
+    expect(html).toContain('家长判定：做对')
+    expect(html).not.toContain('标准答案直比')
 
     root.states[7] = null
     root.states[0] = 'intake'
@@ -310,7 +383,7 @@ describe('KidPilot v2 client render smoke', () => {
     expect(html).not.toContain('先修知识点 ID')
     expect(html).not.toContain('OCR 置信度')
     expect(html).not.toContain('判分来源')
-    expect(html).toContain('筛选标签（用 # 分隔）')
+    expect(html).toContain('筛选标签')
     expect(app.hostElementsOf('input').some((element) => String(element.props.placeholder || '').includes('如：#一元一次方程 #去分母'))).toBe(true)
     expect(html).toContain('识别手写作答')
     expect(html).not.toContain('识别所选区域')
@@ -331,7 +404,8 @@ describe('KidPilot v2 client render smoke', () => {
     expect(html).not.toContain('学生视角默认折叠')
     expect(html).not.toContain('解析（可选）')
     expect(html).toContain('错因（可多选）')
-    expect(html).toContain('高三下')
+    expect(html).toContain('七年级上')
+    expect(app.hostElementsOf('button').some((element) => element.props['aria-label'] === '年级/学期' && element.props['aria-haspopup'] === 'listbox')).toBe(true)
     expect(html).toContain('科目')
     const starButtons = app.hostElementsOf('button').filter((element) => String(element.props['aria-label'] || '').endsWith('星'))
     expect(starButtons).toHaveLength(5)
@@ -390,7 +464,7 @@ describe('KidPilot v2 client render smoke', () => {
       notebookCount: 1, mistakeCount: 0, dueCount: 0, masteredCount: 0, reviewingCount: 0, newCount: 0,
       notebooks: [{ id: 'nb_default_math', name: '数学', subject: 'math', stage: '上海五四制' }],
     }
-    root.states[2] = { confirmBeforeImport: true, dedupThreshold: 0.9, masteryThreshold: 50, enableSvgAnimation: false, enableGeoGebra: false, paperTierLabels: ['A卷', 'B卷', '其他'] }
+    root.states[2] = { confirmBeforeImport: true, dedupThreshold: 0.9, masteryThreshold: 50, enableSvgAnimation: false, enableGeoGebra: false, paperTierLabels: ['基础', '提高', '其他'] }
     root.states[0] = 'intake'
     app.rerender()
     const intake = app.storeOf('IntakeView')
@@ -433,7 +507,7 @@ describe('KidPilot v2 client render smoke', () => {
       notebookCount: 1, mistakeCount: 0, dueCount: 0, masteredCount: 0, reviewingCount: 0, newCount: 0,
       notebooks: [{ id: 'nb_default_math', name: '数学', subject: 'math', stage: '上海五四制' }],
     }
-    root.states[2] = { confirmBeforeImport: true, dedupThreshold: 0.9, masteryThreshold: 50, enableSvgAnimation: false, enableGeoGebra: false, paperTierLabels: ['A卷', 'B卷', '其他'] }
+    root.states[2] = { confirmBeforeImport: true, dedupThreshold: 0.9, masteryThreshold: 50, enableSvgAnimation: false, enableGeoGebra: false, paperTierLabels: ['基础', '提高', '其他'] }
     root.states[0] = 'intake'
     app.rerender()
     const intake = app.storeOf('IntakeView')

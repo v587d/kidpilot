@@ -260,24 +260,29 @@ content in its context.
 
 OCR is not mounted by default. It uploads selected local images or PDFs to the
 configured PaddleOCR AI Studio endpoint, so enable it only after reviewing that
-privacy boundary. Add this top-level row to
+privacy boundary. Add this row through an `insert` entry in
 `$DSH_HOME/profiles/web/cordis.patch.yml` (or a `--patch` overlay):
 
 ```yaml
-- id: mcp-kidpilot-ocr
-  name: '@deepseek-ai/dsh-mcp-client'
-  inject: [credentials]
-  config:
-    serverName: kidpilot_ocr
-    transport: stdio
-    command: npx
-    args: ['-y', '@v587d/kidpilot-ocr-mcp@latest']
-    expandTemplates: true
-    env:
-      BACKEND: 'aistudio'
-      PADDLE_OCR_ENGINE: 'vl'
-      PADDLE_OCR_TOKEN: '${credential:PADDLE_OCR_TOKEN}'
+- insert:
+    - id: mcp-kidpilot-ocr
+      name: '@deepseek-ai/dsh-mcp-client'
+      inject: [credentials]
+      config:
+        serverName: kidpilot_ocr
+        transport: stdio
+        command: npx
+        args: ['-y', '@v587d/kidpilot-ocr-mcp@latest']
+        expandTemplates: true
+        env:
+          BACKEND: 'aistudio'
+          PADDLE_OCR_ENGINE: 'vl'
+          PADDLE_OCR_TOKEN: '${credential:PADDLE_OCR_TOKEN}'
 ```
+
+A bare top-level `- id:` entry only overrides a row that already exists;
+using one for this new row fails config composition with
+`entry "mcp-kidpilot-ocr" not found`, so wrap new rows in `- insert:`.
 
 - `inject: [credentials]` makes this row start after the credentials provider
   is ready; without it, `${credential:...}` templates fail with

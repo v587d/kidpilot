@@ -28,6 +28,10 @@ export const KIDPILOT_OCR_FAILED = 'KIDPILOT_OCR_FAILED' as const
 export const KIDPILOT_LLM_UNAVAILABLE = 'KIDPILOT_LLM_UNAVAILABLE' as const
 /** Error code: the LLM solution-generation call failed or returned unusable output. */
 export const KIDPILOT_LLM_FAILED = 'KIDPILOT_LLM_FAILED' as const
+/** Error code: the curriculum MCP service or its topic tools are not available. */
+export const KIDPILOT_CURRICULUM_UNAVAILABLE = 'KIDPILOT_CURRICULUM_UNAVAILABLE' as const
+/** Error code: the curriculum MCP call failed or returned an unusable result. */
+export const KIDPILOT_CURRICULUM_FAILED = 'KIDPILOT_CURRICULUM_FAILED' as const
 
 /** Stable KidPilot error codes documented in the ADR and README. */
 export type KidPilotErrorCode =
@@ -45,6 +49,8 @@ export type KidPilotErrorCode =
   | typeof KIDPILOT_OCR_FAILED
   | typeof KIDPILOT_LLM_UNAVAILABLE
   | typeof KIDPILOT_LLM_FAILED
+  | typeof KIDPILOT_CURRICULUM_UNAVAILABLE
+  | typeof KIDPILOT_CURRICULUM_FAILED
 
 /** Domain error carrying a stable machine-routable `HarnessError.code`. */
 export class KidPilotError extends HarnessError {

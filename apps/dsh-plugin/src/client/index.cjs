@@ -18,7 +18,7 @@ const DEFAULT_PREFS = {
   masteryThreshold: 50,
   enableSvgAnimation: false,
   enableGeoGebra: false,
-  paperTierLabels: ['A卷', 'B卷', '其他'],
+  paperTierLabels: ['基础', '提高', '其他'],
 }
 
 const STATUS_META = {
@@ -37,7 +37,7 @@ const MISTAKE_TYPES = ['careless', 'calculation', 'concept', 'prerequisite_gap',
 const GRADE_TERMS = ['一年级', '二年级', '三年级', '四年级', '五年级', '六年级', '七年级', '八年级', '九年级', '高一', '高二', '高三']
   .reduce((all, grade) => all.concat([`${grade}上`, `${grade}下`]), [])
 const SUBJECT_OPTIONS = ['语文', '数学', '英语', '物理', '化学', '生物', '道德与法治', '历史', '地理', '科学', '其他']
-const GRADING_LABELS = { deterministic: '标准答案直比', llm_inferred: 'AI 语义评估' }
+const GRADING_LABELS = { deterministic: '旧版直比', llm_inferred: 'AI 判定' }
 const SOURCE_LABELS = {
   tutor: '启发辅导',
   variant: '举一反三',
@@ -59,12 +59,12 @@ const SUBJECT_LABELS = { math: '数学', mathematics: '数学', english: '英语
 const BLANK_LABELS = { auto: '按题型自动', none: '无留白', sm: '小留白', md: '中留白', lg: '大留白' }
 const RANGE_LABELS = { '7d': '近 7 天', '30d': '近 30 天', '6m': '近 6 个月', all: '全部' }
 const NAV_ITEMS = [
-  { key: 'intake', label: '录入', icon: 'plus' },
-  { key: 'notebook', label: '错题本', icon: 'book' },
-  { key: 'review', label: '复习', icon: 'refresh' },
-  { key: 'tags', label: '知识点', icon: 'layers' },
-  { key: 'stats', label: '统计', icon: 'chart' },
-  { key: 'exams', label: '试卷', icon: 'file' },
+  { key: 'intake', label: '录入', icon: 'plusSquare' },
+  { key: 'notebook', label: '错题本', icon: 'notebook' },
+  { key: 'review', label: '复习', icon: 'review' },
+  { key: 'tags', label: '知识点', icon: 'topics' },
+  { key: 'stats', label: '统计', icon: 'stats' },
+  { key: 'exams', label: '试卷', icon: 'exam' },
 ]
 
 const ICON_PATHS = {
@@ -101,7 +101,14 @@ const ICON_PATHS = {
   chevronDown: ['m6 9 6 6 6-6'],
   chevronRight: ['m9 6 6 6-6 6'],
   filter: ['M3 5h18l-7 8v6l-4 2v-8L3 5Z'],
+  plusSquare: ['M7.5 3.75h9A3.75 3.75 0 0 1 20.25 7.5v9a3.75 3.75 0 0 1-3.75 3.75h-9A3.75 3.75 0 0 1 3.75 16.5v-9A3.75 3.75 0 0 1 7.5 3.75Z', 'M12 8.25v7.5', 'M8.25 12h7.5'],
+  notebook: ['M6.75 3.5h10.5a2.25 2.25 0 0 1 2.25 2.25v12.5a2.25 2.25 0 0 1-2.25 2.25H6.75a2.25 2.25 0 0 1-2.25-2.25V5.75A2.25 2.25 0 0 1 6.75 3.5Z', 'M8.5 3.5v17', 'M12.25 8h4.25', 'M12.25 11.5h3'],
+  review: ['M20 12a8 8 0 0 1-13.66 5.66L4 15.3', 'M4 20v-4.7h4.7', 'M4 12a8 8 0 0 1 13.66-5.66L20 8.7', 'M20 4v4.7h-4.7'],
+  topics: ['M12 3.6a2.1 2.1 0 1 1 0 4.2 2.1 2.1 0 0 1 0-4.2Z', 'M6 16.2a2.1 2.1 0 1 1 0 4.2 2.1 2.1 0 0 1 0-4.2Z', 'M18 16.2a2.1 2.1 0 1 1 0 4.2 2.1 2.1 0 0 1 0-4.2Z', 'M11 7.6 6.9 14.4', 'M13 7.6l4.1 6.8', 'M8.4 18.3h7.2'],
+  stats: ['M5 20V13', 'M12 20V4', 'M19 20v-9.5'],
+  exam: ['M13.5 3.5H7.25A2.25 2.25 0 0 0 5 5.75v12.5a2.25 2.25 0 0 0 2.25 2.25h9.5A2.25 2.25 0 0 0 19 18.25V9.5l-5.5-6Z', 'M13.5 3.5V9.5H19', 'M8.5 13.5h7', 'M8.5 17h4.5'],
 }
+const ICON_STROKES = { stats: 2.3, plusSquare: 1.7, notebook: 1.7, review: 1.7, topics: 1.7, exam: 1.7 }
 
 function cx() {
   return Array.prototype.slice.call(arguments).filter(Boolean).join(' ')
@@ -111,8 +118,53 @@ function Icon({ name, size = 18 }) {
   const paths = ICON_PATHS[name] || ICON_PATHS.book
   return h('svg', {
     width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
-    strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true',
+    strokeWidth: ICON_STROKES[name] || 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true',
   }, paths.map((d, i) => h('path', { key: i, d })))
+}
+
+function Select({ value, onChange, options, className, ariaLabel, disabled, placeholder }) {
+  const [open, setOpen] = useState(false)
+  const rootRef = useRef(null)
+  useEffect(() => {
+    if (!open || typeof document === 'undefined') return undefined
+    const onDocDown = (event) => {
+      const el = rootRef.current
+      if (el && !el.contains(event.target)) setOpen(false)
+    }
+    document.addEventListener('mousedown', onDocDown)
+    return () => document.removeEventListener('mousedown', onDocDown)
+  }, [open])
+  const list = options || []
+  const currentValue = value === undefined || value === null ? '' : String(value)
+  const current = list.find((option) => String(option.value) === currentValue)
+  const label = current ? current.label : (placeholder || '')
+  return h('div', {
+    className: cx('kp-dd', open ? 'kp-dd-open' : '', className),
+    ref: rootRef,
+    onKeyDown: (event) => { if (event.key === 'Escape') setOpen(false) },
+  },
+  h('button', {
+    type: 'button', className: 'kp-dd-trigger', disabled: !!disabled,
+    'aria-haspopup': 'listbox', 'aria-expanded': open ? 'true' : 'false', 'aria-label': ariaLabel,
+    onClick: (event) => { if (event) { event.preventDefault(); event.stopPropagation() } if (!disabled) setOpen(!open) },
+    onKeyDown: (event) => {
+      if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && !open) { event.preventDefault(); setOpen(true) }
+    },
+  },
+  h('span', { className: 'kp-dd-value' }, label),
+  h('span', { className: 'kp-dd-caret', 'aria-hidden': 'true' }, h(Icon, { name: 'chevronDown', size: 14 }))),
+  open ? h('div', { className: 'kp-dd-menu', role: 'listbox', 'aria-label': ariaLabel },
+    list.map((option) => {
+      const optionValue = String(option.value)
+      const selected = optionValue === currentValue
+      return h('button', {
+        key: optionValue, type: 'button', role: 'option', 'aria-selected': selected ? 'true' : 'false',
+        className: cx('kp-dd-option', selected ? 'kp-dd-option-selected' : ''),
+        onClick: (event) => { if (event) { event.preventDefault(); event.stopPropagation() } setOpen(false); if (onChange) onChange(optionValue) },
+      },
+      h('span', { className: 'kp-dd-option-label' }, option.label),
+      selected ? h(Icon, { name: 'check', size: 14 }) : null)
+    })) : null)
 }
 
 function starsText(level) {
@@ -167,16 +219,6 @@ function reviewRoundText(item) {
 function subjectLabel(subject, fallback) {
   const key = String(subject || '').toLowerCase()
   return SUBJECT_LABELS[key] || fallback || subject || '其他'
-}
-
-function normalizeAnswerForCompare(text) {
-  return String(text || '')
-    .toLowerCase()
-    .replaceAll('−', '-').replaceAll('—', '-').replaceAll('–', '-')
-    .replaceAll('×', '*').replaceAll('÷', '/')
-    .replaceAll('（', '(').replaceAll('）', ')')
-    .replaceAll('＋', '+').replaceAll('＝', '=')
-    .replace(/[\s\p{P}]+/gu, '')
 }
 
 function toSuperscript(value) {
@@ -303,15 +345,17 @@ function humanError(error) {
   if (code === 'KIDPILOT_DUPLICATE_DETECTED') return '发现相似题目，请先选择合并为原题的新一次做错记录，或仍作为新题保存。'
   if (code === 'KIDPILOT_INVALID_INPUT' || code === 'KIDPILOT_INVALID_CANONICAL_ID') return `内容校验未通过：${error.message || '请检查填写内容。'}`
   if (code === 'KIDPILOT_MISTAKE_NOT_FOUND' || code === 'KIDPILOT_EXAM_NOT_FOUND' || code === 'KIDPILOT_SESSION_NOT_FOUND') return '这条记录可能已被删除或移动，请刷新页面后重试。'
-  if (code === 'KIDPILOT_OCR_UNAVAILABLE') return '未检测到 OCR 服务：请确认已挂载 kidpilot_ocr MCP，并保持工具为直接加载（eager）；也可以先手动补录这道题。'
+  if (code === 'KIDPILOT_OCR_UNAVAILABLE') return '自动识别暂不可用：可以先用「手动输入」或「直接录入」补录这道题；如需自动识别，请让管理员在 DSH 中启用 OCR 识别服务并配置访问密钥（PADDLE_OCR_TOKEN）。'
   if (code === 'KIDPILOT_OCR_FAILED') {
     const detail = error.details && error.details.ocrMessage ? String(error.details.ocrMessage).replace(/[。.]$/, '') : ''
     return detail
       ? `AI 识别失败：${detail}。已添加的图片和草稿不会丢失，可稍后重试。`
-      : 'AI 识别没有完成：请检查 OCR 服务的 Token、允许目录与网络后重试；已添加的图片和草稿不会丢失。'
+      : '自动识别没有完成：可能是识别服务暂时不可用或网络问题，请稍后重试；已添加的图片和草稿不会丢失。'
   }
-  if (code === 'KIDPILOT_LLM_UNAVAILABLE') return '当前 DSH 配置里没有可用的模型服务，无法自动生成解答；请检查模型配置，或手动填写答案与解析。'
-  if (code === 'KIDPILOT_LLM_FAILED') return error.message || 'AI 生成解答失败，请稍后重试或手动填写。'
+  if (code === 'KIDPILOT_LLM_UNAVAILABLE') return '当前 DSH 里还没有可用的模型服务：AI 判定和自动生成解答暂时用不了。请在 DSH 里登录账号或配置模型后再试；变式练习可先用「家长判定：做对 / 做错」手动记录。'
+  if (code === 'KIDPILOT_LLM_FAILED') return error.message || 'AI 请求失败，请稍后重试；变式练习也可以先用「家长判定」手动记录。'
+  if (code === 'KIDPILOT_CURRICULUM_UNAVAILABLE') return '课标知识点服务还没有挂载：暂时没法从知识点库里搜索。请确认 DSH 里的 curriculum MCP 服务已启用，或先把概念写成自定义知识点。'
+  if (code === 'KIDPILOT_CURRICULUM_FAILED') return '知识点库请求失败，请稍后重试；也可以先把概念写成自定义知识点。'
   if (code === 'KIDPILOT_STORAGE_ERROR') return '本地保存失败，请稍后重试。'
   return error.message || String(error)
 }
@@ -493,7 +537,7 @@ function parseQuickText(text) {
     return {
       include: true, stem, wrongAnswer, answer: '', mistakeTypes: [], mistakeType: '', subject: readStoredSubject() || '数学', difficulty: 3,
       paperTier: '', gradeTerm: readStoredGradeTerm() || '七年级上', notebookId: '', topicTags: '', canonicalTopicIds: '', prerequisiteIds: '',
-      gradingSource: 'deterministic', ocrConfidence: null,
+      gradingSource: null, ocrConfidence: null,
     }
   })
 }
@@ -547,7 +591,7 @@ function makeDraft(overrides) {
   const draft = Object.assign({
     id: nextDraftId(), include: true, stem: '', wrongAnswer: '', answer: '', mistakeType: '', mistakeTypes: [], subject: '', difficulty: 3,
     paperTier: '', gradeTerm: '', notebookId: '', topicTags: '', canonicalTopicIds: '', prerequisiteIds: '',
-    gradingSource: 'deterministic', ocrConfidence: null, originalImageRef: '', sourceName: '', sourcePage: 1,
+    gradingSource: null, ocrConfidence: null, originalImageRef: '', sourceName: '', sourcePage: 1,
   }, overrides || {})
   if (!Array.isArray(draft.mistakeTypes)) draft.mistakeTypes = mistakeTypesOf(draft)
   else if (draft.mistakeTypes.length === 0 && draft.mistakeType) draft.mistakeTypes = [draft.mistakeType]
@@ -631,9 +675,9 @@ function MistakeTypeTags({ value, onChange }) {
     }, MISTAKE_LABELS[type] || type)))
 }
 
-function StatusBadge({ state }) {
+function StatusBadge({ state, size }) {
   const meta = STATUS_META[state] || STATUS_META.new
-  return h('span', { className: `kp-badge kp-badge-${meta.tone}` }, meta.label)
+  return h('span', { className: `kp-badge kp-badge-${meta.tone}${size === 'lg' ? ' kp-badge-status-lg' : ''}` }, meta.label)
 }
 
 function Segmented({ options, value, onChange, small }) {
@@ -1031,9 +1075,9 @@ function ImportModal({ drafts: initialDrafts, image, images, autoConfirm, ctx, o
       for (const i of includedIndexes) {
         const draft = drafts[i]
         const stem = String(draft.stem || '').trim()
-        const check = await api('POST', '/mistakes/check-dup', { stem })
+        const check = await api('POST', '/mistakes/check-dup', { stem, wrongAnswer: draft.wrongAnswer || undefined })
         if (check.duplicate && !chosenResolutions[i]) {
-          unresolved.push({ index: i, candidate: check.candidate, threshold: check.threshold, stem })
+          unresolved.push({ index: i, candidate: check.candidate, threshold: check.threshold, stem, wrongAnswer: draft.wrongAnswer || '' })
         }
       }
       if (unresolved.length > 0) {
@@ -1069,7 +1113,7 @@ function ImportModal({ drafts: initialDrafts, image, images, autoConfirm, ctx, o
           topicTags: parseHashTags(draft.topicTags),
           canonicalTopicIds: splitComma(draft.canonicalTopicIds),
           prerequisiteIds: splitComma(draft.prerequisiteIds),
-          gradingSource: draft.gradingSource || 'deterministic',
+          gradingSource: draft.gradingSource || undefined,
           ocrConfidence: draft.ocrConfidence,
           mergeIfDuplicate: chosenResolutions[i] === 'merge',
         }
@@ -1141,10 +1185,7 @@ function ImportModal({ drafts: initialDrafts, image, images, autoConfirm, ctx, o
         h('span', { className: 'kp-hint' }, `已选 ${includedCount} / ${drafts.length} 道`),
         h('label', { className: 'kp-import-bulk-select' },
           h('span', { className: 'kp-mini-label' }, '批量放入错题本'),
-          h('select', { className: 'kp-input kp-input-sm', value: commonNotebookId, onChange: (event) => applyBulkNotebook(event.target.value) },
-            h('option', { value: '' }, '每道题分别设置…'),
-            h('option', { value: '__default__' }, '默认错题本'),
-            notebooks.map((notebook) => h('option', { key: notebook.id, value: notebook.id }, `${notebook.name} · ${notebook.stage}`)))),
+          h(Select, { className: 'kp-dd-sm kp-dd-full', value: commonNotebookId, onChange: (value) => applyBulkNotebook(value), ariaLabel: '批量放入错题本', options: [{ value: '', label: '每道题分别设置…' }, { value: '__default__', label: '默认错题本' }].concat(notebooks.map((notebook) => ({ value: notebook.id, label: `${notebook.name} · ${notebook.stage}` }))) })),
         h('span', { className: 'kp-hint' }, `只改已勾选的 ${includedCount} 道题；右侧「放入错题本」只改当前题。`)) : null,
       drafts.length > 0 ? h('div', { className: 'kp-import-tabs kp-import-tabs-scroll' },
         drafts.map((draft, i) => h('div', { key: draft.id || i, className: cx('kp-import-tab', i === index ? 'kp-import-tab-active' : '', pendingDelete === i ? 'kp-import-tab-pending' : '') },
@@ -1169,10 +1210,19 @@ function ImportModal({ drafts: initialDrafts, image, images, autoConfirm, ctx, o
       dup ? h('div', { className: 'kp-dup-card' },
         h('div', { className: 'kp-dup-title' }, h(Icon, { name: 'alert', size: 16 }), `发现相似题目 · 相似度 ${Math.round(dup.candidate.similarity * 100)}%${dup.remaining > 0 ? ` · 还有 ${dup.remaining} 道待确认` : ''}`),
         h('div', { className: 'kp-dup-grid' },
-          h('div', { className: 'kp-dup-box' }, h('div', { className: 'kp-mini-label' }, `已有错题 · ${dup.candidate.shortId}`), h('div', { className: 'kp-dup-stem' }, h(RichText, { text: dup.candidate.stem }))),
-          h('div', { className: 'kp-dup-box kp-dup-box-new' }, h('div', { className: 'kp-mini-label' }, '本次录入'), h('div', { className: 'kp-dup-stem' }, h(RichText, { text: dup.stem, onImageClick: openLightbox })))),
+          h('div', { className: 'kp-dup-box' },
+            h('div', { className: 'kp-mini-label' }, `已有错题 · ${dup.candidate.shortId}`),
+            h('div', { className: 'kp-dup-stem' }, h(RichText, { text: dup.candidate.stem })),
+            dup.candidate.wrongAnswer ? h('div', { className: 'kp-dup-wrong' }, h('div', { className: 'kp-mini-label' }, '错误作答'), h('div', { className: 'kp-dup-wrong-text' }, h(RichText, { text: dup.candidate.wrongAnswer }))) : null),
+          h('div', { className: 'kp-dup-box kp-dup-box-new' },
+            h('div', { className: 'kp-mini-label' }, '本次录入'),
+            h('div', { className: 'kp-dup-stem' }, h(RichText, { text: dup.stem, onImageClick: openLightbox })),
+            dup.wrongAnswer ? h('div', { className: 'kp-dup-wrong' }, h('div', { className: 'kp-mini-label' }, '错误作答'), h('div', { className: 'kp-dup-wrong-text' }, h(RichText, { text: dup.wrongAnswer }))) : null)),
+        dup.candidate.wrongAnswerSame === false
+          ? h('div', { className: 'kp-dup-note' }, '题干相同，但错误作答不同：合并时会保留原错误作答，并把本次错答单独记录在错题详情中，方便以后回顾。')
+          : null,
         h('div', { className: 'kp-dup-actions' },
-          h('button', { type: 'button', className: 'kp-btn kp-btn-primary', disabled: busy, onClick: () => { const next = Object.assign({}, resolutions, { [dup.index]: 'merge' }); setResolutions(next); setDup(null); void saveAll(next) } }, '合并为原题的新一次做错记录'),
+          h('button', { type: 'button', className: 'kp-btn kp-btn-primary', disabled: busy, onClick: () => { const next = Object.assign({}, resolutions, { [dup.index]: 'merge' }); setResolutions(next); setDup(null); void saveAll(next) } }, dup.candidate.wrongAnswerSame === false ? '合并到原题并记录本次错答' : '合并为原题的新一次做错记录'),
           h('button', { type: 'button', className: 'kp-btn', disabled: busy, onClick: () => { const next = Object.assign({}, resolutions, { [dup.index]: 'new' }); setResolutions(next); setDup(null); void saveAll(next) } }, '仍作为新题保存'),
           dup.unresolved && dup.unresolved.length > 1 ? h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: busy, onClick: () => {
             const next = Object.assign({}, resolutions)
@@ -1242,14 +1292,11 @@ function ImportModal({ drafts: initialDrafts, image, images, autoConfirm, ctx, o
           h('span', { className: 'kp-label' }, '难度'),
           h(StarRating, { value: Number(current.difficulty) || 3, onChange: (n) => setField('difficulty', n) })),
         h('label', { className: 'kp-field' }, h('span', { className: 'kp-label' }, '年级/学期'),
-          h('select', { className: 'kp-input', value: current.gradeTerm, onChange: (e) => { setField('gradeTerm', e.target.value); storeGradeTerm(e.target.value) } },
-            optionsWithCurrent(GRADE_TERMS, current.gradeTerm).map((term) => h('option', { key: term, value: term }, term)))),
+          h(Select, { className: 'kp-dd-full', value: current.gradeTerm, ariaLabel: '年级/学期', onChange: (value) => { setField('gradeTerm', value); storeGradeTerm(value) }, options: optionsWithCurrent(GRADE_TERMS, current.gradeTerm).map((term) => ({ value: term, label: term })) })),
         h('label', { className: 'kp-field' }, h('span', { className: 'kp-label' }, '科目'),
-          h('select', { className: 'kp-input', value: current.subject, onChange: (e) => { setField('subject', e.target.value); storeSubject(e.target.value) } },
-            optionsWithCurrent(SUBJECT_OPTIONS, current.subject).map((subject) => h('option', { key: subject, value: subject }, subject)))),
-        h('label', { className: 'kp-field' }, h('span', { className: 'kp-label' }, '筛选标签（用 # 分隔）'), h('input', { className: 'kp-input', value: current.topicTags, onChange: (e) => setField('topicTags', e.target.value), placeholder: '如：#一元一次方程 #去分母' })),
-        h('label', { className: 'kp-field' }, h('span', { className: 'kp-label' }, '放入错题本（当前题）'), h('select', { className: 'kp-input', value: current.notebookId, onChange: (e) => setField('notebookId', e.target.value) },
-          h('option', { value: '' }, '默认错题本'), notebooks.map((notebook) => h('option', { key: notebook.id, value: notebook.id }, `${notebook.name} · ${notebook.stage}`)))))))),
+          h(Select, { className: 'kp-dd-full', value: current.subject, ariaLabel: '科目', onChange: (value) => { setField('subject', value); storeSubject(value) }, options: optionsWithCurrent(SUBJECT_OPTIONS, current.subject).map((subject) => ({ value: subject, label: subject })) })),
+        h('label', { className: 'kp-field' }, h('span', { className: 'kp-label' }, '筛选标签'), h('input', { className: 'kp-input', value: current.topicTags, onChange: (e) => setField('topicTags', e.target.value), placeholder: '如：#一元一次方程 #去分母' })),
+        h('label', { className: 'kp-field' }, h('span', { className: 'kp-label' }, '放入错题本（当前题）'), h(Select, { className: 'kp-dd-full', value: current.notebookId, ariaLabel: '放入错题本（当前题）', onChange: (value) => setField('notebookId', value), options: [{ value: '', label: '默认错题本' }].concat(notebooks.map((notebook) => ({ value: notebook.id, label: `${notebook.name} · ${notebook.stage}` }))) })))))),
   zoomOpen && (zoomSrc || currentImageSrc) ? h(ImageLightbox, {
     src: zoomSrc || currentImageSrc, alt: '原题图片放大预览', onClose: closeLightbox,
   }) : null)
@@ -1607,13 +1654,22 @@ function IntakeView({ ctx, active }) {
   const pendingCount = images.filter((item) => item.status === 'queued' || item.status === 'uploading' || item.status === 'recognizing').length
   const processedCount = doneItems.length + errorCount
   const progressPercent = images.length > 0 ? Math.round((processedCount / images.length) * 100) : 0
-  const ocrReady = intakeConfig && intakeConfig.ocrAvailable
+  const ocrReady = Boolean(intakeConfig && intakeConfig.ocrAvailable)
   const ocrHealth = intakeConfig && intakeConfig.health
+  const ocrHealthy = ocrReady && (!ocrHealth || ocrHealth.ok !== false)
   const ocrStatusText = !intakeConfig
-    ? '正在检查 AI 识别服务…'
-    : ocrReady
-      ? (ocrHealth && ocrHealth.ok === false ? 'OCR 已挂载，但配置还不完整；请检查 Token、服务端点与允许目录。' : `AI 识别已就绪 · ${(ocrHealth && ocrHealth.engine) || 'OCR'}${ocrHealth && ocrHealth.backend ? ` / ${ocrHealth.backend}` : ''}`)
-      : `未检测到 OCR 服务（mcp__${(intakeConfig && intakeConfig.ocrServerName) || 'kidpilot_ocr'}__ocr_parse_page）。请确认 DSH 已挂载 kidpilot_ocr MCP 并保持 eager 加载。`
+    ? '正在检查自动识别服务…'
+    : ocrHealthy
+      ? `自动识别已就绪${ocrHealth && (ocrHealth.engine || ocrHealth.backend) ? ` · ${[ocrHealth.engine, ocrHealth.backend].filter(Boolean).join(' / ')}` : ''}`
+      : ocrReady
+        ? (ocrHealth && ocrHealth.tokenConfigured === false
+            ? '自动识别还差一步：还没有填写 OCR 访问密钥（PADDLE_OCR_TOKEN）。请让管理员在 DSH 的凭据文件或 .env 中补上后重启。'
+            : ocrHealth && ocrHealth.endpointConfigured === false
+              ? '自动识别还差一步：还没有配置识别服务地址（PADDLE_JOB_URL）。请让管理员检查 OCR 配置后重试。'
+              : ocrHealth && Number(ocrHealth.missingAllowedDirsCount) > 0
+                ? '自动识别还差一步：图片暂存目录不可用。请让管理员检查 KIDPILOT_OCR_ALLOWED_DIRS 或目录权限后重试。'
+                : '自动识别服务已连接，但配置还不完整，暂时不能识别图片。请让管理员检查 OCR 配置后重试。')
+        : '自动识别还没有开启，图片不会自动转成文字。你仍然可以用「手动输入」或「直接录入」；如需自动识别，请让管理员在 DSH 中启用 OCR 识别服务（需要配置 PADDLE_OCR_TOKEN）。'
 
   return h('section', { className: 'kp-view kp-intake' },
     h('div', { className: 'kp-hero' },
@@ -1627,7 +1683,7 @@ function IntakeView({ ctx, active }) {
         h('div', { className: 'kp-hero-stat kp-hero-stat-warm' }, h('span', { className: 'kp-hero-stat-label' }, '今日待复习'), h('strong', { className: 'kp-hero-stat-num' }, String(overview.dueCount == null ? '—' : overview.dueCount))))),
     h('div', { className: 'kp-intake-card kp-card' },
       h('div', { className: 'kp-card-head kp-card-head-stack' },
-        h('div', null, h('h2', { className: 'kp-card-title-lg' }, '录入错题'), h('p', { className: 'kp-card-sub' }, '图片批量上传会自动识别拆题；文字方式由你直接填写，不走 OCR。')),
+        h('div', null, h('h2', { className: 'kp-card-title-lg' }, '录入错题')),
         h('div', { className: 'kp-segmented kp-segmented-wide' },
           [{ value: 'photo', label: '图片上传' }, { value: 'text', label: '手动输入' }, { value: 'direct', label: '直接录入' }].map((option) =>
             h('button', { key: option.value, type: 'button', className: cx('kp-segmented-btn', tab === option.value ? 'kp-segmented-active' : ''), onClick: () => setTab(option.value) }, option.label)))),
@@ -1642,7 +1698,7 @@ function IntakeView({ ctx, active }) {
         },
         h('div', { className: 'kp-dropzone-icon' }, h(Icon, { name: 'camera', size: images.length > 0 ? 22 : 30 })),
         h('div', { className: 'kp-dropzone-title' }, images.length > 0 ? '继续拖入图片，或点击添加' : '把错题图片拖到这里，或点击选择图片'),
-        h('div', { className: 'kp-dropzone-sub' }, `支持一次选择多张 PNG / JPEG / WebP / GIF，单张不超过 ${uploadLimitLabel}，最多 ${maxImages} 张；也可按 Ctrl/⌘ + V 粘贴`)),
+        h('div', { className: 'kp-dropzone-sub' }, `支持 PNG / JPEG / WebP / GIF，单张不超过 ${uploadLimitLabel}，最多 ${maxImages} 张；也可按 Ctrl/⌘ + V 粘贴`)),
         h('input', { id: 'kp-photo-files', type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif', multiple: true, className: 'kp-hidden-file', onChange: (event) => { handleFiles(event.target.files); event.target.value = '' } }),
         h('input', { id: 'kp-photo-camera', type: 'file', accept: 'image/*', capture: 'environment', className: 'kp-hidden-file', onChange: (event) => { handleFiles(event.target.files); event.target.value = '' } }),
         photoError ? h('div', { className: 'kp-inline-error' }, h(Icon, { name: 'alert', size: 15 }), photoError) : null,
@@ -1651,12 +1707,12 @@ function IntakeView({ ctx, active }) {
           h('button', { type: 'button', className: 'kp-btn', onClick: pasteFromClipboard }, h(Icon, { name: 'clipboard', size: 16 }), '从剪贴板粘贴'),
           h('button', { type: 'button', className: 'kp-btn', onClick: openCamera }, h(Icon, { name: 'screen', size: 16 }), '拍照'),
           images.length > 0 ? h('button', { type: 'button', className: 'kp-btn', onClick: clearImages }, '清空全部') : null),
-        h('div', { className: cx('kp-ai-callout', ocrReady && (!ocrHealth || ocrHealth.ok !== false) ? '' : 'kp-ai-callout-warn') },
+        h('div', { className: cx('kp-ai-callout', ocrHealthy ? '' : 'kp-ai-callout-warn') },
           h('div', { className: 'kp-ai-callout-icon' }, h(Icon, { name: 'sparkles', size: 20 })),
           h('div', { className: 'kp-ai-callout-copy' },
-            h('strong', null, ocrReady && (!ocrHealth || ocrHealth.ok !== false) ? '图片添加后自动进行 AI 识别' : 'AI 识别服务需要检查'),
+            h('strong', null, ocrHealthy ? '图片添加后自动进行 AI 识别' : (!intakeConfig ? '正在检查自动识别服务…' : (ocrReady ? '自动识别还差一步' : '自动识别未开启'))),
             h('p', null, ocrStatusText)),
-          ocrReady ? null : h('button', { type: 'button', className: 'kp-btn kp-btn-soft', onClick: () => { setIntakeConfig(null); api('GET', '/intake/config').then(setIntakeConfig).catch(() => {}) } }, '重新检查')),
+          intakeConfig && !ocrHealthy ? h('button', { type: 'button', className: 'kp-btn kp-btn-soft', onClick: () => { setIntakeConfig(null); api('GET', '/intake/config').then(setIntakeConfig).catch(() => {}) } }, '重新检查') : null),
         images.length > 0 ? h('div', { className: 'kp-intake-batch' },
           h('div', { className: 'kp-intake-batch-head' },
             h('div', null,
@@ -1700,13 +1756,11 @@ function IntakeView({ ctx, active }) {
             h('span', { className: 'kp-label' }, '难度'),
             h(StarRating, { value: Number(direct.difficulty) || 3, onChange: (n) => setDirect(Object.assign({}, direct, { difficulty: n })) })),
           h('label', { className: 'kp-field' }, h('span', { className: 'kp-label' }, '年级/学期'),
-            h('select', { className: 'kp-input', value: direct.gradeTerm, onChange: (e) => { setDirect(Object.assign({}, direct, { gradeTerm: e.target.value })); storeGradeTerm(e.target.value) } },
-              optionsWithCurrent(GRADE_TERMS, direct.gradeTerm).map((term) => h('option', { key: term, value: term }, term)))),
+            h(Select, { className: 'kp-dd-full', value: direct.gradeTerm, ariaLabel: '年级/学期', onChange: (value) => { setDirect(Object.assign({}, direct, { gradeTerm: value })); storeGradeTerm(value) }, options: optionsWithCurrent(GRADE_TERMS, direct.gradeTerm).map((term) => ({ value: term, label: term })) })),
           h('label', { className: 'kp-field' }, h('span', { className: 'kp-label' }, '科目'),
-            h('select', { className: 'kp-input', value: direct.subject, onChange: (e) => { setDirect(Object.assign({}, direct, { subject: e.target.value })); storeSubject(e.target.value) } },
-              optionsWithCurrent(SUBJECT_OPTIONS, direct.subject).map((subject) => h('option', { key: subject, value: subject }, subject)))),
-          h('label', { className: 'kp-field' }, h('span', { className: 'kp-label' }, '筛选标签（用 # 分隔）'), h('input', { className: 'kp-input', value: direct.topicTags, onChange: (e) => setDirect(Object.assign({}, direct, { topicTags: e.target.value })), placeholder: '如：#一元一次方程 #移项' })),
-          h('label', { className: 'kp-field' }, h('span', { className: 'kp-label' }, '放入错题本'), h('select', { className: 'kp-input', value: direct.notebookId, onChange: (e) => setDirect(Object.assign({}, direct, { notebookId: e.target.value })) }, h('option', { value: '' }, '默认错题本'), notebooks.map((notebook) => h('option', { key: notebook.id, value: notebook.id }, `${notebook.name} · ${notebook.stage}`))))),
+            h(Select, { className: 'kp-dd-full', value: direct.subject, ariaLabel: '科目', onChange: (value) => { setDirect(Object.assign({}, direct, { subject: value })); storeSubject(value) }, options: optionsWithCurrent(SUBJECT_OPTIONS, direct.subject).map((subject) => ({ value: subject, label: subject })) })),
+          h('label', { className: 'kp-field' }, h('span', { className: 'kp-label' }, '筛选标签'), h('input', { className: 'kp-input', value: direct.topicTags, onChange: (e) => setDirect(Object.assign({}, direct, { topicTags: e.target.value })), placeholder: '如：#一元一次方程 #移项' })),
+          h('label', { className: 'kp-field' }, h('span', { className: 'kp-label' }, '放入错题本'), h(Select, { className: 'kp-dd-full', value: direct.notebookId, ariaLabel: '放入错题本', onChange: (value) => setDirect(Object.assign({}, direct, { notebookId: value })), options: [{ value: '', label: '默认错题本' }].concat(notebooks.map((notebook) => ({ value: notebook.id, label: `${notebook.name} · ${notebook.stage}` }))) }))),
         h('div', { className: 'kp-intake-actions' }, h('button', { type: 'button', className: 'kp-btn kp-btn-primary', onClick: saveDirect }, '保存到错题本 →'))) : null),
     h('div', { className: 'kp-boundary-note' }, h(Icon, { name: 'lock', size: 15 }), '数据边界：题目与学习记录保存在本地；图片添加后会自动发送到你配置的 OCR 服务端点，请先裁剪姓名、学校、班级等信息。确认前不会写入错题本。'),
     importState ? h(ImportModal, {
@@ -1760,13 +1814,18 @@ function NotebookView({ ctx, jumpFilter }) {
   const gradeTerms = Array.from(new Set(items.map((item) => item.gradeTerm).filter(Boolean))).sort()
   const tags = Array.from(new Set(items.reduce((all, item) => all.concat(item.topicTags || []), []))).sort()
   const tierLabels = (ctx.prefs && ctx.prefs.paperTierLabels) || DEFAULT_PREFS.paperTierLabels
+  const hasActiveFilters = Boolean(filters.q || filters.gradeTerm || filters.status || filters.tag || filters.paperTier)
+  const clearFilters = () => setFilters({ q: '', gradeTerm: '', status: '', tag: '', paperTier: '' })
+  const filterField = (label, value, onChange, options) => h('div', { className: 'kp-filter-field' },
+    h('span', { className: 'kp-filter-label' }, label),
+    h(Select, { className: 'kp-dd-flat', value, ariaLabel: label, onChange, options }))
   const filtered = items.filter((item) => {
     if (filters.gradeTerm && item.gradeTerm !== filters.gradeTerm) return false
     if (filters.status && item.reviewState !== filters.status) return false
     if (filters.tag && !(item.topicTags || []).includes(filters.tag)) return false
     if (filters.paperTier && item.paperTier !== filters.paperTier) return false
     if (filters.q) {
-      const haystack = [item.stem, item.shortId, ...(item.topicTags || [])].join('\n').toLowerCase()
+      const haystack = [item.stem, item.shortId].join('\n').toLowerCase()
       if (!haystack.includes(filters.q.toLowerCase())) return false
     }
     return true
@@ -1832,7 +1891,7 @@ function NotebookView({ ctx, jumpFilter }) {
       h('div', null,
         h('div', { className: 'kp-eyebrow' }, h(Icon, { name: 'book', size: 15 }), '错题本'),
         h('h1', { className: 'kp-page-title' }, '把每一次卡住，变成下一次会做'),
-        h('p', { className: 'kp-page-sub' }, `共 ${items.length} 道错题 · 点击卡片查看先修链、启发辅导或练习历史`)),
+        h('p', { className: 'kp-page-sub' }, `共 ${items.length} 道错题 · 点击卡片查看知识点、启发辅导或练习历史`)),
       h('div', { className: 'kp-head-actions' },
         h('button', { type: 'button', className: cx('kp-btn kp-btn-sm', selectMode ? 'kp-btn-soft' : ''), onClick: () => { setSelectMode(!selectMode); setSelected([]) } }, h(Icon, { name: 'check', size: 15 }), selectMode ? '退出多选' : '多选'),
         h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: busy, onClick: exportPrint }, h(Icon, { name: 'print', size: 15 }), '导出打印'),
@@ -1841,15 +1900,21 @@ function NotebookView({ ctx, jumpFilter }) {
         h('button', { type: 'button', className: 'kp-btn kp-btn-primary kp-btn-sm', onClick: () => ctx.navigate('intake') }, h(Icon, { name: 'plus', size: 15 }), '录入错题'))),
     localError ? h('div', { className: 'kp-inline-error' }, h(Icon, { name: 'alert', size: 16 }), humanError(localError)) : null,
     h('div', { className: 'kp-toolbar kp-card' },
-      h('div', { className: 'kp-searchbox' }, h(Icon, { name: 'search', size: 17 }), h('input', { className: 'kp-search-input', value: filters.q, onChange: (e) => setFilters(Object.assign({}, filters, { q: e.target.value })), placeholder: '搜索题目、知识点或 6 位短 ID…' })),
-      h('div', { className: 'kp-filter-row' },
-        h('select', { className: 'kp-input kp-select', value: filters.gradeTerm, onChange: (e) => setFilters(Object.assign({}, filters, { gradeTerm: e.target.value })) }, h('option', { value: '' }, '全部年级/学期'), gradeTerms.map((term) => h('option', { key: term, value: term }, term))),
-        h('select', { className: 'kp-input kp-select', value: filters.tag, onChange: (e) => setFilters(Object.assign({}, filters, { tag: e.target.value })) }, h('option', { value: '' }, '全部知识点'), tags.map((tag) => h('option', { key: tag, value: tag }, tag))),
-        h('select', { className: 'kp-input kp-select', value: filters.status, onChange: (e) => setFilters(Object.assign({}, filters, { status: e.target.value })) }, h('option', { value: '' }, '全部状态'), Object.keys(STATUS_META).map((key) => h('option', { key, value: key }, STATUS_META[key].label)))),
-      h('div', { className: 'kp-tier-row' },
-        h('span', { className: 'kp-mini-label' }, '卷别'),
-        h('div', { className: 'kp-chips' },
-          ['', ...tierLabels].map((tier) => h('button', { key: tier || 'all', type: 'button', className: cx('kp-chip', filters.paperTier === tier ? 'kp-chip-active' : ''), onClick: () => setFilters(Object.assign({}, filters, { paperTier: tier })) }, tier || '全部'))))),
+      h('div', { className: 'kp-toolbar-top' },
+        h('div', { className: 'kp-searchbox' },
+          h(Icon, { name: 'search', size: 16 }),
+          h('input', { className: 'kp-search-input', value: filters.q, onChange: (e) => setFilters(Object.assign({}, filters, { q: e.target.value })), placeholder: '搜索题目或 6 位短 ID…', 'aria-label': '搜索题目或短 ID' }),
+          filters.q ? h('button', { type: 'button', className: 'kp-search-clear', onClick: () => setFilters(Object.assign({}, filters, { q: '' })), 'aria-label': '清空搜索' }, '×') : null),
+        h('span', { className: 'kp-toolbar-count' }, hasActiveFilters ? `筛选出 ${filtered.length} / ${items.length} 道` : `共 ${items.length} 道错题`)),
+      h('div', { className: 'kp-toolbar-filters' },
+        filterField('年级/学期', filters.gradeTerm, (value) => setFilters(Object.assign({}, filters, { gradeTerm: value })), [{ value: '', label: '全部' }].concat(optionsWithCurrent(gradeTerms, filters.gradeTerm).map((term) => ({ value: term, label: term })))),
+        filterField('状态', filters.status, (value) => setFilters(Object.assign({}, filters, { status: value })), [{ value: '', label: '全部' }].concat(Object.keys(STATUS_META).map((key) => ({ value: key, label: STATUS_META[key].label })))),
+        filterField('标签筛选', filters.tag, (value) => setFilters(Object.assign({}, filters, { tag: value })), [{ value: '', label: tags.length > 0 ? '全部标签' : '暂无标签' }].concat(optionsWithCurrent(tags, filters.tag).map((tag) => ({ value: tag, label: tag })))),
+        h('div', { className: 'kp-tier-row' },
+          h('span', { className: 'kp-mini-label', title: '按难度自动分组：1–3 星为「基础」，4–5 星为「提高」，可手动修改' }, '难度分组'),
+          h('div', { className: 'kp-chips' },
+            ['', ...tierLabels].map((tier) => h('button', { key: tier || 'all', type: 'button', className: cx('kp-chip', filters.paperTier === tier ? 'kp-chip-active' : ''), onClick: () => setFilters(Object.assign({}, filters, { paperTier: tier })) }, tier || '全部')))),
+        hasActiveFilters ? h('button', { type: 'button', className: 'kp-linkbtn kp-filter-clear', onClick: clearFilters }, '清空筛选') : null)),
     loading ? h('div', { className: 'kp-loading' }, '正在整理错题本…') : filtered.length === 0 ? h(EmptyState, {
       title: items.length === 0 ? '错题本还是空的' : '没有符合筛选条件的错题',
       text: items.length === 0 ? '从第一道错题开始吧。录入后可以在这里搜索、筛选、组卷和复习。' : '换一个筛选条件，或去录入一道新错题。',
@@ -1879,9 +1944,9 @@ function NotebookView({ ctx, jumpFilter }) {
         h('span', { className: 'kp-badge kp-badge-gray' }, item.gradeTerm || '未指定')),
       h('div', { className: 'kp-mistake-bottom' },
         h('div', { className: 'kp-tag-row' },
-          shownTags.map((tag) => h('span', { key: tag, className: 'kp-tag' }, tag)),
+          shownTags.map((tag) => h('span', { key: tag, className: 'kp-tag' }, `#${tag}`)),
           tagsList.length > shownTags.length ? h('span', { className: 'kp-tag kp-tag-more' }, `+${tagsList.length - shownTags.length}`) : null,
-          tagsList.length === 0 ? h('span', { className: 'kp-tag kp-tag-empty' }, '待添加知识点') : null),
+          tagsList.length === 0 ? h('span', { className: 'kp-tag kp-tag-empty' }, '待添加标签') : null),
         h('div', { className: 'kp-mistake-foot' },
           h(Stars, { value: item.difficulty, size: 'sm' }),
           h('span', { className: 'kp-hint' }, `${item.practiceCount || 0} 次练习`))))
@@ -1899,6 +1964,44 @@ function NotebookView({ ctx, jumpFilter }) {
 
 /* -------------------------------- Detail view ------------------------------ */
 
+const CURRICULUM_SUBJECT_BY_LABEL = { '数学': 'math', '语文': 'chinese', '英语': 'english', '生物': 'biology', math: 'math', chinese: 'chinese', english: 'english', biology: 'biology' }
+const CURRICULUM_SUBJECT_OPTIONS = [
+  { value: '', label: '全部科目' },
+  { value: 'math', label: '数学' },
+  { value: 'chinese', label: '语文' },
+  { value: 'english', label: '英语' },
+  { value: 'biology', label: '生物' },
+]
+const CURRICULUM_GRADE_LABELS = ['一', '二', '三', '四', '五', '六', '七', '八', '九']
+const CURRICULUM_GRADE_OPTIONS = [{ value: '', label: '全部年级' }, { value: '学前', label: '学前' }]
+  .concat(CURRICULUM_GRADE_LABELS.map((label, index) => ({ value: String(index + 1), label: `${label}年级` })))
+
+function curriculumSubjectOf(subject) {
+  return CURRICULUM_SUBJECT_BY_LABEL[String(subject || '').trim()] || ''
+}
+
+function curriculumGradeOf(gradeTerm) {
+  const term = String(gradeTerm || '').trim()
+  if (!term) return ''
+  if (term.includes('学前')) return '学前'
+  const numerals = { '一': 1, '二': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9 }
+  const chinese = /([一二三四五六七八九])年级/.exec(term)
+  if (chinese) return String(numerals[chinese[1]])
+  const digits = /(\d{1,2})\s*年级/.exec(term)
+  if (digits) return String(Number(digits[1]))
+  const junior = /初([一二三])/.exec(term)
+  if (junior) return String(6 + numerals[junior[1]])
+  const senior = /高([一二三])/.exec(term)
+  if (senior) return String(9 + numerals[senior[1]])
+  return ''
+}
+
+function topicShortId(id) {
+  const text = String(id || '')
+  const index = text.lastIndexOf(':')
+  return index >= 0 ? text.slice(index + 1) : text
+}
+
 function DetailView({ ctx, mistakeId, backTarget }) {
   const [detail, setDetail] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -1906,9 +2009,23 @@ function DetailView({ ctx, mistakeId, backTarget }) {
   const [editing, setEditing] = useState(false)
   const [editDraft, setEditDraft] = useState(null)
   const [tagInput, setTagInput] = useState('')
-  const [timelineOpen, setTimelineOpen] = useState(true)
+  const [timelineOpen, setTimelineOpen] = useState(false)
   const [prereqOpen, setPrereqOpen] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [kpPickerOpen, setKpPickerOpen] = useState(false)
+  const [kpQuery, setKpQuery] = useState('')
+  const [kpSubject, setKpSubject] = useState('')
+  const [kpGrade, setKpGrade] = useState('')
+  const [kpResults, setKpResults] = useState([])
+  const [kpTotal, setKpTotal] = useState(0)
+  const [kpSearching, setKpSearching] = useState(false)
+  const [kpSearchError, setKpSearchError] = useState(null)
+  const [kpSelected, setKpSelected] = useState([])
+  const [kpMeta, setKpMeta] = useState({})
+  const [customInput, setCustomInput] = useState('')
+  const [customDraft, setCustomDraft] = useState([])
+  const [kpLoosened, setKpLoosened] = useState('')
+  const [kpPrereqSelected, setKpPrereqSelected] = useState([])
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -1920,6 +2037,22 @@ function DetailView({ ctx, mistakeId, backTarget }) {
   }, [mistakeId, ctx.role])
 
   useEffect(() => { void load() }, [load, ctx.dataVersion])
+
+  const topicIdsKey = ((detail && detail.canonicalTopicIds ? detail.canonicalTopicIds : []).concat(detail && detail.prerequisiteIds ? detail.prerequisiteIds : [])).join(',')
+  useEffect(() => {
+    if (!topicIdsKey) return
+    let cancelled = false
+    const ids = Array.from(new Set(topicIdsKey.split(',').filter(Boolean))).slice(0, 30)
+    api('GET', `/curriculum/resolve?ids=${encodeURIComponent(ids.join(','))}`).then((data) => {
+      if (cancelled) return
+      const resolved = {}
+      for (const entry of (data && data.items) || []) {
+        if (entry && entry.id && entry.name) resolved[entry.id] = entry
+      }
+      if (Object.keys(resolved).length > 0) setKpMeta((prev) => Object.assign({}, prev, resolved))
+    }).catch(() => { /* 名称解析失败时退回显示规范 ID 的短名 */ })
+    return () => { cancelled = true }
+  }, [topicIdsKey])
 
   const startEdit = () => {
     if (!detail) return
@@ -1997,17 +2130,150 @@ function DetailView({ ctx, mistakeId, backTarget }) {
     } catch (error) { setLocalError(error) } finally { setBusy(false) }
   }
 
-  const openPrereqConversation = () => {
-    const chain = detail.prerequisiteChain || []
-    const prompt = `请用 curriculum 工具帮我查看这道错题的先修知识链：${chain.map((node) => node.id).join('、') || (detail.canonicalTopicIds || []).join('、') || '（暂未匹配）'}。请用适合孩子的语言讲清“先补哪一节，再回来做这道题”。`
-    if (ctx.openConversation) ctx.openConversation(prompt)
-    else copyText(prompt, () => ctx.showToast('已复制先修知识链引导语。'))
+  const recordManual = async (result) => {
+    if (busy) return
+    setBusy(true)
+    setLocalError(null)
+    try {
+      const response = await api('POST', `/mistakes/${encodeURIComponent(detail.id)}/practices`, {
+        source: 'manual',
+        result,
+        note: result === 'correct' ? '手动记录：重新做对' : '手动记录：重新做错',
+      })
+      if (result === 'correct') {
+        ctx.showToast(response && response.reviewState === 'mastered' ? '已记录为做对，这道题跨过掌握线啦。' : '已记录为做对，掌握度和复习计划已更新。')
+      } else {
+        ctx.showToast('已记录为做错，复习计划已重新安排。')
+      }
+      ctx.refreshAll()
+    } catch (error) { setLocalError(error) } finally { setBusy(false) }
   }
 
-  const reidentifyTags = () => {
-    const prompt = `请帮我重新识别这道错题的知识点标签，保留原题不改动，给出中文知识点和对应的课标规范 ID：\n${detail.stem}`
+  const searchCurriculumTopics = async (options) => {
+    const query = String(options && options.query !== undefined ? options.query : kpQuery).trim()
+    const subject = options && options.subject !== undefined ? options.subject : kpSubject
+    const grade = options && options.grade !== undefined ? options.grade : kpGrade
+    const params = new URLSearchParams()
+    if (query) params.set('query', query)
+    if (subject) params.set('subject', subject)
+    if (grade) params.set('grade', grade)
+    params.set('limit', '30')
+    setKpSearching(true)
+    try {
+      const data = await api('GET', `/curriculum/topics?${params.toString()}`)
+      const items = (data && Array.isArray(data.items)) ? data.items : []
+      setKpResults(items)
+      setKpTotal(data && typeof data.total === 'number' ? data.total : items.length)
+      setKpLoosened(data && data.loosenedQuery ? String(data.loosenedQuery) : '')
+      setKpMeta((prev) => {
+        const next = Object.assign({}, prev)
+        for (const topic of items) next[topic.id] = topic
+        return next
+      })
+      setKpSearchError(null)
+    } catch (error) {
+      setKpResults([])
+      setKpTotal(0)
+      setKpLoosened('')
+      setKpSearchError(humanError(error))
+    } finally { setKpSearching(false) }
+  }
+
+  const scrollToKpPicker = () => {
+    try {
+      if (typeof document === 'undefined') return
+      const node = document.getElementById('kp-kp-picker')
+      if (node && typeof node.scrollIntoView === 'function') node.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+    } catch (_) { /* ignore */ }
+  }
+
+  const openKpPicker = (options) => {
+    const focus = options && options.focus === 'prereq'
+    if (kpPickerOpen) {
+      if (focus) scrollToKpPicker()
+      else setKpPickerOpen(false)
+      return
+    }
+    const subject = curriculumSubjectOf(detail.subject)
+    const grade = curriculumGradeOf(detail.gradeTerm)
+    setKpQuery('')
+    setKpSubject(subject)
+    setKpGrade(grade)
+    setKpSelected((detail.canonicalTopicIds || []).slice())
+    setKpPrereqSelected((detail.prerequisiteIds || []).slice())
+    setCustomDraft((detail.customKnowledgePoints || []).slice())
+    setCustomInput('')
+    setKpLoosened('')
+    setKpSearchError(null)
+    setKpPickerOpen(true)
+    void searchCurriculumTopics({ query: '', subject, grade })
+    setTimeout(scrollToKpPicker, 60)
+  }
+
+  const toggleKpSelected = (topic) => {
+    setKpSelected((prev) => (prev.indexOf(topic.id) >= 0 ? prev.filter((id) => id !== topic.id) : prev.concat([topic.id])))
+    setKpMeta((prev) => Object.assign({}, prev, { [topic.id]: topic }))
+  }
+
+  const togglePrereqSelected = (topic) => {
+    setKpPrereqSelected((prev) => (prev.indexOf(topic.id) >= 0 ? prev.filter((id) => id !== topic.id) : prev.concat([topic.id])))
+    setKpMeta((prev) => Object.assign({}, prev, { [topic.id]: topic }))
+  }
+
+  const addCustomDraft = () => {
+    const value = customInput.trim()
+    if (!value) return
+    if (value.length > 80) { ctx.showToast('自定义知识点最多 80 个字。'); return }
+    if (customDraft.indexOf(value) >= 0) { setCustomInput(''); return }
+    if (customDraft.length >= 30) { ctx.showToast('自定义知识点最多 30 个。'); return }
+    setCustomDraft(customDraft.concat([value]))
+    setCustomInput('')
+  }
+
+  const saveKnowledgePoints = async (canonicalIds, customPoints, prerequisiteIds) => {
+    setBusy(true)
+    setLocalError(null)
+    try {
+      const payload = { canonicalTopicIds: canonicalIds, customKnowledgePoints: customPoints }
+      if (Array.isArray(prerequisiteIds)) payload.prerequisiteIds = prerequisiteIds
+      const updated = await api('PATCH', `/mistakes/${encodeURIComponent(detail.id)}?role=${ctx.role}`, payload)
+      setDetail(updated)
+      ctx.showToast('知识点已更新。')
+      ctx.refreshAll()
+      return true
+    } catch (error) { setLocalError(error); return false } finally { setBusy(false) }
+  }
+
+  const saveKpPicker = async () => {
+    if (busy) return
+    const saved = await saveKnowledgePoints(kpSelected.slice(), customDraft.slice(), kpPrereqSelected.slice())
+    if (saved) setKpPickerOpen(false)
+  }
+
+  const judgeKnowledgePointsByAi = () => {
+    const lines = [
+      '请帮我判断这道错题涉及的知识点和先修知识点，并把结果一起写回 KidPilot（不要修改题目本身）。',
+      '',
+      `错题 ID：${detail.id}（短 ID：${detail.shortId}）`,
+      `科目：${detail.subject || '未指定'}；年级/学期：${detail.gradeTerm || '未指定'}`,
+      `题目：${detail.stem}`,
+    ]
+    if (detail.wrongAnswer) lines.push(`当时的错误作答：${detail.wrongAnswer}`)
+    lines.push(
+      `当前已关联的课标知识点 ID：${(detail.canonicalTopicIds || []).join('、') || '无'}`,
+      `当前自定义知识点：${(detail.customKnowledgePoints || []).join('、') || '无'}`,
+      `当前先修知识点 ID：${(detail.prerequisiteIds || []).join('、') || '无'}`,
+      '',
+      '要求：',
+      '1. 先调用 mcp__kidpilot__search_topics（response_format 用 json）在课标知识点数据里查找与这道题相关的知识点，可以用题目关键词、科目、年级做筛选；需要确认时用 mcp__kidpilot__get_topic 查看详情。',
+      '2. 只保留这道题真正会考到的知识点（通常 1–4 个），不要凑数，也不要把泛泛的章节名当成知识点。',
+      '3. 再判断这道题需要的先修知识点：对选中的每个知识点调用 mcp__kidpilot__get_topic（或 mcp__kidpilot__get_prerequisites，direction 用 prerequisites，depth 用 1）查看它直接的前置知识点，挑出 1–3 个最直接、最该先补稳的作为先修知识点；如果数据里没有可用的先修，就传空数组，不要编造 ID。',
+      `4. 调用 kidpilot_set_mistake_topics，mistakeId 传 "${detail.id}"，canonicalTopicIds 传匹配到的知识点规范 ID，prerequisiteIds 传选出的先修知识点规范 ID，customKnowledgePoints 传课标数据里查不到的概念（简短中文名称，最多 30 个；都有对应规范 ID 时传空数组）。所有规范 ID 都必须是 @author/project:raw_id 格式且来自 search_topics / get_topic / get_prerequisites 的返回结果。`,
+      '5. 写回后用两三句话告诉我：你选了哪些知识点、哪些先修知识点，以及为什么。',
+    )
+    const prompt = lines.join('\n')
     if (ctx.openConversation) ctx.openConversation(prompt)
-    else copyText(prompt, () => ctx.showToast('已复制标签识别引导语。'))
+    else copyText(prompt, () => ctx.showToast('已复制 AI 判断知识点与先修知识点的提示语。'))
   }
 
   if (loading && !detail) return h('section', { className: 'kp-view' }, h('div', { className: 'kp-loading' }, '正在打开错题详情…'))
@@ -2016,9 +2282,31 @@ function DetailView({ ctx, mistakeId, backTarget }) {
   const state = detail.reviewState
   const stateMeta = STATUS_META[state] || STATUS_META.new
   const practices = (detail.practices || []).slice().sort((a, b) => b.ts.localeCompare(a.ts))
-  const chain = detail.prerequisiteChain || []
+  const primaryWrongAnswer = String(detail.wrongAnswer || '').trim()
+  const wrongAnswerHistory = []
+  const seenWrongAnswers = new Set(primaryWrongAnswer ? [primaryWrongAnswer.replace(/\s+/g, ' ')] : [])
+  for (const practice of practices) {
+    const text = String(practice.wrongAnswer || '').trim()
+    if (!text) continue
+    const key = text.replace(/\s+/g, ' ')
+    if (seenWrongAnswers.has(key)) continue
+    seenWrongAnswers.add(key)
+    wrongAnswerHistory.push({ id: practice.id, text, ts: practice.ts, source: practice.source })
+  }
   const masteryNote = detail.masteryNote || (detail.masteryProb === null ? '还没有练习记录，先试试启发辅导吧。' : state === 'mastered' ? '已经跨过掌握线，继续保持间隔复习。' : '再独立做对一次，掌握度会更稳。')
   const canEdit = ctx.role === 'parent'
+  const canonicalTopicIds = detail.canonicalTopicIds || []
+  const customPoints = detail.customKnowledgePoints || []
+  const draftVisible = kpPickerOpen && canEdit
+  const directTopicIds = draftVisible ? kpSelected : canonicalTopicIds
+  const prereqTopicIds = draftVisible ? kpPrereqSelected : (detail.prerequisiteIds || [])
+  const customPointList = draftVisible ? customDraft : customPoints
+  const topicTagChips = (ids, tagClass) => h('div', { className: 'kp-tag-row kp-tag-row-lg' }, ids.map((id) => {
+    const meta = kpMeta[id] || {}
+    const label = meta.name || topicShortId(id)
+    return h('span', { key: id, className: `kp-tag kp-tag-lg ${tagClass}`, title: id }, h(Icon, { name: 'layers', size: 13 }), label)
+  }))
+  const gradeOptions = CURRICULUM_GRADE_OPTIONS.some((option) => option.value === kpGrade) ? CURRICULUM_GRADE_OPTIONS : CURRICULUM_GRADE_OPTIONS.concat([{ value: kpGrade, label: kpGrade }])
 
   return h('section', { className: 'kp-view kp-detail' },
     h('div', { className: 'kp-detail-head' },
@@ -2030,7 +2318,6 @@ function DetailView({ ctx, mistakeId, backTarget }) {
       h('div', { className: 'kp-head-actions' },
         h('button', { type: 'button', className: 'kp-btn kp-btn-primary', onClick: () => ctx.openTutor(detail) }, h(Icon, { name: 'bulb', size: 16 }), '启发辅导'),
         h('button', { type: 'button', className: 'kp-btn kp-btn-soft', onClick: () => ctx.openVariant(detail) }, h(Icon, { name: 'sparkles', size: 16 }), '举一反三'),
-        h(StatusBadge, { state }),
         canEdit ? h('button', { type: 'button', className: 'kp-btn kp-btn-danger-ghost', disabled: busy, onClick: () => void deleteItem() }, h(Icon, { name: 'trash', size: 15 }), '删除') : null)),
     localError ? h('div', { className: 'kp-inline-error' }, h(Icon, { name: 'alert', size: 16 }), humanError(localError)) : null,
     h('div', { className: 'kp-detail-layout' },
@@ -2048,13 +2335,11 @@ function DetailView({ ctx, mistakeId, backTarget }) {
               h('span', { className: 'kp-label' }, '难度'),
               h(StarRating, { value: Number(editDraft.difficulty) || 3, onChange: (n) => setEditDraft(Object.assign({}, editDraft, { difficulty: n })) })),
             h('label', { className: 'kp-field' }, h('span', { className: 'kp-label' }, '年级/学期'),
-              h('select', { className: 'kp-input', value: editDraft.gradeTerm, onChange: (e) => { setEditDraft(Object.assign({}, editDraft, { gradeTerm: e.target.value })); storeGradeTerm(e.target.value) } },
-                optionsWithCurrent(GRADE_TERMS, editDraft.gradeTerm).map((term) => h('option', { key: term, value: term }, term)))),
+              h(Select, { className: 'kp-dd-full', value: editDraft.gradeTerm, ariaLabel: '年级/学期', onChange: (value) => { setEditDraft(Object.assign({}, editDraft, { gradeTerm: value })); storeGradeTerm(value) }, options: optionsWithCurrent(GRADE_TERMS, editDraft.gradeTerm).map((term) => ({ value: term, label: term })) })),
             h('label', { className: 'kp-field' }, h('span', { className: 'kp-label' }, '科目'),
-              h('select', { className: 'kp-input', value: editDraft.subject, onChange: (e) => { setEditDraft(Object.assign({}, editDraft, { subject: e.target.value })); storeSubject(e.target.value) } },
-                optionsWithCurrent(SUBJECT_OPTIONS, editDraft.subject).map((subject) => h('option', { key: subject, value: subject }, subject)))),
-            h('label', { className: 'kp-field' }, h('span', { className: 'kp-label' }, '卷别'), h('input', { className: 'kp-input', value: editDraft.paperTier, onChange: (e) => setEditDraft(Object.assign({}, editDraft, { paperTier: e.target.value })) })),
-            h('label', { className: 'kp-field kp-field-full' }, h('span', { className: 'kp-label' }, '筛选标签（用 # 分隔）'), h('input', { className: 'kp-input', value: editDraft.topicTags, onChange: (e) => setEditDraft(Object.assign({}, editDraft, { topicTags: e.target.value })), placeholder: '如：#一元一次方程 #去分母' })),
+              h(Select, { className: 'kp-dd-full', value: editDraft.subject, ariaLabel: '科目', onChange: (value) => { setEditDraft(Object.assign({}, editDraft, { subject: value })); storeSubject(value) }, options: optionsWithCurrent(SUBJECT_OPTIONS, editDraft.subject).map((subject) => ({ value: subject, label: subject })) })),
+            h('label', { className: 'kp-field' }, h('span', { className: 'kp-label' }, '难度分组'), h('input', { className: 'kp-input', value: editDraft.paperTier, placeholder: '如：基础 / 提高', onChange: (e) => setEditDraft(Object.assign({}, editDraft, { paperTier: e.target.value })) })),
+            h('label', { className: 'kp-field kp-field-full' }, h('span', { className: 'kp-label' }, '筛选标签'), h('input', { className: 'kp-input', value: editDraft.topicTags, onChange: (e) => setEditDraft(Object.assign({}, editDraft, { topicTags: e.target.value })), placeholder: '如：#乘法应用题 #期末易错' })),
             h('div', { className: 'kp-row kp-field-full' },
               h('button', { type: 'button', className: 'kp-btn kp-btn-primary', disabled: busy, onClick: () => void saveEdit() }, busy ? '保存中…' : '保存修改'),
               h('button', { type: 'button', className: 'kp-btn', disabled: busy, onClick: () => setEditing(false) }, '取消'))) : h(React.Fragment, null,
@@ -2066,31 +2351,143 @@ function DetailView({ ctx, mistakeId, backTarget }) {
             canEdit ? h('div', { className: 'kp-row kp-row-wrap' },
               h('input', { id: 'kp-detail-image', type: 'file', accept: 'image/*', className: 'kp-hidden-file', onChange: (event) => { void uploadImage(event.target.files); event.target.value = '' } }),
               h('button', { type: 'button', className: 'kp-btn kp-btn-sm kp-btn-ghost', disabled: busy, onClick: () => { const input = document.getElementById('kp-detail-image'); if (input) input.click() } }, h(Icon, { name: 'camera', size: 14 }), detail.originalImageRef ? '更换原题图' : '上传原题图')) : null)),
-        h('div', { className: 'kp-card kp-detail-card' },
+        h('div', { className: 'kp-card kp-detail-card kp-kp-card' },
           h('div', { className: 'kp-card-head' },
-            h('h2', { className: 'kp-card-title' }, '知识点'),
-            h('button', { type: 'button', className: 'kp-btn kp-btn-sm kp-btn-soft', onClick: reidentifyTags }, h(Icon, { name: 'sparkles', size: 14 }), 'AI 重识别')),
-          h('div', { className: 'kp-tag-row kp-tag-row-lg' },
-            (detail.topicTags || []).length === 0 ? h('span', { className: 'kp-hint' }, '还没有知识点标签，可以在下方输入添加。') : detail.topicTags.map((tag) => h('span', { key: tag, className: 'kp-tag kp-tag-lg' }, tag, canEdit ? h('button', { type: 'button', className: 'kp-tag-remove', onClick: () => void removeTag(tag), 'aria-label': `移除 ${tag}` }, '×') : null)),
-          canEdit ? h('div', { className: 'kp-tag-add-row' },
-            h('input', { className: 'kp-input', value: tagInput, onChange: (e) => setTagInput(e.target.value), onKeyDown: (e) => { if (e.key === 'Enter') { e.preventDefault(); void addTag() } }, placeholder: '输入知识点后按回车添加…' }),
-            h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: busy || !tagInput.trim(), onClick: () => void addTag() }, '添加')) : null,
-          (detail.canonicalTopicIds || []).length > 0 || (detail.prerequisiteIds || []).length > 0 ? h('details', { className: 'kp-advanced kp-trace-details' },
-            h('summary', null, '查看溯源详情'),
+            h('div', { className: 'kp-card-title-wrap' },
+              h('h2', { className: 'kp-card-title' }, '知识点'),
+              h('span', { className: 'kp-help-wrap kp-title-help' },
+                h('span', { className: 'kp-help-dot', tabIndex: 0, role: 'img', 'aria-label': '查看知识点分类说明' }, '?'),
+                h('span', { className: 'kp-help-tip kp-help-tip-left', role: 'tooltip' },
+                  h('strong', null, '三类知识点怎么分？'),
+                  h('span', null, '直接关联知识点：和这道题直接相关的课标知识点；'),
+                  h('span', null, '先修知识点：更基础、建议先掌握的知识点；'),
+                  h('span', null, '自定义知识点：课标数据里没有的补充。')))),
+            canEdit ? h('div', { className: 'kp-row kp-row-wrap' },
+              h('button', { type: 'button', className: 'kp-btn kp-btn-sm kp-btn-soft', disabled: busy, onClick: () => openKpPicker() }, h(Icon, { name: 'layers', size: 14 }), kpPickerOpen ? '收起手动关联' : '手动关联知识点'),
+              h('button', { type: 'button', className: 'kp-btn kp-btn-sm kp-btn-soft', onClick: judgeKnowledgePointsByAi }, h(Icon, { name: 'sparkles', size: 14 }), 'AI 判断知识点')) : null),
+          h('div', { className: 'kp-kp-section' },
+            h('div', { className: 'kp-mini-label' }, `直接关联知识点（${directTopicIds.length}）`),
+            directTopicIds.length === 0
+              ? h('div', { className: 'kp-hint' }, canEdit ? '还没有直接关联知识点，点右上角「手动关联知识点」或「AI 判断知识点」添加。' : '还没有直接关联知识点。')
+              : topicTagChips(directTopicIds, 'kp-tag-topic')),
+          h('div', { className: 'kp-kp-section' },
+            h('div', { className: 'kp-mini-label' }, `先修知识点（${prereqTopicIds.length}）`),
+            prereqTopicIds.length === 0
+              ? h('div', { className: 'kp-hint' }, canEdit ? '还没有先修知识点，可在「手动关联知识点」里点「设为先修」添加。' : '还没有先修知识点。')
+              : topicTagChips(prereqTopicIds, 'kp-tag-prereq')),
+          h('div', { className: 'kp-kp-section' },
+            h('div', { className: 'kp-mini-label' }, `自定义知识点（${customPointList.length}）`),
+            customPointList.length === 0
+              ? h('div', { className: 'kp-hint' }, canEdit ? '没有自定义知识点，课标里查不到的概念可在「手动关联知识点」里手动添加。' : '没有自定义知识点。')
+              : h('div', { className: 'kp-tag-row kp-tag-row-lg' },
+                customPointList.map((point) => h('span', { key: point, className: 'kp-tag kp-tag-lg kp-tag-custom' }, point)))),
+          kpPickerOpen && canEdit ? h('div', { className: 'kp-kp-picker', id: 'kp-kp-picker' },
+            h('div', { className: 'kp-kp-picker-head' },
+              h('strong', null, '手动关联知识点'),
+              h('span', { className: 'kp-hint' }, '在课标知识点库里搜索：勾选左侧勾选框加入「直接关联知识点」，点右侧「设为先修」加入「先修知识点」，同一条可以两边都选。勾选结果会实时显示在上面的三个分类里，点「保存知识点」后生效。')),
+            h('div', { className: 'kp-kp-filter-row' },
+              h('input', { className: 'kp-input', value: kpQuery, placeholder: '搜索知识点，例如：一元一次方程、分数乘法…', onChange: (e) => setKpQuery(e.target.value), onKeyDown: (e) => { if (e.key === 'Enter') { e.preventDefault(); void searchCurriculumTopics() } } }),
+              h(Select, { className: 'kp-dd-full', value: kpSubject, ariaLabel: '科目', onChange: (value) => { setKpSubject(value); void searchCurriculumTopics({ subject: value }) }, options: CURRICULUM_SUBJECT_OPTIONS.map((option) => ({ value: option.value, label: option.label })) }),
+              h(Select, { className: 'kp-dd-full', value: kpGrade, ariaLabel: '年级', onChange: (value) => { setKpGrade(value); void searchCurriculumTopics({ grade: value }) }, options: gradeOptions.map((option) => ({ value: option.value, label: option.label })) }),
+              h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: kpSearching, onClick: () => void searchCurriculumTopics() }, kpSearching ? '搜索中…' : '搜索')),
+            kpSearchError ? h('div', { className: 'kp-inline-error' }, h(Icon, { name: 'alert', size: 16 }), kpSearchError) : null,
+            h('div', { className: 'kp-kp-results' },
+              kpSearching && kpResults.length === 0 ? h('div', { className: 'kp-hint' }, '正在加载知识点…')
+                : kpResults.length === 0 ? h('div', { className: 'kp-soft-empty' }, '没有找到匹配的知识点。可以换个关键词，或把它写成下面的自定义知识点。')
+                  : h(React.Fragment, null,
+                    h('div', { className: 'kp-kp-results-meta' }, kpLoosened
+                      ? `没有找到完整短语的精确匹配，已按关键词「${kpLoosened}」为你找到 ${kpTotal} 个相关知识点（显示前 ${kpResults.length} 个）。`
+                      : `共 ${kpTotal} 个匹配，显示前 ${kpResults.length} 个；勾选或设为先修后会实时反映在上面的分类里。`),
+                    kpResults.map((topic) => {
+                      const checked = kpSelected.indexOf(topic.id) >= 0
+                      const prereqChecked = kpPrereqSelected.indexOf(topic.id) >= 0
+                      const name = topic.name || topicShortId(topic.id)
+                      const metaText = [topic.grade ? `${topic.grade}` : '', topic.semester || '', topic.domain || ''].filter(Boolean).join(' · ')
+                      return h('div', { key: topic.id, className: cx('kp-kp-option', checked ? 'kp-kp-option-checked' : '', prereqChecked ? 'kp-kp-option-prereq' : '') },
+                        h('input', { type: 'checkbox', checked, onChange: () => toggleKpSelected(topic), 'aria-label': `把「${name}」加入直接关联知识点` }),
+                        h('div', { className: 'kp-kp-option-body', onClick: () => toggleKpSelected(topic) },
+                          h('span', { className: 'kp-kp-option-name' }, name),
+                          metaText ? h('span', { className: 'kp-kp-option-meta' }, metaText) : null),
+                        h('button', { type: 'button', className: cx('kp-kp-prereq-btn', prereqChecked ? 'kp-kp-prereq-btn-on' : ''), 'aria-pressed': prereqChecked, onClick: () => togglePrereqSelected(topic) }, prereqChecked ? '✓ 已设为先修' : '设为先修'))
+                    }))),
+            h('div', { className: 'kp-kp-custom' },
+              h('div', { className: 'kp-mini-label' }, '自定义知识点（不在课标数据中）'),
+              h('div', { className: 'kp-tag-add-row' },
+                h('input', { className: 'kp-input', value: customInput, maxLength: 80, placeholder: '输入课标数据里没有的知识点，按回车添加…', onChange: (e) => setCustomInput(e.target.value), onKeyDown: (e) => { if (e.key === 'Enter') { e.preventDefault(); addCustomDraft() } } }),
+                h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: !customInput.trim(), onClick: addCustomDraft }, '添加')),
+              customDraft.length === 0
+                ? h('div', { className: 'kp-hint' }, '还没有自定义知识点。')
+                : h('div', { className: 'kp-tag-row kp-tag-row-lg' },
+                  customDraft.map((point) => h('span', { key: point, className: 'kp-tag kp-tag-lg kp-tag-custom' }, point,
+                    h('button', { type: 'button', className: 'kp-tag-remove', onClick: () => setCustomDraft(customDraft.filter((entry) => entry !== point)), 'aria-label': `移除 ${point}` }, '×'))))),
+            h('div', { className: 'kp-row kp-row-wrap kp-kp-picker-actions' },
+              h('button', { type: 'button', className: 'kp-btn kp-btn-primary kp-btn-sm', disabled: busy || kpSearching, onClick: () => void saveKpPicker() }, busy ? '保存中…' : `保存知识点（已选 ${kpSelected.length + customDraft.length + kpPrereqSelected.length}）`),
+              h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: busy, onClick: () => setKpPickerOpen(false) }, '取消'),
+              h('span', { className: 'kp-hint' }, '取消不会保存这次的勾选；保存后会替换这道题当前的三类知识点。'))) : null,
+          canonicalTopicIds.length > 0 || (detail.prerequisiteIds || []).length > 0 ? h('details', { className: 'kp-advanced kp-trace-details' },
+            h('summary', null, '查看规范 ID'),
             h('div', { className: 'kp-trace-grid' },
-              h('div', null, h('div', { className: 'kp-mini-label' }, '课标知识点规范 ID'), (detail.canonicalTopicIds || []).map((id) => h('code', { key: id, className: 'kp-code-block' }, id))),
+              h('div', null, h('div', { className: 'kp-mini-label' }, '直接关联知识点规范 ID'), canonicalTopicIds.map((id) => h('code', { key: id, className: 'kp-code-block' }, id))),
               h('div', null, h('div', { className: 'kp-mini-label' }, '先修知识点规范 ID'), (detail.prerequisiteIds || []).map((id) => h('code', { key: id, className: 'kp-code-block' }, id))))) : null),
-        h('div', { className: 'kp-card kp-detail-card' },
-          h('h2', { className: 'kp-card-title' }, '试题信息'),
+        h('div', { className: 'kp-card kp-detail-card kp-info-card' },
+          h('div', { className: 'kp-card-head' }, h('h2', { className: 'kp-card-title' }, '试题信息')),
           h('div', { className: 'kp-info-grid' },
             h('div', null, h('div', { className: 'kp-mini-label' }, '错题本'), h('div', { className: 'kp-info-value' }, detail.notebook ? detail.notebook.name : '未分类')),
             h('div', null, h('div', { className: 'kp-mini-label' }, '科目'), h('div', { className: 'kp-info-value' }, detail.subject || '未指定')),
             h('div', null, h('div', { className: 'kp-mini-label' }, '年级 / 学期'), h('div', { className: 'kp-info-value' }, detail.gradeTerm || '未指定')),
-            h('div', null, h('div', { className: 'kp-mini-label' }, '卷别'), h('div', { className: 'kp-info-value' }, detail.paperTier || '未指定')),
-            h('div', null, h('div', { className: 'kp-mini-label' }, '判分来源'), h('div', { className: 'kp-info-value' }, detail.gradingSource ? GRADING_LABELS[detail.gradingSource] : '尚未确认')),
+            h('div', null, h('div', { className: 'kp-mini-label' }, '难度分组'), h('div', { className: 'kp-info-value' }, detail.paperTier || '未指定')),
             h('div', null, h('div', { className: 'kp-mini-label' }, '创建日期'), h('div', { className: 'kp-info-value' }, formatDate(detail.createdAt))),
-            h('div', null, h('div', { className: 'kp-mini-label' }, '最近更新'), h('div', { className: 'kp-info-value' }, formatDate(detail.updatedAt, true))))),
-        h('div', { className: 'kp-card kp-detail-card' },
+            h('div', null, h('div', { className: 'kp-mini-label' }, '最近更新'), h('div', { className: 'kp-info-value' }, formatDate(detail.updatedAt, true)))),
+          h('div', { className: 'kp-info-tags' },
+            h('div', { className: 'kp-mini-label' }, '筛选标签'),
+            (detail.topicTags || []).length === 0
+              ? h('div', { className: 'kp-hint' }, '还没有筛选标签。用 # 开头给这道题做自己的分类，方便以后在错题本里筛选。')
+              : h('div', { className: 'kp-tag-row' }, detail.topicTags.map((tag) => h('span', { key: tag, className: 'kp-tag kp-tag-hash' }, `#${tag}`, canEdit ? h('button', { type: 'button', className: 'kp-tag-remove', disabled: busy, onClick: () => void removeTag(tag), 'aria-label': `移除 ${tag}` }, '×') : null))),
+            canEdit ? h('div', { className: 'kp-tag-add-row kp-tag-add-row-tight' },
+              h('input', { className: 'kp-input', value: tagInput, onChange: (e) => setTagInput(e.target.value), onKeyDown: (e) => { if (e.key === 'Enter') { e.preventDefault(); void addTag() } }, placeholder: '输入标签后按回车添加，例如：乘法应用题' }),
+              h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: busy || !tagInput.trim(), onClick: () => void addTag() }, '添加')) : null)),
+        h('div', { className: 'kp-card kp-detail-card kp-answer-card' },
+          h('div', { className: 'kp-card-head' }, h('h2', { className: 'kp-card-title' }, '参考答案'), h('span', { className: 'kp-badge kp-badge-gray' }, '仅供参考')),
+          h('div', { className: 'kp-answer-content' },
+            h('div', { className: 'kp-answer-block' }, h('div', { className: 'kp-mini-label' }, '答案'), h('div', { className: 'kp-answer-text' }, detail.answer ? h(RichText, { text: detail.answer }) : '还没有录入参考答案。'))))),
+      h('div', { className: 'kp-detail-side' },
+        h('div', { className: 'kp-card kp-mastery-card' },
+          h('div', { className: 'kp-card-head' }, h('h2', { className: 'kp-card-title' }, '已掌握概率'),
+            detail.masterySource === 'rule'
+              ? h('span', { className: 'kp-help-wrap' },
+                h('span', { className: 'kp-badge kp-badge-gray kp-badge-help' }, '规则兜底', h('span', { className: 'kp-help-dot', tabIndex: 0, role: 'img', 'aria-label': '查看规则兜底说明' }, '?')),
+                h('span', { className: 'kp-help-tip', role: 'tooltip' },
+                  h('strong', null, '“规则兜底”是什么意思？'),
+                  h('span', null, '没有 AI 评分时，系统根据最近几次做对、做错的情况，帮你估一个“掌握程度”分数（仅供参考，不是考试分数）。'),
+                  h('span', null, '· 做错会拉低分数，越近的练习影响越大；'),
+                  h('span', null, '· 连续做对分数会慢慢升高，做对一次不会直接给满分；'),
+                  h('span', null, '· 达到 50% 就记为“已掌握”，低于 50% 继续留在“复习中”；'),
+                  h('span', null, '· 分数最低显示 5%，最高 96%。')))
+              : h('span', { className: `kp-badge ${detail.masterySource === 'ai' ? 'kp-badge-blue' : 'kp-badge-amber'}` }, detail.masterySource === 'ai' ? 'AI 评估' : '待评估')),
+          h('div', { className: 'kp-mastery-headline' },
+            h('div', { className: 'kp-mastery-number' }, detail.masteryProb === null ? '--' : Math.round(detail.masteryProb), h('span', null, '%')),
+            h(StatusBadge, { state, size: 'lg' })),
+          h('div', { className: 'kp-progress' }, h('div', { className: cx('kp-progress-fill', `kp-progress-${state}`), style: { width: `${Math.max(0, Math.min(100, detail.masteryProb || 0))}%` } })),
+          h('p', { className: 'kp-mastery-note' }, masteryNote),
+          h('div', { className: 'kp-mastery-meta' }, h('span', null, reviewRoundText(detail)), h('span', null, dueText(detail))),
+          h('div', { className: 'kp-manual-record' },
+            h('div', { className: 'kp-manual-record-label' }, '又重新做了一遍？'),
+            h('div', { className: 'kp-row kp-row-wrap' },
+              h('button', { type: 'button', className: 'kp-btn kp-btn-primary kp-btn-sm', disabled: busy, onClick: () => void recordManual('correct') }, '记一次做对'),
+              h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: busy, onClick: () => void recordManual('wrong') }, '记一次做错')))),
+        h('div', { className: 'kp-card kp-wrong-card' },
+          h('div', { className: 'kp-card-head' }, h('h2', { className: 'kp-card-title' }, '错误解答与错因'),
+            mistakeTypesOf(detail).map((type) => h('span', { key: type, className: 'kp-badge kp-badge-amber' }, MISTAKE_LABELS[type] || type))),
+          h('div', { className: 'kp-wrong-answer-box' }, detail.wrongAnswer ? h(RichText, { text: detail.wrongAnswer }) : '还没有记录当时的错误作答。'),
+          wrongAnswerHistory.length > 0 ? h('div', { className: 'kp-wrong-history' },
+            h('div', { className: 'kp-mini-label' }, `历史错误作答（${wrongAnswerHistory.length}）`),
+            wrongAnswerHistory.map((entry) => h('div', { key: entry.id, className: 'kp-wrong-history-row' },
+              h('span', { className: 'kp-wrong-history-date' }, formatDate(entry.ts, true)),
+              h('div', { className: 'kp-wrong-history-text' }, h(RichText, { text: entry.text }))))) : null,
+          h('div', { className: 'kp-row kp-row-wrap kp-mt' },
+            h('button', { type: 'button', className: 'kp-btn kp-btn-primary kp-btn-sm', onClick: () => ctx.openTutor(detail) }, h(Icon, { name: 'bulb', size: 15 }), '开始启发辅导'),
+            h('button', { type: 'button', className: 'kp-btn kp-btn-sm', onClick: () => ctx.openVariant(detail) }, '举一反三'))),
+        h('div', { className: 'kp-card kp-detail-card kp-timeline-card' },
           h('div', { className: 'kp-card-head' },
             h('h2', { className: 'kp-card-title' }, `练习与变式历史（${practices.length}）`),
             h('button', { type: 'button', className: 'kp-linkbtn', onClick: () => setTimelineOpen(!timelineOpen) }, timelineOpen ? '收起' : '展开')),
@@ -2105,39 +2502,9 @@ function DetailView({ ctx, mistakeId, backTarget }) {
                     practice.gradingSource ? h('span', { className: 'kp-badge kp-badge-gray' }, GRADING_LABELS[practice.gradingSource]) : null),
                   h('span', { className: 'kp-timeline-date' }, formatDate(practice.ts, true))),
                 practice.variantStem ? h('div', { className: 'kp-timeline-variant' }, h('span', { className: 'kp-mini-label' }, '变式题'), h('div', null, h(RichText, { text: practice.variantStem }))) : null,
+                practice.wrongAnswer ? h('div', { className: 'kp-timeline-variant' }, h('span', { className: 'kp-mini-label' }, '本次错误作答'), h('div', null, h(RichText, { text: practice.wrongAnswer }))) : null,
                 practice.note ? h('div', { className: 'kp-timeline-note' }, practice.note) : null,
-                practice.examId ? h('button', { type: 'button', className: 'kp-linkbtn', onClick: () => ctx.openExam(practice.examId) }, '查看来源试卷 →') : null))))))),
-      h('div', { className: 'kp-detail-side' },
-        h('div', { className: 'kp-card kp-mastery-card' },
-          h('div', { className: 'kp-card-head' }, h('h2', { className: 'kp-card-title' }, '已掌握概率'), h('span', { className: `kp-badge ${detail.masterySource === 'ai' ? 'kp-badge-blue' : detail.masterySource === 'rule' ? 'kp-badge-gray' : 'kp-badge-amber'}` }, detail.masterySource === 'ai' ? 'AI 评估' : detail.masterySource === 'rule' ? '规则兜底' : '待评估')),
-          h('div', { className: 'kp-mastery-number' }, detail.masteryProb === null ? '--' : Math.round(detail.masteryProb), h('span', null, '%')),
-          h('div', { className: 'kp-progress' }, h('div', { className: cx('kp-progress-fill', `kp-progress-${state}`), style: { width: `${Math.max(0, Math.min(100, detail.masteryProb || 0))}%` } })),
-          h('p', { className: 'kp-mastery-note' }, masteryNote),
-          h('div', { className: 'kp-rule-note' }, `掌握度达到 ${detail.masteryThreshold || 50}% 及以上视为已掌握；低于掌握线时继续留在复习中。`),
-          h('div', { className: 'kp-mastery-meta' }, h('span', null, reviewRoundText(detail)), h('span', null, dueText(detail)))),
-        h('div', { className: 'kp-card kp-prereq-card' },
-          h('div', { className: 'kp-card-head' }, h('h2', { className: 'kp-card-title' }, '先修知识链'), chain.length > 0 ? h('button', { type: 'button', className: 'kp-linkbtn', onClick: () => setPrereqOpen(!prereqOpen) }, prereqOpen ? '收起' : '展开') : null),
-          chain.length === 0 ? h('p', { className: 'kp-hint' }, '这道题暂未关联先修知识点。可以在知识点处补充，或在对话里用课标图谱查找。') : h('div', { className: 'kp-prereq-chain' },
-            chain.map((node, index) => h('div', { key: node.id, className: 'kp-prereq-node' },
-              h('span', { className: 'kp-prereq-index' }, String(index + 1)),
-              h('button', { type: 'button', className: 'kp-prereq-label', onClick: () => setPrereqOpen(!prereqOpen) }, node.label),
-              index < chain.length - 1 ? h(Icon, { name: 'arrowRight', size: 14 }) : null))),
-          prereqOpen && chain.length > 0 ? h('div', { className: 'kp-prereq-popover' },
-            h('strong', null, '先修知识小卡'),
-            h('p', null, '先补稳前置概念，再回来做当前题会更轻松。完整讲解可由课标知识图谱提供。'),
-            h('button', { type: 'button', className: 'kp-btn kp-btn-sm kp-btn-soft', onClick: openPrereqConversation }, '在对话中查看先修链 →')) : null,
-          chain.length > 0 ? h('button', { type: 'button', className: 'kp-btn kp-btn-sm kp-btn-ghost', onClick: openPrereqConversation }, '展开完整先修讲解') : null),
-        h('div', { className: 'kp-card kp-answer-card' },
-          h('div', { className: 'kp-card-head' }, h('h2', { className: 'kp-card-title' }, '参考答案'), h('span', { className: 'kp-badge kp-badge-gray' }, detail.gradingSource ? GRADING_LABELS[detail.gradingSource] : '未标注')),
-          h('div', { className: 'kp-answer-content' },
-            h('div', { className: 'kp-answer-block' }, h('div', { className: 'kp-mini-label' }, '答案'), h('div', { className: 'kp-answer-text' }, detail.answer ? h(RichText, { text: detail.answer }) : '还没有录入参考答案。')))),
-        h('div', { className: 'kp-card kp-wrong-card' },
-          h('div', { className: 'kp-card-head' }, h('h2', { className: 'kp-card-title' }, '错误解答与错因'),
-            mistakeTypesOf(detail).map((type) => h('span', { key: type, className: 'kp-badge kp-badge-amber' }, MISTAKE_LABELS[type] || type))),
-          h('div', { className: 'kp-wrong-answer-box' }, detail.wrongAnswer ? h(RichText, { text: detail.wrongAnswer }) : '还没有记录当时的错误作答。'),
-          h('div', { className: 'kp-row kp-row-wrap kp-mt' },
-            h('button', { type: 'button', className: 'kp-btn kp-btn-primary kp-btn-sm', onClick: () => ctx.openTutor(detail) }, h(Icon, { name: 'bulb', size: 15 }), '开始启发辅导'),
-            h('button', { type: 'button', className: 'kp-btn kp-btn-sm', onClick: () => ctx.openVariant(detail) }, '举一反三'))))))
+                practice.examId ? h('button', { type: 'button', className: 'kp-linkbtn', onClick: () => ctx.openExam(practice.examId) }, '查看来源试卷 →') : null))))))))
 }
 
 /* -------------------------------- Tutor modal ------------------------------ */
@@ -2185,9 +2552,9 @@ function TutorModal({ ctx, item, onClose }) {
   }
 
   const openPrereqConversation = () => {
-    const prompt = `请用 curriculum 工具帮我查看这道题的先修知识链，并用孩子能听懂的话讲清前置概念：\n${item.stem}\n${(item.prerequisiteIds || []).join('、') || (item.canonicalTopicIds || []).join('、') || ''}`
+    const prompt = `请用 curriculum 工具帮我查看这道题的先修知识点，并用孩子能听懂的话讲清前置概念：\n${item.stem}\n${(item.prerequisiteIds || []).join('、') || (item.canonicalTopicIds || []).join('、') || ''}`
     if (ctx.openConversation) ctx.openConversation(prompt)
-    else copyText(prompt, () => ctx.showToast('已复制先修知识链引导语。'))
+    else copyText(prompt, () => ctx.showToast('已复制先修知识点引导语。'))
   }
 
   const phase = context ? context.tutorPhase : 'hint_1'
@@ -2227,8 +2594,8 @@ function TutorModal({ ctx, item, onClose }) {
         h('div', { className: 'kp-chat-text' }, '解析已经展开。看懂后，可以试着一道同类变式题，看看是不是真的会了。')) : null),
     prereqOpen ? h('div', { className: 'kp-tutor-prereq' },
       h('strong', null, '先修知识提示'),
-      h('p', null, '先确认前置概念是否稳固，再回来做这道题。完整先修链可由课标知识图谱提供。'),
-      h('button', { type: 'button', className: 'kp-btn kp-btn-sm kp-btn-soft', onClick: openPrereqConversation }, '在对话中查看先修链 →')) : null,
+      h('p', null, '先确认前置概念是否稳固，再回来做这道题。先修知识点可由课标知识图谱补充。'),
+      h('button', { type: 'button', className: 'kp-btn kp-btn-sm kp-btn-soft', onClick: openPrereqConversation }, '在对话中查看先修知识点 →')) : null,
     h('div', { className: 'kp-tutor-chips' },
       h('button', { type: 'button', className: 'kp-chip', disabled: busy || phase === 'done', onClick: () => void advance('incorrect') }, '还是没懂，再给提示'),
       h('button', { type: 'button', className: 'kp-chip', onClick: askPrereq }, '看看前置知识点'),
@@ -2253,10 +2620,12 @@ function VariantModal({ ctx, item, onClose }) {
   const [variantSolution, setVariantSolution] = useState(savedDraft && savedDraft.variantSolution ? savedDraft.variantSolution : (item.cachedVariant && item.cachedVariant.solution ? item.cachedVariant.solution : ''))
   const [myAnswer, setMyAnswer] = useState('')
   const [result, setResult] = useState('')
-  const [gradingSource, setGradingSource] = useState('deterministic')
+  const [gradingSource, setGradingSource] = useState('')
   const [busy, setBusy] = useState(false)
   const [localError, setLocalError] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [gradeReason, setGradeReason] = useState('')
+  const [judging, setJudging] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -2288,32 +2657,48 @@ function VariantModal({ ctx, item, onClose }) {
     else copyText(prompt, () => ctx.showToast('已复制变式题生成引导语。'))
   }
 
-  const strictJudge = () => {
-    if (!variantAnswer.trim()) { setLocalError(new Error('还没有填写变式题的参考答案，无法严格比对。可以先把答案补上，或使用 AI 语义评估。')); return }
+  const resetJudgement = () => { setResult(''); setGradingSource(''); setGradeReason('') }
+
+  const aiJudge = async () => {
+    if (judging || busy) return
+    if (!variantStem.trim()) { setLocalError(new Error('请先填入或生成变式题。')); return }
     if (!myAnswer.trim()) { setLocalError(new Error('请先写下你的答案。')); return }
     setLocalError(null)
-    const correct = normalizeAnswerForCompare(myAnswer) === normalizeAnswerForCompare(variantAnswer)
-    setResult(correct ? 'correct' : 'wrong')
-    setGradingSource('deterministic')
-    ctx.showToast(correct ? '严格比对：答案一致，记为做对。' : '严格比对：答案不一致，记为做错。')
+    setJudging(true)
+    resetJudgement()
+    try {
+      const graded = await api('POST', '/grade-answer', {
+        stem: variantStem.trim(),
+        studentAnswer: myAnswer.trim(),
+        referenceAnswer: variantAnswer.trim() || undefined,
+      })
+      const verdict = graded && graded.verdict
+      setResult(verdict === 'correct' ? 'correct' : 'wrong')
+      setGradingSource('llm_inferred')
+      setGradeReason(graded && graded.reason ? String(graded.reason) : '')
+      ctx.showToast(verdict === 'correct' ? 'AI 判定：答案正确，记为做对。' : verdict === 'partial' ? 'AI 判定：部分正确，按做错记录。' : 'AI 判定：答案有误，记为做错。')
+    } catch (error) { setLocalError(error) } finally { setJudging(false) }
   }
 
-  const markByAi = (value) => {
+  const markByParent = (value) => {
     setResult(value)
-    setGradingSource('llm_inferred')
+    setGradingSource('manual')
+    setGradeReason('')
     setLocalError(null)
-    ctx.showToast('已标记为 AI 语义评估，请家长留意复核。')
+    ctx.showToast('已由家长人工判定，请留意复核。')
   }
 
   const save = async () => {
     if (!variantStem.trim()) { setLocalError(new Error('请先填入或生成变式题。')); return }
-    if (!result) { setLocalError(new Error('请先完成判题，再保存这次变式练习。')); return }
+    if (!result) { setLocalError(new Error('请先完成判定，再保存这次变式练习。')); return }
     setBusy(true)
     setLocalError(null)
     try {
       await api('POST', `/mistakes/${encodeURIComponent(item.id)}/practices`, {
         source: 'variant', result, variantStem: variantStem.trim(), variantAnswer: variantAnswer.trim() || null,
-        variantSolution: variantSolution.trim() || null, gradingSource, note: '举一反三变式练习',
+        variantSolution: variantSolution.trim() || null,
+        gradingSource: gradingSource === 'llm_inferred' ? 'llm_inferred' : null,
+        note: gradingSource === 'llm_inferred' ? '举一反三变式练习（AI 判定）' : '举一反三变式练习（家长判定）',
       })
       writeVariantDraft(item.id, null)
       ctx.showToast('变式练习已保存，掌握度与复习计划已更新。')
@@ -2337,26 +2722,28 @@ function VariantModal({ ctx, item, onClose }) {
     h('div', { className: 'kp-variant-ai' },
       h('div', null, h('strong', null, '让 AI 出 1 道同知识点变式题'), h('p', null, '支持选择难度；生成结果可以粘贴到下方，确认后再练习。')),
       h('div', { className: 'kp-row kp-row-wrap' },
-        h('select', { className: 'kp-input kp-select', value: String(difficulty), onChange: (e) => setDifficulty(Number(e.target.value)) }, [1, 2, 3, 4, 5].map((n) => h('option', { key: n, value: String(n) }, `${n} 星难度`))),
+        h(Select, { className: 'kp-dd-sm', value: String(difficulty), ariaLabel: '变式题难度', onChange: (value) => setDifficulty(Number(value)), options: [1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: `${n} 星难度` })) }),
         h('button', { type: 'button', className: 'kp-btn kp-btn-primary kp-btn-sm', onClick: askAiVariant }, h(Icon, { name: 'sparkles', size: 14 }), '在对话中生成变式题'))),
     h('div', { className: 'kp-form-grid' },
-      h('label', { className: 'kp-field kp-field-full' }, h('span', { className: 'kp-label' }, '变式题题干'), h('textarea', { className: 'kp-input kp-textarea', rows: 3, value: variantStem, onChange: (e) => { setVariantStem(e.target.value); setResult('') }, placeholder: '把 AI 生成的变式题粘贴到这里，或自己输入…' })),
-      h('label', { className: 'kp-field' }, h('span', { className: 'kp-label' }, '变式题参考答案'), h('input', { className: 'kp-input', value: variantAnswer, onChange: (e) => { setVariantAnswer(e.target.value); setResult('') }, placeholder: '用于严格比对' })),
+      h('label', { className: 'kp-field kp-field-full' }, h('span', { className: 'kp-label' }, '变式题题干'), h('textarea', { className: 'kp-input kp-textarea', rows: 3, value: variantStem, onChange: (e) => { setVariantStem(e.target.value); resetJudgement() }, placeholder: '把 AI 生成的变式题粘贴到这里，或自己输入…' })),
+      h('label', { className: 'kp-field' }, h('span', { className: 'kp-label' }, '变式题参考答案（选填）'), h('input', { className: 'kp-input', value: variantAnswer, onChange: (e) => { setVariantAnswer(e.target.value); resetJudgement() }, placeholder: '只交给 AI 作辅助参考' })),
       h('label', { className: 'kp-field' }, h('span', { className: 'kp-label' }, '解析（可选）'), h('input', { className: 'kp-input', value: variantSolution, onChange: (e) => setVariantSolution(e.target.value), placeholder: '保存后可在解锁时查看' }))),
     variantStem.trim() ? h('div', { className: 'kp-variant-practice' },
       h('div', { className: 'kp-card-head' }, h('h3', { className: 'kp-card-title' }, '独立做一遍'), result ? h('span', { className: `kp-badge ${result === 'correct' ? 'kp-badge-green' : 'kp-badge-red'}` }, RESULT_LABELS[result]) : null),
       h('div', { className: 'kp-variant-stem-box' }, h(RichText, { text: variantStem })),
       h('div', { className: 'kp-tutor-input-row' },
-        h('input', { className: 'kp-input', value: myAnswer, onChange: (e) => { setMyAnswer(e.target.value); setResult('') }, placeholder: '写下你的答案…', onKeyDown: (e) => { if (e.key === 'Enter') strictJudge() } }),
-        h('button', { type: 'button', className: 'kp-btn kp-btn-primary', disabled: busy, onClick: strictJudge }, '严格比对判题')),
+        h('input', { className: 'kp-input', value: myAnswer, onChange: (e) => { setMyAnswer(e.target.value); resetJudgement() }, placeholder: '写下你的答案…', onKeyDown: (e) => { if (e.key === 'Enter') void aiJudge() } }),
+        h('button', { type: 'button', className: 'kp-btn kp-btn-primary', disabled: busy || judging, onClick: () => void aiJudge() }, judging ? 'AI 判定中…' : 'AI 判定')),
       h('div', { className: 'kp-row kp-row-wrap kp-variant-ai-actions' },
-        h('span', { className: 'kp-hint' }, '无法严格比对时：'),
-        h('button', { type: 'button', className: 'kp-btn kp-btn-sm', onClick: () => markByAi('correct') }, 'AI 语义评估：做对'),
-        h('button', { type: 'button', className: 'kp-btn kp-btn-sm', onClick: () => markByAi('wrong') }, 'AI 语义评估：做错')),
-      result ? h('div', { className: 'kp-variant-result-line' }, h('span', { className: `kp-badge ${gradingSource === 'deterministic' ? 'kp-badge-blue' : 'kp-badge-amber'}` }, GRADING_LABELS[gradingSource]), gradingSource === 'llm_inferred' ? 'AI 语义评估需家长留意复核。' : '标准答案直比，判题结果透明可核对。') : null) : null,
+        h('span', { className: 'kp-hint' }, 'AI 不可用时，可由家长人工判定：'),
+        h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: judging, onClick: () => markByParent('correct') }, '家长判定：做对'),
+        h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: judging, onClick: () => markByParent('wrong') }, '家长判定：做错')),
+      result ? h('div', { className: 'kp-variant-result-line' },
+        h('span', { className: `kp-badge ${gradingSource === 'llm_inferred' ? 'kp-badge-blue' : 'kp-badge-amber'}` }, gradingSource === 'llm_inferred' ? 'AI 判定' : '家长判定'),
+        h('span', null, gradeReason ? `理由：${gradeReason}` : (gradingSource === 'llm_inferred' ? 'AI 结合题目判断，参考答案仅作辅助参考。' : '由家长人工判定，请留意复核。'))) : null) : null,
     h('div', { className: 'kp-modal-actions-right' },
       h('button', { type: 'button', className: 'kp-btn', disabled: busy, onClick: onClose }, '稍后再练'),
-      h('button', { type: 'button', className: 'kp-btn kp-btn-primary', disabled: busy || !result, onClick: () => void save() }, busy ? '保存中…' : '保存这次变式练习'))))
+      h('button', { type: 'button', className: 'kp-btn kp-btn-primary', disabled: busy || judging || !result, onClick: () => void save() }, busy ? '保存中…' : '保存这次变式练习'))))
 }
 
 /* --------------------------------- Review view ----------------------------- */
@@ -2470,7 +2857,7 @@ function TagsView({ ctx }) {
   const toggle = (key) => setExpanded(Object.assign({}, expanded, { [key]: !isOpen(key) }))
   const openTagConversation = (tag) => {
     const info = tagInfo[tag]
-    const prompt = `请用 curriculum 工具查看知识点“${tag}”及其先修知识链，优先参考这些规范 ID：${info ? Array.from(info.canonicalIds).join('、') : ''}。请用适合孩子的语言说明先补哪一节。`
+    const prompt = `请用 curriculum 工具查看知识点“${tag}”及其先修知识点，优先参考这些规范 ID：${info ? Array.from(info.canonicalIds).join('、') : ''}。请用适合孩子的语言说明先补哪一节。`
     if (ctx.openConversation) ctx.openConversation(prompt)
     else copyText(prompt, () => ctx.showToast('已复制知识点引导语。'))
   }
@@ -2479,8 +2866,8 @@ function TagsView({ ctx }) {
     h('div', { className: 'kp-page-head' },
       h('div', null,
         h('div', { className: 'kp-eyebrow' }, h(Icon, { name: 'layers', size: 15 }), '知识点'),
-        h('h1', { className: 'kp-page-title' }, '顺着知识链，找到卡住的那一节'),
-        h('p', { className: 'kp-page-sub' }, '按学科、年级、章节、主题逐层展开；点击知识点可以查看先修链并筛出相关错题。'))),
+        h('h1', { className: 'kp-page-title' }, '顺着知识点，找到卡住的那一节'),
+        h('p', { className: 'kp-page-sub' }, '按学科、年级、章节、主题逐层展开；点击知识点可以查看先修知识点并筛出相关错题。'))),
     h('div', { className: 'kp-tabs-row' }, h(Segmented, { options: [{ value: 'standard', label: '标准课标库' }, { value: 'custom', label: '自定义标签' }, { value: 'usage', label: '使用统计' }], value: tab, onChange: setTab })),
     localError ? h('div', { className: 'kp-inline-error' }, h(Icon, { name: 'alert', size: 16 }), humanError(localError)) : null,
     loading ? h('div', { className: 'kp-loading' }, '正在整理知识点…') : items.length === 0 ? h(EmptyState, { title: '还没有知识点记录', text: '录入错题时添加知识点标签，这里就会自动长成知识树。', actionLabel: '去录入第一道错题', onAction: () => ctx.navigate('intake'), icon: 'layers' }) : tab === 'standard' ? h('div', { className: 'kp-tags-layout' },
@@ -2516,7 +2903,7 @@ function TagsView({ ctx }) {
           selected.prerequisites.size > 0 ? h('div', { className: 'kp-prereq-chain' }, Array.from(selected.prerequisites).map((id, index) => h('div', { key: id, className: 'kp-prereq-node' }, h('span', { className: 'kp-prereq-index' }, String(index + 1)), h('span', { className: 'kp-prereq-label' }, `先修知识点 ${index + 1}`)))) : h('p', { className: 'kp-hint' }, '暂未关联先修知识点，可在对话中用课标图谱继续查找。'),
           h('div', { className: 'kp-row kp-row-wrap kp-mt' },
             h('button', { type: 'button', className: 'kp-btn kp-btn-primary kp-btn-sm', onClick: () => ctx.goNotebookWith({ tag: selectedTag }) }, '查看相关错题 →'),
-            h('button', { type: 'button', className: 'kp-btn kp-btn-sm kp-btn-soft', onClick: () => openTagConversation(selectedTag) }, '在对话中查看先修链'))) : h('div', { className: 'kp-soft-empty' }, h(Icon, { name: 'layers', size: 28 }), h('p', null, '点击左侧任意知识点胶囊，这里会展示先修知识链和关联错题。')))) : tab === 'custom' ? h('div', { className: 'kp-card' },
+            h('button', { type: 'button', className: 'kp-btn kp-btn-sm kp-btn-soft', onClick: () => openTagConversation(selectedTag) }, '在对话中查看先修知识点'))) : h('div', { className: 'kp-soft-empty' }, h(Icon, { name: 'layers', size: 28 }), h('p', null, '点击左侧任意知识点胶囊，这里会展示先修知识点和关联错题。')))) : tab === 'custom' ? h('div', { className: 'kp-card' },
       h('div', { className: 'kp-card-head' }, h('div', null, h('h2', { className: 'kp-card-title' }, '自定义标签'), h('p', { className: 'kp-card-sub' }, '在错题详情页的知识点处按回车即可添加自定义标签。'))),
       h('div', { className: 'kp-custom-tags' }, allTags.map((tag) => h('button', { key: tag, type: 'button', className: 'kp-custom-tag', onClick: () => { setSelectedTag(tag); setTab('standard') } }, h('span', null, tag), h('strong', null, String(tagInfo[tag].count)), h('span', { className: 'kp-hint' }, `掌握 ${Math.round((tagInfo[tag].mastered / tagInfo[tag].count) * 100)}%`))))) : h('div', { className: 'kp-card' },
       h('div', { className: 'kp-card-head' }, h('h2', { className: 'kp-card-title' }, '知识点使用统计')),
@@ -2609,8 +2996,8 @@ function StatsView({ ctx }) {
         h('h1', { className: 'kp-page-title' }, '看见进步，不制造焦虑'),
         h('p', { className: 'kp-page-sub' }, '错题统计看存量，练习统计看动作。这里没有排名，也没有永久标签。')),
       h('div', { className: 'kp-head-actions' },
-        h('select', { className: 'kp-input kp-select', value: range, onChange: (e) => setRange(e.target.value), 'aria-label': '时间范围' }, Object.keys(RANGE_LABELS).map((key) => h('option', { key, value: key }, RANGE_LABELS[key]))),
-        h('select', { className: 'kp-input kp-select', value: subject, onChange: (e) => setSubject(e.target.value), 'aria-label': '学科' }, h('option', { value: 'all' }, '全部学科'), subjectOptions.map((key) => h('option', { key, value: key }, subjectLabel(key)))))),
+        h(Select, { value: range, ariaLabel: '时间范围', onChange: setRange, options: Object.keys(RANGE_LABELS).map((key) => ({ value: key, label: RANGE_LABELS[key] })) }),
+        h(Select, { value: subject, ariaLabel: '学科', onChange: setSubject, options: [{ value: 'all', label: '全部学科' }].concat(subjectOptions.map((key) => ({ value: key, label: subjectLabel(key) }))) }))),
     h('div', { className: 'kp-tabs-row' }, h(Segmented, { options: [{ value: 'error', label: '错题统计' }, { value: 'practice', label: '练习统计' }], value: tab, onChange: setTab })),
     localError ? h('div', { className: 'kp-inline-error' }, h(Icon, { name: 'alert', size: 16 }), humanError(localError)) : null,
     loading ? h('div', { className: 'kp-loading' }, '正在汇总学习数据…') : tab === 'error' && errorStats && errorStats.totalMistakes === 0 ? h(EmptyState, { title: '还没有错题统计', text: '录入第一道错题并完成一次练习后，这里会出现趋势和薄弱知识点。', actionLabel: '去录入第一道错题', onAction: () => ctx.navigate('intake'), icon: 'chart' }) : tab === 'practice' && practiceStats && practiceStats.totalPractices === 0 ? h(EmptyState, { title: '还没有练习记录', text: '完成一次启发辅导、变式或试卷回填，学习日历就会亮起来。', actionLabel: '去今日复习', onAction: () => ctx.navigate('review'), icon: 'chart' }) : tab === 'error' ? (errorStats ? h(React.Fragment, null,
@@ -2806,7 +3193,7 @@ function ExamsView({ ctx, examId, setExamId }) {
           h('div', { className: 'kp-card-head' }, h('h2', { className: 'kp-card-title' }, 'A4 打印设置'), h('span', { className: 'kp-hint' }, '默认不包含答案页，避免偷看')),
           h('div', { className: 'kp-print-controls' },
             h('label', { className: 'kp-check kp-check-lg' }, h('input', { type: 'checkbox', checked: answers, onChange: (e) => setAnswers(e.target.checked) }), '包含答案页'),
-            h('label', { className: 'kp-field kp-field-inline' }, h('span', { className: 'kp-label' }, '留白模式'), h('select', { className: 'kp-input kp-select', value: blank, onChange: (e) => setBlank(e.target.value) }, Object.keys(BLANK_LABELS).map((key) => h('option', { key, value: key }, BLANK_LABELS[key])))))),
+            h('label', { className: 'kp-field kp-field-inline' }, h('span', { className: 'kp-label' }, '留白模式'), h(Select, { value: blank, ariaLabel: '留白模式', onChange: setBlank, options: Object.keys(BLANK_LABELS).map((key) => ({ value: key, label: BLANK_LABELS[key] })) })))),
         h('div', { className: 'kp-card kp-preview-card' },
           h('div', { className: 'kp-card-head' }, h('h2', { className: 'kp-card-title' }, 'A4 预览'), h('span', { className: 'kp-hint' }, '打印 / 另存 PDF 会使用这份排版')),
           h('iframe', { className: 'kp-print-frame', title: 'A4 打印预览', src: examPrintUrl(exam.id, answers, blank) })),
@@ -2929,14 +3316,14 @@ function SettingsModal({ ctx, prefs, onClose, onSaved }) {
     h('div', { className: 'kp-notebook-list' }, notebooks.map((notebook) => h('span', { key: notebook.id, className: 'kp-notebook-chip' }, h(Icon, { name: 'book', size: 13 }), `${notebook.name} · ${notebook.stage}`))),
     h('div', { className: 'kp-row kp-row-wrap' },
       h('input', { className: 'kp-input', style: { maxWidth: '180px' }, value: newNotebookName, onChange: (e) => setNewNotebookName(e.target.value), placeholder: '新错题本名称，如英语' }),
-      h('select', { className: 'kp-input kp-select', value: newNotebookSubject, onChange: (e) => setNewNotebookSubject(e.target.value) }, Object.keys(SUBJECT_LABELS).filter((key) => key !== 'mathematics').map((key) => h('option', { key, value: key }, SUBJECT_LABELS[key]))),
+      h(Select, { value: newNotebookSubject, ariaLabel: '错题本学科', onChange: setNewNotebookSubject, options: Object.keys(SUBJECT_LABELS).filter((key) => key !== 'mathematics').map((key) => ({ value: key, label: SUBJECT_LABELS[key] })) }),
       h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: notebookBusy, onClick: () => void createNotebook() }, h(Icon, { name: 'plus', size: 14 }), notebookBusy ? '创建中…' : '新建错题本'))),
   h('div', { className: 'kp-settings-section' },
     h('h3', { className: 'kp-settings-title' }, '判重与掌握'),
     h('div', { className: 'kp-settings-grid' },
       h('label', { className: 'kp-field' }, h('span', { className: 'kp-label' }, `题目判重相似度阈值：${Math.round(draft.dedupThreshold * 100)}%`), h('input', { type: 'range', min: '50', max: '100', step: '1', value: String(Math.round(draft.dedupThreshold * 100)), onChange: (e) => set({ dedupThreshold: Number(e.target.value) / 100 }), className: 'kp-range' })),
       h('label', { className: 'kp-field' }, h('span', { className: 'kp-label' }, `掌握判定阈值：${draft.masteryThreshold}%`), h('input', { type: 'range', min: '30', max: '95', step: '1', value: String(draft.masteryThreshold), onChange: (e) => set({ masteryThreshold: Number(e.target.value) }), className: 'kp-range' })),
-      h('label', { className: 'kp-field kp-field-full' }, h('span', { className: 'kp-label' }, '卷别标签（逗号分隔）'), h('input', { className: 'kp-input', value: (draft.paperTierLabels || []).join('，'), onChange: (e) => set({ paperTierLabels: splitComma(e.target.value) }), placeholder: 'A卷，B卷，其他' })))),
+      h('label', { className: 'kp-field kp-field-full' }, h('span', { className: 'kp-label' }, '难度分组标签（逗号分隔）'), h('input', { className: 'kp-input', value: (draft.paperTierLabels || []).join('，'), onChange: (e) => set({ paperTierLabels: splitComma(e.target.value) }), placeholder: '基础，提高，其他' })))),
   h('div', { className: 'kp-settings-section' },
     h('h3', { className: 'kp-settings-title' }, '数据与隐私'),
     h('p', { className: 'kp-privacy-text' }, '本地保存题目与学习记录；调用外部 OCR / 大模型时，对应题目图片或文字会发送至已配置的服务端点。上传前请裁剪姓名与学校信息。密钥只通过凭据存储提供，不会出现在本页面或备份里。'),
@@ -3095,7 +3482,8 @@ const STYLES = `
 }
 .kp-root *, .kp-root *::before, .kp-root *::after { box-sizing: border-box; }
 .kp-root button, .kp-root input, .kp-root select, .kp-root textarea { font-family: inherit; }
-.kp-root button { color: inherit; }
+:where(.kp-root button) { color: inherit; }
+.kp-root button:focus-visible, .kp-root a:focus-visible, .kp-root [tabindex]:focus-visible { outline: 2px solid #93A7F5; outline-offset: 2px; }
 .kp-topbar { flex: none; min-height: 64px; display: flex; align-items: center; gap: 22px; padding: 0 24px; background: var(--kp-card); border-bottom: 1px solid var(--kp-border); z-index: 5; }
 .kp-brand { display: flex; align-items: center; gap: 10px; flex: none; }
 .kp-logo { width: 38px; height: 38px; display: grid; place-items: center; flex: none; }
@@ -3147,7 +3535,8 @@ const STYLES = `
 .kp-btn:active:not(:disabled) { transform: translateY(1px); }
 .kp-btn:disabled, .kp-btn-disabled { opacity: .55; cursor: not-allowed; pointer-events: none; }
 .kp-btn-primary { background: var(--kp-primary); border-color: var(--kp-primary); color: #fff; box-shadow: 0 5px 14px rgba(59, 91, 219, .2); }
-.kp-btn-primary:hover:not(:disabled) { background: var(--kp-primary-hover); border-color: var(--kp-primary-hover); }
+.kp-btn-primary:hover:not(:disabled) { background: var(--kp-primary-hover); border-color: var(--kp-primary-hover); color: #fff; }
+.kp-btn-primary:active:not(:disabled) { background: #2740A8; border-color: #2740A8; color: #fff; }
 .kp-btn-soft { background: var(--kp-primary-soft); border-color: #D8E0FF; color: var(--kp-primary); }
 .kp-btn-soft:hover:not(:disabled) { background: #E3E9FF; }
 .kp-btn-ghost { border-color: transparent; background: transparent; color: #475569; padding-left: 8px; padding-right: 8px; }
@@ -3172,6 +3561,17 @@ const STYLES = `
 .kp-badge-blue { background: #EFF6FF; color: #1D4ED8; }
 .kp-badge-red { background: var(--kp-red-soft); color: #BE123C; }
 .kp-badge-gray { background: #F1F5F9; color: #475569; }
+.kp-help-wrap { position: relative; display: inline-flex; align-items: center; }
+.kp-badge-help { gap: 4px; padding-right: 5px; }
+.kp-help-dot { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; border-radius: 50%; background: #CBD5E1; color: #334155; font-size: 10px; font-weight: 700; line-height: 1; cursor: help; }
+.kp-help-wrap:hover .kp-help-dot, .kp-help-wrap:focus-within .kp-help-dot { background: #94A3B8; color: #fff; }
+.kp-help-tip { position: absolute; top: calc(100% + 8px); right: 0; width: 270px; max-width: min(270px, 78vw); padding: 10px 12px; border-radius: 10px; background: #1F2937; color: #F8FAFC; font-size: 12px; line-height: 1.65; font-weight: 400; text-align: left; white-space: normal; box-shadow: 0 10px 28px rgba(15, 23, 42, .22); z-index: 30; display: flex; flex-direction: column; gap: 4px; opacity: 0; visibility: hidden; transform: translateY(-3px); transition: opacity .12s ease, transform .12s ease, visibility .12s; pointer-events: none; }
+.kp-help-tip strong { font-size: 12px; color: #fff; }
+.kp-help-tip-left { left: 0; right: auto; width: 300px; max-width: min(300px, 80vw); }
+.kp-help-wrap:hover .kp-help-tip, .kp-help-wrap:focus-within .kp-help-tip { opacity: 1; visibility: visible; transform: translateY(0); }
+.kp-card-title-wrap { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.kp-title-help .kp-help-dot { width: 16px; height: 16px; font-size: 10.5px; background: #E8EDF5; color: #64748B; border: 1px solid #CBD5E1; }
+.kp-title-help:hover .kp-help-dot, .kp-title-help:focus-within .kp-help-dot { background: var(--kp-primary); border-color: var(--kp-primary); color: #fff; }
 .kp-tag-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .kp-tag-row-lg { gap: 8px; margin-bottom: 10px; }
 .kp-tag { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; background: #F1F5F9; color: #475569; font-size: 11.5px; border: 0; white-space: nowrap; }
@@ -3265,7 +3665,7 @@ const STYLES = `
 .kp-dropzone-has-image { padding: 12px; cursor: default; }
 .kp-dropzone-icon { width: 56px; height: 56px; display: grid; place-items: center; border-radius: 16px; background: #EEF2FF; color: var(--kp-primary); margin-bottom: 3px; }
 .kp-dropzone-title { font-size: 14px; font-weight: 700; color: #334155; }
-.kp-dropzone-sub { font-size: 12px; color: var(--kp-muted); max-width: 540px; }
+.kp-dropzone-sub { font-size: 12px; line-height: 1.7; color: var(--kp-muted); max-width: 560px; }
 .kp-dropzone-preview { width: 100%; display: flex; align-items: center; gap: 14px; text-align: left; }
 .kp-dropzone-preview img { width: 130px; height: 96px; object-fit: cover; border-radius: 10px; border: 1px solid var(--kp-border); background: #fff; }
 .kp-dropzone-preview-info { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
@@ -3361,6 +3761,9 @@ const STYLES = `
 .kp-dup-box { background: #fff; border: 1px solid #F1E3BF; border-radius: 9px; padding: 9px; min-width: 0; }
 .kp-dup-box-new { border-color: #D8E0FF; }
 .kp-dup-stem { font-size: 12px; color: #475569; max-height: 74px; overflow: auto; margin-top: 3px; }
+.kp-dup-wrong { margin-top: 7px; padding-top: 6px; border-top: 1px dashed #E7D7A8; }
+.kp-dup-wrong-text { font-size: 12px; color: #9F1239; line-height: 1.55; overflow-wrap: anywhere; }
+.kp-dup-note { font-size: 12px; line-height: 1.6; color: #92400E; }
 .kp-dup-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .kp-low-confidence { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; background: #FFFBEB; border: 1px solid #FDE68A; color: #92400E; border-radius: 9px; padding: 8px 10px; font-size: 12px; }
 .kp-compare-list { display: flex; flex-direction: column; gap: 10px; }
@@ -3372,12 +3775,23 @@ const STYLES = `
 .kp-compare-score { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--kp-muted); }
 .kp-compare-score strong { color: var(--kp-primary); font-size: 14px; }
 /* notebook */
-.kp-toolbar { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
-.kp-searchbox { display: flex; align-items: center; gap: 8px; border: 1px solid #D7DEE9; border-radius: 10px; padding: 0 11px; background: #FBFCFE; color: #94A3B8; }
+.kp-toolbar { padding: 13px 16px 12px; display: flex; flex-direction: column; gap: 11px; }
+.kp-toolbar-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.kp-searchbox { display: flex; align-items: center; gap: 7px; flex: 0 1 300px; width: 300px; max-width: 100%; border: 1px solid #D7DEE9; border-radius: 10px; padding: 0 10px; background: #FBFCFE; color: #94A3B8; }
 .kp-searchbox:focus-within { border-color: #93A7F5; box-shadow: 0 0 0 3px rgba(59, 91, 219, .09); }
-.kp-search-input { flex: 1; border: 0; outline: 0; background: transparent; padding: 9px 0; font-size: 13px; color: var(--kp-ink); min-width: 0; }
+.kp-search-input { flex: 1; border: 0; outline: 0; background: transparent; padding: 8px 0; font-size: 13px; color: var(--kp-ink); min-width: 0; }
+.kp-search-clear { flex: none; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; background: #E8EDF5; color: #64748B; font-size: 12px; line-height: 1; display: grid; place-items: center; cursor: pointer; }
+.kp-search-clear:hover { background: #D7DEE9; color: #334155; }
+.kp-toolbar-count { margin-left: 2px; padding: 4px 10px; border-radius: 999px; background: #F1F5F9; color: #475569; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.kp-toolbar-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-top: 10px; border-top: 1px dashed var(--kp-border); }
+.kp-filter-field { display: inline-flex; align-items: center; gap: 3px; height: 34px; padding: 0 4px 0 10px; border: 1px solid #DCE3EC; border-radius: 9px; background: #fff; }
+.kp-filter-field:focus-within { border-color: #93A7F5; box-shadow: 0 0 0 3px rgba(59, 91, 219, .09); }
+.kp-filter-label { font-size: 11.5px; color: var(--kp-muted); white-space: nowrap; }
+.kp-filter-select { border: 0; outline: 0; background: transparent; height: 100%; padding: 0 4px; font-size: 12.5px; font-weight: 600; color: #334155; cursor: pointer; max-width: 160px; }
 .kp-filter-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.kp-tier-row { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+.kp-tier-row { display: inline-flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-left: 4px; }
+.kp-tier-row .kp-mini-label { margin: 0; }
+.kp-filter-clear { margin-left: auto; }
 .kp-mistake-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: stretch; }
 .kp-mistake-card { position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 10px; min-height: 218px; padding: 15px 15px 13px 18px; background: var(--kp-card); border: 1px solid var(--kp-border); border-radius: 14px; box-shadow: 0 2px 8px rgba(15, 23, 42, .035); cursor: pointer; transition: transform .15s, box-shadow .15s, border-color .15s; }
 .kp-mistake-card:hover { transform: translateY(-2px); box-shadow: 0 10px 26px rgba(15, 23, 42, .09); border-color: #CFD9EA; }
@@ -3401,8 +3815,11 @@ const STYLES = `
 .kp-batch-bar { position: sticky; bottom: 16px; z-index: 10; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 14px; background: #1F2937; color: #fff; border-radius: 14px; box-shadow: 0 14px 32px rgba(15, 23, 42, .25); }
 .kp-batch-count { font-size: 13px; font-weight: 700; white-space: nowrap; }
 .kp-batch-bar .kp-btn { background: rgba(255, 255, 255, .1); border-color: rgba(255, 255, 255, .18); color: #fff; }
+.kp-batch-bar .kp-btn:hover:not(:disabled) { background: rgba(255, 255, 255, .2); border-color: rgba(255, 255, 255, .3); color: #fff; }
 .kp-batch-bar .kp-btn-primary { background: var(--kp-primary); border-color: var(--kp-primary); }
+.kp-batch-bar .kp-btn-primary:hover:not(:disabled) { background: var(--kp-primary-hover); border-color: var(--kp-primary-hover); color: #fff; }
 .kp-batch-bar .kp-btn-danger { background: rgba(225, 29, 72, .25); border-color: rgba(253, 164, 175, .35); color: #FFE4E6; }
+.kp-batch-bar .kp-btn-danger:hover:not(:disabled) { background: rgba(225, 29, 72, .4); border-color: rgba(253, 164, 175, .5); color: #fff; }
 /* detail */
 .kp-detail-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .kp-detail-layout { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(280px, .85fr); gap: 16px; align-items: start; }
@@ -3411,11 +3828,59 @@ const STYLES = `
 .kp-detail-stem { font-size: 16px; line-height: 1.8; color: #1F2937; margin-bottom: 10px; }
 .kp-wrong-answer-line { margin-top: 2px; }
 .kp-wrong-answer-box { margin-top: 5px; padding: 10px 12px; border-radius: 9px; background: var(--kp-red-soft); border: 1px solid #FECDD3; color: #9F1239; font-size: 13px; line-height: 1.65; }
+.kp-wrong-history { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.kp-wrong-history-row { display: flex; gap: 8px; align-items: baseline; padding: 8px 10px; border-radius: 8px; background: #FFF7ED; border: 1px solid #FED7AA; font-size: 13px; line-height: 1.6; }
+.kp-wrong-history-date { flex: none; font-size: 12px; color: #9A3412; white-space: nowrap; }
+.kp-wrong-history-text { min-width: 0; overflow-wrap: anywhere; }
 .kp-original-image { margin: 12px 0; border: 1px solid var(--kp-border); border-radius: 11px; padding: 9px; background: #FAFBFD; }
 .kp-original-image img { display: block; max-width: 100%; max-height: 320px; border-radius: 8px; margin: 0 auto 6px; }
 .kp-info-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
 .kp-info-value { margin-top: 2px; font-size: 13px; font-weight: 600; color: #334155; }
+.kp-info-tags { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--kp-border); display: flex; flex-direction: column; gap: 8px; }
+.kp-tag-add-row-tight { margin-bottom: 0; }
+.kp-tag-hash { background: #EFF6FF; color: #1D4ED8; }
+.kp-tag-topic { gap: 5px; }
+.kp-tag-custom { background: #F5F3FF; color: #5B21B6; }
+.kp-tag-prereq { background: #ECFDF5; color: #047857; }
+.kp-kp-option-body { flex: 1; cursor: pointer; }
+.kp-kp-option-prereq { border-color: #6EE7B7; }
+.kp-kp-option-prereq.kp-kp-option-checked { border-color: var(--kp-primary); background: var(--kp-primary-soft); }
+.kp-kp-prereq-btn { flex: none; align-self: center; border: 1px solid #D7DEE9; background: #fff; color: #475569; border-radius: 999px; padding: 4px 9px; font-size: 11.5px; cursor: pointer; white-space: nowrap; }
+.kp-kp-prereq-btn:hover { border-color: #6EE7B7; color: #047857; }
+.kp-kp-prereq-btn-on { background: #ECFDF5; border-color: #6EE7B7; color: #047857; font-weight: 700; }
+.kp-kp-intro { font-size: 11.5px; line-height: 1.6; color: var(--kp-muted); margin: 2px 0 10px; }
+.kp-prereq-actions { margin-top: 10px; }
+.kp-prereq-node .kp-tag-remove { flex: none; }
+.kp-kp-section { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+.kp-kp-section .kp-mini-label { margin: 0; }
+.kp-kp-section .kp-tag-row-lg { margin-bottom: 0; }
+.kp-kp-picker { margin: 2px 0 12px; padding: 12px; border: 1px solid #DCE3EC; border-radius: 12px; background: #FAFBFD; display: flex; flex-direction: column; gap: 10px; }
+.kp-kp-picker-head { display: flex; flex-direction: column; gap: 2px; }
+.kp-kp-picker-head strong { font-size: 13px; color: #1F2937; }
+.kp-kp-filter-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.kp-kp-filter-row .kp-input:first-child { flex: 1; min-width: 170px; }
+.kp-kp-filter-row .kp-select { flex: none; min-width: 100px; }
+.kp-kp-filter-row .kp-dd { flex: none; min-width: 104px; }
+.kp-kp-filter-row .kp-dd-trigger { padding: 7px 7px 7px 10px; font-size: 12.5px; }
+.kp-kp-results { display: flex; flex-direction: column; gap: 6px; max-height: 300px; overflow-y: auto; padding-right: 2px; }
+.kp-kp-results-meta { font-size: 11.5px; color: var(--kp-muted); line-height: 1.5; }
+.kp-kp-option { display: flex; align-items: flex-start; gap: 9px; padding: 8px 10px; border-radius: 9px; border: 1px solid #E5EAF2; background: #fff; cursor: pointer; }
+.kp-kp-option:hover { border-color: #C7D2FE; }
+.kp-kp-option-checked { border-color: var(--kp-primary); background: var(--kp-primary-soft); }
+.kp-kp-option input { margin-top: 3px; flex: none; }
+.kp-kp-option-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.kp-kp-option-name { font-size: 13px; font-weight: 600; color: #1F2937; overflow-wrap: anywhere; }
+.kp-kp-option-meta { font-size: 11.5px; color: var(--kp-muted); }
+.kp-kp-custom { display: flex; flex-direction: column; gap: 6px; }
+.kp-kp-custom .kp-tag-add-row { margin-bottom: 0; }
+.kp-kp-custom .kp-tag-row-lg { margin-bottom: 0; }
+.kp-kp-picker-actions { margin-top: 2px; align-items: center; }
+.kp-kp-card .kp-trace-details { margin-top: 2px; }
+.kp-timeline-card .kp-soft-empty { margin-top: 2px; }
+.kp-mastery-headline { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 2px 0 10px; }
+.kp-mastery-headline .kp-mastery-number { margin: 0; }
 .kp-mastery-number { display: flex; align-items: baseline; gap: 3px; font-size: 40px; line-height: 1.15; font-weight: 850; color: #1E2A56; margin: 2px 0 10px; }
+.kp-badge-status-lg { padding: 4px 12px; font-size: 13px; font-weight: 700; }
 .kp-mastery-number span { font-size: 18px; color: var(--kp-muted); font-weight: 600; }
 .kp-progress { height: 8px; border-radius: 999px; background: #EDF1F7; overflow: hidden; }
 .kp-progress-sm { height: 5px; }
@@ -3428,6 +3893,33 @@ const STYLES = `
 .kp-mastery-note { margin: 10px 0 4px; font-size: 13px; color: #475569; }
 .kp-rule-note { font-size: 11.5px; line-height: 1.6; color: var(--kp-muted); }
 .kp-mastery-meta { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--kp-border); font-size: 11.5px; color: var(--kp-muted); }
+.kp-manual-record { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: #F8FAFC; border: 1px solid var(--kp-border); display: flex; flex-direction: column; gap: 8px; }
+.kp-manual-record-label { font-size: 12px; font-weight: 600; color: #334155; }
+.kp-manual-record-hint { font-size: 11.5px; line-height: 1.6; color: var(--kp-muted); }
+/* modern dropdown */
+.kp-dd { position: relative; display: inline-flex; min-width: 0; max-width: 100%; vertical-align: middle; }
+.kp-dd-full { display: flex; width: 100%; }
+.kp-dd-trigger { display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; border: 1px solid #DCE3EC; border-radius: 10px; background: #fff; color: #334155; padding: 7px 7px 7px 11px; font-size: 13px; font-weight: 600; line-height: 1.5; cursor: pointer; transition: border-color .15s, box-shadow .15s, background .15s; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); }
+.kp-dd-trigger:hover:not(:disabled) { border-color: #B9C6E3; background: #FBFCFE; }
+.kp-dd-open .kp-dd-trigger { border-color: #93A7F5; box-shadow: 0 0 0 3px rgba(59, 91, 219, .1); }
+.kp-dd-trigger:disabled { opacity: .55; cursor: not-allowed; }
+.kp-dd-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.kp-dd-caret { width: 22px; height: 22px; flex: none; display: grid; place-items: center; border-radius: 7px; background: #F1F5F9; color: #64748B; transition: transform .16s ease, background .15s, color .15s; }
+.kp-dd-open .kp-dd-caret { transform: rotate(180deg); background: var(--kp-primary-soft); color: var(--kp-primary); }
+.kp-dd-sm .kp-dd-trigger { padding: 5px 5px 5px 9px; font-size: 12px; border-radius: 9px; }
+.kp-dd-sm .kp-dd-caret { width: 20px; height: 20px; border-radius: 6px; }
+.kp-dd-menu { position: absolute; top: calc(100% + 6px); left: 0; min-width: 100%; width: max-content; max-width: min(320px, 78vw); max-height: 280px; overflow-y: auto; padding: 5px; border-radius: 12px; border: 1px solid #E3E9F2; background: #fff; box-shadow: 0 14px 36px rgba(15, 23, 42, .14), 0 2px 6px rgba(15, 23, 42, .05); z-index: 60; display: flex; flex-direction: column; gap: 1px; animation: kp-dd-in .12s ease-out; }
+@keyframes kp-dd-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+.kp-dd-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; border: 0; background: transparent; color: #334155; padding: 7px 9px; border-radius: 8px; font-size: 13px; font-weight: 500; text-align: left; cursor: pointer; white-space: nowrap; }
+.kp-dd-option:hover { background: #F4F6FB; color: #1E2A56; }
+.kp-dd-option-selected { background: var(--kp-primary-soft); color: var(--kp-primary); font-weight: 700; }
+.kp-dd-option-selected:hover { background: #E3E9FF; color: var(--kp-primary); }
+.kp-dd-option svg { flex: none; }
+.kp-dd-flat .kp-dd-trigger { border: 0; background: transparent; box-shadow: none; padding: 0 0 0 3px; height: 32px; font-size: 12.5px; font-weight: 600; gap: 4px; }
+.kp-dd-flat .kp-dd-trigger:hover:not(:disabled) { background: transparent; }
+.kp-dd-flat.kp-dd-open .kp-dd-trigger { box-shadow: none; }
+.kp-dd-flat .kp-dd-caret { width: 20px; height: 20px; border-radius: 6px; }
+.kp-filter-field .kp-dd-menu { min-width: 150px; }
 .kp-prereq-chain { display: flex; flex-direction: column; gap: 6px; }
 .kp-prereq-node { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: #475569; }
 .kp-prereq-index { width: 20px; height: 20px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--kp-primary-soft); color: var(--kp-primary); font-size: 11px; font-weight: 700; }

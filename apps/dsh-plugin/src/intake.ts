@@ -52,7 +52,7 @@ export interface IntakeQuestionDraft {
   topicTags: string
   canonicalTopicIds: string
   prerequisiteIds: string
-  gradingSource: 'deterministic'
+  gradingSource: null
   ocrConfidence: number | null
   /** Figure crops referenced by the stem; present until the route persists them as uploads. */
   figures?: IntakeFigure[]
@@ -397,7 +397,7 @@ export function buildIntakeDrafts(input: BuildIntakeDraftsInput): BuildIntakeDra
         topicTags: '',
         canonicalTopicIds: '',
         prerequisiteIds: '',
-        gradingSource: 'deterministic',
+        gradingSource: null,
         ocrConfidence: confidenceForChunk(chunk, blocks),
         figures: figuresForStem(stem, pageFigures),
       })

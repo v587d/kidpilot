@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { validateCanonicalIds } from './canonical.js'
-import { defaultPaperTier, findDuplicateMistake, generateShortId } from './dedup.js'
+import { defaultPaperTier, findDuplicateMistake, generateShortId, wrongAnswersDiffer } from './dedup.js'
 import {
   KIDPILOT_DUPLICATE_DETECTED,
   KIDPILOT_EXAM_NOT_FOUND,
@@ -92,6 +92,23 @@ function normalizeTags(value: unknown): string[] {
   }
   if (tags.length > 30) invalidInput('A mistake item can carry at most 30 topic tags.')
   return tags
+}
+
+function normalizeCustomKnowledgePoints(value: unknown): string[] {
+  const raw = stringArray(value, 'customKnowledgePoints')
+  const points: string[] = []
+  const seen = new Set<string>()
+  for (const entry of raw) {
+    const point = entry.trim()
+    if (!point) continue
+    if (point.length > 80) invalidInput('Each custom knowledge point must be 80 characters or fewer.')
+    if (!seen.has(point)) {
+      seen.add(point)
+      points.push(point)
+    }
+  }
+  if (points.length > 30) invalidInput('A mistake item can carry at most 30 custom knowledge points.')
+  return points
 }
 
 function normalizeDifficulty(value: unknown): DifficultyLevel {
@@ -222,6 +239,41 @@ export function requireMistake(store: HomeworkStore, idOrShortId: unknown): Mist
   return item
 }
 
+/** Result of replacing the knowledge points associated with one mistake item. */
+export interface SetMistakeTopicsResult {
+  mistakeId: string
+  shortId: string
+  canonicalTopicIds: string[]
+  customKnowledgePoints: string[]
+  prerequisiteIds: string[]
+}
+
+/**
+ * Replace the knowledge points attached to an existing mistake item.
+ * Canonical IDs come from the curriculum datasets; custom names are allowed for knowledge points not in the data.
+ * @param store - persistence backend.
+ * @param input - mistake identifier plus the fields to replace.
+ * @returns the updated knowledge point sets.
+ */
+export function setMistakeTopics(store: HomeworkStore, input: DomainInput): SetMistakeTopicsResult {
+  const item = requireMistake(store, input.mistakeId)
+  const patch: Partial<MistakeItemRecord> = {}
+  if ('canonicalTopicIds' in input) patch.canonicalTopicIds = canonicalIds(input.canonicalTopicIds, 'canonicalTopicIds')
+  if ('customKnowledgePoints' in input) patch.customKnowledgePoints = normalizeCustomKnowledgePoints(input.customKnowledgePoints)
+  if ('prerequisiteIds' in input) patch.prerequisiteIds = canonicalIds(input.prerequisiteIds, 'prerequisiteIds')
+  if (Object.keys(patch).length === 0) {
+    invalidInput('Provide at least one of canonicalTopicIds, customKnowledgePoints, or prerequisiteIds.')
+  }
+  const updated = store.updateMistake(item.id, patch) ?? item
+  return {
+    mistakeId: updated.id,
+    shortId: updated.shortId,
+    canonicalTopicIds: updated.canonicalTopicIds ?? [],
+    customKnowledgePoints: updated.customKnowledgePoints ?? [],
+    prerequisiteIds: updated.prerequisiteIds ?? [],
+  }
+}
+
 /** Result of an idempotent mistake upsert (create or duplicate merge). */
 export interface UpsertMistakeResult {
   action: 'created' | 'merged'
@@ -259,6 +311,7 @@ export function upsertMistake(
   const gradeTerm = normalizeGradeTerm(input.gradeTerm)
   const topicTags = normalizeTags(input.topicTags)
   const topicIds = canonicalIds(input.canonicalTopicIds, 'canonicalTopicIds')
+  const customKnowledgePoints = normalizeCustomKnowledgePoints(input.customKnowledgePoints)
   const prerequisiteIds = canonicalIds(input.prerequisiteIds, 'prerequisiteIds')
   const gradingSource = normalizeGradingSource(input.gradingSource)
   const originalImageRef = normalizeImageRef(input.originalImageRef)
@@ -289,6 +342,8 @@ export function upsertMistake(
             id: match.item.id,
             shortId: match.item.shortId,
             stem: match.item.stem,
+            wrongAnswer: match.item.wrongAnswer,
+            wrongAnswerSame: !wrongAnswersDiffer(match.item.wrongAnswer, wrongAnswer),
             createdAt: match.item.createdAt,
           },
         },
@@ -296,6 +351,8 @@ export function upsertMistake(
     }
     if (mergeIfDuplicate === true) {
       const allPractices = store.listPractices(match.item.id)
+      const existingWrongAnswer = match.item.wrongAnswer
+      const wrongAnswerDiffers = wrongAnswersDiffer(existingWrongAnswer, wrongAnswer)
       const newPractice: PracticeRecord = {
         id: `pr_${randomUUID()}`,
         mistakeId: match.item.id,
@@ -305,15 +362,23 @@ export function upsertMistake(
         variantAnswer: null,
         gradingSource: null,
         examId: null,
-        note: '重复导入：作为原题再错一次记录',
+        note: wrongAnswerDiffers
+          ? '重复导入：同题不同错答，已分别记录'
+          : '重复导入：作为原题再错一次记录',
+        wrongAnswer,
         ts: timestamp,
       }
       store.addPractice(newPractice)
       const withNew = [...allPractices, newPractice]
       const mastery = estimateMasteryFallback(withNew)
       const schedule = scheduleNextReview(match.item.reviewRound, 'wrong', now, match.item.nextReviewAt)
+      // Never overwrite an existing wrong answer: fill it only when it was empty.
+      // A different incoming wrong answer stays on the practice record above.
+      const nextWrongAnswer = existingWrongAnswer !== null && existingWrongAnswer.trim().length > 0
+        ? existingWrongAnswer
+        : (wrongAnswer ?? existingWrongAnswer)
       const updated = store.updateMistake(match.item.id, {
-        wrongAnswer: wrongAnswer ?? match.item.wrongAnswer,
+        wrongAnswer: nextWrongAnswer,
         masteryProb: mastery,
         masterySource: mastery === null ? null : 'rule',
         masteryNote: mastery === null ? match.item.masteryNote : '规则兜底：按最近练习重新估算',
@@ -349,6 +414,7 @@ export function upsertMistake(
     gradeTerm,
     topicTags,
     canonicalTopicIds: topicIds,
+    customKnowledgePoints,
     prerequisiteIds,
     gradingSource,
     originalImageRef,

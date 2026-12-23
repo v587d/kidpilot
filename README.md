@@ -92,26 +92,31 @@ The patch follows the latest published curriculum package; if its tool schema
 ever changes incompatibly, a major `@v587d/kidpilot-dsh` release will pin a
 compatible semver range.
 
-OCR remains opt-in. Add this top-level row to
+OCR remains opt-in. Add this row through an `insert` entry in
 `$DSH_HOME/profiles/web/cordis.patch.yml` (or a `--patch` overlay); it uploads
 selected files to the configured AI Studio endpoint, so review the privacy
 boundary first:
 
 ```yaml
-- id: mcp-kidpilot-ocr
-  name: '@deepseek-ai/dsh-mcp-client'
-  inject: [credentials]
-  config:
-    serverName: kidpilot_ocr
-    transport: stdio
-    command: npx
-    args: ['-y', '@v587d/kidpilot-ocr-mcp@latest']
-    expandTemplates: true
-    env:
-      BACKEND: 'aistudio'
-      PADDLE_OCR_ENGINE: 'vl'
-      PADDLE_OCR_TOKEN: '${credential:PADDLE_OCR_TOKEN}'
+- insert:
+    - id: mcp-kidpilot-ocr
+      name: '@deepseek-ai/dsh-mcp-client'
+      inject: [credentials]
+      config:
+        serverName: kidpilot_ocr
+        transport: stdio
+        command: npx
+        args: ['-y', '@v587d/kidpilot-ocr-mcp@latest']
+        expandTemplates: true
+        env:
+          BACKEND: 'aistudio'
+          PADDLE_OCR_ENGINE: 'vl'
+          PADDLE_OCR_TOKEN: '${credential:PADDLE_OCR_TOKEN}'
 ```
+
+A bare top-level `- id:` entry only overrides a row that already exists;
+using one for this new row fails config composition with
+`entry "mcp-kidpilot-ocr" not found`, so wrap new rows in `- insert:`.
 
 `inject: [credentials]` makes this row wait for the credentials provider, which
 is required for `${credential:...}` templates. `PADDLE_OCR_TOKEN` must be mapped explicitly because the stdio client scrubs

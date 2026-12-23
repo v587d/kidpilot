@@ -72,7 +72,7 @@ export interface MistakeItemRecord {
   mistakeTypes?: MistakeType[]     // 错因多选（旧数据可能缺省）
   subject?: string                 // 科目，如 "数学"（旧数据可能缺省）
   difficulty: 1 | 2 | 3 | 4 | 5
-  paperTier: string       // 默认：1~3 星 -> "A卷"，4~5 星 -> "B卷"，支持自定义
+  paperTier: string       // 难度分组，默认：1~3 星 -> "基础"，4~5 星 -> "提高"，支持自定义；旧数据 A卷/B卷 读取时自动映射
   gradeTerm: string       // 例如 "七年级上"
   topicTags: string[]     // 展示用中文知识点名
   canonicalTopicIds: string[]      // 底层规范 ID（不在列表卡片裸露）
@@ -130,7 +130,7 @@ export interface UserPreferences {
   masteryThreshold: number         // 默认 50（范围 30..95）
   enableSvgAnimation: boolean      // 默认 false
   enableGeoGebra: boolean          // 默认 false
-  paperTierLabels: string[]        // 默认 ["A卷", "B卷", "其他"]
+  paperTierLabels: string[]        // 难度分组标签，默认 ["基础", "提高", "其他"]；旧值 A卷/B卷 读取时自动映射
 }
 ```
 
@@ -186,11 +186,11 @@ export function deriveReviewState(
 优先采用 AI 评估值（`masterySource: 'ai'`）；若 AI 未返回或失败，使用确定性加权规则兜底（`masterySource: 'rule'`）：
 - 按时间从旧到新遍历有效作答（`correct=1`, `wrong=0`），使用指数衰减权重（最近一次权重最高），再对样本数施加置信收缩（单次做对不直接给 100%，而是约 `56%`；先错后对约 `55%~65%`）。
 
-### 3.4 相似度判重与默认卷别（`dedup.ts`）
+### 3.4 相似度判重与默认难度分组（`dedup.ts`）
 - **文本规范化**：转小写 → 去空白与常见标点 → 统一全角/半角数学符号（`−`/`-`、`×`/`*`、`÷`/`/`）。
 - **相似度计算**：基于字符 2-gram Jaccard 相似度（或 Dice 系数），零外部依赖、中文数学题干稳定。
-- **命中策略**：当最高相似度 `>= prefs.dedupThreshold`（默认 `0.90`）时返回候选 `shortId` 与对比摘要；用户确认合并后不新增卡片，而是写入一条 `source: 'dedup_reerror', result: 'wrong'` 的练习记录并重置复习轮次。
-- **默认卷别映射**：未显式指定 `paperTier` 时，`difficulty <= 3` 默认 `'A卷'`，`difficulty >= 4` 默认 `'B卷'`。
+- **命中策略**：当最高相似度 `>= prefs.dedupThreshold`（默认 `0.90`）时返回候选 `shortId` 与对比摘要；用户确认合并后不新增卡片，而是写入一条 `source: 'dedup_reerror', result: 'wrong'` 的练习记录并重置复习轮次。判重只比较题干：若本次错误作答与原错题的 `wrongAnswer` 不同，则**不覆盖**原 `wrongAnswer`，而是把本次错答写入该练习记录的 `wrongAnswer` 字段，错题详情的「历史错误作答」与时间线会分别展示每次错答；仅当原错题没有错误作答时才用本次值补齐。
+- **默认难度分组映射**：未显式指定 `paperTier` 时，`difficulty <= 3` 默认 `'基础'`，`difficulty >= 4` 默认 `'提高'`；旧数据中的 `A卷`/`B卷` 由 `migratePaperTierLabel()` 在读取错题与偏好时自动映射为 `基础`/`提高`（自定义标签原样保留），下次写回时落盘。
 - **短 ID 生成**：使用 `crypto.randomBytes` 从 `23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz` 生成 6 位唯一 ID，冲突时重试。
 
 ### 3.5 A4 离线打印 HTML 渲染（`exam-builder.ts`）
@@ -199,6 +199,27 @@ export function deriveReviewState(
 - **自动留白高度**：`choice`/`judge` = `36px`、`fill` = `64px`、`essay` = `128px`；支持单题覆盖 `blankHeightPx`。
 - 每题右上角强制渲染等宽灰字 `来源 ID: <shortId>`，与 `exams.json` 一一对应。
 - **安全转义**：所有题干、答案、标题写入 HTML 前必须经过 HTML 实体转义，防止 XSS。
+
+### 3.6 练习答案判定（`solve.ts` / `route.ts`）
+
+- **原则**：参考答案只是辅助材料，**不**与练习作答做字面/字符串直接比对；判对错统一交给 AI（宿主 DSH 的 LLM 服务）。
+- **入口**：`POST /kidpilot/api/grade-answer`，入参 `{ stem, studentAnswer, referenceAnswer? }`；服务端调用 `gradeAnswer()`，模型按 `correct | partial | incorrect` 返回结论与不超过 60 字的理由（`reason`）。
+- **Prompt 约束**：明确告知模型“参考答案只作辅助参考，等价写法同样算对，参考答案本身也可能有误，应以题目本身为准独立判断”。
+- **落库**：举一反三保存练习时，AI 判定写 `gradingSource: 'llm_inferred'`（界面标签「AI 判定」），`partial` 按 `wrong` 记录；AI 不可用或调用失败时，可由家长人工判定（`gradingSource: null`，备注「家长判定」）。
+- **历史兼容**：旧数据中的 `gradingSource: 'deterministic'` 仅以「旧版直比」展示，不再产生新的直比记录；错题入库不再默认写入 `gradingSource`，详情页不再展示「判分来源」，参考答案卡标注「仅供参考」。
+- **启发辅导**：辅导中由学生自评产生的练习记录不带 `gradingSource`（不再冒充 AI 判定）。
+
+### 3.7 知识点、筛选标签与难度分组（`route.ts` / `domain.ts` / `client/index.cjs`）
+
+- **三个互不混用的概念**：
+  - `canonicalTopicIds`：课标知识点，必须来自课程数据（格式 `@author/project:raw_id`），由 `/curriculum/topics` 搜索与勾选，或由 AI 调 `mcp__kidpilot__search_topics` 匹配后写回。
+  - `customKnowledgePoints`：不在课程数据里的自定义知识点（纯文本，≤30 条、每条 ≤80 字），允许与 `canonicalTopicIds` 同时存在。
+  - `topicTags`：用户自建的 `#` 筛选标签（如「乘法应用题」），只用于错题本筛选与统计，不参与知识点判定。
+- **难度分组 `paperTier`**：按难度自动推导的默认分组（1–3 星 → `基础`，4–5 星 → `提高`），界面统一称「难度分组」，标签文案可在设置里改（`paperTierLabels`）；仅用于错题本筛选与详情展示，不参与掌握度与判分。旧版本写入的 `A卷`/`B卷` 在读取错题与偏好时自动映射为 `基础`/`提高`（`dedup.ts` 的 `migratePaperTierLabel`），自定义标签不受影响。
+- **`GET /kidpilot/api/curriculum/topics`**：代理 `mcp__kidpilot__search_topics`（`query / subject / grade / limit≤50 / offset`，`response_format: 'json'`），返回 `{ available, items[{id,name,subject,grade,semester,domain,chapter,type,description}], total, offset, returned }`；`subject` 用 `math/chinese/english/biology`，`grade` 用 `1-12` 或 `学前`。当长中文短语（如「乘法应用题」）精确匹配为空且长度 ≥3 时，按 2 字分片依次重试，命中后返回 `loosenedQuery` 供界面提示。
+- **`GET /kidpilot/api/curriculum/resolve?ids=a,b`**：逐个调用 `mcp__kidpilot__get_topic` 解析名称（最多 30 个），未知 ID 返回空 `name` 由前端退回显示规范 ID 短名；课程服务未挂载时返回 `503 KIDPILOT_CURRICULUM_UNAVAILABLE`。
+- **AI 判断**：详情页「AI 判断知识点」按钮把题干、科目、年级与现有知识点/先修知识点拼成提示语交给对话，要求 AI 先 `mcp__kidpilot__search_topics` 匹配知识点，再用 `mcp__kidpilot__get_topic` / `mcp__kidpilot__get_prerequisites`（`direction: prerequisites`、`depth: 1`）挑出 1–3 个直接先修知识点，最后调用 `kidpilot_set_mistake_topics` 同时写回 `canonicalTopicIds`、`prerequisiteIds` 与 `customKnowledgePoints`，不改动原题；没有可用先修时传空数组，不得编造 ID。
+- **手动关联**：详情页「手动关联知识点」面板同时管理三类数据——搜索结果的勾选框设为本道题的 `canonicalTopicIds`，结果行右侧「设为先修」按钮设为 `prerequisiteIds`，面板底部输入框写入 `customKnowledgePoints`；勾选、设为先修与自定义输入都会实时反映到上方知识点卡片的「直接关联知识点 / 先修知识点 / 自定义知识点」三组里，面板内不再单独罗列已选清单，取消即丢弃本次修改，保存时一次性 PATCH 三个字段。知识点卡片中的标签不提供逐个 `×` 移除，只能通过「手动关联知识点」取消勾选（或由「AI 判断知识点」重新写回）来调整；节点名称优先用 `/curriculum/resolve` 解析出的中文名，解析不到时退回规范 ID 短名。界面不再出现「先修链 / 知识链」的说法，先修关系统一称为「先修知识点」。
 
 ---
 
@@ -212,6 +233,7 @@ export function deriveReviewState(
 - `KIDPILOT_NOTEBOOK_NOT_FOUND`：指定 `notebookId` 不存在。
 - `KIDPILOT_OCR_UNAVAILABLE` / `KIDPILOT_OCR_FAILED`：OCR MCP 未挂载或调用失败。
 - `KIDPILOT_LLM_UNAVAILABLE` / `KIDPILOT_LLM_FAILED`：宿主未提供可用文本模型，或“重新生成解答”调用失败/超时。
+- `KIDPILOT_CURRICULUM_UNAVAILABLE` / `KIDPILOT_CURRICULUM_FAILED`：课程数据 MCP（`mcp__kidpilot__*`）未挂载或调用/解析失败。
 
 ### 4.2 新增领域工具（`tools.ts`）
 
@@ -222,6 +244,7 @@ export function deriveReviewState(
 | `kidpilot_record_practice` | 记录辅导/变式/手动/试卷练习结果并刷新掌握度与复习轮次 | `mistakeId`, `source`, `result`, `variantStem?`, `variantAnswer?`, `gradingSource?`, `examId?`, `note?` | `mistakeId`, `reviewState`, `masteryProb`, `reviewRound`, `nextReviewAt` |
 | `kidpilot_create_exam` | 按错题 ID 列表生成可打印试卷 | `title?`, `mistakeIds[]` | `examId`, `status` (`"generated"`), `itemCount` |
 | `kidpilot_submit_exam_results` | 批量回填试卷作答并同步至每道来源错题 | `examId`, `results[]` (`{ mistakeId, result }`) | `examId`, `status` (`"completed"`), `updatedMistakeIds[]` |
+| `kidpilot_set_mistake_topics` | 替换一道错题的课标知识点 / 自定义知识点 / 先修知识点（三者至少传一个；未传的字段保持不变） | `mistakeId`, `canonicalTopicIds?`, `customKnowledgePoints?`, `prerequisiteIds?` | `mistakeId`, `shortId`, `canonicalTopicIds`, `customKnowledgePoints`, `prerequisiteIds` |
 
 **与既有防剧透机制协同**：
 - 当错题通过 `kidpilot_create_homework_session` 关联到单题启发辅导时，辅导阶段 `pending` / `hint_1`..`hint_3` 继续受 `kidpilot_get_tutor_context` 门控保护，绝不向模型或学生前端返回 `standardAnswer` 与 `fullSolution`。
@@ -240,10 +263,12 @@ export function deriveReviewState(
 | `POST /api/kidpilot/intake/recognize-region` | 接收确认弹窗“识别手写作答”裁剪出的 `dataUrl`（PNG/JPEG/WebP，受 `maxUploadImageBytes` 限制），写入 `ocrInputDir` 临时文件后调用 `ocr_recognize_region`（`mode: ocr\|formula\|table`，默认 `ocr`），返回 `{ text, confidence, mode }` 并清理临时文件；未挂载区域识别工具时返回 `KIDPILOT_OCR_UNAVAILABLE` | `录入` 人工确认“识别手写作答” |
 | `POST /api/kidpilot/intake/solve` | 通过宿主 `ctx.llm` 生成参考答案与分步解析（`KIDPILOT_LLM_UNAVAILABLE` / `KIDPILOT_LLM_FAILED`） | `录入` 人工确认“重新生成解答” |
 | `POST /api/kidpilot/mistakes/check-dup` | 预检新题干与现有错题库的相似度 | `录入` 人工确认 |
-| `POST /api/kidpilot/mistakes` | 创建或合并错题（默认 `A卷/B卷` 推导） | `录入` / `错题本` |
+| `POST /api/kidpilot/mistakes` | 创建或合并错题（难度分组默认 `基础/提高` 推导） | `录入` / `错题本` |
 | `GET /api/kidpilot/mistakes` | 支持 `q`、`gradeTerm`、`status`、`tag`、`paperTier` 筛选 | `错题本` |
-| `GET /api/kidpilot/mistakes/:id` | 获取单题详情、先修链 ID、掌握度与练习时间线（家长与学生视角都可看到参考答案） | `错题详情` |
-| `PATCH /api/kidpilot/mistakes/:id` | 编辑题干、错误作答、参考答案、错因多选、科目、年级学期、卷别、知识点 | `错题详情` |
+| `GET /api/kidpilot/mistakes/:id` | 获取单题详情、先修知识点 ID、掌握度与练习时间线（家长与学生视角都可看到参考答案） | `错题详情` |
+| `PATCH /api/kidpilot/mistakes/:id` | 编辑题干、错误作答、参考答案、错因多选、科目、年级学期、难度分组、筛选标签（`topicTags`）、课标知识点（`canonicalTopicIds`）与自定义知识点（`customKnowledgePoints`） | `错题详情` |
+| `GET /api/kidpilot/curriculum/topics` | 搜索课程数据知识点（代理 `search_topics`，长短语无结果时按 2 字分片兜底并返回 `loosenedQuery`） | `错题详情` 知识点「手动关联」 |
+| `GET /api/kidpilot/curriculum/resolve` | 解析 `canonicalTopicIds` 的中文名称（代理 `get_topic`，≤30 个） | `错题详情` 知识点卡 |
 | `DELETE /api/kidpilot/mistakes/:id` | 删除错题及其关联练习记录 | `错题详情` |
 | `POST /api/kidpilot/mistakes/:id/practices` | 记录一次练习/变式/启发结果 | `详情` / `复习` |
 | `GET /api/kidpilot/review/today` | 获取到期复习队列 | `今日复习` |
@@ -269,14 +294,14 @@ export function deriveReviewState(
 1. **视觉 Token 统一**：
    - 背景 `#F4F6FA`、卡片 `#FFFFFF`（圆角 `12px~14px`，边框 `#E5E9F0`）、主色 `#3B5BDB`。
    - 语义色条：`status-mastered`（`#16A34A`）、`status-reviewing`（`#4F46E5`）、`status-new`（`#D97706`）、`wrong/delete`（`#E11D48`）。
-   - 禁止在界面文案中出现内部英文状态码（如 `graded`、`hint_1`、`llm_inferred`）或规范 ID 前缀（`@xiaoyang111222/...`），统一转换为中文标签（如`第 1 步思路`、`AI 语义评估`、`标准答案直比`）。
+   - 禁止在界面文案中出现内部英文状态码（如 `graded`、`hint_1`、`llm_inferred`）或规范 ID 前缀（`@xiaoyang111222/...`），统一转换为中文标签（如`第 1 步思路`、`AI 判定`、`家长判定`）。
 2. **导航自适应**：
    - `>= 820px`：单层顶部横向导航栏（`录入`、`错题本`、`复习`+数字角标、`知识点`、`统计`、`试卷` + 右侧 `学生/家长视角` 切换与 `⚙` 设置）。
    - `< 820px`：固定底部 6 项导航栏，隐藏顶部 Tabs。
 3. **关键交互组件清单**：
-   - 录入页：3 段式入口切换（图片上传 / 手动输入 / 直接录入）；图片支持点击、拖拽、多选、粘贴与拍照，批量累积至 `maxIntakeImages`（默认 200 张）；添加后自动逐张上传并调用 `ocr_parse_page`，纯逻辑拆题生成草稿；录入视图切换页面时保持挂载，保留待处理图片、识别进度与未确认草稿；AI 识别结果必须经人工确认弹窗（可编辑、批量设置错题本、判重对比）后才写入错题本；确认弹窗“错误作答”旁提供“识别手写作答”（打开后按钮变为带 X 图标的“关闭识别”，面板顶部为“识别所选区域/清除框选”，原图按 100% 宽度显示），在原图上拖动框选学生手写区域后仅识别该裁剪块并填入“错误作答”（PaddleOCR-VL 整页解析会把印刷与手写混排为普通文本，无法自动区分）；录入表单不出现卷别、判分来源、OCR 置信度、课标/先修知识点 ID 等非用户填写项；难度单独占行，年级/学期位于科目左侧，筛选标签（`#tag` 语法，按 `#` 切割）与“放入错题本”同行；放大浮窗默认 100%、可拖动且右下角可调整窗口长宽；手动输入与直接录入不调用 OCR。
-   - 错题本：3 列响应式网格、左竖状态色条、短 ID 一键复制 Toast、多选浮动批量组卷条。
-   - 详情页：可展开的先修知识链卡片（调 `curriculum-mcp`）、防剧透启发辅导弹窗、举一反三变式弹窗、折叠时间线。
+   - 录入页：3 段式入口切换（图片上传 / 手动输入 / 直接录入）；图片支持点击、拖拽、多选、粘贴与拍照，批量累积至 `maxIntakeImages`（默认 200 张）；添加后自动逐张上传并调用 `ocr_parse_page`，纯逻辑拆题生成草稿；录入视图切换页面时保持挂载，保留待处理图片、识别进度与未确认草稿；AI 识别结果必须经人工确认弹窗（可编辑、批量设置错题本、判重对比）后才写入错题本；确认弹窗“错误作答”旁提供“识别手写作答”（打开后按钮变为带 X 图标的“关闭识别”，面板顶部为“识别所选区域/清除框选”，原图按 100% 宽度显示），在原图上拖动框选学生手写区域后仅识别该裁剪块并填入“错误作答”（PaddleOCR-VL 整页解析会把印刷与手写混排为普通文本，无法自动区分）；录入表单不出现难度分组、判分来源、OCR 置信度、课标/先修知识点 ID 等非用户填写项；难度单独占行，年级/学期位于科目左侧，筛选标签（`#tag` 语法，按 `#` 切割）与“放入错题本”同行；放大浮窗默认 100%、可拖动且右下角可调整窗口长宽；手动输入与直接录入不调用 OCR。
+   - 错题本：3 列响应式网格、左竖状态色条、短 ID 一键复制 Toast、多选浮动批量组卷条。顶部筛选卡分两行：第一行左侧为定宽 300px 的搜索框（仅按题干与短 ID 搜索，带清空按钮，不搜索知识点/标签），右侧显示「共 N 道错题 / 筛选出 N / M 道」；第二行为带标题的筛选字段「年级/学期」「状态」「标签筛选」（筛 `topicTags`，默认项「全部标签」）与「难度分组」胶囊组，有筛选条件时末尾出现「清空筛选」。
+   - 详情页：双栏卡片布局。左栏自上而下为 **题目**、**知识点**（独立卡片，固定三组：直接关联知识点（`canonicalTopicIds`）→ 先修知识点（`prerequisiteIds`）→ 自定义知识点（`customKnowledgePoints`），标签只读、不带 `×` 移除；「手动关联知识点」打开搜索面板，勾选框加入直接关联、结果右侧「设为先修」加入先修、底部输入框写自定义，勾选结果实时预览在三组中，取消丢弃、保存后生效；「AI 判断知识点」把提示语交给对话让 AI 查库后把三类一起写回）、**试题信息**（错题本/科目/年级学期/难度分组/日期 + 用户 `#` 筛选标签的展示与增删）、**参考答案**（「仅供参考」）；右栏自上而下为 **已掌握概率**（规则兜底 `?` 说明、数字旁大号状态徽标、手动记录做对/做错）、**错误解答与错因**、**练习与变式历史**（默认收起，点击展开）。另有防剧透启发辅导弹窗、举一反三变式弹窗。
    - 试卷打印页：`@media print` 隐藏所有导航与工具栏，仅输出纯白 A4 纸面区域。
 
 ---
@@ -285,7 +310,7 @@ export function deriveReviewState(
 
 1. **单元测试（`tests/`）**：
    - `review-engine.test.ts`：覆盖三态推导边界（0 条记录、49% vs 50%、无评估值兜底）、艾宾浩斯 `1/2/4/7/15/30` 轮次推进、做错重置回第 1 轮、连续 6 轮毕业。
-   - `dedup.test.ts`：覆盖全角/半角数学符号规范化、90% 阈值边界命中/未命中、1~3 星→A卷/4~5 星→B卷默认映射、6 位短 ID 唯一性与去混淆字符集。
+   - `dedup.test.ts`：覆盖全角/半角数学符号规范化、90% 阈值边界命中/未命中、1~3 星→基础/4~5 星→提高默认映射与 A卷/B卷 旧值迁移、6 位短 ID 唯一性与去混淆字符集。
    - `exam-builder.test.ts`：覆盖 HTML 转义防 XSS、默认不含答案页、来源短 ID 必现、自动留白高度映射。
    - `store-v2.test.ts`：`JsonHomeworkStore` 与 `SqliteHomeworkStore` 的 CRUD、原子写入、重启恢复、重复导入合并追加记录与试卷回填一致性。
    - `intake.test.ts`：覆盖 OCR 多题拆分、章节标题过滤、学生作答提取、置信度推导，以及“识别失败不虚构草稿”。

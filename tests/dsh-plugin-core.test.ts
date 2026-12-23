@@ -241,6 +241,7 @@ describe('KidPilot domain tools', () => {
       'kidpilot_get_tutor_context',
       'kidpilot_record_practice',
       'kidpilot_record_question_result',
+      'kidpilot_set_mistake_topics',
       'kidpilot_submit_exam_results',
       'kidpilot_upsert_mistake',
     ])

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { generateSolution, parseGeneratedSolution } from '../apps/dsh-plugin/src/solve.js'
+import { generateSolution, gradeAnswer, parseGradedAnswer, parseGeneratedSolution } from '../apps/dsh-plugin/src/solve.js'
 
 describe('solution generation parsing', () => {
   it('parses strict and fenced JSON replies', () => {
@@ -51,6 +51,66 @@ describe('solution generation service', () => {
       })(),
     }
     await expect(generateSolution(failing, '题', { timeoutMs: 5000 }))
+      .rejects.toMatchObject({ code: 'KIDPILOT_LLM_FAILED' })
+  })
+})
+
+describe('AI grading parsing', () => {
+  it('parses strict JSON, fenced JSON, and verdict labels', () => {
+    expect(parseGradedAnswer('{"verdict":"correct","reason":"等价写法，答案正确"}')).toEqual({
+      verdict: 'correct',
+      reason: '等价写法，答案正确',
+    })
+    expect(parseGradedAnswer('```json\n{"结论":"部分正确","理由":"少写了单位"}\n```')).toEqual({
+      verdict: 'partial',
+      reason: '少写了单位',
+    })
+    expect(parseGradedAnswer('verdict: incorrect\n理由：把加号看成了减号')).toEqual({
+      verdict: 'incorrect',
+      reason: '把加号看成了减号',
+    })
+    expect(parseGradedAnswer('我觉得还行')).toEqual({ verdict: null, reason: '' })
+  })
+})
+
+describe('AI grading service', () => {
+  it('passes the reference answer as an auxiliary hint and returns the verdict', async () => {
+    let seen = ''
+    const llm = {
+      listProviders: () => [{ id: 'deepseek' }],
+      listModels: async () => [{ id: 'deepseek-v4-flash' }],
+      stream: (options: Record<string, unknown>) => (async function* () {
+        seen = JSON.stringify(options.messages)
+        expect(String(options.system)).toContain('参考答案只作辅助参考')
+        yield { type: 'text-delta', text: '{"verdict":"correct","reason":"与参考答案等价"}' }
+        yield { type: 'finish', reason: { kind: 'stop' } }
+      })(),
+    }
+    const result = await gradeAnswer(
+      llm,
+      { stem: '解方程 $2x=4$', studentAnswer: 'x=2', referenceAnswer: '$2$' },
+      { timeoutMs: 5000 },
+    )
+    expect(result).toMatchObject({
+      verdict: 'correct',
+      reason: '与参考答案等价',
+      provider: 'deepseek',
+      model: 'deepseek-v4-flash',
+    })
+    expect(seen).toContain('参考答案（仅供辅助参考')
+    expect(seen).toContain('x=2')
+  })
+
+  it('rejects when the model returns no usable verdict', async () => {
+    const llm = {
+      listProviders: () => [{ id: 'deepseek' }],
+      listModels: async () => [{ id: 'deepseek-v4-flash' }],
+      stream: () => (async function* () {
+        yield { type: 'text-delta', text: '不知道' }
+        yield { type: 'finish', reason: { kind: 'stop' } }
+      })(),
+    }
+    await expect(gradeAnswer(llm, { stem: '题', studentAnswer: '答' }, { timeoutMs: 5000 }))
       .rejects.toMatchObject({ code: 'KIDPILOT_LLM_FAILED' })
   })
 })

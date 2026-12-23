@@ -3,6 +3,7 @@ import { createRequire } from 'node:module'
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
+import { migratePaperTierLabel } from './dedup.js'
 import {
   KIDPILOT_INVALID_INPUT,
   KIDPILOT_STORAGE_ERROR,
@@ -30,7 +31,7 @@ export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   masteryThreshold: 50,
   enableSvgAnimation: false,
   enableGeoGebra: false,
-  paperTierLabels: ['A卷', 'B卷', '其他'],
+  paperTierLabels: ['基础', '提高', '其他'],
 }
 
 const DEFAULT_NOTEBOOK: NotebookRecord = {
@@ -232,7 +233,7 @@ export function normalizeUserPreferences(
   ) {
     invalidInput('paperTierLabels must be a non-empty array of short label strings.')
   }
-  result.paperTierLabels = [...new Set(result.paperTierLabels.map((label) => label.trim()))]
+  result.paperTierLabels = [...new Set(result.paperTierLabels.map((label) => migratePaperTierLabel(label.trim())))]
   return result
 }
 
@@ -251,13 +252,13 @@ const NOTEBOOK_KEYS = ['id', 'name', 'stage', 'subject', 'createdAt'] as const
 const MISTAKE_KEYS = [
   'id', 'shortId', 'notebookId', 'stem', 'answer', 'solution', 'wrongAnswer', 'mistakeType',
   'mistakeTypes', 'subject',
-  'difficulty', 'paperTier', 'gradeTerm', 'topicTags', 'canonicalTopicIds', 'prerequisiteIds',
+  'difficulty', 'paperTier', 'gradeTerm', 'topicTags', 'canonicalTopicIds', 'customKnowledgePoints', 'prerequisiteIds',
   'gradingSource', 'originalImageRef', 'sourceSessionId', 'masteryProb', 'masterySource',
   'masteryNote', 'reviewRound', 'nextReviewAt', 'cachedVariant', 'createdAt', 'updatedAt',
 ] as const
 const PRACTICE_KEYS = [
   'id', 'mistakeId', 'source', 'result', 'variantStem', 'variantAnswer', 'gradingSource',
-  'examId', 'note', 'ts',
+  'examId', 'note', 'wrongAnswer', 'ts',
 ] as const
 const EXAM_KEYS = ['id', 'title', 'status', 'items', 'createdAt', 'completedAt'] as const
 const EXAM_ITEM_KEYS = [
@@ -302,6 +303,9 @@ export function validateBackupPayload(payload: unknown): KidPilotBackup {
     assertArray(item.topicTags, `mistakes[${index}].topicTags`)
     assertArray(item.canonicalTopicIds, `mistakes[${index}].canonicalTopicIds`)
     assertArray(item.prerequisiteIds, `mistakes[${index}].prerequisiteIds`)
+    if (item.customKnowledgePoints !== undefined) {
+      assertArray(item.customKnowledgePoints, `mistakes[${index}].customKnowledgePoints`)
+    }
     if (!Number.isInteger(item.difficulty) || (item.difficulty as number) < 1 || (item.difficulty as number) > 5) {
       invalidInput(`mistakes[${index}].difficulty must be an integer from 1 to 5.`)
     }
@@ -348,6 +352,9 @@ export function validateBackupPayload(payload: unknown): KidPilotBackup {
     }
     if (!['correct', 'wrong', 'unknown'].includes(String(item.result))) {
       invalidInput(`practices[${index}].result is invalid.`)
+    }
+    if (item.wrongAnswer !== undefined) {
+      assertStringOrNull(item.wrongAnswer, `practices[${index}].wrongAnswer`)
     }
   }
   const exams = validateBackupArray(payload.exams, 'exams', EXAM_KEYS, ['id', 'title', 'status', 'createdAt'])
@@ -495,7 +502,11 @@ abstract class BaseHomeworkStore implements HomeworkStore {
   }
 
   listMistakes(): MistakeItemRecord[] {
-    return cloneJson(this.readMistakesRaw() ?? [])
+    return cloneJson(this.readMistakesRaw() ?? []).map((mistake) => (
+      typeof mistake.paperTier === 'string'
+        ? { ...mistake, paperTier: migratePaperTierLabel(mistake.paperTier) }
+        : mistake
+    ))
   }
 
   getMistake(id: string): MistakeItemRecord | undefined {

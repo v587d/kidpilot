@@ -284,7 +284,7 @@ describe('KidPilot v2 workbench routes', () => {
       mistakeTypes: ['concept', 'reading'], subject: '物理',
     })
     expect(patched.json.data.difficulty).toBe(4)
-    expect(patched.json.data.paperTier).toBe('B卷')
+    expect(patched.json.data.paperTier).toBe('提高')
     expect(patched.json.data.topicTags).toContain('移项')
     expect(patched.json.data.mistakeTypes).toEqual(['concept', 'reading'])
     expect(patched.json.data.mistakeType).toBe('concept')
@@ -734,6 +734,47 @@ describe('KidPilot v2 workbench routes', () => {
     await bareFiber.dispose()
   })
 
+  it('grades a practice answer through the host LLM and treats the reference answer as auxiliary', async () => {
+    const { ctx, routes } = createHarness()
+    let captured = ''
+    ctx.provide('llm', {
+      listProviders: () => [{ id: 'deepseek', name: 'DeepSeek' }],
+      listModels: async () => [{ id: 'deepseek-v4-flash', inputModalities: ['text'] }],
+      stream: (options: Record<string, unknown>) => (async function* () {
+        captured = JSON.stringify(options.messages)
+        yield { type: 'text-delta', index: 0, text: '{"verdict":"correct","reason":"写法不同但等价"}' }
+        yield { type: 'finish', reason: { kind: 'stop' } }
+      })(),
+    } as never)
+    const fiber = await ctx.plugin(plugin, { storageDir: makeTempDir(), ocrInputDir: makeTempDir() })
+    const handler = routes[0]!.handler
+
+    const graded = await invoke(handler, 'POST', '/kidpilot/api/grade-answer', {
+      stem: '解方程 $2x=4$',
+      studentAnswer: 'x=2',
+      referenceAnswer: '$2$',
+    })
+    expect(graded.status).toBe(200)
+    expect(graded.json.data).toMatchObject({
+      verdict: 'correct',
+      reason: '写法不同但等价',
+      provider: 'deepseek',
+      model: 'deepseek-v4-flash',
+    })
+    expect(captured).toContain('参考答案（仅供辅助参考')
+    const empty = await invoke(handler, 'POST', '/kidpilot/api/grade-answer', { stem: '题', studentAnswer: '   ' })
+    expect(empty.status).toBe(400)
+    expect(empty.json.error.code).toBe('KIDPILOT_INVALID_INPUT')
+    await fiber.dispose()
+
+    const bare = createHarness()
+    const bareFiber = await bare.ctx.plugin(plugin, { storageDir: makeTempDir(), ocrInputDir: makeTempDir() })
+    const unavailable = await invoke(bare.routes[0]!.handler, 'POST', '/kidpilot/api/grade-answer', { stem: '题', studentAnswer: '答' })
+    expect(unavailable.status).toBe(503)
+    expect(unavailable.json.error.code).toBe('KIDPILOT_LLM_UNAVAILABLE')
+    await bareFiber.dispose()
+  })
+
   it('reports an actionable error when the OCR MCP tool is not mounted', async () => {
     const { ctx, routes } = createHarness()
     const fiber = await ctx.plugin(plugin, { storageDir: makeTempDir(), ocrInputDir: makeTempDir() })
@@ -784,6 +825,178 @@ describe('KidPilot v2 workbench routes', () => {
     expect(log).toContain('HTTP 500')
     expect(log).toContain('traceId abc-123')
     expect(log).not.toContain('super-secret')
+    await fiber.dispose()
+  })
+
+  it('keeps distinct wrong answers when merging a duplicate stem', async () => {
+    const { ctx, routes } = createHarness()
+    const fiber = await ctx.plugin(plugin, { storageDir: makeTempDir(), ocrInputDir: makeTempDir() })
+    const handler = routes[0]!.handler
+    const stem = '每盒彩笔有 $8$ 支，$5$ 盒一共有多少支彩笔？'
+
+    const created = await invoke(handler, 'POST', '/kidpilot/api/mistakes', {
+      stem,
+      wrongAnswer: '$8 + 5 = 13$（支）',
+      answer: '$8 \\times 5 = 40$（支）',
+    })
+    expect(created.status).toBe(201)
+    const id = created.json.data.mistakeId as string
+
+    const check = await invoke(handler, 'POST', '/kidpilot/api/mistakes/check-dup', {
+      stem,
+      wrongAnswer: '$8 \\times 5 = 40$（支）',
+    })
+    expect(check.json.data.duplicate).toBe(true)
+    expect(check.json.data.candidate.wrongAnswer).toBe('$8 + 5 = 13$（支）')
+    expect(check.json.data.candidate.wrongAnswerSame).toBe(false)
+
+    const merged = await invoke(handler, 'POST', '/kidpilot/api/mistakes', {
+      stem,
+      wrongAnswer: '$8 \\times 5 = 40$（支）',
+      mergeIfDuplicate: true,
+    })
+    expect(merged.status).toBe(201)
+    expect(merged.json.data.action).toBe('merged')
+
+    const detail = await invoke(handler, 'GET', `/kidpilot/api/mistakes/${id}?role=parent`)
+    expect(detail.json.data.wrongAnswer).toBe('$8 + 5 = 13$（支）')
+    expect(detail.json.data.practices).toHaveLength(1)
+    expect(detail.json.data.practices[0]).toMatchObject({
+      source: 'dedup_reerror',
+      result: 'wrong',
+      wrongAnswer: '$8 \\times 5 = 40$（支）',
+      note: '重复导入：同题不同错答，已分别记录',
+    })
+
+    const same = await invoke(handler, 'POST', '/kidpilot/api/mistakes', {
+      stem,
+      wrongAnswer: '$8+5=13$（支）',
+      mergeIfDuplicate: true,
+    })
+    expect(same.json.data.action).toBe('merged')
+    const afterSame = await invoke(handler, 'GET', `/kidpilot/api/mistakes/${id}?role=parent`)
+    expect(afterSame.json.data.wrongAnswer).toBe('$8 + 5 = 13$（支）')
+    expect(afterSame.json.data.practices).toHaveLength(2)
+    const notes = afterSame.json.data.practices.map((practice: { note: string }) => practice.note)
+    expect(notes).toContain('重复导入：作为原题再错一次记录')
+    expect(notes).toContain('重复导入：同题不同错答，已分别记录')
+
+    const blank = await invoke(handler, 'POST', '/kidpilot/api/mistakes', { stem: '计算：$7 \\times 8$' })
+    const filled = await invoke(handler, 'POST', '/kidpilot/api/mistakes', {
+      stem: '计算：$7 \\times 8$',
+      wrongAnswer: '$56$',
+      mergeIfDuplicate: true,
+    })
+    expect(filled.json.data.action).toBe('merged')
+    const blankDetail = await invoke(handler, 'GET', `/kidpilot/api/mistakes/${blank.json.data.mistakeId}`)
+    expect(blankDetail.json.data.wrongAnswer).toBe('$56$')
+    await fiber.dispose()
+  })
+
+  it('searches and resolves curriculum topics and stores custom knowledge points', async () => {
+    const { ctx, routes, tools } = createHarness()
+    const searchCalls: Array<Record<string, unknown>> = []
+    tools.set('mcp__kidpilot__search_topics', {
+      name: 'mcp__kidpilot__search_topics',
+      description: 'mock curriculum search',
+      parameters: {},
+      output: { schema: {}, render: () => [] },
+      async execute(args: Record<string, unknown>) {
+        searchCalls.push(args)
+        const matched = args.query === undefined || args.query === '乘法'
+        return {
+          content: [{
+            type: 'text',
+            text: JSON.stringify({
+              total: matched ? 1 : 0,
+              offset: 0,
+              returned: matched ? 1 : 0,
+              items: matched ? [{
+                id: '@momoheal/studyhard:math_g2_mul_apply',
+                name: '乘法应用题',
+                subject: 'math',
+                grade: 2,
+                semester: '上',
+                domain: '数与代数',
+              }] : [],
+            }),
+          }],
+        }
+      },
+    } as never)
+    tools.set('mcp__kidpilot__get_topic', {
+      name: 'mcp__kidpilot__get_topic',
+      description: 'mock curriculum topic detail',
+      parameters: {},
+      output: { schema: {}, render: () => [] },
+      async execute(args: Record<string, unknown>) {
+        if (args.topic_id === '@momoheal/studyhard:math_g2_mul_apply') {
+          return { structuredContent: { id: args.topic_id, name: '乘法应用题', subject: 'math', grade: 2, semester: '上', domain: '数与代数' } }
+        }
+        throw new Error('unknown topic')
+      },
+    } as never)
+    const fiber = await ctx.plugin(plugin, { storageDir: makeTempDir() })
+    const handler = routes[0]!.handler
+
+    const topics = await invoke(handler, 'GET', '/kidpilot/api/curriculum/topics?subject=math&grade=2&query=%E4%B9%98%E6%B3%95&limit=10')
+    expect(topics.status).toBe(200)
+    expect(searchCalls[0]).toMatchObject({ subject: 'math', grade: 2, query: '乘法', limit: 10, offset: 0, response_format: 'json' })
+    expect(topics.json.data).toMatchObject({ available: true, total: 1, returned: 1 })
+    expect(topics.json.data.items[0]).toMatchObject({ id: '@momoheal/studyhard:math_g2_mul_apply', name: '乘法应用题', grade: '2', domain: '数与代数' })
+
+    const loosened = await invoke(handler, 'GET', `/kidpilot/api/curriculum/topics?subject=math&grade=2&query=${encodeURIComponent('乘法应用题')}&limit=5`)
+    expect(loosened.status).toBe(200)
+    expect(loosened.json.data.loosenedQuery).toBe('乘法')
+    expect(loosened.json.data.items).toHaveLength(1)
+    expect(searchCalls.slice(1).map((call) => call.query)).toEqual(['乘法应用题', '乘法'])
+
+    const resolved = await invoke(handler, 'GET', `/kidpilot/api/curriculum/resolve?ids=${encodeURIComponent('@momoheal/studyhard:math_g2_mul_apply,@momoheal/studyhard:missing')}`)
+    expect(resolved.status).toBe(200)
+    expect(resolved.json.data.items).toEqual([
+      { id: '@momoheal/studyhard:math_g2_mul_apply', name: '乘法应用题', subject: 'math', grade: '2', semester: '上', domain: '数与代数' },
+      { id: '@momoheal/studyhard:missing', name: '', subject: '', grade: '', semester: '', domain: '' },
+    ])
+
+    const created = await invoke(handler, 'POST', '/kidpilot/api/mistakes', { stem: '每盒彩笔有 8 支，5 盒一共多少支？', subject: '数学', gradeTerm: '二年级上' })
+    expect(created.status).toBe(201)
+    const mistakeId = created.json.data.mistakeId as string
+    const saved = await callTool(tools, 'kidpilot_set_mistake_topics', {
+      mistakeId,
+      canonicalTopicIds: ['@momoheal/studyhard:math_g2_mul_apply'],
+      customKnowledgePoints: [' 连乘应用题 ', '连乘应用题', ''],
+      prerequisiteIds: ['@xiaoyang111222/cn-math-taxonomy:cnm_p038'],
+    })
+    expect(saved.canonicalTopicIds).toEqual(['@momoheal/studyhard:math_g2_mul_apply'])
+    expect(saved.customKnowledgePoints).toEqual(['连乘应用题'])
+    expect(saved.prerequisiteIds).toEqual(['@xiaoyang111222/cn-math-taxonomy:cnm_p038'])
+
+    const patched = await invoke(handler, 'PATCH', `/kidpilot/api/mistakes/${mistakeId}`, {
+      customKnowledgePoints: ['连乘应用题', '两步计算'],
+      prerequisiteIds: ['@xiaoyang111222/cn-math-taxonomy:cnm_p038'],
+    })
+    expect(patched.status).toBe(200)
+    expect(patched.json.data.customKnowledgePoints).toEqual(['连乘应用题', '两步计算'])
+    expect(patched.json.data.prerequisiteIds).toEqual(['@xiaoyang111222/cn-math-taxonomy:cnm_p038'])
+
+    const detail = await invoke(handler, 'GET', `/kidpilot/api/mistakes/${mistakeId}?role=parent`)
+    expect(detail.json.data.canonicalTopicIds).toEqual(['@momoheal/studyhard:math_g2_mul_apply'])
+    expect(detail.json.data.customKnowledgePoints).toEqual(['连乘应用题', '两步计算'])
+    expect(detail.json.data.prerequisiteIds).toEqual(['@xiaoyang111222/cn-math-taxonomy:cnm_p038'])
+    expect(detail.json.data.prerequisiteChain[0].id).toBe('@xiaoyang111222/cn-math-taxonomy:cnm_p038')
+    await fiber.dispose()
+  })
+
+  it('reports curriculum unavailability when the curriculum MCP server is not mounted', async () => {
+    const { ctx, routes } = createHarness()
+    const fiber = await ctx.plugin(plugin, { storageDir: makeTempDir() })
+    const handler = routes[0]!.handler
+    const topics = await invoke(handler, 'GET', '/kidpilot/api/curriculum/topics')
+    expect(topics.status).toBe(503)
+    expect(topics.json.error.code).toBe('KIDPILOT_CURRICULUM_UNAVAILABLE')
+    const resolve = await invoke(handler, 'GET', '/kidpilot/api/curriculum/resolve?ids=%40a%2Fb%3Ac')
+    expect(resolve.status).toBe(503)
+    expect(resolve.json.error.code).toBe('KIDPILOT_CURRICULUM_UNAVAILABLE')
     await fiber.dispose()
   })
 })

@@ -188,6 +188,8 @@ export interface MistakeItemRecord {
   gradeTerm: string
   topicTags: string[]
   canonicalTopicIds: string[]
+  /** Custom knowledge points that do not exist in the curriculum datasets. Optional on older records. */
+  customKnowledgePoints?: string[]
   prerequisiteIds: string[]
   gradingSource: GradingSource | null
   /** Relative filename inside the managed uploads directory; never raw Base64. */
@@ -216,6 +218,8 @@ export interface PracticeRecord {
   gradingSource: GradingSource | null
   examId: string | null
   note: string | null
+  /** Wrong answer captured for this attempt, e.g. a duplicate import with a different wrong answer. */
+  wrongAnswer?: string | null
   ts: string
 }
 
