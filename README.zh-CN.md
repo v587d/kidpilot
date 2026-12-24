@@ -8,7 +8,7 @@ KidPilot 帮助 AI 家教处理教材与课程内容、错题、复习计划和�
 
 > **当前课程范围**
 >
-> 内置教材和课程数据目前覆盖上海小学一至五年级和初中六至九年级。如果需要其他地区，请提交 [issue](https://github.com/v587d/kidpilot/issues)。
+> 内置教材和课程数据目前覆盖上海小学一至五年级和初中六至九年级（沪五四学制）。如果需要其他地区，请提交 [issue](https://github.com/v587d/kidpilot/issues)。
 
 ## 包
 
