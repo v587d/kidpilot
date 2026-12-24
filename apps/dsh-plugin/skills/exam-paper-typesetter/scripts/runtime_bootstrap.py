@@ -1,9 +1,16 @@
-"""Locate an interpreter with python-docx/Pillow without global pip installs.
+"""Locate an interpreter with python-docx/Pillow/lxml without global pip installs.
 
-DSH desktop ships a managed Python with python-docx, Pillow, and lxml. DSH web
-sessions often run `python` from PATH where those packages are absent. Import
-`ensure_docx_python()` before importing `docx` in entry scripts; it re-executes
-the current script with a verified interpreter when needed.
+This module is a secondary safety net, not the outer bootstrap: a `.py` file can
+only run after *some* Python already started it. The outer entry point is
+`scripts/exam.mjs` (Node.js), because DSH web/npm always has Node while only DSH
+Desktop / SDK / container deployments bundle Python.
+
+What this module covers: a Python exists (e.g. system `python` on PATH) but
+lacks `python-docx`/`Pillow`/`lxml`; import `ensure_docx_python()` before
+importing `docx` in entry scripts and it re-executes the script with a verified
+interpreter (DSH bundled runtime, registry-located desktop payload, or
+`KIDPILOT_EXAM_PYTHON`). If no usable interpreter exists it raises a clear
+error — it never installs anything.
 """
 
 from __future__ import annotations
@@ -88,6 +95,49 @@ def read_runtime_local() -> dict:
     return {}
 
 
+def _python_in_runtime(root: Path) -> List[Path]:
+    base = root / "dependencies" / "python"
+    if sys.platform == "win32":
+        return [base / "python.exe"]
+    return [base / "bin" / "python3", base / "bin" / "python"]
+
+
+def _desktop_runtime_roots() -> List[Path]:
+    roots: List[Path] = []
+    if os.environ.get("DSH_INSTALL_DIR"):
+        roots.append(Path(os.environ["DSH_INSTALL_DIR"]) / "resources" / "runtime" / "primary-runtime")
+    for base in _registry_dsh_install_dirs():
+        roots.append(base / "resources" / "runtime" / "primary-runtime")
+    if sys.platform == "darwin":
+        for app in ("/Applications/DSH.app/Contents/Resources", "/Applications/DeepSeek Harness.app/Contents/Resources"):
+            roots.append(Path(app) / "runtime" / "primary-runtime")
+    elif sys.platform.startswith("linux"):
+        for base in ("/opt/DSH/resources", "/usr/lib/dsh/resources"):
+            roots.append(Path(base) / "runtime" / "primary-runtime")
+    return roots
+
+
+def _python_in_cached_runtime(root: Path) -> List[Path]:
+    base = root / "python"
+    if sys.platform == "win32":
+        return [base / "python.exe"]
+    return [base / "bin" / "python3", base / "bin" / "python"]
+
+
+def _runtime_cache_roots() -> List[Path]:
+    roots: List[Path] = []
+    if os.environ.get("KIDPILOT_RUNTIME_CACHE"):
+        roots.append(Path(os.environ["KIDPILOT_RUNTIME_CACHE"]))
+    if sys.platform == "win32":
+        local = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+        roots.append(Path(local) / "kidpilot" / "runtimes")
+    elif sys.platform == "darwin":
+        roots.append(Path.home() / "Library" / "Caches" / "kidpilot" / "runtimes")
+    else:
+        roots.append(Path(os.environ.get("XDG_CACHE_HOME") or (Path.home() / ".cache")) / "kidpilot" / "runtimes")
+    return roots
+
+
 def candidate_python_paths() -> List[Path]:
     local = read_runtime_local()
     paths: List[Path] = []
@@ -95,18 +145,25 @@ def candidate_python_paths() -> List[Path]:
         if val:
             paths.append(Path(str(val)))
     if os.environ.get("DSH_PRIMARY_RUNTIME"):
-        paths.append(Path(os.environ["DSH_PRIMARY_RUNTIME"]) / "dependencies" / "python" / "python.exe")
+        paths.extend(_python_in_runtime(Path(os.environ["DSH_PRIMARY_RUNTIME"])))
     dsh_home = _dsh_home()
-    paths.append(dsh_home / "dsh-runtimes" / "dsh-primary-runtime" / "dependencies" / "python" / "python.exe")
+    paths.extend(_python_in_runtime(dsh_home / "dsh-runtimes" / "dsh-primary-runtime"))
     for pattern in (
         str(dsh_home / "dsh-runtimes" / "*" / "dependencies" / "python" / "python.exe"),
         str(dsh_home / "dsh-runtimes" / "*" / "dependencies" / "python" / "bin" / "python3"),
     ):
         for match in sorted(glob.glob(pattern), reverse=True):
             paths.append(Path(match))
-    for base in _registry_dsh_install_dirs():
-        paths.append(base / "resources" / "runtime" / "primary-runtime" / "dependencies" / "python" / "python.exe")
-        paths.append(base / "resources" / "runtime" / "primary-runtime" / "dependencies" / "python" / "bin" / "python3")
+    for root in _desktop_runtime_roots():
+        paths.extend(_python_in_runtime(root))
+    for cache_root in _runtime_cache_roots():
+        if not cache_root.is_dir():
+            continue
+        try:
+            for child in sorted((p for p in cache_root.iterdir() if p.is_dir()), reverse=True):
+                paths.extend(_python_in_cached_runtime(child))
+        except OSError:
+            pass
     paths.append(Path(sys.executable))
     uniq: List[Path] = []
     seen = set()
@@ -162,10 +219,13 @@ def ensure_docx_python() -> None:
     found = find_working_python()
     if found is None:
         raise RuntimeError(
-            "No local Python with python-docx/Pillow found. In DSH, load the `office` skill "
-            "or call `load_workspace_dependencies`; otherwise set KIDPILOT_EXAM_PYTHON "
-            "to an interpreter that already has python-docx and Pillow. Do not pip-install "
-            "globally without explicit user consent."
+            "No local Python with python-docx/Pillow/lxml found. "
+            "DSH Desktop bundles one: call the `load_workspace_dependencies` tool and run its `python` path directly, "
+            "or set KIDPILOT_EXAM_PYTHON to that path. "
+            "DSH web/npm does not bundle Python; if the machine has none, report this to the user and ask before "
+            "installing anything. Only after explicit user consent, run `node scripts/setup_runtime.mjs --yes` "
+            "to download a portable runtime into the user cache (requirements.txt lists the three packages). "
+            "Run `node scripts/exam.mjs doctor` to see every checked candidate. Never pip-install automatically."
         )
     env = dict(os.environ, **{_REEXEC_FLAG: "1"})
     proc = subprocess.run([str(found), str(Path(sys.argv[0]).resolve()), *sys.argv[1:]], env=env)

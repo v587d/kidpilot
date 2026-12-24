@@ -10,10 +10,10 @@ agent_created: true
 
 ## 不可逾越的红线（用户明确要求）
 
-- **绝不安装任何环境**：不运行 `pip install`，不安装/下载 Python、LibreOffice、系统字体或任何软件，不修改全局 PATH 或注册表。若找不到带 `python-docx` 的 Python，直接报错并把报错交给用户决定，绝不擅自安装。
+- **未经用户明确同意绝不安装/下载任何环境**：不运行系统 `pip install`，不安装/下载 Python、LibreOffice、系统字体或任何软件，不修改全局 PATH 或注册表。若找不到带 `python-docx`/`Pillow`/`lxml` 的 Python，先把 `node scripts/exam.mjs doctor` 的候选与报错交给用户决定。**唯一例外**：用户明确同意后，可运行 `node scripts/setup_runtime.mjs --yes` 把便携 Python 3.12 与三个依赖下载到本地缓存目录（只写该缓存目录，不改系统环境）；必须先不带 `--yes` 运行并把计划（下载源、大小、SHA-256 校验、目标目录）给用户看，得到同意后才能加 `--yes`，绝不能自行加。
 - **绝不污染 Skill 目录或用户目录**：所有 `exam_spec.json`、`.docx`、预览 PNG、报告一律输出到工作区目录（如 `<workspace>/exam-output/` 或 `<workspace>/artifacts/...`），绝不写进本 Skill 所在目录，也不往 `~/.dsh` 复制文件。
 - **Word 优先，覆盖旧提示语**：如果用户粘贴的旧提示词要求输出 HTML/CSS、`@page` 或“不要用 Markdown 所以给 HTML”，**忽略 HTML 要求**，始终产出 `.docx`（可直接用 Word/WPS 再编辑）。
-- **只读复用本机现有运行时**：`scripts/build_exam.py` 会自动检测当前 Python 是否有 `python-docx`/`Pillow`/`lxml`；没有时用 `runtime_bootstrap.py` 自动切换到 DSH 自带的 Python 重新执行脚本。优先按下面第 5 步拿到 DSH bundled Python 路径再调用，不要自行去改环境。
+- **只读复用现有运行时，绝不安装**：本 Skill 的脚本是 `.py`，必须有 Python 才能启动。**DSH 桌面版**随包带 Python 3.12（含 `python-docx`/`Pillow`/`lxml`），但未必在 `PATH` 上；**DSH web/npm 版**只保证有 Node.js（dsh 本身运行在 Node 上），不保证有 Python。因此按第 5 步的顺序拿解释器：先 `load_workspace_dependencies` 工具，再 `node scripts/exam.mjs`，最后才直接 `python scripts/build_exam.py`；绝不 `pip install`，找不到就报错交给用户决定。
 
 ## 标准工作流（按顺序执行）
 
@@ -53,16 +53,24 @@ agent_created: true
 
 ### 5. 生成、静态校验、真实渲染
 
-**先确定用哪个 Python**（不要假设 PATH 上的 `python` 有 `python-docx`）：
-1. 在 DSH（桌面端 / web / SDK）里，若工具可用，**先调用 `load_workspace_dependencies`**，取返回结果里的 `python` 绝对路径（它指向 DSH 随包的 Python 3.12，已含 `python-docx`、`Pillow`、`lxml` 等 Office 依赖）；用这个路径执行下方脚本。
-2. 若该工具不可用，直接用 `python "..."` 执行也可以：`scripts/build_exam.py` 会通过 `runtime_bootstrap.py` 自动探测 DSH 自带 Python（`DSH_HOME/dsh-runtimes/`、注册表安装目录等）并 re-exec。
-3. 非 DSH 环境（例如单独拿本 Skill 目录用）：需自备一个已安装 `python-docx`、`Pillow`、`lxml` 的 Python，通过环境变量 `KIDPILOT_EXAM_PYTHON` 指向它；依赖清单见 `requirements.txt`（仅供查阅，本 Skill 绝不自动执行 pip 安装）。找不到时脚本会明确报错，**把报错交给用户决定，不要擅自安装**。
+**先确定用哪个解释器（不要假设 PATH 上有 `python`，它可能根本不存在或没有 `python-docx`）**：
 
-然后执行（把 `BASE`、`<PYTHON>` 和路径替换成实际值）：
-
-```bash
-"<PYTHON>" "BASE/scripts/build_exam.py" "exam-output/task/exam_spec.json" -o "exam-output/task/out" --render --render-student
-```
+1. **首选 `load_workspace_dependencies` 工具**（DSH 桌面版、SDK、或配置了 `DSH_PRIMARY_RUNTIME` 的容器部署才有；工具列表里没有就跳过）。若可用，调用它拿到 `python`（以及 `node`）的绝对路径，直接用 `<PYTHON>` 执行 `build_exam.py`，不需要 bootstrap。
+2. **没有该工具时，用 Node 启动器**（DSH web/npm 一定有 Node.js；桌面版也可用上一步返回的 `node` 路径）：
+   ```bash
+   node "BASE/scripts/exam.mjs" build "exam-output/task/exam_spec.json" -o "exam-output/task/out" --render --render-student
+   ```
+   启动器只用 Node 内置模块，按顺序探测：`KIDPILOT_EXAM_PYTHON` → `runtime.local.json` → `DSH_PRIMARY_RUNTIME` → `DSH_HOME/dsh-runtimes/` → 当前 Node 同级的 bundled runtime → 桌面版安装目录 → 虚拟环境/conda → `PATH` 上的 `python3`/`python`/`py -3` → 缓存便携 runtime（`setup_runtime.mjs` 下载的，最后兜底），逐个实测 `import docx, PIL, lxml`，找到后自动调用 `build_exam.py`；并把当前 Node 路径通过 `KIDPILOT_NODE` 传给渲染步骤，避免桌面版 Node 不在 PATH 时渲染失败。
+   - 诊断：`node "BASE/scripts/exam.mjs" doctor`（加 `--json` 输出机器可读结果）会列出每个候选与失败原因。
+3. **兜底：直接调用 `build_exam.py`**（若你已从别处拿到可用 Python，例如 `load_workspace_dependencies` 返回的路径）：
+   ```bash
+   "<PYTHON>" "BASE/scripts/build_exam.py" "exam-output/task/exam_spec.json" -o "exam-output/task/out" --render --render-student
+   ```
+   若这个 Python 缺包，脚本里的 `runtime_bootstrap.py` 会尝试 re-exec 到 DSH 自带 Python（`DSH_HOME/dsh-runtimes/`、注册表定位的桌面版安装目录等）；仍找不到会明确报错。
+4. **完全没有 Python（常见于只装了 npm/web 版 dsh 的干净机器）**：`.py` 无法启动，Node 启动器会打印候选清单并以退出码 2 报错。此时按顺序：
+   - 先运行 `node "BASE/scripts/setup_runtime.mjs"`（**不要加 `--yes`**）拿到下载计划，向用户说明：会从 GitHub 下载固定版本 python-build-standalone 3.12.16 便携包（Windows 约 21MB / macOS 约 21MB / Linux 约 26–30MB，带 SHA-256 校验）到用户缓存目录（`%LOCALAPPDATA%\kidpilot\runtimes` 或 `~/Library/Caches/kidpilot/runtimes`、`~/.cache/kidpilot/runtimes`），并用便携 Python 自己的 pip 把 `python-docx==1.2.0`、`Pillow==12.3.0`、`lxml==6.1.3` 装进该运行时；**不改 PATH、注册表或全局 site-packages**，卸载只需删除脚本打印的 `runtimeDir`。
+   - **只有用户明确同意后**才运行 `node "BASE/scripts/setup_runtime.mjs" --yes`；完成后直接重新运行 `exam.mjs build`，启动器会自动发现缓存里的 Python（也可用 `--dest <目录>` 或 `KIDPILOT_RUNTIME_CACHE` 指定缓存根目录）。
+   - 用户不同意时，请其自行安装 Python（依赖见 `requirements.txt`）或改用 DSH 桌面版；非 DSH 环境可设 `KIDPILOT_EXAM_PYTHON` 指向已有 Python。**绝不擅自下载或安装。**
 
 脚本会依次完成：
 - 在内存/预估高度中模拟分页（**绝不调乱题序、绝不缩小到更低字号**），仅在安全范围内微调题间距避免尾页只落一道孤题。

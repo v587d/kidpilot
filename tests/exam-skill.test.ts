@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { gzipSync } from 'node:zlib'
 import { Context } from '@deepseek-ai/cordis'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import {
@@ -142,6 +145,104 @@ describe('bundled exam-paper-typesetter skill registration', () => {
     registerExamTypesetSkill(ctx, { enabled: false })
     expect(mock.providers.size).toBe(0)
     await ctx.fiber.dispose()
+  })
+
+  it('Node launcher reports candidates as JSON without requiring Python to start', () => {
+    const dir = makeTempDir()
+    const missing = join(dir, 'missing-python.exe')
+    const launcher = join(bundledExamSkillDir(), 'scripts', 'exam.mjs')
+    const res = spawnSync(process.execPath, [launcher, 'doctor', '--json'], {
+      encoding: 'utf8',
+      env: { ...process.env, KIDPILOT_EXAM_PYTHON: missing },
+      timeout: 30000,
+    })
+    expect(res.stdout, res.stderr).toBeTruthy()
+    const report = JSON.parse(res.stdout) as {
+      ok: boolean
+      env: { KIDPILOT_EXAM_PYTHON: string | null }
+      pythonCandidates: Array<{ source: string; exists: boolean; ok: boolean }>
+      node: { candidates: unknown[] }
+      skillRoot: string
+    }
+    expect(report.env.KIDPILOT_EXAM_PYTHON).toBe(missing)
+    expect(report.pythonCandidates[0]).toMatchObject({
+      source: 'env KIDPILOT_EXAM_PYTHON',
+      exists: false,
+      ok: false,
+    })
+    expect(report.node.candidates.length).toBeGreaterThan(0)
+    expect(report.skillRoot).toBe(bundledExamSkillDir())
+    expect(res.status === 0 || res.status === 2).toBe(true)
+  })
+
+  it('portable runtime setup requires explicit consent and never downloads in plan mode', () => {
+    const dir = makeTempDir()
+    const cacheRoot = join(dir, 'runtime-cache')
+    const script = join(bundledExamSkillDir(), 'scripts', 'setup_runtime.mjs')
+    const res = spawnSync(process.execPath, [script, '--json', '--dest', cacheRoot], {
+      encoding: 'utf8',
+      timeout: 30000,
+    })
+    expect(res.status, res.stderr).toBe(3)
+    const plan = JSON.parse(res.stdout) as {
+      consentRequired: boolean
+      release: string
+      pythonVersion: string
+      packages: Record<string, string>
+      cacheRoot: string
+      runtimeDir: string
+      url: string
+      systemChanges: string
+    }
+    expect(plan.consentRequired).toBe(true)
+    expect(plan.pythonVersion).toBe('3.12.16')
+    expect(plan.packages).toEqual({ 'python-docx': '1.2.0', Pillow: '12.3.0', lxml: '6.1.3' })
+    expect(plan.cacheRoot).toBe(cacheRoot)
+    expect(plan.runtimeDir.startsWith(cacheRoot)).toBe(true)
+    expect(plan.url).toContain('python-build-standalone/releases/download/')
+    expect(plan.systemChanges).toContain('never edits PATH')
+    expect(existsSync(cacheRoot)).toBe(false)
+  })
+
+  it('pure-Node tar.gz extractor handles files and rejects path traversal', async () => {
+    const mod = (await import(pathToFileURL(join(bundledExamSkillDir(), 'scripts', 'setup_runtime.mjs')).href)) as {
+      extractTarGzBuffer(buffer: Buffer, destDir: string): number
+    }
+    const header = (name: string, size: number, type = '0'): Buffer => {
+      const h = Buffer.alloc(512)
+      h.write(name, 0, 100, 'utf8')
+      h.write('0000644\0', 100, 8, 'ascii')
+      h.write('0000000\0', 108, 8, 'ascii')
+      h.write('0000000\0', 116, 8, 'ascii')
+      h.write(`${size.toString(8).padStart(11, '0')}\0`, 124, 12, 'ascii')
+      h.write('00000000000\0', 136, 12, 'ascii')
+      h.write('        ', 148, 8, 'ascii')
+      h.write(type, 156, 1, 'ascii')
+      h.write('ustar\0', 257, 6, 'ascii')
+      h.write('00', 263, 2, 'ascii')
+      return h
+    }
+    const pad = (n: number): Buffer => Buffer.alloc((512 - (n % 512)) % 512)
+    const body = Buffer.from('hi')
+    const tar = Buffer.concat([
+      header('pkg/', 0, '5'),
+      header('pkg/hello.txt', body.length),
+      body,
+      pad(body.length),
+      Buffer.alloc(1024),
+    ])
+    const dest = join(makeTempDir(), 'extract')
+    expect(mod.extractTarGzBuffer(gzipSync(tar), dest)).toBe(2)
+    expect(readFileSync(join(dest, 'pkg', 'hello.txt'), 'utf8')).toBe('hi')
+
+    const evil = Buffer.from('nope')
+    const evilTar = Buffer.concat([
+      header('../evil.txt', evil.length),
+      evil,
+      pad(evil.length),
+      Buffer.alloc(1024),
+    ])
+    expect(() => mod.extractTarGzBuffer(gzipSync(evilTar), join(makeTempDir(), 'evil'))).toThrow(/Unsafe tar entry/)
   })
 
   it('mounts and disposes through full plugin apply with examSkillEnabled flag and HMR reload', async () => {

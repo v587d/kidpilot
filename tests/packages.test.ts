@@ -102,6 +102,9 @@ describe('npm package split', () => {
       'scripts/runtime_bootstrap.py',
       'scripts/render_preview.py',
       'scripts/validate_docx.py',
+      'scripts/exam.mjs',
+      'scripts/setup_runtime.mjs',
+      'requirements.txt',
       'assets/exam-spec.example.json',
     ]) {
       expect(existsSync(resolve(skillRoot, rel))).toBe(true)

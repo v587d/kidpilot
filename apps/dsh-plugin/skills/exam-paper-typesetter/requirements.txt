@@ -1,8 +1,14 @@
 # Reference only — this skill NEVER runs pip or installs anything automatically.
-# Inside DSH (desktop / web / SDK), these libraries already come bundled in the
-# primary runtime; load_workspace_dependencies returns that Python executable.
-# For standalone use outside DSH, point KIDPILOT_EXAM_PYTHON at a Python that
-# already has these three packages installed (installation is up to the user).
+# DSH Desktop (and SDK / container deployments that set DSH_PRIMARY_RUNTIME) bundle
+# these libraries in the primary runtime; call load_workspace_dependencies and use
+# the returned Python path, or run scripts/exam.mjs (Node launcher) which discovers it.
+# DSH web/npm does NOT bundle Python by default: if the machine has no Python with
+# these packages, report the missing dependency to the user and ask first. Only
+# after explicit consent, scripts/setup_runtime.mjs --yes downloads a portable
+# Python 3.12 into the user cache and installs these packages there (no PATH or
+# registry changes).
+# Standalone use outside DSH: point KIDPILOT_EXAM_PYTHON at an interpreter that
+# already has these three packages.
 python-docx==1.2.0
 Pillow==12.3.0
 lxml==6.1.3

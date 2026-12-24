@@ -253,14 +253,29 @@ The six main navigation views plus the detail view are:
 whenever `examSkillEnabled` is `true` (the default). Project/user skills named
 `exam-paper-typesetter` can override it via higher-precedence skill roots. Nothing
 is copied into `~/.dsh`, and the plugin never installs Python, `pip` packages, or
-LibreOffice: `scripts/build_exam.py` re-executes itself with an already installed
-Python that has `python-docx`/`Pillow`/`lxml` (DSH's `load_workspace_dependencies`
-tool returns the bundled primary-runtime Python; outside DSH, set
-`KIDPILOT_EXAM_PYTHON` to a Python that already has those packages — see
-`requirements.txt`, reference only), renders pages through DSH's bundled
-LibreOffice Kit (`convert` to PDF, then PDFium to PNG), and checks A4 geometry,
-`#000000` text/borders, `cantSplit` anti-split wrappers, continuous numbering,
-and separate reference-answer sections.
+LibreOffice. Because every `.py` script needs a Python interpreter to start,
+`scripts/exam.mjs` is a zero-dependency Node launcher: Node is the runtime DSH
+always has (DSH itself runs on Node), so the launcher probes
+`KIDPILOT_EXAM_PYTHON`, `runtime.local.json`, `DSH_PRIMARY_RUNTIME`,
+`DSH_HOME/dsh-runtimes/`, a sibling bundled runtime, standard desktop install
+locations, virtualenvs, `PATH` (`python3`/`python`/`py -3`), and finally the
+cached portable runtime from `setup_runtime.mjs`, verifying
+`import docx, PIL, lxml` before spawning `build_exam.py`. On DSH Desktop (and
+SDK/container deployments with `DSH_PRIMARY_RUNTIME`), `load_workspace_dependencies`
+returns the bundled primary-runtime Python directly; plain DSH web/npm does not
+bundle Python, so a machine with no Python at all gets an actionable diagnostic
+(exit 2) instead of a silent install — see `requirements.txt` (reference only).
+With explicit user consent, `scripts/setup_runtime.mjs --yes` downloads a pinned
+python-build-standalone 3.12 archive (SHA-256 verified) into the user cache and
+installs `python-docx`/`Pillow`/`lxml` into that portable runtime only; running it
+without `--yes` prints the plan and exits 3. It never touches PATH, the registry,
+or global site-packages, and `exam.mjs` discovers the cached runtime automatically.
+`scripts/runtime_bootstrap.py` remains a secondary re-exec helper when a Python
+was started but lacks the packages. Pages are rendered through DSH's bundled
+LibreOffice Kit (`convert` to PDF, then PDFium to PNG; node/CLI are discovered
+from the desktop payload or an npm-installed `dsh`), and static checks cover A4
+geometry, `#000000` text/borders, `cantSplit` anti-split wrappers, continuous
+numbering, and separate reference-answer sections.
 3. **错题详情** — stem and LaTeX rendering, knowledge tags, prerequisite chain,
    mastery card, original image, practice/variant timeline, reference answer
    visible to both roles, wrong answer/cause chips, subject/grade info,

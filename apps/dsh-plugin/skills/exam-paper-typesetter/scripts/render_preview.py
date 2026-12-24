@@ -71,18 +71,74 @@ def _read_runtime_local() -> Dict[str, Any]:
     return {}
 
 
+def _primary_runtime_roots() -> List[Path]:
+    """DSH bundled primary-runtime directories (desktop payload or installed copy)."""
+    roots: List[Path] = []
+    if os.environ.get("DSH_PRIMARY_RUNTIME"):
+        roots.append(Path(os.environ["DSH_PRIMARY_RUNTIME"]))
+    dsh_home = Path(os.environ.get("DSH_HOME") or (Path.home() / ".dsh"))
+    runtimes = dsh_home / "dsh-runtimes"
+    if runtimes.is_dir():
+        try:
+            roots.extend(sorted((p for p in runtimes.iterdir() if p.is_dir()), reverse=True))
+        except OSError:
+            pass
+    roots.append(runtimes / "dsh-primary-runtime")
+    if os.environ.get("DSH_INSTALL_DIR"):
+        roots.append(Path(os.environ["DSH_INSTALL_DIR"]) / "resources" / "runtime" / "primary-runtime")
+    for base in _registry_dsh_install_dirs():
+        roots.append(base / "resources" / "runtime" / "primary-runtime")
+    return roots
+
+
+def _node_in_runtime(root: Path) -> Path:
+    if sys.platform == "win32":
+        return root / "dependencies" / "node" / "bin" / "node.exe"
+    return root / "dependencies" / "node" / "bin" / "node"
+
+
 def find_node() -> str:
     local = _read_runtime_local()
-    for cand in (
-        os.environ.get("KIDPILOT_NODE"),
-        local.get("nodePath"),
-        shutil.which("node"),
-    ):
-        if cand and Path(str(cand)).is_file():
-            return str(cand)
-        if cand and str(cand) == "node":
-            return str(cand)
-    raise RuntimeError("Node.js executable not found in PATH; set KIDPILOT_NODE to an existing node binary.")
+    candidates: List[Path] = []
+    for val in (os.environ.get("KIDPILOT_NODE"), local.get("nodePath")):
+        if val:
+            candidates.append(Path(str(val)))
+    for root in _primary_runtime_roots():
+        candidates.append(_node_in_runtime(root))
+    for cand in candidates:
+        try:
+            if cand.is_file():
+                return str(cand.resolve())
+        except OSError:
+            continue
+    for cmd in ("node", "node.exe"):
+        found = shutil.which(cmd)
+        if found:
+            return found
+    raise RuntimeError(
+        "Node.js executable not found. In DSH Desktop call `load_workspace_dependencies` and set "
+        "KIDPILOT_NODE to its returned `node` path (or run through `node scripts/exam.mjs`); "
+        "on DSH web/npm `node` is on PATH. Set KIDPILOT_NODE to an existing node binary; "
+        "do not install anything without explicit user consent."
+    )
+
+
+def _npm_dsh_libreoffice_candidates() -> List[Path]:
+    """npm-installed `dsh` carries @deepseek-ai/libreoffice-kit in its own node_modules."""
+    out: List[Path] = []
+    which = shutil.which("dsh")
+    bases: List[Path] = []
+    if which:
+        p = Path(which)
+        bases.append(p.parent)
+        bases.append(p.parent.parent)
+    for base in bases:
+        for prefix in (Path("node_modules"), Path("lib") / "node_modules"):
+            out.append(base / prefix / "@deepseek-ai" / "dsh" / "node_modules" / "@deepseek-ai" / "libreoffice-kit" / "lib" / "cli.js")
+    appdata = os.environ.get("APPDATA")
+    if sys.platform == "win32" and appdata:
+        out.append(Path(appdata) / "npm" / "node_modules" / "@deepseek-ai" / "dsh" / "node_modules" / "@deepseek-ai" / "libreoffice-kit" / "lib" / "cli.js")
+    return out
 
 
 def find_libreoffice_kit_cli() -> Path:
@@ -101,7 +157,8 @@ def find_libreoffice_kit_cli() -> Path:
     for base in bases:
         candidates.append(base / "resources" / "app.asar.unpacked" / "dsh" / "node_modules" / "@deepseek-ai" / "libreoffice-kit" / "lib" / "cli.js")
         candidates.append(base / "resources" / "app.asar.unpacked" / "node_modules" / "@deepseek-ai" / "libreoffice-kit" / "lib" / "cli.js")
-    # Also allow resolution from an already installed node_modules near cwd.
+    # Also allow resolution from an npm-installed dsh or a local node_modules.
+    candidates.extend(_npm_dsh_libreoffice_candidates())
     for base in (Path.cwd(), Path(__file__).resolve().parent):
         candidates.append(base / "node_modules" / "@deepseek-ai" / "libreoffice-kit" / "lib" / "cli.js")
     for c in candidates:
