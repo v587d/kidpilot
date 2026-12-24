@@ -32,7 +32,10 @@ export interface AiStudioHttpAdapterOptions {
   fetchImpl?: typeof fetch
 }
 
-const DEFAULT_TIMEOUT_MS = 30_000
+/** Per-HTTP-request default; overall async job wait is governed by pollTimeoutMs. */
+const DEFAULT_TIMEOUT_MS = 120_000
+
+type RequestStage = 'submit' | 'poll' | 'result-download'
 
 function isRecord(value: unknown): value is JsonRecord {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -611,6 +614,7 @@ export class AiStudioHttpAdapter implements OcrAdapter {
         { method: 'GET', headers: { Authorization: `Bearer ${this.token}` } },
         input.signal,
         input.fileBase64,
+        'poll',
       )
       const payload = this.unwrapEnvelope(poll)
       const state = stringValue(payload.state)
@@ -671,6 +675,7 @@ export class AiStudioHttpAdapter implements OcrAdapter {
       },
       externalSignal,
       fileBase64,
+      'submit',
     )
     const payload = this.unwrapEnvelope(response)
     const jobId = stringValue(payload.jobId ?? payload.job_id)
@@ -696,6 +701,7 @@ export class AiStudioHttpAdapter implements OcrAdapter {
         { method: 'GET' },
         signal,
         fileBase64,
+        'result-download',
       )
       const pages: OcrPageResult[] = []
       const lines = text.split(/\r?\n/).map((line) => line.trim()).filter((line) => line.length > 0)
@@ -750,8 +756,9 @@ export class AiStudioHttpAdapter implements OcrAdapter {
     init: RequestInit,
     externalSignal: AbortSignal | undefined,
     fileBase64?: string,
+    stage: RequestStage = 'submit',
   ): Promise<unknown> {
-    const text = await this.requestText(url, init, externalSignal, fileBase64)
+    const text = await this.requestText(url, init, externalSignal, fileBase64, stage)
     try {
       return JSON.parse(text)
     } catch {
@@ -764,6 +771,7 @@ export class AiStudioHttpAdapter implements OcrAdapter {
     init: RequestInit,
     externalSignal: AbortSignal | undefined,
     fileBase64?: string,
+    stage: RequestStage = 'submit',
   ): Promise<string> {
     const timeoutSignal = AbortSignal.timeout(this.timeoutMs)
     const signal = externalSignal ? AbortSignal.any([externalSignal, timeoutSignal]) : timeoutSignal
@@ -773,12 +781,12 @@ export class AiStudioHttpAdapter implements OcrAdapter {
     }
     const classifyFailure = (): CodedError => {
       if (timeoutSignal.aborted) {
-        return new CodedError('OCR_TIMEOUT', `OCR request timed out after ${this.timeoutMs} ms.`)
+        return new CodedError('OCR_TIMEOUT', `OCR request timed out after ${this.timeoutMs} ms (stage: ${stage}; per-request limit KIDPILOT_OCR_TIMEOUT_MS).`)
       }
       if (externalSignal?.aborted) {
-        return new CodedError('OCR_API_ERROR', 'OCR request was cancelled.')
+        return new CodedError('OCR_API_ERROR', `OCR request was cancelled (stage: ${stage}).`)
       }
-      return new CodedError('OCR_API_ERROR', 'OCR request failed before receiving a response.')
+      return new CodedError('OCR_API_ERROR', `OCR request failed before receiving a response (stage: ${stage}).`)
     }
 
     let response: Response

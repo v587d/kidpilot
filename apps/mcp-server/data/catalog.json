@@ -12,6 +12,18 @@
       "path": "@momoheal/studyhard",
       "manifest": "manifest.json",
       "default": false
+    },
+    {
+      "id": "kidpilot/shj54-textbook-catalog",
+      "path": "@kidpilot/shj54-textbook-catalog",
+      "manifest": "manifest.json",
+      "default": false
+    },
+    {
+      "id": "kidpilot/shj54-alignments",
+      "path": "@kidpilot/shj54-alignments",
+      "manifest": "manifest.json",
+      "default": false
     }
   ]
 }

@@ -53,7 +53,7 @@ as the local command. The bundled `data/` directory is used by default; set
 
 Once connected, ask in chat, for example: “Use kidpilot to search the Grade 7
 math topics on linear equations in one variable and create three practice
-questions.” The 8 read-only tools are listed below.
+questions.” The 11 read-only tools are listed below.
 
 The OCR server (`@v587d/kidpilot-ocr-mcp`) is built from
 `apps/mcp-server/src/servers/ocr/` and packaged separately; see
@@ -94,6 +94,9 @@ All tools are read-only and accept `response_format: "markdown" | "json"`
 | `get_topic` | Full topic detail: mastery criteria, diagnostic question, tutoring, resolved standards, textbook mappings, direct prerequisites/dependents, caveats; resolves historical aliases |
 | `get_prerequisites` | Multi-hop prerequisite/dependent traversal within one dataset; edges, strengths, reasons, roots, learning order |
 | `get_textbook_contents` | Browse draft Shanghai 5·4 textbook mappings: textbook overview, units, or mapped topics by unit substring |
+| `get_study_outline` | Multi-source study outline for a grade/term/subject: catalog tree plus aligned topics, question counts, gaps, review units, extras, and provenance (e.g. grade 2, term 1, english) |
+| `get_chapter_resources` | One catalog chapter with aligned topic resources from all source datasets: mastery criteria, diagnostic/tutoring, standards, question counts, gaps, provenance |
+| `get_data_coverage` | Catalog/alignment coverage summary for a grade/term/subject: nodes with/without topics, unique topics, questions, gaps, and source datasets |
 | `get_questions` | Fetch questions by topic IDs or filters; answers/explanations optional; SVG figures opt-in |
 | `check_answer` | Deterministic grading for choice, numeric/fraction/decimal, multi-value, and accepted-answer lists; subjective questions return `needs_self_check` |
 | `search_standards` | Search curriculum standards or look up an exact standard ID |
@@ -166,11 +169,28 @@ npm run pack:ocr   # from the repository root; writes the OCR .tgz
 - `apps/mcp-server/data/@momoheal/studyhard`: supplementary dataset covering
   preschool through grade 12 with `tutoring` content; the manifest marks it as
   an AI-generated draft not reviewed by teachers.
+- `apps/mcp-server/data/@kidpilot/shj54-textbook-catalog`: KidPilot-curated
+  Shanghai 5·4 catalog metadata (MIT). Currently covers grade 2 term 1 for
+  English, math, Chinese, and morality & law: English follows the Shanghai Air
+  Classroom (上海空中课堂) TOC, with textbook identity 《英语（上海版）》/上海教育
+  出版社/2025年7月 from the lesson task sheets; math/Chinese/politics use
+  official SmartEdu printed TOCs cross-checked against EduGraph
+  catalog-supplements. No textbook body, images, or video content is bundled.
+- `apps/mcp-server/data/@kidpilot/shj54-alignments`: KidPilot-curated
+  cross-source alignment table (MIT) referencing canonical IDs from the topic
+  datasets; it never merges or rewrites source datasets. It carries English
+  `pending_spot_check` status for studyhard units, inherited math mapping
+  status, curated Chinese lesson alignment, and explicit gaps.
+- Study views (`get_study_outline`, `get_chapter_resources`,
+  `get_data_coverage`) compose catalog + alignment + topic sources at query
+  time; each topic keeps its canonical ID, dataset, license, and alignment
+  `review_status`.
 - The upstream `questions/index.json` inside the xiaoyang dataset is not used
   for counts; questions are loaded from the four filtered subject files.
 - Standards keep `confidence` (`exact`/`inferred`), `verbatim`, and audit notes.
-- Both datasets are CC BY-NC 4.0; keep attribution and check commercial-use
-  requirements.
+- Third-party `xiaoyang` and `studyhard` datasets are CC BY-NC 4.0; keep
+  attribution and check commercial-use requirements. KidPilot catalog and
+  alignment datasets are MIT.
 - `data/catalog.json` is the dataset discovery entry point.
 
 ## Acknowledgements

@@ -1,0 +1,28 @@
+{
+  "id": "kidpilot/shj54-textbook-catalog",
+  "version": "2026.12.24",
+  "source": "上海空中课堂 + 国家中小学智慧教育平台印刷目录（经 EduGraph catalog-supplements 对照）",
+  "license": "MIT",
+  "status": "curated",
+  "kind": "textbook-catalog",
+  "scope": "上海五四学制小学二年级第一学期教材目录（英语、数学、语文、道德与法治）",
+  "quality": "目录元数据；英语按上海空中课堂目录，数学/语文/道法按国家平台印刷目录；不含教材正文、图片或视频内容。",
+  "files": {
+    "catalog": "catalog.json"
+  },
+  "counts": {
+    "books": 4,
+    "nodes": 92,
+    "subjects": [
+      "english",
+      "math",
+      "chinese",
+      "politics"
+    ]
+  },
+  "notes": [
+    "本数据集只收录上海五四学制目录元数据，不引入六三学制或外省市教材。",
+    "英语教材口径为上海空中课堂“小学 / 二年级 / 第一学期 / 英语”目录；EduGraph 的牛津上海版 2A 参考目录不作为二上英语依据。",
+    "英语教材身份按空中课堂学习任务单记录为《英语（上海版）》上海教育出版社 2025年7月；后续可从任务单补充各单元 Period 标题与学习目标。"
+  ]
+}

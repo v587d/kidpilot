@@ -1,0 +1,69 @@
+{
+  "title": "二年级数学错题练习示例",
+  "subtitle": "二年级上 · 数学",
+  "basename": "示例练习卷",
+  "profile": "primary_lower",
+  "icon_mode": "unicode",
+  "image_policy": "clean_only",
+  "include_answers": true,
+  "emit_student_copy": true,
+  "corrections": [],
+  "review_notes": [
+    "本文件为 Skill 自带最小示例，演示作图、表格、链条、图标比大小、线段图重绘等组件。"
+  ],
+  "questions": [
+    {
+      "source_id": "demo-1",
+      "stem": "停车场里停着 36 辆大巴和 54 辆轿车。大巴和轿车一共有多少辆？轿车开走几辆，就和大巴一样多？\n（两个问题都要画图示意）",
+      "answer": "36 + 54 = 90（辆）；54 − 36 = 18（辆）。",
+      "answer_origin": "ai_inferred"
+    },
+    {
+      "source_id": "demo-2",
+      "stem": "周一借出          周二借出\n《水浒传》                 26本                  ？\n《木偶奇遇记》          18本                47本\n（1）《木偶奇遇记》两天一共借出多少本？",
+      "answer": "18 + 47 = 65（本）。"
+    },
+    {
+      "source_id": "demo-3",
+      "stem": "在方框内填入合适的数字。\n(1)  $ 98\\xrightarrow{-30}\\boxed{  }\\xrightarrow{-19}\\boxed{  }\\xrightarrow{-35}\\boxed{  } $",
+      "answer": "68、49、14",
+      "answer_origin": "ai_inferred"
+    },
+    {
+      "source_id": "demo-4",
+      "stem": "在方框内填入合适的数字。\n\\begin{array}{ccc}\n & \\boxed{\\phantom{0}} & 2\\\\\n- & 2 & 6\\\\ \\hline\n & 3 & \\boxed{\\phantom{0}}\n\\end{array}",
+      "answer": "62 − 26 = 36（□内填 6、6）",
+      "answer_origin": "ai_inferred"
+    },
+    {
+      "source_id": "demo-5",
+      "stem": "比大小\n25 + 🔶 = 28 + ⭐\n🔶 （  ）⭐\n\n⬛ - 9 = ⚫ - 6\n⬛ （  ） ⚫",
+      "blanks": ["choice", "choice"],
+      "answer": "◆ ＞ ★；■ ＞ ●",
+      "answer_origin": "ai_inferred"
+    },
+    {
+      "source_id": "demo-6",
+      "stem": "盒子里有34个草莓，筐里有16个草莓。问：盒子里的草莓比筐里的草莓多多少个？",
+      "include_stem": false,
+      "blocks": [
+        {"type": "paragraph", "text": "盒子里有 34 个草莓，筐里有 16 个草莓。问：盒子里的草莓比筐里的草莓多多少个？"},
+        {
+          "type": "segment_diagram",
+          "spec": {
+            "rows": [
+              {"label": "筐里：", "ratio": 0.47, "below_label": "16 个"},
+              {"label": "盒子里：", "ratio": 1.0, "above_label": "34 个"}
+            ],
+            "diff_label": "（？）个",
+            "max_width_cm": 11.0,
+            "max_height_cm": 4.5
+          }
+        },
+        {"type": "writing_lines", "num_lines": 2, "prompt": "列式解答："}
+      ],
+      "answer": "34 − 16 = 18（个）。",
+      "answer_origin": "ai_inferred"
+    }
+  ]
+}

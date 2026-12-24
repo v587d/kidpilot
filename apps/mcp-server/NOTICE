@@ -4,7 +4,18 @@ Copyright (c) 2026 v587d
 The source code in this package (lib/) is licensed under the MIT License;
 see LICENSE.
 
-The bundled datasets under data/ are third-party works licensed under
+The KidPilot-curated datasets under data/@kidpilot/ (shj54-textbook-catalog
+and shj54-alignments) are licensed under the MIT License (see LICENSE). Their
+grade 2 term 1 catalog metadata references:
+
+- 上海空中课堂 (https://basic.sh.smartedu.cn/airclassroom) for the English
+  grade 2 term 1 TOC and lesson task-sheet textbook identity.
+- 国家中小学智慧教育平台 (https://basic.smartedu.cn/tchMaterial) printed TOCs
+  for math, Chinese, and morality & law, cross-checked against EduGraph
+  catalog-supplements (https://github.com/OpenRaiser/EduGraph, CC BY-SA 4.0).
+Only catalog metadata is stored; no textbook body, cover, or video content.
+
+The bundled third-party datasets under data/ are licensed under
 CC BY-NC 4.0:
 
 - data/@xiaoyang111222/cn-math-taxonomy — © xiaoyang111222; see

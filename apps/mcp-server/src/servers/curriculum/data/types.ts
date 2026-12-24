@@ -130,6 +130,83 @@ export interface TopicMapping {
   note?: string
 }
 
+/** One node in an independent textbook catalog tree. */
+export interface CatalogNode {
+  chapter_id: string
+  parent_id?: string | null
+  level: number
+  order: number
+  title: string
+  page_start?: number | null
+  node_type?: string
+  [key: string]: unknown
+}
+
+/** One textbook volume in an independent textbook catalog dataset. */
+export interface CatalogBook {
+  textbook_id: string
+  subject: string
+  grade: GradeValue
+  term?: number
+  school_system?: string
+  volume_label?: string
+  title?: string
+  textbook_title?: string
+  publisher?: string | null
+  edition?: string | number | null
+  published_at?: string | null
+  isbn13?: string | null
+  toc_verification?: string
+  source?: string
+  source_url?: string
+  content_id?: string
+  retrieved_at?: string
+  notes?: string[]
+  nodes: CatalogNode[]
+  [key: string]: unknown
+}
+
+/** Cross-source alignment between a catalog chapter and a topic canonical ref. */
+export interface AlignmentRecord {
+  id: string
+  textbook_id: string
+  chapter_id: string
+  topic_ref: string
+  role?: string
+  confidence?: number
+  evidence?: string
+  review_status?: string
+  content_status?: string
+  content_note?: string
+  note?: string
+}
+
+export interface ChapterRelation {
+  id?: string
+  textbook_id: string
+  from_chapter_id: string
+  to_chapter_id: string
+  relation: string
+  note?: string
+}
+
+export interface AlignmentGap {
+  id: string
+  textbook_id: string
+  chapter_id?: string | null
+  gap_type: string
+  topic_ref?: string
+  note?: string
+}
+
+export interface AlignmentExtra {
+  id?: string
+  textbook_id: string
+  topic_ref: string
+  kind: string
+  note?: string
+}
+
 export interface DependencyEdge {
   topicId: string
   prerequisiteId: string
@@ -239,6 +316,13 @@ export interface Dataset {
   mappingFiles: MappingFileMeta[]
   mappingsByTopic: Map<string, TopicMapping[]>
   questionsWithFigure: number
+  /** Independent textbook catalog books loaded from manifest.files.catalog. */
+  catalogBooks: CatalogBook[]
+  /** Cross-source chapter-to-topic alignments loaded from manifest.files.alignments. */
+  alignmentRecords: AlignmentRecord[]
+  chapterRelations: ChapterRelation[]
+  alignmentGaps: AlignmentGap[]
+  alignmentExtras: AlignmentExtra[]
 }
 
 export interface AliasTarget {

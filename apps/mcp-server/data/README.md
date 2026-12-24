@@ -19,9 +19,11 @@ curated from that project (including its original `LICENSE`); **datasets from
 different authors are never merged**. `apps/mcp-server/data/catalog.json` is the
 MCP dataset discovery entry point.
 
-**License: CC BY-NC 4.0** — free for personal study, teaching, and research
-with attribution; commercial use requires separate authorization from the
-upstream author. Keep this notice when redistributing.
+**License (third-party datasets): CC BY-NC 4.0** — free for personal study,
+teaching, and research with attribution; commercial use requires separate
+authorization from the upstream author. Keep this notice when redistributing.
+KidPilot-curated catalog and alignment datasets under `@kidpilot/` are MIT;
+each dataset manifest records its own license and source.
 
 ## Contents
 
@@ -235,3 +237,57 @@ It describes only prerequisites between knowledge points, not textbook volumes;
 when an answer is wrong, follow it backward to find the blocking point. This
 directory contains 2,809 links: math 1,092, Chinese 899, English 729, biology
 89.
+
+## KidPilot-curated study datasets (`@kidpilot/`)
+
+These datasets are independent of the third-party topic datasets above and do
+not merge or rewrite them; the MCP study tools join them at query time and keep
+every source's canonical ID, license, and status visible.
+
+### `@kidpilot/shj54-textbook-catalog` (MIT, grade 2 term 1)
+
+`catalog.json` contains 4 textbook volumes / 92 catalog nodes:
+
+| `textbook_id` | Subject | Volume | Nodes | TOC source |
+| --- | --- | --- | ---: | --- |
+| `airclassroom-shj54-english-g2-vol1` | english | 小学二年级第一学期（英语） | 14 | 上海空中课堂；教材身份按学习任务单：《英语（上海版）》，上海教育出版社，2025年7月 |
+| `official-shj54-math-g2-vol1` | math | 二年级上册（五·四学制） | 7 | 国家中小学智慧教育平台印刷目录（经 EduGraph catalog-supplements 对照） |
+| `official-shj54-chinese-g2-vol1` | chinese | 二年级上册（五·四学制） | 51 | 同上；含 8 单元、23 篇课文、8 个语文园地、快乐读书吧及识字表/写字表/词语表附录节点 |
+| `official-shj54-politics-g2-vol1` | politics | 二年级上册（五·四学制） | 20 | 同上；4 单元 16 课 |
+
+English grade 2 term 1 follows the Shanghai Air Classroom TOC: Starter, Unit
+1–10, IPA (1)–(3). The EduGraph Oxford Shanghai 2A reference TOC is **not**
+used for this grade. No textbook body, images, cover art, or video content is
+bundled.
+
+### `@kidpilot/shj54-alignments` (MIT, grade 2 term 1)
+
+Audit: `docs/audits/shj54-g2t1-audit-2026-12-24.md`.
+
+`alignments.json` references canonical IDs from other datasets only:
+
+- 68 topic alignments: Chinese 39 (`@xiaoyang111222/cn-math-taxonomy:cnc_p080`–`cnc_p118` →
+  lesson/garden nodes, `curated`); math 19 (18 inherited from xiaoyang
+  `hujiao-math.json` as `inherited_draft`, plus `cnm_p298` as a `review` topic
+  for unit 7 复习); English 10 units (`@momoheal/studyhard:cne_210`–`cne_219`).
+- 10 `review_of` chapter relations for IPA (1)–(3) → covered units; 1 extra
+  final-review resource (`@momoheal/studyhard:cne_232`, not in the TOC).
+- 3 gaps: English Starter has no topic; math `cnm_p041` is `not_in_volume`
+  (2024 沪教版二上目录无「厘米和米」单元，待上游归属复核); politics has no
+  topic source yet.
+- 2026-12-24 content spot-check (see
+  `docs/audits/shj54-g2t1-audit-2026-12-24.md`): English units carry
+  `content_status`: u5/u7 `aligned`; u1–4/u8/u9 `partial` (studyhard core words
+  are simplified or miss phrases/touch); u6 (`fish/whale/crab/sea` vs public
+  `seahorse/dolphin/clownfish`) and u10 (`tall/short/hair/eyes` vs public
+  `draw a picture/read a book/make breakfast`) are `mismatch` with
+  `review_status: needs_revision`. Title alignment remains valid; content
+  needs revision before treating studyhard English as verified.
+- Math unit 7 复习 now has `cnm_p298` (4 questions), so math grade 2 term 1 has
+  19 unique topics / 76 questions; `cnm_p041` stays outside the volume.
+
+Current gaps in the 5·4 catalog layer (to be filled in later volumes): grade 2
+term 1 only; English/math/chinese/politics (science and arts not included);
+morality & law has catalog only; Chinese appendices (识字表/写字表/词语表)
+are explicit gaps; studyhard English units u6/u10 need content revision and
+the rest remain pending final textbook confirmation.

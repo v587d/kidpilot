@@ -93,6 +93,19 @@ describe('npm package split', () => {
 
     expect(existsSync(resolve(repoRoot, 'apps/dsh-plugin/README.md'))).toBe(true)
     expect(existsSync(resolve(repoRoot, 'apps/dsh-plugin/LICENSE'))).toBe(true)
+    expect(plugin.files).toContain('skills')
+    const skillRoot = resolve(repoRoot, 'apps/dsh-plugin/skills/exam-paper-typesetter')
+    expect(existsSync(resolve(skillRoot, 'SKILL.md'))).toBe(true)
+    for (const rel of [
+      'scripts/build_exam.py',
+      'scripts/docx_exam_builder.py',
+      'scripts/runtime_bootstrap.py',
+      'scripts/render_preview.py',
+      'scripts/validate_docx.py',
+      'assets/exam-spec.example.json',
+    ]) {
+      expect(existsSync(resolve(skillRoot, rel))).toBe(true)
+    }
   })
 
   it('keeps the MCP servers independent from DeepSeek Harness packages', () => {

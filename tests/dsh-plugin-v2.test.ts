@@ -204,7 +204,7 @@ describe('KidPilot v2 tools', () => {
 })
 
 describe('KidPilot v2 workbench routes', () => {
-  it('serves the full workflow with visible answers, multi-type mistakes, subject, prints A4 HTML, and round-trips backups', async () => {
+  it('serves the full workflow with visible answers, multi-type mistakes, subject, result backfill, and round-trips backups', async () => {
     const { ctx, routes } = createHarness()
     const fiber = await ctx.plugin(plugin, { storageDir: makeTempDir() })
     expect(routes).toHaveLength(1)
@@ -218,7 +218,7 @@ describe('KidPilot v2 workbench routes', () => {
         mistakeCount: 0,
         dueCount: 0,
         notebookCount: 1,
-        maxUploadImageBytes: 10 * 1024 * 1024,
+        maxUploadImageBytes: 50 * 1024 * 1024,
         maxIntakeImages: 200,
       },
     })
@@ -290,9 +290,20 @@ describe('KidPilot v2 workbench routes', () => {
     expect(patched.json.data.mistakeType).toBe('concept')
     expect(patched.json.data.subject).toBe('物理')
     const badTypes = await invoke(handler, 'PATCH', `/kidpilot/api/mistakes/${mistakeId}`, {
-      mistakeTypes: ['not_a_type'],
+      mistakeTypes: ['这是一个超过十个字的自定义错因'],
     })
     expect(badTypes.status).toBe(400)
+    const customTypes = await invoke(handler, 'PATCH', `/kidpilot/api/mistakes/${mistakeId}`, {
+      mistakeTypes: ['审题漏条件', 'concept'],
+    })
+    expect(customTypes.status).toBe(200)
+    expect(customTypes.json.data.mistakeTypes).toEqual(['审题漏条件', 'concept'])
+    expect(customTypes.json.data.mistakeType).toBe('审题漏条件')
+    const restoreTypes = await invoke(handler, 'PATCH', `/kidpilot/api/mistakes/${mistakeId}`, {
+      mistakeTypes: ['concept', 'reading'],
+    })
+    expect(restoreTypes.status).toBe(200)
+    expect(restoreTypes.json.data.mistakeTypes).toEqual(['concept', 'reading'])
 
     const practice = await invoke(handler, 'POST', `/kidpilot/api/mistakes/${mistakeId}/practices`, {
       source: 'variant', result: 'correct', variantStem: '解方程 3x+3=12', variantAnswer: 'x = 3',
@@ -342,19 +353,14 @@ describe('KidPilot v2 workbench routes', () => {
     const examId = exam.json.data.examId as string
     expect(exam.json.data.itemCount).toBe(1)
 
-    const printDefault = await invoke(handler, 'GET', `/kidpilot/api/exams/${examId}/print`)
-    expect(printDefault.status).toBe(200)
-    expect(printDefault.contentType).toContain('text/html')
-    expect(printDefault.text).toContain(`来源 ID: ${shortId}`)
-    expect(printDefault.text).not.toContain('参考答案与解析')
-    const printAnswers = await invoke(handler, 'GET', `/kidpilot/api/exams/${examId}/print?answers=1&blank=md`)
-    expect(printAnswers.text).toContain('参考答案与解析')
-    expect(printAnswers.text).toContain('移项得')
+    const legacyPrint = await invoke(handler, 'GET', `/kidpilot/api/exams/${examId}/print`)
+    expect(legacyPrint.status).toBe(404)
 
     const examPatch = await invoke(handler, 'PATCH', `/kidpilot/api/exams/${examId}`, {
-      items: [{ mistakeId, blankHeightPx: 200 }],
+      items: [{ mistakeId, questionType: 'essay' }],
     })
-    expect(examPatch.json.data.items[0].blankHeightPx).toBe(200)
+    expect(examPatch.status).toBe(200)
+    expect(examPatch.json.data.items[0].questionType).toBe('essay')
 
     const submit = await invoke(handler, 'POST', `/kidpilot/api/exams/${examId}/results`, {
       results: [{ mistakeId, result: 'correct' }],
@@ -487,7 +493,7 @@ describe('KidPilot v2 workbench routes', () => {
     expect(config.status).toBe(200)
     expect(config.json.data).toMatchObject({
       maxImages: 200,
-      maxImageBytes: 10 * 1024 * 1024,
+      maxImageBytes: 50 * 1024 * 1024,
       ocrServerName: 'kidpilot_ocr',
       ocrAvailable: true,
       health: { ok: true, backend: 'mock', engine: 'vl', tokenConfigured: true },

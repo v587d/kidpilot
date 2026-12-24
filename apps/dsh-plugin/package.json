@@ -1,6 +1,6 @@
 {
   "name": "@v587d/kidpilot-dsh",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "type": "module",
   "description": "KidPilot plugin for the DeepSeek Harness.",
   "icon": "assets/kidpilot-icon.svg",
@@ -41,6 +41,7 @@
   },
   "files": [
     "lib",
+    "skills",
     "cordis.patch.yml",
     "assets/kidpilot-icon.svg",
     "README.md",
@@ -72,6 +73,9 @@
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "^4.2.1",
-    "@deepseek-ai/dsh-tools": "0.3.0-rc.3"
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.3",
+    "esbuild": "^0.28.2",
+    "katex": "^0.19.1",
+    "marked": "^18.4.4"
   }
 }

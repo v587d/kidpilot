@@ -3,6 +3,7 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 import Schema from '@deepseek-ai/schemastery'
 import {
   DEFAULT_CONFIRM_BEFORE_IMPORT,
+  DEFAULT_EXAM_SKILL_ENABLED,
   DEFAULT_DEDUP_THRESHOLD,
   DEFAULT_GREETING,
   DEFAULT_MASTERY_THRESHOLD,
@@ -23,6 +24,7 @@ import {
   resolveKidPilotConfig,
 } from './config.js'
 import { registerKidPilotRoute } from './route.js'
+import { registerExamTypesetSkill } from './exam-skill.js'
 import { createHomeworkStore } from './store.js'
 import { registerKidPilotTools } from './tools.js'
 import type { KidPilotConfig } from './types.js'
@@ -64,6 +66,9 @@ export const Config = Schema.object({
     .min(MIN_LLM_TIMEOUT_MS)
     .max(MAX_LLM_TIMEOUT_MS)
     .default(DEFAULT_LLM_TIMEOUT_MS),
+  examSkillEnabled: Schema.boolean()
+    .description('Register the bundled exam-paper-typesetter Word skill in DSH in memory (no local files copied).')
+    .default(DEFAULT_EXAM_SKILL_ENABLED),
 })
 
 /** Mount the plugin: register every contribution as an effect on `ctx`. */
@@ -79,6 +84,7 @@ export function apply(ctx: Context, config: KidPilotConfig): void {
     },
   })
   ctx.effect(() => () => store.close())
+  registerExamTypesetSkill(ctx, { enabled: resolved.examSkillEnabled })
 
   // Registration is an effect: unloading this plugin unregisters every tool.
   ctx.effect(() => ctx.tools.register(defineTool({
@@ -140,3 +146,4 @@ export * from './stats.js'
 export * from './intake.js'
 export * from './solve.js'
 export { registerKidPilotTools } from './tools.js'
+export { registerExamTypesetSkill, bundledExamSkillDir, EXAM_SKILL_NAME } from './exam-skill.js'

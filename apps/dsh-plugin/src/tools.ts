@@ -431,7 +431,7 @@ export function registerKidPilotTools(
           stem: { type: 'string', required: true },
           studentAnswer: { type: 'string', required: true },
           mistakeType: {
-            oneOf: [{ type: 'string', enum: MISTAKE_TYPES }, { type: 'null' }],
+            oneOf: [{ type: 'string' }, { type: 'null' }],
             required: true,
           },
           gradingSource: {
@@ -657,13 +657,13 @@ export function registerKidPilotTools(
       notebookId: { type: 'string', description: 'Notebook container ID; defaults to the first notebook.' },
       stem: { type: 'string', required: true, description: 'Question stem supporting Markdown and LaTeX.' },
       answer: { type: 'string', description: 'Reference answer shown in mistake detail.' },
-      solution: { type: 'string', description: 'Worked solution kept for tutoring and exam answer pages.' },
+      solution: { type: 'string', description: 'Worked solution kept for tutoring.' },
       wrongAnswer: { type: 'string', description: 'The student wrong answer or error excerpt.' },
       mistakeType: { type: 'string', enum: MISTAKE_TYPES, description: 'Primary mistake category (legacy single value).' },
       mistakeTypes: {
         type: 'array',
         items: { type: 'string' },
-        description: 'Mistake categories (multi-select): careless, calculation, concept, prerequisite_gap, reading.',
+        description: 'Mistake categories (multi-select): careless, calculation, concept, prerequisite_gap, reading, or short custom labels (at most 10 characters).',
       },
       subject: { type: 'string', description: 'Subject label such as 数学 or 英语; defaults to the notebook subject.' },
       difficulty: { type: 'number', description: 'Difficulty from 1 (easiest) to 5 (hardest); defaults to 3.' },
@@ -845,14 +845,14 @@ export function registerKidPilotTools(
   register(defineTool({
     name: 'kidpilot_create_exam',
     description:
-      'Create a generated paper exam snapshot from selected mistake IDs for A4 printing and later result backfill.',
+      'Create a paper exam snapshot from selected mistake IDs for later result backfill.',
     parameters: {
       title: { type: 'string', description: 'Optional exam title.' },
       mistakeIds: {
         type: 'array',
         items: { type: 'string' },
         required: true,
-        description: 'Mistake IDs or short IDs in desired print order.',
+        description: 'Mistake IDs or short IDs in desired order.',
       },
     },
     output: {

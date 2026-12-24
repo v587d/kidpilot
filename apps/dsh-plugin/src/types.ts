@@ -10,8 +10,14 @@ export type TutorPhase = 'pending' | 'hint_1' | 'hint_2' | 'hint_3' | 'reveal' |
 /** How a question result was produced. */
 export type GradingSource = 'deterministic' | 'llm_inferred'
 
-/** Unified mistake attribution categories. */
-export type MistakeType = 'careless' | 'calculation' | 'concept' | 'prerequisite_gap' | 'reading'
+/** Built-in mistake attribution categories. */
+export type BuiltinMistakeType = 'careless' | 'calculation' | 'concept' | 'prerequisite_gap' | 'reading'
+
+/**
+ * Unified mistake attribution categories: a built-in category code or a short
+ * user-defined label (trimmed, at most 10 characters) stored verbatim.
+ */
+export type MistakeType = BuiltinMistakeType | (string & {})
 
 /** Student outcome for one tutoring turn. */
 export type TutorOutcome = 'correct' | 'partial' | 'incorrect' | 'request_reveal'
@@ -32,7 +38,7 @@ export interface KidPilotConfig {
   defaultMasteryThreshold: number
   /** Default for the pre-import confirmation workflow. */
   defaultConfirmBeforeImport: boolean
-  /** Maximum accepted original-image upload size in bytes; defaults to 10 MiB. */
+  /** Maximum accepted original-image upload size in bytes; defaults to 50 MiB. */
   maxUploadImageBytes: number
   /** Maximum number of images in one bulk intake batch; defaults to 200. */
   maxIntakeImages: number
@@ -40,10 +46,12 @@ export interface KidPilotConfig {
   ocrServerName: string
   /** Directory visible to the OCR MCP allow-list for staged intake images. */
   ocrInputDir?: string
-  /** Per-image OCR tool-call timeout in milliseconds; defaults to 120000. */
+  /** Per-image OCR tool-call timeout in milliseconds; defaults to 360000. */
   ocrTimeoutMs: number
   /** Per-request LLM solution-generation timeout in milliseconds; defaults to 60000. */
   llmTimeoutMs: number
+  /** Register the bundled `exam-paper-typesetter` skill with DSH's skill registry; defaults to true. */
+  examSkillEnabled?: boolean
 }
 
 /** Configuration after defaults and local paths have been resolved. */
@@ -61,6 +69,7 @@ export interface ResolvedKidPilotConfig {
   ocrInputDir: string
   ocrTimeoutMs: number
   llmTimeoutMs: number
+  examSkillEnabled: boolean
 }
 
 /** A question registered when a homework session is created. */
@@ -223,7 +232,7 @@ export interface PracticeRecord {
   ts: string
 }
 
-/** A single question entry inside a printable paper exam. */
+/** A single question entry inside a paper exam record. */
 export interface PaperExamItem {
   mistakeId: string
   shortId: string
@@ -232,12 +241,10 @@ export interface PaperExamItem {
   answer: string | null
   solution: string | null
   questionType: PaperQuestionType
-  /** Null means compute blank height automatically from `questionType`. */
-  blankHeightPx: number | null
   attempts: Array<{ ts: string; result: PracticeResult }>
 }
 
-/** Printable paper exam lifecycle record. */
+/** Paper exam lifecycle record used for result backfill. */
 export interface PaperExamRecord {
   id: string
   title: string

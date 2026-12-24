@@ -1,0 +1,8 @@
+# Reference only — this skill NEVER runs pip or installs anything automatically.
+# Inside DSH (desktop / web / SDK), these libraries already come bundled in the
+# primary runtime; load_workspace_dependencies returns that Python executable.
+# For standalone use outside DSH, point KIDPILOT_EXAM_PYTHON at a Python that
+# already has these three packages installed (installation is up to the user).
+python-docx==1.2.0
+Pillow==12.3.0
+lxml==6.1.3

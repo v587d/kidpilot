@@ -140,11 +140,11 @@ describe('OCR configuration', () => {
     const config = loadOcrConfig(baseEnv)
     expect(config.backend).toBe('aistudio')
     expect(config.engine).toBe('vl')
-    expect(config.timeoutMs).toBe(30_000)
+    expect(config.timeoutMs).toBe(120_000)
     expect(config.pollIntervalMs).toBe(5_000)
     expect(config.pollTimeoutMs).toBe(300_000)
     expect(config.model).toBeUndefined()
-    expect(config.maxImageBytes).toBe(10 * 1024 * 1024)
+    expect(config.maxImageBytes).toBe(50 * 1024 * 1024)
     expect(config.apiUrl).toBe('https://ocr.example.test/api')
     expect(config.token).toBe(SECRET_TOKEN)
     expect(config.allowedDirs).toHaveLength(2)
@@ -781,6 +781,8 @@ describe('AI Studio HTTP adapter (async jobs)', () => {
       'OCR_TIMEOUT',
     )
     expect(timeout.message).toContain('timed out')
+    expect(timeout.message).toContain('stage: submit')
+    expect(timeout.message).toContain('KIDPILOT_OCR_TIMEOUT_MS')
 
     const cancelledBody = stalledBody()
     const controller = new AbortController()
@@ -792,6 +794,50 @@ describe('AI Studio HTTP adapter (async jobs)', () => {
     setTimeout(() => controller.abort(), 15)
     const cancelled = await expectOcrError(pending, 'OCR_API_ERROR')
     expect(cancelled.message).toContain('cancelled')
+  })
+
+  it('labels poll and result-download stage HTTP timeouts separately', async () => {
+    const stall = (init: RequestInit) =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            init.signal?.addEventListener('abort', () => {
+              controller.error(new DOMException('Aborted', 'AbortError'))
+            })
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      )
+
+    const pollStall = mockFetch((_url, init) =>
+      init.method === 'POST'
+        ? jsonResponse({ code: 0, data: { jobId: 'job-1' } })
+        : stall(init))
+    const pollTimeout = await expectOcrError(
+      createAiStudioHttpAdapter({ ...adapterOptions, timeoutMs: 25, fetchImpl: pollStall.fetchImpl }).parsePage({
+        fileBase64: PNG_BASE64, fileType: 1, engine: 'vl',
+      }),
+      'OCR_TIMEOUT',
+    )
+    expect(pollTimeout.message).toContain('stage: poll')
+
+    const downloadStall = mockFetch((url, init) => {
+      if (init.method === 'POST') return jsonResponse({ code: 0, data: { jobId: 'job-1' } })
+      if (url.endsWith('/job-1')) {
+        return jsonResponse({
+          code: 0,
+          data: { state: 'done', resultUrl: { jsonUrl: 'https://ocr.example.test/result.jsonl' } },
+        })
+      }
+      return stall(init)
+    })
+    const downloadTimeout = await expectOcrError(
+      createAiStudioHttpAdapter({ ...adapterOptions, timeoutMs: 25, fetchImpl: downloadStall.fetchImpl }).parsePage({
+        fileBase64: PNG_BASE64, fileType: 1, engine: 'vl',
+      }),
+      'OCR_TIMEOUT',
+    )
+    expect(downloadTimeout.message).toContain('stage: result-download')
   })
 })
 

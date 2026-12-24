@@ -15,6 +15,7 @@ import {
   estimateMasteryFallback,
   scheduleNextReview,
 } from './review-engine.js'
+import { normalizeMistakeTypeEntry } from './state-machine.js'
 import type { HomeworkStore } from './store.js'
 import type {
   DifficultyLevel,
@@ -31,7 +32,6 @@ import type {
 /** Untrusted JSON-like input record validated by the domain layer. */
 export type DomainInput = Record<string, unknown>
 
-const MISTAKE_TYPES: readonly MistakeType[] = ['careless', 'calculation', 'concept', 'prerequisite_gap', 'reading']
 const GRADING_SOURCES: readonly GradingSource[] = ['deterministic', 'llm_inferred']
 const PRACTICE_SOURCES: readonly PracticeSource[] = ['tutor', 'variant', 'exam', 'manual', 'dedup_reerror']
 const PRACTICE_RESULTS: readonly PracticeResult[] = ['correct', 'wrong', 'unknown']
@@ -126,10 +126,11 @@ function normalizeMistakeTypes(value: unknown, legacyValue: unknown): MistakeTyp
   if (!Array.isArray(raw)) invalidInput('mistakeTypes must be an array of supported mistake categories.')
   const types: MistakeType[] = []
   for (const entry of raw) {
-    if (typeof entry !== 'string' || !MISTAKE_TYPES.includes(entry as MistakeType)) {
-      invalidInput('mistakeTypes contains an unsupported mistake category.')
+    const normalized = normalizeMistakeTypeEntry(entry)
+    if (normalized === null) {
+      invalidInput('mistakeTypes contains an unsupported mistake category (custom labels must be 1-10 characters).')
     }
-    if (!types.includes(entry as MistakeType)) types.push(entry as MistakeType)
+    if (!types.includes(normalized)) types.push(normalized)
   }
   return types
 }

@@ -1,0 +1,824 @@
+{
+  "version": 1,
+  "scope": "上海五四学制 小学二年级第一学期（二上）跨源对齐",
+  "note": "对齐表只引用各源 canonical ID，不修改、不合并源数据集；MCP 查询时按来源并列展示。",
+  "alignments": [
+    {
+      "id": "align-chinese-cnc_p080",
+      "textbook_id": "official-shj54-chinese-g2-vol1",
+      "chapter_id": "chinese-g2-vol1-n02",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnc_p080",
+      "role": "primary",
+      "confidence": 0.98,
+      "evidence": "统编54 2024 二上印刷目录节点「1 小蝌蚪找妈妈」与 xiaoyang topic「阅读《小蝌蚪找妈妈》」标题对应",
+      "review_status": "curated"
+    },
+    {
+      "id": "align-chinese-cnc_p081",
+      "textbook_id": "official-shj54-chinese-g2-vol1",
+      "chapter_id": "chinese-g2-vol1-n03",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnc_p081",
+      "role": "primary",
+      "confidence": 0.98,
+      "evidence": "统编54 2024 二上印刷目录节点「2 我是什么」与 xiaoyang topic「阅读《我是什么》」标题对应",
+      "review_status": "curated"
+    },
+    {
+      "id": "align-chinese-cnc_p082",
+      "textbook_id": "official-shj54-chinese-g2-vol1",
+      "chapter_id": "chinese-g2-vol1-n04",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnc_p082",
+      "role": "primary",
+      "confidence": 0.98,
+      "evidence": "统编54 2024 二上印刷目录节点「3 植物妈妈有办法」与 xiaoyang topic「阅读《植物妈妈有办法》」标题对应",
+      "review_status": "curated"
+    },
+    {
+      "id": "align-chinese-cnc_p083",
+      "textbook_id": "official-shj54-chinese-g2-vol1",
+      "chapter_id": "chinese-g2-vol1-n05",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnc_p083",
+      "role": "primary",
+      "confidence": 0.98,
+      "evidence": "统编54 2024 二上印刷目录节点「语文园地一」与 xiaoyang topic「语文园地一·有趣的动物」标题对应",
+      "review_status": "curated"
+    },
+    {
+      "id": "align-chinese-cnc_p084",
+      "textbook_id": "official-shj54-chinese-g2-vol1",
+      "chapter_id": "chinese-g2-vol1-n06",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnc_p084",
+      "role": "primary",
+      "confidence": 0.98,
+      "evidence": "统编54 2024 二上印刷目录节点「快乐读书吧 读读童话故事」与 xiaoyang topic「快乐读书吧：读读童话故事」标题对应",
+      "review_status": "curated"
+    },
+    {
+      "id": "align-chinese-cnc_p085",
+      "textbook_id": "official-shj54-chinese-g2-vol1",
+      "chapter_id": "chinese-g2-vol1-n08",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnc_p085",
+      "role": "primary",
+      "confidence": 0.98,
+      "evidence": "统编54 2024 二上印刷目录节点「1 场景歌」与 xiaoyang topic「识字：《场景歌》」标题对应",
+      "review_status": "curated"
+    },
+    {
+      "id": "align-chinese-cnc_p086",
+      "textbook_id": "official-shj54-chinese-g2-vol1",
+      "chapter_id": "chinese-g2-vol1-n09",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnc_p086",
+      "role": "primary",
+      "confidence": 0.98,
+      "evidence": "统编54 2024 二上印刷目录节点「2 树之歌」与 xiaoyang topic「识字：《树之歌》」标题对应",
+      "review_status": "curated"
+    },
+    {
+      "id": "align-chinese-cnc_p087",
+      "textbook_id": "official-shj54-chinese-g2-vol1",
+      "chapter_id": "chinese-g2-vol1-n10",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnc_p087",
+      "role": "primary",
+      "confidence": 0.98,
+      "evidence": "统编54 2024 二上印刷目录节点「3 拍手歌」与 xiaoyang topic「识字：《拍手歌》」标题对应",
+      "review_status": "curated"
+    },
+    {
+      "id": "align-chinese-cnc_p088",
+      "textbook_id": "official-shj54-chinese-g2-vol1",
+      "chapter_id": "chinese-g2-vol1-n11",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnc_p088",
+      "role": "primary",
+      "confidence": 0.98,
+      "evidence": "统编54 2024 二上印刷目录节点「4 田家四季歌」与 xiaoyang topic「识字：《田家四季歌》」标题对应",
+      "review_status": "curated"
+    },
+    {
+      "id": "align-chinese-cnc_p089",
+      "textbook_id": "official-shj54-chinese-g2-vol1",
+      "chapter_id": "chinese-g2-vol1-n12",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnc_p089",
+      "role": "primary",
+      "confidence": 0.98,
+      "evidence": "统编54 2024 二上印刷目录节点「语文园地二」与 xiaoyang topic「语文园地二·反义词」标题对应",
+      "review_status": "curated"
+    },
+    {
+      "id": "align-chinese-cnc_p090",
+      "textbook_id": "official-shj54-chinese-g2-vol1",
+      "chapter_id": "chinese-g2-vol1-n12",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnc_p090",
+      "role": "primary",
+      "confidence": 0.98,
+      "evidence": "统编54 2024 二上印刷目录节点「语文园地二」与 xiaoyang topic「语文园地二·偏旁归类」标题对应",
+      "review_status": "curated"
+    },
+    {
+      "id": "align-chinese-cnc_p091",
+      "textbook_id": "official-shj54-chinese-g2-vol1",
+      "chapter_id": "chinese-g2-vol1-n14",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnc_p091",
+      "role": "primary",
+      "confidence": 0.98,
+      "evidence": "统编54 2024 二上印刷目录节点「4 彩虹」与 xiaoyang topic「阅读《彩虹》」标题对应",
+      "review_status": "curated"
+    },
+    {
+      "id": "align-chinese-cnc_p092",
+      "textbook_id": "official-shj54-chinese-g2-vol1",
+      "chapter_id": "chinese-g2-vol1-n15",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnc_p092",
+      "role": "primary",
+      "confidence": 0.98,
+      "evidence": "统编54 2024 二上印刷目录节点「5 去外婆家」与 xiaoyang topic「阅读《去外婆家》」标题对应",
+      "review_status": "curated"
+    },
+    {
+      "id": "align-chinese-cnc_p093",
+      "textbook_id": "official-shj54-chinese-g2-vol1",
+      "chapter_id": "chinese-g2-vol1-n16",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnc_p093",
+      "role": "primary",
+      "confidence": 0.98,
+      "evidence": "统编54 2024 二上印刷目录节点「6 数星星的孩子」与 xiaoyang topic「阅读《数星星的孩子》」标题对应",
+      "review_status": "curated"
+    },
+    {
+      "id": "align-chinese-cnc_p094",
+      "textbook_id": "official-shj54-chinese-g2-vol1",
+      "chapter_id": "chinese-g2-vol1-n17",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnc_p094",
+      "role": "primary",
+      "confidence": 0.98,
+      "evidence": "统编54 2024 二上印刷目录节点「语文园地三」与 xiaoyang topic「语文园地三·把句子补充完整」标题对应",
+      "review_status": "curated"
+    },
+    {
+      "id": "align-chinese-cnc_p095",
+      "textbook_id": "official-shj54-chinese-g2-vol1",
+      "chapter_id": "chinese-g2-vol1-n20",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnc_p095",
+      "role": "primary",
+      "confidence": 0.98,
+      "evidence": "统编54 2024 二上印刷目录节点「登鹳雀楼」与 xiaoyang topic「古诗《登鹳雀楼》」标题对应",
+      "review_status": "curated"
+    },
+    {
+      "id": "align-chinese-cnc_p096",
+      "textbook_id": "official-shj54-chinese-g2-vol1",
+      "chapter_id": "chinese-g2-vol1-n21",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnc_p096",
+      "role": "primary",
+      "confidence": 0.98,
+      "evidence": "统编54 2024 二上印刷目录节点「望庐山瀑布」与 xiaoyang topic「古诗《望庐山瀑布》」标题对应",
+      "review_status": "curated"
+    },
+    {
+      "id": "align-chinese-cnc_p097",
+      "textbook_id": "official-shj54-chinese-g2-vol1",
+      "chapter_id": "chinese-g2-vol1-n22",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnc_p097",
+      "role": "primary",
+      "confidence": 0.98,
+      "evidence": "统编54 2024 二上印刷目录节点「8 黄山奇石」与 xiaoyang topic「阅读《黄山奇石》」标题对应",
+      "review_status": "curated"
+    },
+    {
+      "id": "align-chinese-cnc_p098",
+      "textbook_id": "official-shj54-chinese-g2-vol1",
+      "chapter_id": "chinese-g2-vol1-n23",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnc_p098",
+      "role": "primary",
+      "confidence": 0.98,
+      "evidence": "统编54 2024 二上印刷目录节点「9 日月潭」与 xiaoyang topic「阅读《日月潭》」标题对应",
+      "review_status": "curated"
+    },
+    {
+      "id": "align-chinese-cnc_p099",
+      "textbook_id": "official-shj54-chinese-g2-vol1",
+      "chapter_id": "chinese-g2-vol1-n24",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnc_p099",
+      "role": "primary",
+      "confidence": 0.98,
+      "evidence": "统编54 2024 二上印刷目录节点「10 葡萄沟」与 xiaoyang topic「阅读《葡萄沟》」标题对应",
+      "review_status": "curated"
+    },
+    {
+      "id": "align-chinese-cnc_p100",
+      "textbook_id": "official-shj54-chinese-g2-vol1",
+      "chapter_id": "chinese-g2-vol1-n25",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnc_p100",
+      "role": "primary",
+      "confidence": 0.98,
+      "evidence": "统编54 2024 二上印刷目录节点「语文园地四」与 xiaoyang topic「语文园地四·颜色和比喻」标题对应",
+      "review_status": "curated"
+    },
+    {
+      "id": "align-chinese-cnc_p101",
+      "textbook_id": "official-shj54-chinese-g2-vol1",
+      "chapter_id": "chinese-g2-vol1-n27",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnc_p101",
+      "role": "primary",
+      "confidence": 0.98,
+      "evidence": "统编54 2024 二上印刷目录节点「11 坐井观天」与 xiaoyang topic「阅读《坐井观天》」标题对应",
+      "review_status": "curated"
+    },
+    {
+      "id": "align-chinese-cnc_p102",
+      "textbook_id": "official-shj54-chinese-g2-vol1",
+      "chapter_id": "chinese-g2-vol1-n28",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnc_p102",
+      "role": "primary",
+      "confidence": 0.98,
+      "evidence": "统编54 2024 二上印刷目录节点「12 寒号鸟」与 xiaoyang topic「阅读《寒号鸟》」标题对应",
+      "review_status": "curated"
+    },
+    {
+      "id": "align-chinese-cnc_p103",
+      "textbook_id": "official-shj54-chinese-g2-vol1",
+      "chapter_id": "chinese-g2-vol1-n29",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnc_p103",
+      "role": "primary",
+      "confidence": 0.98,
+      "evidence": "统编54 2024 二上印刷目录节点「13 我要的是葫芦」与 xiaoyang topic「阅读《我要的是葫芦》」标题对应",
+      "review_status": "curated"
+    },
+    {
+      "id": "align-chinese-cnc_p104",
+      "textbook_id": "official-shj54-chinese-g2-vol1",
+      "chapter_id": "chinese-g2-vol1-n30",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnc_p104",
+      "role": "primary",
+      "confidence": 0.98,
+      "evidence": "统编54 2024 二上印刷目录节点「语文园地五」与 xiaoyang topic「语文园地五·商量」标题对应",
+      "review_status": "curated"
+    },
+    {
+      "id": "align-chinese-cnc_p105",
+      "textbook_id": "official-shj54-chinese-g2-vol1",
+      "chapter_id": "chinese-g2-vol1-n32",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnc_p105",
+      "role": "primary",
+      "confidence": 0.98,
+      "evidence": "统编54 2024 二上印刷目录节点「14 八角楼上」与 xiaoyang topic「阅读《八角楼上》」标题对应",
+      "review_status": "curated"
+    },
+    {
+      "id": "align-chinese-cnc_p106",
+      "textbook_id": "official-shj54-chinese-g2-vol1",
+      "chapter_id": "chinese-g2-vol1-n33",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnc_p106",
+      "role": "primary",
+      "confidence": 0.98,
+      "evidence": "统编54 2024 二上印刷目录节点「15 朱德的扁担」与 xiaoyang topic「阅读《朱德的扁担》」标题对应",
+      "review_status": "curated"
+    },
+    {
+      "id": "align-chinese-cnc_p107",
+      "textbook_id": "official-shj54-chinese-g2-vol1",
+      "chapter_id": "chinese-g2-vol1-n34",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnc_p107",
+      "role": "primary",
+      "confidence": 0.98,
+      "evidence": "统编54 2024 二上印刷目录节点「16 难忘的泼水节」与 xiaoyang topic「阅读《难忘的泼水节》」标题对应",
+      "review_status": "curated"
+    },
+    {
+      "id": "align-chinese-cnc_p108",
+      "textbook_id": "official-shj54-chinese-g2-vol1",
+      "chapter_id": "chinese-g2-vol1-n35",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnc_p108",
+      "role": "primary",
+      "confidence": 0.98,
+      "evidence": "统编54 2024 二上印刷目录节点「17 刘胡兰」与 xiaoyang topic「阅读《刘胡兰》」标题对应",
+      "review_status": "curated"
+    },
+    {
+      "id": "align-chinese-cnc_p109",
+      "textbook_id": "official-shj54-chinese-g2-vol1",
+      "chapter_id": "chinese-g2-vol1-n36",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnc_p109",
+      "role": "primary",
+      "confidence": 0.98,
+      "evidence": "统编54 2024 二上印刷目录节点「语文园地六」与 xiaoyang topic「语文园地六·看图讲故事」标题对应",
+      "review_status": "curated"
+    },
+    {
+      "id": "align-chinese-cnc_p110",
+      "textbook_id": "official-shj54-chinese-g2-vol1",
+      "chapter_id": "chinese-g2-vol1-n39",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnc_p110",
+      "role": "primary",
+      "confidence": 0.98,
+      "evidence": "统编54 2024 二上印刷目录节点「江雪」与 xiaoyang topic「古诗《江雪》」标题对应",
+      "review_status": "curated"
+    },
+    {
+      "id": "align-chinese-cnc_p111",
+      "textbook_id": "official-shj54-chinese-g2-vol1",
+      "chapter_id": "chinese-g2-vol1-n40",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnc_p111",
+      "role": "primary",
+      "confidence": 0.98,
+      "evidence": "统编54 2024 二上印刷目录节点「敕勒歌」与 xiaoyang topic「古诗《敕勒歌》」标题对应",
+      "review_status": "curated"
+    },
+    {
+      "id": "align-chinese-cnc_p112",
+      "textbook_id": "official-shj54-chinese-g2-vol1",
+      "chapter_id": "chinese-g2-vol1-n41",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnc_p112",
+      "role": "primary",
+      "confidence": 0.98,
+      "evidence": "统编54 2024 二上印刷目录节点「19 雾在哪里」与 xiaoyang topic「阅读《雾在哪里》」标题对应",
+      "review_status": "curated"
+    },
+    {
+      "id": "align-chinese-cnc_p113",
+      "textbook_id": "official-shj54-chinese-g2-vol1",
+      "chapter_id": "chinese-g2-vol1-n42",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnc_p113",
+      "role": "primary",
+      "confidence": 0.98,
+      "evidence": "统编54 2024 二上印刷目录节点「20 雪孩子」与 xiaoyang topic「阅读《雪孩子》」标题对应",
+      "review_status": "curated"
+    },
+    {
+      "id": "align-chinese-cnc_p114",
+      "textbook_id": "official-shj54-chinese-g2-vol1",
+      "chapter_id": "chinese-g2-vol1-n43",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnc_p114",
+      "role": "primary",
+      "confidence": 0.98,
+      "evidence": "统编54 2024 二上印刷目录节点「语文园地七」与 xiaoyang topic「语文园地七·《夜宿山寺》」标题对应",
+      "review_status": "curated"
+    },
+    {
+      "id": "align-chinese-cnc_p115",
+      "textbook_id": "official-shj54-chinese-g2-vol1",
+      "chapter_id": "chinese-g2-vol1-n45",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnc_p115",
+      "role": "primary",
+      "confidence": 0.98,
+      "evidence": "统编54 2024 二上印刷目录节点「21 称赞」与 xiaoyang topic「阅读《称赞》」标题对应",
+      "review_status": "curated"
+    },
+    {
+      "id": "align-chinese-cnc_p116",
+      "textbook_id": "official-shj54-chinese-g2-vol1",
+      "chapter_id": "chinese-g2-vol1-n46",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnc_p116",
+      "role": "primary",
+      "confidence": 0.98,
+      "evidence": "统编54 2024 二上印刷目录节点「22 纸船和风筝」与 xiaoyang topic「阅读《纸船和风筝》」标题对应",
+      "review_status": "curated"
+    },
+    {
+      "id": "align-chinese-cnc_p117",
+      "textbook_id": "official-shj54-chinese-g2-vol1",
+      "chapter_id": "chinese-g2-vol1-n47",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnc_p117",
+      "role": "primary",
+      "confidence": 0.98,
+      "evidence": "统编54 2024 二上印刷目录节点「23 快乐的小河」与 xiaoyang topic「阅读《快乐的小河》」标题对应",
+      "review_status": "curated"
+    },
+    {
+      "id": "align-chinese-cnc_p118",
+      "textbook_id": "official-shj54-chinese-g2-vol1",
+      "chapter_id": "chinese-g2-vol1-n48",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnc_p118",
+      "role": "primary",
+      "confidence": 0.98,
+      "evidence": "统编54 2024 二上印刷目录节点「语文园地八」与 xiaoyang topic「语文园地八·看图写话」标题对应",
+      "review_status": "curated"
+    },
+    {
+      "id": "align-math-cnm_p032",
+      "textbook_id": "official-shj54-math-g2-vol1",
+      "chapter_id": "math-g2-vol1-n01",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnm_p032",
+      "role": "primary",
+      "confidence": 0.9,
+      "evidence": "继承 xiaoyang hujiao-math.json：1 100 以内数的加减法（二）",
+      "review_status": "inherited_draft"
+    },
+    {
+      "id": "align-math-cnm_p034",
+      "textbook_id": "official-shj54-math-g2-vol1",
+      "chapter_id": "math-g2-vol1-n01",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnm_p034",
+      "role": "primary",
+      "confidence": 0.9,
+      "evidence": "继承 xiaoyang hujiao-math.json：1 100 以内数的加减法（二）",
+      "review_status": "inherited_draft"
+    },
+    {
+      "id": "align-math-cnm_p217",
+      "textbook_id": "official-shj54-math-g2-vol1",
+      "chapter_id": "math-g2-vol1-n01",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnm_p217",
+      "role": "primary",
+      "confidence": 0.9,
+      "evidence": "继承 xiaoyang hujiao-math.json：1 100 以内数的加减法（二）",
+      "review_status": "inherited_draft"
+    },
+    {
+      "id": "align-math-cnm_p218",
+      "textbook_id": "official-shj54-math-g2-vol1",
+      "chapter_id": "math-g2-vol1-n01",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnm_p218",
+      "role": "primary",
+      "confidence": 0.9,
+      "evidence": "继承 xiaoyang hujiao-math.json：1 100 以内数的加减法（二）",
+      "review_status": "inherited_draft"
+    },
+    {
+      "id": "align-math-cnm_p259",
+      "textbook_id": "official-shj54-math-g2-vol1",
+      "chapter_id": "math-g2-vol1-n01",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnm_p259",
+      "role": "primary",
+      "confidence": 0.9,
+      "evidence": "继承 xiaoyang hujiao-math.json：1 100 以内数的加减法（二）",
+      "review_status": "inherited_draft"
+    },
+    {
+      "id": "align-math-cnm_p036",
+      "textbook_id": "official-shj54-math-g2-vol1",
+      "chapter_id": "math-g2-vol1-n02",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnm_p036",
+      "role": "primary",
+      "confidence": 0.9,
+      "evidence": "继承 xiaoyang hujiao-math.json：2 欢乐购物街",
+      "review_status": "inherited_draft"
+    },
+    {
+      "id": "align-math-cnm_p260",
+      "textbook_id": "official-shj54-math-g2-vol1",
+      "chapter_id": "math-g2-vol1-n02",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnm_p260",
+      "role": "primary",
+      "confidence": 0.9,
+      "evidence": "继承 xiaoyang hujiao-math.json：2 欢乐购物街",
+      "review_status": "inherited_draft"
+    },
+    {
+      "id": "align-math-cnm_p038",
+      "textbook_id": "official-shj54-math-g2-vol1",
+      "chapter_id": "math-g2-vol1-n03",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnm_p038",
+      "role": "primary",
+      "confidence": 0.9,
+      "evidence": "继承 xiaoyang hujiao-math.json：3 表内乘法",
+      "review_status": "inherited_draft"
+    },
+    {
+      "id": "align-math-cnm_p039",
+      "textbook_id": "official-shj54-math-g2-vol1",
+      "chapter_id": "math-g2-vol1-n03",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnm_p039",
+      "role": "primary",
+      "confidence": 0.9,
+      "evidence": "继承 xiaoyang hujiao-math.json：3 表内乘法",
+      "review_status": "inherited_draft"
+    },
+    {
+      "id": "align-math-cnm_p042",
+      "textbook_id": "official-shj54-math-g2-vol1",
+      "chapter_id": "math-g2-vol1-n03",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnm_p042",
+      "role": "primary",
+      "confidence": 0.9,
+      "evidence": "继承 xiaoyang hujiao-math.json：3 表内乘法",
+      "review_status": "inherited_draft"
+    },
+    {
+      "id": "align-math-cnm_p048",
+      "textbook_id": "official-shj54-math-g2-vol1",
+      "chapter_id": "math-g2-vol1-n03",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnm_p048",
+      "role": "primary",
+      "confidence": 0.9,
+      "evidence": "继承 xiaoyang hujiao-math.json：3 表内乘法",
+      "review_status": "inherited_draft"
+    },
+    {
+      "id": "align-math-cnm_p262",
+      "textbook_id": "official-shj54-math-g2-vol1",
+      "chapter_id": "math-g2-vol1-n03",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnm_p262",
+      "role": "primary",
+      "confidence": 0.9,
+      "evidence": "继承 xiaoyang hujiao-math.json：3 表内乘法",
+      "review_status": "inherited_draft"
+    },
+    {
+      "id": "align-math-cnm_p015",
+      "textbook_id": "official-shj54-math-g2-vol1",
+      "chapter_id": "math-g2-vol1-n04",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnm_p015",
+      "role": "primary",
+      "confidence": 0.9,
+      "evidence": "继承 xiaoyang hujiao-math.json：4 我的学校我的家",
+      "review_status": "inherited_draft"
+    },
+    {
+      "id": "align-math-cnm_p049",
+      "textbook_id": "official-shj54-math-g2-vol1",
+      "chapter_id": "math-g2-vol1-n04",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnm_p049",
+      "role": "primary",
+      "confidence": 0.9,
+      "evidence": "继承 xiaoyang hujiao-math.json：4 我的学校我的家",
+      "review_status": "inherited_draft"
+    },
+    {
+      "id": "align-math-cnm_p267",
+      "textbook_id": "official-shj54-math-g2-vol1",
+      "chapter_id": "math-g2-vol1-n04",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnm_p267",
+      "role": "primary",
+      "confidence": 0.9,
+      "evidence": "继承 xiaoyang hujiao-math.json：4 我的学校我的家",
+      "review_status": "inherited_draft"
+    },
+    {
+      "id": "align-math-cnm_p037",
+      "textbook_id": "official-shj54-math-g2-vol1",
+      "chapter_id": "math-g2-vol1-n05",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnm_p037",
+      "role": "primary",
+      "confidence": 0.9,
+      "evidence": "继承 xiaoyang hujiao-math.json：5 分类",
+      "review_status": "inherited_draft"
+    },
+    {
+      "id": "align-math-cnm_p261",
+      "textbook_id": "official-shj54-math-g2-vol1",
+      "chapter_id": "math-g2-vol1-n05",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnm_p261",
+      "role": "primary",
+      "confidence": 0.9,
+      "evidence": "继承 xiaoyang hujiao-math.json：5 分类",
+      "review_status": "inherited_draft"
+    },
+    {
+      "id": "align-math-cnm_p293",
+      "textbook_id": "official-shj54-math-g2-vol1",
+      "chapter_id": "math-g2-vol1-n06",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnm_p293",
+      "role": "primary",
+      "confidence": 0.9,
+      "evidence": "继承 xiaoyang hujiao-math.json：6 数学广场",
+      "review_status": "inherited_draft"
+    },
+    {
+      "id": "align-english-cne_210",
+      "textbook_id": "airclassroom-shj54-english-g2-vol1",
+      "chapter_id": "en-g2-vol1-u1",
+      "topic_ref": "@momoheal/studyhard:cne_210",
+      "role": "primary",
+      "confidence": 0.95,
+      "evidence": "上海空中课堂 第1单元 与 studyhard topic「早晨的日常（Unit 1 My morning）」标题、book、unit_no 对应",
+      "review_status": "pending_spot_check",
+      "note": "studyhard 为 AI 生成草稿，单元核心词/句型与题目答案待家长抽查。",
+      "content_status": "partial",
+      "content_note": "公开教学设计核心词为 get up, wash my face, brush my teeth, get dressed, have breakfast, go to school；studyhard 仅列 get up/wash/breakfast/school，缺短语且用词简化。（2026-12-24 公开资料抽查，最终以实体教材/空中课堂任务单为准）"
+    },
+    {
+      "id": "align-english-cne_211",
+      "textbook_id": "airclassroom-shj54-english-g2-vol1",
+      "chapter_id": "en-g2-vol1-u2",
+      "topic_ref": "@momoheal/studyhard:cne_211",
+      "role": "primary",
+      "confidence": 0.95,
+      "evidence": "上海空中课堂 第2单元 与 studyhard topic「房间物品（Unit 2 My room）」标题、book、unit_no 对应",
+      "review_status": "pending_spot_check",
+      "note": "studyhard 为 AI 生成草稿，单元核心词/句型与题目答案待家长抽查。",
+      "content_status": "partial",
+      "content_note": "公开词表为 on the desk, in the box, under the bed；studyhard 列 bed/desk/box/window，偏单词、缺主要介词短语，window 未在词表中核到。（2026-12-24 公开资料抽查，最终以实体教材/空中课堂任务单为准）"
+    },
+    {
+      "id": "align-english-cne_212",
+      "textbook_id": "airclassroom-shj54-english-g2-vol1",
+      "chapter_id": "en-g2-vol1-u3",
+      "topic_ref": "@momoheal/studyhard:cne_212",
+      "role": "primary",
+      "confidence": 0.95,
+      "evidence": "上海空中课堂 第3单元 与 studyhard topic「上学路上（Unit 3 On the way）」标题、book、unit_no 对应",
+      "review_status": "pending_spot_check",
+      "note": "studyhard 为 AI 生成草稿，单元核心词/句型与题目答案待家长抽查。",
+      "content_status": "partial",
+      "content_note": "公开词表为 by car, on foot, by bus；studyhard 列 bus/bike/walk/road，缺短语 by car/on foot/by bus，bike/road 未在词表中核到。（2026-12-24 公开资料抽查，最终以实体教材/空中课堂任务单为准）"
+    },
+    {
+      "id": "align-english-cne_213",
+      "textbook_id": "airclassroom-shj54-english-g2-vol1",
+      "chapter_id": "en-g2-vol1-u4",
+      "topic_ref": "@momoheal/studyhard:cne_213",
+      "role": "primary",
+      "confidence": 0.95,
+      "evidence": "上海空中课堂 第4单元 与 studyhard topic「运动（Unit 4 Playing sports）」标题、book、unit_no 对应",
+      "review_status": "pending_spot_check",
+      "note": "studyhard 为 AI 生成草稿，单元核心词/句型与题目答案待家长抽查。",
+      "content_status": "partial",
+      "content_note": "公开词表为 run, jump, play ping-pong, play basketball, play football；studyhard 列 football/basketball/swim/run，缺 jump/play ping-pong，swim 未在词表中核到。（2026-12-24 公开资料抽查，最终以实体教材/空中课堂任务单为准）"
+    },
+    {
+      "id": "align-english-cne_214",
+      "textbook_id": "airclassroom-shj54-english-g2-vol1",
+      "chapter_id": "en-g2-vol1-u5",
+      "topic_ref": "@momoheal/studyhard:cne_214",
+      "role": "primary",
+      "confidence": 0.95,
+      "evidence": "上海空中课堂 第5单元 与 studyhard topic「天空与天体（Unit 5 In the sky）」标题、book、unit_no 对应",
+      "review_status": "pending_spot_check",
+      "note": "studyhard 为 AI 生成草稿，单元核心词/句型与题目答案待家长抽查。",
+      "content_status": "aligned",
+      "content_note": "公开词表 sun/moon/star/cloud 与 studyhard 核心词一致（短语 in the sky 未列为独立词条）。（2026-12-24 公开资料抽查，最终以实体教材/空中课堂任务单为准）"
+    },
+    {
+      "id": "align-english-cne_215",
+      "textbook_id": "airclassroom-shj54-english-g2-vol1",
+      "chapter_id": "en-g2-vol1-u6",
+      "topic_ref": "@momoheal/studyhard:cne_215",
+      "role": "primary",
+      "confidence": 0.95,
+      "evidence": "上海空中课堂 第6单元 与 studyhard topic「海洋生物（Unit 6 In the sea）」标题、book、unit_no 对应",
+      "review_status": "needs_revision",
+      "note": "studyhard 为 AI 生成草稿，单元核心词/句型与题目答案待家长抽查。",
+      "content_status": "mismatch",
+      "content_note": "公开词表为 in the sea, seahorse, dolphin, clownfish；studyhard 核心词为 fish/whale/crab/sea，核心词明显不符，题目围绕 fish/whale/crab 设计。（2026-12-24 公开资料抽查，最终以实体教材/空中课堂任务单为准）"
+    },
+    {
+      "id": "align-english-cne_216",
+      "textbook_id": "airclassroom-shj54-english-g2-vol1",
+      "chapter_id": "en-g2-vol1-u7",
+      "topic_ref": "@momoheal/studyhard:cne_216",
+      "role": "primary",
+      "confidence": 0.95,
+      "evidence": "上海空中课堂 第7单元 与 studyhard topic「四季（Unit 7 Seasons）」标题、book、unit_no 对应",
+      "review_status": "pending_spot_check",
+      "note": "studyhard 为 AI 生成草稿，单元核心词/句型与题目答案待家长抽查。",
+      "content_status": "aligned",
+      "content_note": "公开词表 spring/summer/autumn/winter 与 studyhard 核心词一致。（2026-12-24 公开资料抽查，最终以实体教材/空中课堂任务单为准）"
+    },
+    {
+      "id": "align-english-cne_217",
+      "textbook_id": "airclassroom-shj54-english-g2-vol1",
+      "chapter_id": "en-g2-vol1-u8",
+      "topic_ref": "@momoheal/studyhard:cne_217",
+      "role": "primary",
+      "confidence": 0.95,
+      "evidence": "上海空中课堂 第8单元 与 studyhard topic「水果（Unit 8 Yummy fruit）」标题、book、unit_no 对应",
+      "review_status": "pending_spot_check",
+      "note": "studyhard 为 AI 生成草稿，单元核心词/句型与题目答案待家长抽查。",
+      "content_status": "partial",
+      "content_note": "公开词表为 fruit, apple, pear, banana, grape, orange；studyhard 有 apple/banana/orange/grape，缺 fruit/pear。（2026-12-24 公开资料抽查，最终以实体教材/空中课堂任务单为准）"
+    },
+    {
+      "id": "align-english-cne_218",
+      "textbook_id": "airclassroom-shj54-english-g2-vol1",
+      "chapter_id": "en-g2-vol1-u9",
+      "topic_ref": "@momoheal/studyhard:cne_218",
+      "role": "primary",
+      "confidence": 0.95,
+      "evidence": "上海空中课堂 第9单元 与 studyhard topic「五种感觉与感官动词（Unit 9 The five senses）」标题、book、unit_no 对应",
+      "review_status": "pending_spot_check",
+      "note": "studyhard 为 AI 生成草稿，单元核心词/句型与题目答案待家长抽查。",
+      "content_status": "partial",
+      "content_note": "学习任务单（Unit 9 Period 1 In the park）列出 smell, taste, touch, see, hear；studyhard 含 see/hear/smell/taste，缺 touch。（2026-12-24 公开资料抽查，最终以实体教材/空中课堂任务单为准）"
+    },
+    {
+      "id": "align-english-cne_219",
+      "textbook_id": "airclassroom-shj54-english-g2-vol1",
+      "chapter_id": "en-g2-vol1-u10",
+      "topic_ref": "@momoheal/studyhard:cne_219",
+      "role": "primary",
+      "confidence": 0.95,
+      "evidence": "上海空中课堂 第10单元 与 studyhard topic「自我介绍（Unit 10 This is me）」标题、book、unit_no 对应",
+      "review_status": "needs_revision",
+      "note": "studyhard 为 AI 生成草稿，单元核心词/句型与题目答案待家长抽查。",
+      "content_status": "mismatch",
+      "content_note": "公开新版教材页面/词表为 draw a picture, read a book, make breakfast；studyhard 核心词与题目为 tall/short/hair/eyes（及 thin/face），与新版第10单元内容不符。（2026-12-24 公开资料抽查，最终以实体教材/空中课堂任务单为准）"
+    },
+    {
+      "id": "align-math-cnm_p298",
+      "textbook_id": "official-shj54-math-g2-vol1",
+      "chapter_id": "math-g2-vol1-n07",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnm_p298",
+      "role": "review",
+      "confidence": 0.9,
+      "evidence": "topic.chapter 标为「二年级上册 第6单元 复习与关联」，description 明确为全册综合点，对应 2024 沪教版二上第7项「7 复习」",
+      "review_status": "curated",
+      "content_status": "aligned",
+      "content_note": "复习综合点归入第7项复习；上游映射有意不挂复习单元，此为 KidPilot 补充对齐。"
+    }
+  ],
+  "chapter_relations": [
+    {
+      "id": "relation-english-ipa1",
+      "textbook_id": "airclassroom-shj54-english-g2-vol1",
+      "from_chapter_id": "en-g2-vol1-ipa1",
+      "to_chapter_id": "en-g2-vol1-u1",
+      "relation": "review_of"
+    },
+    {
+      "id": "relation-english-ipa1-u2",
+      "textbook_id": "airclassroom-shj54-english-g2-vol1",
+      "from_chapter_id": "en-g2-vol1-ipa1",
+      "to_chapter_id": "en-g2-vol1-u2",
+      "relation": "review_of"
+    },
+    {
+      "id": "relation-english-ipa1-u3",
+      "textbook_id": "airclassroom-shj54-english-g2-vol1",
+      "from_chapter_id": "en-g2-vol1-ipa1",
+      "to_chapter_id": "en-g2-vol1-u3",
+      "relation": "review_of"
+    },
+    {
+      "id": "relation-english-ipa1-u4",
+      "textbook_id": "airclassroom-shj54-english-g2-vol1",
+      "from_chapter_id": "en-g2-vol1-ipa1",
+      "to_chapter_id": "en-g2-vol1-u4",
+      "relation": "review_of"
+    },
+    {
+      "id": "relation-english-ipa2",
+      "textbook_id": "airclassroom-shj54-english-g2-vol1",
+      "from_chapter_id": "en-g2-vol1-ipa2",
+      "to_chapter_id": "en-g2-vol1-u5",
+      "relation": "review_of"
+    },
+    {
+      "id": "relation-english-ipa2-u6",
+      "textbook_id": "airclassroom-shj54-english-g2-vol1",
+      "from_chapter_id": "en-g2-vol1-ipa2",
+      "to_chapter_id": "en-g2-vol1-u6",
+      "relation": "review_of"
+    },
+    {
+      "id": "relation-english-ipa2-u7",
+      "textbook_id": "airclassroom-shj54-english-g2-vol1",
+      "from_chapter_id": "en-g2-vol1-ipa2",
+      "to_chapter_id": "en-g2-vol1-u7",
+      "relation": "review_of"
+    },
+    {
+      "id": "relation-english-ipa3",
+      "textbook_id": "airclassroom-shj54-english-g2-vol1",
+      "from_chapter_id": "en-g2-vol1-ipa3",
+      "to_chapter_id": "en-g2-vol1-u8",
+      "relation": "review_of"
+    },
+    {
+      "id": "relation-english-ipa3-u9",
+      "textbook_id": "airclassroom-shj54-english-g2-vol1",
+      "from_chapter_id": "en-g2-vol1-ipa3",
+      "to_chapter_id": "en-g2-vol1-u9",
+      "relation": "review_of"
+    },
+    {
+      "id": "relation-english-ipa3-u10",
+      "textbook_id": "airclassroom-shj54-english-g2-vol1",
+      "from_chapter_id": "en-g2-vol1-ipa3",
+      "to_chapter_id": "en-g2-vol1-u10",
+      "relation": "review_of"
+    }
+  ],
+  "gaps": [
+    {
+      "id": "gap-math-unmapped-cnm_p041",
+      "textbook_id": "official-shj54-math-g2-vol1",
+      "chapter_id": null,
+      "gap_type": "not_in_volume",
+      "topic_ref": "@xiaoyang111222/cn-math-taxonomy:cnm_p041",
+      "note": "「认识米及用米量」图谱标二上（旧版第4单元 厘米和米），但不在 2024 沪教版二上目录；与 p040/p045 同属长度测量，可能应随新版落在一下/二下单元，不纳入二上。"
+    },
+    {
+      "id": "gap-english-starter",
+      "textbook_id": "airclassroom-shj54-english-g2-vol1",
+      "chapter_id": "en-g2-vol1-starter",
+      "gap_type": "no_topic",
+      "note": "Starter 目录节点暂无独立知识点和题目，可作为开学预热。"
+    },
+    {
+      "id": "gap-politics-no-topics",
+      "textbook_id": "official-shj54-politics-g2-vol1",
+      "chapter_id": null,
+      "gap_type": "no_topic_source",
+      "note": "道法二上目前仅有目录，尚未接入知识点和练习题。"
+    }
+  ],
+  "extras": [
+    {
+      "id": "extra-english-final-review-cne_232",
+      "textbook_id": "airclassroom-shj54-english-g2-vol1",
+      "topic_ref": "@momoheal/studyhard:cne_232",
+      "kind": "final_review",
+      "note": "期末模拟（不在空中课堂目录单元内），作为期末复习附加资源。"
+    }
+  ]
+}

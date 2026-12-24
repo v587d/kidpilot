@@ -12,6 +12,16 @@ function datasetSummary(dataset: Dataset): Record<string, unknown> {
   const mappingEntries = [...dataset.mappingsByTopic.values()].reduce((sum, mappings) => sum + mappings.length, 0)
   const tutoringTopics = dataset.topics.filter((topic) => topic.tutoring !== undefined).length
   const firstTopic = dataset.topics[0]
+  const firstBook = dataset.catalogBooks[0]
+  const catalogNodes = dataset.catalogBooks.reduce((sum, book) => sum + book.nodes.length, 0)
+  const subjects = uniqueSorted([
+    ...dataset.topics.map((topic) => topic.subject),
+    ...dataset.catalogBooks.map((book) => book.subject),
+  ])
+  const grades = uniqueSorted([
+    ...dataset.topics.map((topic) => String(topic.grade)),
+    ...dataset.catalogBooks.map((book) => String(book.grade)),
+  ]).sort(gradeCollator.compare)
   const summary: Record<string, unknown> = {
     namespace: dataset.namespace,
     id: dataset.catalogId,
@@ -26,12 +36,23 @@ function datasetSummary(dataset: Dataset): Record<string, unknown> {
       mapping_files: dataset.mappingFiles.length,
       tutoring_topics: tutoringTopics,
       aliases: dataset.aliases.size,
+      catalog_books: dataset.catalogBooks.length,
+      catalog_nodes: catalogNodes,
+      alignments: dataset.alignmentRecords.length,
+      chapter_relations: dataset.chapterRelations.length,
+      gaps: dataset.alignmentGaps.length,
+      extras: dataset.alignmentExtras.length,
     },
-    subjects: uniqueSorted(dataset.topics.map((topic) => topic.subject)),
-    grades: uniqueSorted(dataset.topics.map((topic) => String(topic.grade))).sort(gradeCollator.compare),
-    canonical_id_example: firstTopic ? `${dataset.namespace}:${firstTopic.rawId}` : `${dataset.namespace}:<raw_id>`,
+    subjects,
+    grades,
+    canonical_id_example: firstTopic
+      ? `${dataset.namespace}:${firstTopic.rawId}`
+      : firstBook
+        ? `${dataset.namespace}:${firstBook.textbook_id}`
+        : `${dataset.namespace}:<raw_id>`,
   }
   const manifest = dataset.manifest
+  if (typeof manifest.kind === 'string') summary.kind = manifest.kind
   if (manifest.version) summary.version = manifest.version
   if (manifest.source) summary.source = manifest.source
   if (manifest.license) summary.license = manifest.license
@@ -53,6 +74,7 @@ function renderMarkdown(datasets: Record<string, unknown>[]): string {
     const counts = dataset.counts as Record<string, number>
     lines.push(`## ${String(dataset.namespace)}${dataset.default ? ' (catalog default)' : ''}`)
     const meta: string[] = []
+    if (dataset.kind) meta.push(`kind: ${String(dataset.kind)}`)
     if (dataset.status) meta.push(`status: ${String(dataset.status)}`)
     if (dataset.version) meta.push(`version: ${String(dataset.version)}`)
     if (dataset.license) meta.push(`license: ${String(dataset.license)}`)
@@ -66,6 +88,11 @@ function renderMarkdown(datasets: Record<string, unknown>[]): string {
     lines.push(
       `- Counts: ${counts.topics} topics, ${counts.dependencies} dependency edges, ${counts.questions} questions (${counts.questions_with_figure} with figures), ${counts.standards} standards, ${counts.mappings} textbook mapping entries in ${counts.mapping_files} files, ${counts.tutoring_topics} topics with tutoring`,
     )
+    if ((counts.catalog_books ?? 0) > 0 || (counts.alignments ?? 0) > 0) {
+      lines.push(
+        `- Catalog/alignment: ${counts.catalog_books ?? 0} catalog books (${counts.catalog_nodes ?? 0} nodes), ${counts.alignments ?? 0} alignments, ${counts.chapter_relations ?? 0} chapter relations, ${counts.gaps ?? 0} gaps, ${counts.extras ?? 0} extras`,
+      )
+    }
     lines.push(`- Subjects: ${(dataset.subjects as string[]).join(', ')}`)
     lines.push(`- Grades: ${(dataset.grades as string[]).join(', ')}`)
     lines.push(`- Canonical ID example: \`${String(dataset.canonical_id_example)}\``)

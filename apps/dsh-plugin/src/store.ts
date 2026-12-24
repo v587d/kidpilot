@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileS
 import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { migratePaperTierLabel } from './dedup.js'
+import { normalizeMistakeTypeEntry } from './state-machine.js'
 import {
   KIDPILOT_INVALID_INPUT,
   KIDPILOT_STORAGE_ERROR,
@@ -262,8 +263,7 @@ const PRACTICE_KEYS = [
 ] as const
 const EXAM_KEYS = ['id', 'title', 'status', 'items', 'createdAt', 'completedAt'] as const
 const EXAM_ITEM_KEYS = [
-  'mistakeId', 'shortId', 'order', 'stem', 'answer', 'solution', 'questionType',
-  'blankHeightPx', 'attempts',
+  'mistakeId', 'shortId', 'order', 'stem', 'answer', 'solution', 'questionType', 'attempts',
 ] as const
 
 function validateBackupArray(
@@ -321,13 +321,17 @@ export function validateBackupPayload(payload: unknown): KidPilotBackup {
     if (item.gradingSource !== null && !['deterministic', 'llm_inferred'].includes(String(item.gradingSource))) {
       invalidInput(`mistakes[${index}].gradingSource is invalid.`)
     }
-    if (item.mistakeType !== null && !['careless', 'calculation', 'concept', 'prerequisite_gap', 'reading'].includes(String(item.mistakeType))) {
-      invalidInput(`mistakes[${index}].mistakeType is invalid.`)
+    if (item.mistakeType !== null && item.mistakeType !== undefined) {
+      const normalized = normalizeMistakeTypeEntry(item.mistakeType)
+      if (normalized === null || normalized !== String(item.mistakeType)) {
+        invalidInput(`mistakes[${index}].mistakeType is invalid.`)
+      }
     }
     if (item.mistakeTypes !== undefined) {
       assertArray(item.mistakeTypes, `mistakes[${index}].mistakeTypes`)
       for (const [typeIndex, type] of (item.mistakeTypes as unknown[]).entries()) {
-        if (!['careless', 'calculation', 'concept', 'prerequisite_gap', 'reading'].includes(String(type))) {
+        const normalized = normalizeMistakeTypeEntry(type)
+        if (normalized === null || normalized !== String(type)) {
           invalidInput(`mistakes[${index}].mistakeTypes[${typeIndex}] is invalid.`)
         }
       }
@@ -366,16 +370,15 @@ export function validateBackupPayload(payload: unknown): KidPilotBackup {
     assertArray(exam.items, `exams[${examIndex}].items`)
     for (const [itemIndex, item] of (exam.items as unknown[]).entries()) {
       if (!isRecord(item)) invalidInput(`exams[${examIndex}].items[${itemIndex}] must be an object.`)
-      assertKeys(item, EXAM_ITEM_KEYS, `exams[${examIndex}].items[${itemIndex}]`)
+      // Tolerate legacy backups that still carry the removed blankHeightPx print field.
+      assertKeys(item, [...EXAM_ITEM_KEYS, 'blankHeightPx'], `exams[${examIndex}].items[${itemIndex}]`)
       assertString(item.mistakeId, `exams[${examIndex}].items[${itemIndex}].mistakeId`)
       assertString(item.shortId, `exams[${examIndex}].items[${itemIndex}].shortId`)
       assertString(item.stem, `exams[${examIndex}].items[${itemIndex}].stem`)
       if (!['choice', 'fill', 'judge', 'essay'].includes(String(item.questionType))) {
         invalidInput(`exams[${examIndex}].items[${itemIndex}].questionType is invalid.`)
       }
-      if (item.blankHeightPx !== null && (typeof item.blankHeightPx !== 'number' || !Number.isFinite(item.blankHeightPx) || item.blankHeightPx < 0)) {
-        invalidInput(`exams[${examIndex}].items[${itemIndex}].blankHeightPx is invalid.`)
-      }
+      delete item.blankHeightPx
       assertArray(item.attempts, `exams[${examIndex}].items[${itemIndex}].attempts`)
       for (const [attemptIndex, attempt] of (item.attempts as unknown[]).entries()) {
         if (!isRecord(attempt) || typeof attempt.ts !== 'string' || !['correct', 'wrong', 'unknown'].includes(String(attempt.result))) {

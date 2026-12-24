@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import { validateCanonicalIds } from './canonical.js'
-import { computeStemSimilarity, defaultPaperTier, findDuplicateMistake, wrongAnswersDiffer } from './dedup.js'
+import { defaultPaperTier, findDuplicateMistake, wrongAnswersDiffer } from './dedup.js'
 import {
   createExam,
   recordPractice,
@@ -27,15 +27,10 @@ import {
   KIDPILOT_OCR_UNAVAILABLE,
   kidpilotError,
 } from './errors.js'
-import {
-  BLANK_MODES,
-  renderExamHtml,
-  type BlankMode,
-} from './exam-builder.js'
 import { buildIntakeDrafts, type BuildIntakeDraftsResult, type IntakeFigure, type IntakeOcrResult } from './intake.js'
 import { deriveReviewState, getDueReviewQueue } from './review-engine.js'
 import { generateSolution, gradeAnswer, MAX_GRADE_ANSWER_CHARS, MAX_SOLVE_STEM_CHARS, type LlmServiceLike } from './solve.js'
-import { isSolutionUnlocked } from './state-machine.js'
+import { isBuiltinMistakeType, isSolutionUnlocked, normalizeMistakeTypeEntry } from './state-machine.js'
 import {
   computeErrorStats,
   computePracticeStats,
@@ -102,14 +97,6 @@ function sendJson(res: ServerResponse, status: number, payload: unknown): void {
   res.setHeader('cache-control', 'no-store')
   res.setHeader('x-content-type-options', 'nosniff')
   res.end(JSON.stringify(payload))
-}
-
-function sendHtml(res: ServerResponse, status: number, html: string): void {
-  res.statusCode = status
-  res.setHeader('content-type', 'text/html; charset=utf-8')
-  res.setHeader('cache-control', 'no-store')
-  res.setHeader('x-content-type-options', 'nosniff')
-  res.end(html)
 }
 
 function sendBinary(res: ServerResponse, status: number, contentType: string, data: Buffer): void {
@@ -739,7 +726,7 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
       isCorrect: false,
       needsReview: false,
       gradingSource: item.gradingSource ?? 'llm_inferred',
-      ...(item.mistakeType ? { mistakeType: item.mistakeType } : {}),
+      ...(item.mistakeType && isBuiltinMistakeType(item.mistakeType) ? { mistakeType: item.mistakeType } : {}),
       topicIds: item.canonicalTopicIds,
       prerequisiteIds: item.prerequisiteIds,
       ...(item.answer !== null ? { standardAnswer: item.answer } : {}),
@@ -1283,27 +1270,6 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
         })
         return
       }
-      if (method === 'POST' && suffix === '/mistakes/compare') {
-        if (!Array.isArray(input.ids) || input.ids.length < 2) {
-          throw kidpilotError(KIDPILOT_INVALID_INPUT, 'ids must contain at least two mistake IDs.')
-        }
-        const items = input.ids.map((id) => requireMistake(deps.store, id))
-        const pairs: JsonRecord[] = []
-        for (let i = 0; i < items.length; i += 1) {
-          for (let j = i + 1; j < items.length; j += 1) {
-            const a = items[i]!
-            const b = items[j]!
-            pairs.push({
-              a: { id: a.id, shortId: a.shortId, stem: a.stem },
-              b: { id: b.id, shortId: b.shortId, stem: b.stem },
-              similarity: computeStemSimilarity(a.stem, b.stem),
-            })
-          }
-        }
-        pairs.sort((a, b) => Number(b.similarity) - Number(a.similarity))
-        ok({ pairs, threshold: deps.store.getPreferences().dedupThreshold })
-        return
-      }
       if (method === 'POST' && suffix === '/mistakes') {
         const result = upsertMistake(deps.store, deps.config, input)
         ok(result, 201)
@@ -1359,20 +1325,30 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
                 patch.paperTier = defaultPaperTier(value as MistakeItemRecord['difficulty'])
               }
             }
-            const MISTAKE_TYPE_VALUES = ['careless', 'calculation', 'concept', 'prerequisite_gap', 'reading']
             if ('mistakeTypes' in input) {
-              if (!Array.isArray(input.mistakeTypes) || input.mistakeTypes.some((type) => typeof type !== 'string' || !MISTAKE_TYPE_VALUES.includes(type))) {
+              if (!Array.isArray(input.mistakeTypes)) {
                 throw kidpilotError(KIDPILOT_INVALID_INPUT, 'mistakeTypes must be an array of supported mistake categories.')
               }
-              const types = [...new Set(input.mistakeTypes as string[])]
+              const types: string[] = []
+              for (const raw of input.mistakeTypes) {
+                const normalized = normalizeMistakeTypeEntry(raw)
+                if (normalized === null) {
+                  throw kidpilotError(KIDPILOT_INVALID_INPUT, 'mistakeTypes must contain supported categories or 1-10 character custom labels.')
+                }
+                if (!types.includes(normalized)) types.push(normalized)
+              }
               patch.mistakeTypes = types as MistakeItemRecord['mistakeTypes']
               patch.mistakeType = (types[0] ?? null) as MistakeItemRecord['mistakeType']
             } else if ('mistakeType' in input) {
               const value = input.mistakeType
-              if (value !== null && value !== '' && !MISTAKE_TYPE_VALUES.includes(String(value))) {
-                throw kidpilotError(KIDPILOT_INVALID_INPUT, 'mistakeType is not a supported mistake category.')
+              let types: string[] = []
+              if (value !== null && value !== '') {
+                const normalized = normalizeMistakeTypeEntry(value)
+                if (normalized === null) {
+                  throw kidpilotError(KIDPILOT_INVALID_INPUT, 'mistakeType is not a supported mistake category.')
+                }
+                types = [normalized]
               }
-              const types = value === null || value === '' ? [] : [String(value)]
               patch.mistakeTypes = types as MistakeItemRecord['mistakeTypes']
               patch.mistakeType = (types[0] ?? null) as MistakeItemRecord['mistakeType']
             }
@@ -1581,7 +1557,7 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
         return
       }
       {
-        const match = /^\/exams\/([^/]+)(?:\/(results|print))?$/.exec(suffix)
+        const match = /^\/exams\/([^/]+)(?:\/(results))?$/.exec(suffix)
         if (match) {
           const examId = decodeId(match[1])
           const action = match[2]
@@ -1611,13 +1587,6 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
                 }
                 const target = nextItems.find((item) => item.mistakeId === raw.mistakeId)
                 if (!target) throw kidpilotError(KIDPILOT_INVALID_INPUT, `items[${index}].mistakeId is not in this exam.`)
-                if ('blankHeightPx' in raw) {
-                  const value = raw.blankHeightPx
-                  if (value !== null && (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 2000)) {
-                    throw kidpilotError(KIDPILOT_INVALID_INPUT, `items[${index}].blankHeightPx must be null or 0-2000.`)
-                  }
-                  target.blankHeightPx = value === null ? null : Math.round(value as number)
-                }
                 if ('questionType' in raw) {
                   if (!['choice', 'fill', 'judge', 'essay'].includes(String(raw.questionType))) {
                     throw kidpilotError(KIDPILOT_INVALID_INPUT, `items[${index}].questionType is invalid.`)
@@ -1643,24 +1612,6 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
           if (action === 'results' && method === 'POST') {
             const result = submitExamResults(deps.store, deps.config, { ...input, examId })
             ok(result)
-            return
-          }
-          if (action === 'print' && method === 'GET') {
-            const exam = deps.store.getExam(examId)
-            if (!exam) throw kidpilotError(KIDPILOT_EXAM_NOT_FOUND, `Exam "${examId}" was not found.`)
-            const answers = queryString(url, 'answers')
-            if (answers !== undefined && answers !== '0' && answers !== '1' && answers !== 'true' && answers !== 'false') {
-              throw kidpilotError(KIDPILOT_INVALID_INPUT, 'answers must be 0 or 1.')
-            }
-            const blank = queryString(url, 'blank') ?? 'auto'
-            if (!(BLANK_MODES as readonly string[]).includes(blank)) {
-              throw kidpilotError(KIDPILOT_INVALID_INPUT, 'blank must be auto, none, sm, md, or lg.')
-            }
-            const html = renderExamHtml(exam, {
-              includeAnswerSheet: answers === '1' || answers === 'true',
-              blankMode: blank as BlankMode,
-            })
-            sendHtml(res, 200, html)
             return
           }
         }

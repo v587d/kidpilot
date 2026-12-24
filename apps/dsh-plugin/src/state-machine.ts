@@ -1,6 +1,7 @@
 import { KIDPILOT_INVALID_STATE_TRANSITION, kidpilotError } from './errors.js'
 import type {
   HomeworkQuestionRecord,
+  MistakeType,
   SessionStatus,
   StoredHomeworkSession,
   TutorOutcome,
@@ -13,8 +14,35 @@ export const SESSION_STATUSES: readonly SessionStatus[] = ['created', 'graded', 
 export const TUTOR_PHASES: readonly TutorPhase[] = ['pending', 'hint_1', 'hint_2', 'hint_3', 'reveal', 'done']
 /** All supported grading sources. */
 export const GRADING_SOURCES = ['deterministic', 'llm_inferred'] as const
-/** All supported mistake categories. */
+/** All supported built-in mistake category codes. */
 export const MISTAKE_TYPES = ['careless', 'calculation', 'concept', 'prerequisite_gap', 'reading'] as const
+/** Maximum length (Unicode code points) of a user-defined mistake label. */
+export const CUSTOM_MISTAKE_TYPE_MAX_LENGTH = 10
+
+/**
+ * Whether a value is one of the built-in mistake category codes.
+ * @param value - candidate mistake category.
+ * @returns true for built-in codes only.
+ */
+export function isBuiltinMistakeType(value: unknown): value is (typeof MISTAKE_TYPES)[number] {
+  return typeof value === 'string' && (MISTAKE_TYPES as readonly string[]).includes(value)
+}
+
+/**
+ * Normalize a built-in code or custom label; custom labels are trimmed and
+ * limited to 10 characters without control characters.
+ * @param value - untrusted mistake category value.
+ * @returns normalized value, or null when invalid.
+ */
+export function normalizeMistakeTypeEntry(value: unknown): MistakeType | null {
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim()
+  if (!trimmed) return null
+  if (isBuiltinMistakeType(trimmed)) return trimmed
+  if (/[\u0000-\u001f\u007f]/.test(trimmed)) return null
+  if ([...trimmed].length > CUSTOM_MISTAKE_TYPE_MAX_LENGTH) return null
+  return trimmed
+}
 /** All supported tutoring turn outcomes. */
 export const TUTOR_OUTCOMES: readonly TutorOutcome[] = ['correct', 'partial', 'incorrect', 'request_reveal']
 

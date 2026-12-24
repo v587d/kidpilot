@@ -134,10 +134,10 @@ shape is also accepted. Missing fields fall back to the built-in fixture.
 | `PADDLE_JOB_URL` | `https://paddleocr.aistudio-app.com/api/v2/ocr/jobs` | Optional override for the AI Studio job endpoint; must be a valid `https://` or `http://` URL. |
 | `PADDLE_OCR_TOKEN` | required for `aistudio` | Sent only as `Authorization: Bearer <TOKEN>`; never printed to stderr/stdout or returned by tools. |
 | `PADDLE_OCR_MODEL` | engine-derived | Optional model override. Defaults: `vl` → `PaddleOCR-VL-1.8`, `structure` → `PP-StructureV3`, `ppocr` → `PP-OCRv6`. |
-| `KIDPILOT_OCR_TIMEOUT_MS` | `30000` | Positive integer timeout for one HTTP request (suggested range `5000..120000`). |
+| `KIDPILOT_OCR_TIMEOUT_MS` | `120000` | Positive integer per-HTTP-request timeout (applies to each job submit POST, job poll GET, and result download GET, not the whole job; suggested range `30000..120000`). Also set plugin `ocrTimeoutMs` above `KIDPILOT_OCR_POLL_TIMEOUT_MS` so inner errors surface first. |
 | `KIDPILOT_OCR_POLL_INTERVAL_MS` | `5000` | Positive integer delay between async job polls. |
 | `KIDPILOT_OCR_POLL_TIMEOUT_MS` | `300000` | Positive integer maximum wait for one async OCR job. |
-| `KIDPILOT_OCR_MAX_IMAGE_BYTES` | `10485760` (10 MB) | Positive integer maximum size per image or PDF. |
+| `KIDPILOT_OCR_MAX_IMAGE_BYTES` | `52428800` (50 MB) | Positive integer maximum size per image or PDF; aligned with the PaddleOCR async upload limit. |
 | `KIDPILOT_OCR_ALLOWED_DIRS` | `<DSH_HOME or ~/.dsh>/storages/kidpilot-uploads` (created on startup when unset) | Optional comma-separated local directories; file paths are resolved with realpath and must stay inside them. Directories that do not exist cannot authorize files. |
 | `KIDPILOT_OCR_MOCK_FIXTURE` | optional | JSON fixture path for `mock` mode. |
 
@@ -185,7 +185,7 @@ file.
 | `OCR_PATH_DENIED` | Path does not resolve inside the allowed directories or is not a regular file. |
 | `OCR_IMAGE_TOO_LARGE` | File exceeds `KIDPILOT_OCR_MAX_IMAGE_BYTES`. |
 | `OCR_UNSUPPORTED_FORMAT` | File is not PDF, PNG, JPEG, or WebP by magic bytes. |
-| `OCR_TIMEOUT` | An HTTP request exceeded `KIDPILOT_OCR_TIMEOUT_MS`, or the job did not finish within `KIDPILOT_OCR_POLL_TIMEOUT_MS`. |
+| `OCR_TIMEOUT` | An HTTP request exceeded `KIDPILOT_OCR_TIMEOUT_MS` (message includes `stage: submit`, `poll`, or `result-download`), or the job did not finish within `KIDPILOT_OCR_POLL_TIMEOUT_MS`. |
 | `OCR_API_ERROR` | Non-2xx response, API `code !== 0`, failed job state, or request failure. |
 | `OCR_INVALID_RESPONSE` | Response is missing `data.jobId`, `resultUrl.jsonUrl`, or expected page fields such as `layoutParsingResults` or `ocrResults`. |
 

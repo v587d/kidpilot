@@ -3,8 +3,14 @@ import { join, relative, resolve } from 'node:path'
 import type {
   AliasEntry,
   AliasTarget,
+  AlignmentExtra,
+  AlignmentGap,
+  AlignmentRecord,
+  CatalogBook,
   CatalogEntry,
   CatalogFile,
+  CatalogNode,
+  ChapterRelation,
   Dataset,
   DependencyEdge,
   GradeValue,
@@ -170,7 +176,9 @@ function normalizeQuestion(raw: Record<string, unknown>, label: string): RawQues
 
 function loadTopics(dataset: Dataset, manifest: ManifestFile): Topic[] {
   const ref = manifest.files?.topics ?? 'topics.json'
-  const parsed = readJsonFile(resolve(dataset.dir, ref))
+  const target = resolve(dataset.dir, ref)
+  if (!existsSync(target) && manifest.files?.topics === undefined) return []
+  const parsed = readJsonFile(target)
   if (!Array.isArray(parsed)) {
     throw new Error(`Expected an array of topics in ${resolve(dataset.dir, ref)}`)
   }
@@ -193,6 +201,7 @@ function loadQuestions(dataset: Dataset, manifest: ManifestFile): Question[] {
   const ref = manifest.files?.questions ?? 'questions.json'
   const target = resolve(dataset.dir, ref)
   if (!existsSync(target)) {
+    if (manifest.files?.questions === undefined) return []
     throw new Error(`Missing questions data at ${target} for dataset ${dataset.namespace}`)
   }
   const files: string[] = []
@@ -412,6 +421,161 @@ function loadAliases(dataset: Dataset): void {
   }
 }
 
+function normalizeCatalogNode(raw: unknown, label: string): CatalogNode {
+  if (!isRecord(raw) || typeof raw.chapter_id !== 'string' || raw.chapter_id.length === 0) {
+    throw new Error(`Catalog node without a string chapter_id in ${label}`)
+  }
+  if (typeof raw.title !== 'string' || raw.title.length === 0) {
+    throw new Error(`Catalog node "${raw.chapter_id}" has no title in ${label}`)
+  }
+  const level = typeof raw.level === 'number' && Number.isFinite(raw.level) ? raw.level : 1
+  const order = typeof raw.order === 'number' && Number.isFinite(raw.order) ? raw.order : 0
+  const node: CatalogNode = {
+    ...raw,
+    chapter_id: raw.chapter_id,
+    level,
+    order,
+    title: raw.title,
+  }
+  if (raw.parent_id === null || typeof raw.parent_id === 'string') node.parent_id = raw.parent_id
+  if (typeof raw.node_type === 'string') node.node_type = raw.node_type
+  if (typeof raw.page_start === 'number') node.page_start = raw.page_start
+  return node
+}
+
+function loadCatalogBooks(dataset: Dataset, manifest: ManifestFile): CatalogBook[] {
+  const ref = manifest.files?.catalog
+  if (!ref) return []
+  const file = resolve(dataset.dir, ref)
+  const parsed = readJsonFile(file)
+  const rawBooks = Array.isArray(parsed)
+    ? parsed
+    : isRecord(parsed) && Array.isArray(parsed.books)
+      ? parsed.books
+      : undefined
+  if (!rawBooks) {
+    throw new Error(`Catalog ${file} must be an array or contain a "books" array`)
+  }
+  const books: CatalogBook[] = []
+  const seenBooks = new Set<string>()
+  for (const raw of rawBooks) {
+    if (
+      !isRecord(raw) ||
+      typeof raw.textbook_id !== 'string' ||
+      raw.textbook_id.length === 0 ||
+      typeof raw.subject !== 'string' ||
+      raw.subject.length === 0 ||
+      !Array.isArray(raw.nodes)
+    ) {
+      throw new Error(`Invalid catalog book in ${file}: expected textbook_id, subject, and nodes`)
+    }
+    if (seenBooks.has(raw.textbook_id)) {
+      throw new Error(`Duplicate textbook_id "${raw.textbook_id}" in dataset ${dataset.namespace}`)
+    }
+    seenBooks.add(raw.textbook_id)
+    const nodes: CatalogNode[] = []
+    const seenNodes = new Set<string>()
+    for (const rawNode of raw.nodes) {
+      const node = normalizeCatalogNode(rawNode, file)
+      if (seenNodes.has(node.chapter_id)) {
+        throw new Error(`Duplicate chapter_id "${node.chapter_id}" in textbook ${raw.textbook_id}`)
+      }
+      seenNodes.add(node.chapter_id)
+      nodes.push(node)
+    }
+    const book = { ...raw, textbook_id: raw.textbook_id, subject: raw.subject.toLowerCase(), nodes } as CatalogBook
+    if (typeof raw.grade === 'number' || typeof raw.grade === 'string') book.grade = raw.grade
+    else book.grade = 'unknown'
+    if (typeof raw.term === 'number') book.term = raw.term
+    books.push(book)
+  }
+  return books
+}
+
+function loadAlignments(dataset: Dataset, manifest: ManifestFile): {
+  alignments: AlignmentRecord[]
+  chapterRelations: ChapterRelation[]
+  gaps: AlignmentGap[]
+  extras: AlignmentExtra[]
+} {
+  const ref = manifest.files?.alignments
+  if (!ref) return { alignments: [], chapterRelations: [], gaps: [], extras: [] }
+  const file = resolve(dataset.dir, ref)
+  const parsed = readJsonFile(file)
+  if (!isRecord(parsed)) {
+    throw new Error(`Alignments ${file} must be a JSON object`)
+  }
+  const arrayField = (key: string): unknown[] => {
+    const value = parsed[key]
+    if (value === undefined) return []
+    if (!Array.isArray(value)) throw new Error(`Alignments field "${key}" in ${file} must be an array`)
+    return value
+  }
+  const alignments: AlignmentRecord[] = []
+  for (const raw of arrayField('alignments')) {
+    if (
+      !isRecord(raw) ||
+      typeof raw.id !== 'string' ||
+      typeof raw.textbook_id !== 'string' ||
+      typeof raw.chapter_id !== 'string' ||
+      typeof raw.topic_ref !== 'string'
+    ) {
+      throw new Error(`Invalid alignment record in ${file}: expected id, textbook_id, chapter_id, topic_ref`)
+    }
+    alignments.push({ ...raw, id: raw.id, textbook_id: raw.textbook_id, chapter_id: raw.chapter_id, topic_ref: raw.topic_ref })
+  }
+  const chapterRelations: ChapterRelation[] = []
+  for (const raw of arrayField('chapter_relations')) {
+    if (
+      !isRecord(raw) ||
+      typeof raw.textbook_id !== 'string' ||
+      typeof raw.from_chapter_id !== 'string' ||
+      typeof raw.to_chapter_id !== 'string' ||
+      typeof raw.relation !== 'string'
+    ) {
+      throw new Error(`Invalid chapter relation in ${file}: expected textbook_id, from_chapter_id, to_chapter_id, relation`)
+    }
+    chapterRelations.push({
+      ...raw,
+      textbook_id: raw.textbook_id,
+      from_chapter_id: raw.from_chapter_id,
+      to_chapter_id: raw.to_chapter_id,
+      relation: raw.relation,
+    })
+  }
+  const gaps: AlignmentGap[] = []
+  for (const raw of arrayField('gaps')) {
+    if (
+      !isRecord(raw) ||
+      typeof raw.id !== 'string' ||
+      typeof raw.textbook_id !== 'string' ||
+      typeof raw.gap_type !== 'string'
+    ) {
+      throw new Error(`Invalid alignment gap in ${file}: expected id, textbook_id, gap_type`)
+    }
+    gaps.push({
+      ...raw,
+      id: raw.id,
+      textbook_id: raw.textbook_id,
+      gap_type: raw.gap_type,
+      chapter_id: typeof raw.chapter_id === 'string' ? raw.chapter_id : null,
+    })
+  }
+  const extras: AlignmentExtra[] = []
+  for (const raw of arrayField('extras')) {
+    if (
+      !isRecord(raw) ||
+      typeof raw.textbook_id !== 'string' ||
+      typeof raw.topic_ref !== 'string' ||
+      typeof raw.kind !== 'string'
+    ) {
+      throw new Error(`Invalid alignment extra in ${file}: expected textbook_id, topic_ref, kind`)
+    }
+    extras.push({ ...raw, textbook_id: raw.textbook_id, topic_ref: raw.topic_ref, kind: raw.kind })
+  }
+  return { alignments, chapterRelations, gaps, extras }
+}
+
 function loadDataset(entry: CatalogEntry, index: number, dataDir: string): Dataset {
   const dir = resolve(dataDir, entry.path)
   const manifestPath = resolve(dir, entry.manifest)
@@ -441,6 +605,11 @@ function loadDataset(entry: CatalogEntry, index: number, dataDir: string): Datas
     mappingFiles: [],
     mappingsByTopic: new Map(),
     questionsWithFigure: 0,
+    catalogBooks: [],
+    alignmentRecords: [],
+    chapterRelations: [],
+    alignmentGaps: [],
+    alignmentExtras: [],
   }
   dataset.topics = loadTopics(dataset, manifest)
   dataset.questions = loadQuestions(dataset, manifest)
@@ -448,6 +617,12 @@ function loadDataset(entry: CatalogEntry, index: number, dataDir: string): Datas
   loadMappings(dataset, manifest)
   loadStandards(dataset, manifest)
   loadAliases(dataset)
+  dataset.catalogBooks = loadCatalogBooks(dataset, manifest)
+  const alignment = loadAlignments(dataset, manifest)
+  dataset.alignmentRecords = alignment.alignments
+  dataset.chapterRelations = alignment.chapterRelations
+  dataset.alignmentGaps = alignment.gaps
+  dataset.alignmentExtras = alignment.extras
 
   for (const topic of dataset.topics) {
     topic.prerequisiteCount = dataset.prerequisitesByTopic.get(topic.rawId)?.length ?? 0

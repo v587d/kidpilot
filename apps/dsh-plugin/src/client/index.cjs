@@ -4,12 +4,29 @@ const React = require('react')
 const h = React.createElement
 const { useState, useEffect, useCallback, useRef } = React
 
+// Preview engines are bundled into lib/client.js by scripts/build-dsh-plugin-client.mjs.
+// Raw-source test harnesses only provide React, so keep these optional and fall
+// back to the lightweight renderer when they are unavailable.
+let katexLib = null
+let markedLib = null
+let katexCssText = ''
+try { katexLib = require('katex') } catch (_) { katexLib = null }
+try { markedLib = require('marked') } catch (_) { markedLib = null }
+try { katexCssText = require('virtual:katex-css') } catch (_) { katexCssText = '' }
+// Provided by the host module table in DSH; raw-source test harnesses omit it and render inline.
+let reactDomCreatePortal = null
+try {
+  const reactDom = require('react-dom')
+  reactDomCreatePortal = reactDom && typeof reactDom.createPortal === 'function' ? reactDom.createPortal : null
+} catch (_) { reactDomCreatePortal = null }
+
 const ENTRY_NAME = 'kidpilot'
 const PANEL_ID = 'kidpilot:workbench'
 const STYLE_ATTR = 'data-kidpilot-v2-css'
+const KATEX_STYLE_ATTR = 'data-kidpilot-katex-css'
 const ROUTE = '/kidpilot'
 const API_BASE = `${ROUTE}/api`
-const DEFAULT_MAX_UPLOAD_IMAGE_BYTES = 10 * 1024 * 1024
+const DEFAULT_MAX_UPLOAD_IMAGE_BYTES = 50 * 1024 * 1024
 const DEFAULT_MAX_INTAKE_IMAGES = 200
 
 const DEFAULT_PREFS = {
@@ -34,6 +51,10 @@ const MISTAKE_LABELS = {
   reading: '审题不清',
 }
 const MISTAKE_TYPES = ['careless', 'calculation', 'concept', 'prerequisite_gap', 'reading']
+const CUSTOM_MISTAKE_MAX = 10
+function mistakeTypeLabel(type) {
+  return MISTAKE_LABELS[type] || type
+}
 const GRADE_TERMS = ['一年级', '二年级', '三年级', '四年级', '五年级', '六年级', '七年级', '八年级', '九年级', '高一', '高二', '高三']
   .reduce((all, grade) => all.concat([`${grade}上`, `${grade}下`]), [])
 const SUBJECT_OPTIONS = ['语文', '数学', '英语', '物理', '化学', '生物', '道德与法治', '历史', '地理', '科学', '其他']
@@ -56,7 +77,6 @@ const PHASE_LABELS = {
 }
 const QUESTION_TYPE_LABELS = { choice: '选择题', fill: '填空题', judge: '判断题', essay: '解答题' }
 const SUBJECT_LABELS = { math: '数学', mathematics: '数学', english: '英语', chinese: '语文', physics: '物理', chemistry: '化学', biology: '生物', history: '历史', geography: '地理' }
-const BLANK_LABELS = { auto: '按题型自动', none: '无留白', sm: '小留白', md: '中留白', lg: '大留白' }
 const RANGE_LABELS = { '7d': '近 7 天', '30d': '近 30 天', '6m': '近 6 个月', all: '全部' }
 const NAV_ITEMS = [
   { key: 'intake', label: '录入', icon: 'plusSquare' },
@@ -101,6 +121,8 @@ const ICON_PATHS = {
   chevronDown: ['m6 9 6 6 6-6'],
   chevronRight: ['m9 6 6 6-6 6'],
   filter: ['M3 5h18l-7 8v6l-4 2v-8L3 5Z'],
+  sliders: ['M3 6h11', 'M18 6h3', 'M3 12h3', 'M10 12h11', 'M3 18h9', 'M16 18h5', 'M14 3v6M6 9v6M12 15v6'],
+  shield: ['M12 3 4.5 6v5.5c0 4.6 3.2 8.6 7.5 9.5 4.3-.9 7.5-4.9 7.5-9.5V6L12 3Z', 'm9 12 2 2 4-4'],
   plusSquare: ['M7.5 3.75h9A3.75 3.75 0 0 1 20.25 7.5v9a3.75 3.75 0 0 1-3.75 3.75h-9A3.75 3.75 0 0 1 3.75 16.5v-9A3.75 3.75 0 0 1 7.5 3.75Z', 'M12 8.25v7.5', 'M8.25 12h7.5'],
   notebook: ['M6.75 3.5h10.5a2.25 2.25 0 0 1 2.25 2.25v12.5a2.25 2.25 0 0 1-2.25 2.25H6.75a2.25 2.25 0 0 1-2.25-2.25V5.75A2.25 2.25 0 0 1 6.75 3.5Z', 'M8.5 3.5v17', 'M12.25 8h4.25', 'M12.25 11.5h3'],
   review: ['M20 12a8 8 0 0 1-13.66 5.66L4 15.3', 'M4 20v-4.7h4.7', 'M4 12a8 8 0 0 1 13.66-5.66L20 8.7', 'M20 4v4.7h-4.7'],
@@ -122,7 +144,7 @@ function Icon({ name, size = 18 }) {
   }, paths.map((d, i) => h('path', { key: i, d })))
 }
 
-function Select({ value, onChange, options, className, ariaLabel, disabled, placeholder }) {
+function Select({ value, onChange, options, className, ariaLabel, disabled, placeholder, placement }) {
   const [open, setOpen] = useState(false)
   const rootRef = useRef(null)
   useEffect(() => {
@@ -141,7 +163,12 @@ function Select({ value, onChange, options, className, ariaLabel, disabled, plac
   return h('div', {
     className: cx('kp-dd', open ? 'kp-dd-open' : '', className),
     ref: rootRef,
-    onKeyDown: (event) => { if (event.key === 'Escape') setOpen(false) },
+    onKeyDown: (event) => {
+      if (event.key === 'Escape') {
+        if (event.stopPropagation) event.stopPropagation()
+        setOpen(false)
+      }
+    },
   },
   h('button', {
     type: 'button', className: 'kp-dd-trigger', disabled: !!disabled,
@@ -153,7 +180,7 @@ function Select({ value, onChange, options, className, ariaLabel, disabled, plac
   },
   h('span', { className: 'kp-dd-value' }, label),
   h('span', { className: 'kp-dd-caret', 'aria-hidden': 'true' }, h(Icon, { name: 'chevronDown', size: 14 }))),
-  open ? h('div', { className: 'kp-dd-menu', role: 'listbox', 'aria-label': ariaLabel },
+  open ? h('div', { className: cx('kp-dd-menu', placement === 'up' ? 'kp-dd-menu-up' : ''), role: 'listbox', 'aria-label': ariaLabel },
     list.map((option) => {
       const optionValue = String(option.value)
       const selected = optionValue === currentValue
@@ -262,8 +289,291 @@ function formatMath(expr) {
   return s.replace(/\\\\/g, '\n')
 }
 
+function escapePreviewHtml(value) {
+  return String(value == null ? '' : value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+function isSafePreviewUrl(url, forImage) {
+  const value = String(url || '').trim()
+  if (!value) return false
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(value)) {
+    if (/^(https?|mailto):/i.test(value)) return true
+    if (forImage && /^blob:/i.test(value)) return true
+    if (forImage && /^data:image\/(png|jpe?g|gif|webp);base64,/i.test(value)) return true
+    return false
+  }
+  return true
+}
+
+function renderPreviewMath(tex, displayMode) {
+  if (!katexLib || typeof katexLib.renderToString !== 'function') {
+    return `<span class="kp-math kp-math-plain">${escapePreviewHtml(formatMath(tex))}</span>`
+  }
+  try {
+    const html = katexLib.renderToString(String(tex == null ? '' : tex), {
+      displayMode: Boolean(displayMode),
+      throwOnError: false,
+      strict: 'ignore',
+      trust: false,
+      output: 'html',
+    })
+    return `<span class="kp-math${displayMode ? ' kp-math-display' : ''}">${html}</span>`
+  } catch (_) {
+    return `<span class="kp-math-error">${escapePreviewHtml(tex)}</span>`
+  }
+}
+
+let previewMarked = null
+
+function getPreviewMarked() {
+  if (previewMarked) return previewMarked
+  if (!markedLib || typeof markedLib.Marked !== 'function' || !katexLib) return null
+  const renderer = {
+    html(token) {
+      return escapePreviewHtml(token && token.text)
+    },
+    image(token) {
+      const src = String((token && token.href) || '').trim()
+      const alt = String((token && token.text) || '').trim()
+      if (!src || /^kp-figure:/i.test(src)) {
+        return '<span class="kp-figure-chip" title="OCR 识别到插图，请对照原题图">图</span>'
+      }
+      if (!isSafePreviewUrl(src, true)) {
+        return `<span class="kp-figure-chip" title="插图地址不受支持">图</span>`
+      }
+      return `<img class="kp-rich-img" src="${escapePreviewHtml(src)}" alt="${escapePreviewHtml(alt || '题目插图')}">`
+    },
+    link(token) {
+      const href = String((token && token.href) || '').trim()
+      const text = escapePreviewHtml(token && token.text)
+      if (!href || !isSafePreviewUrl(href, false)) return text
+      return `<a class="kp-rich-link" href="${escapePreviewHtml(href)}" target="_blank" rel="noopener noreferrer">${text}</a>`
+    },
+  }
+  const figureChipExt = {
+    name: 'kpFigureChip',
+    level: 'inline',
+    start(src) {
+      const index = src.indexOf('[图]')
+      return index < 0 ? undefined : index
+    },
+    tokenizer(src) {
+      const match = /^\[图\]/.exec(src)
+      if (match) return { type: 'kpFigureChip', raw: match[0] }
+      return undefined
+    },
+    renderer() {
+      return '<span class="kp-figure-chip" title="OCR 识别到插图，请对照原题图">图</span>'
+    },
+  }
+  previewMarked = new markedLib.Marked({
+    gfm: true,
+    breaks: true,
+    renderer,
+    extensions: [figureChipExt],
+  })
+  return previewMarked
+}
+
+function looksLikeBareLatex(text) {
+  const trimmed = String(text || '').trim()
+  if (!trimmed || !trimmed.includes('\\')) return false
+  if (/\$|\\\(|\\\[/.test(trimmed)) return false
+  // Ignore Chinese text inside \text{...} when deciding whether this is a pure formula.
+  const withoutText = trimmed.replace(/\\text\s*\{[^{}]*\}/g, '')
+  if (/[\u3400-\u9fff]/.test(withoutText)) return false
+  return /\\(begin|end|frac|sqrt|boxed|phantom|qquad|quad|rightarrow|leftarrow|cdots|cdot|times|div|pm|le|ge|ne|approx|sum|int|overline|underline|hat|vec|mathbf|mathrm|mathbb|text)\b/.test(trimmed)
+}
+
+// Replace every math segment with an inert placeholder before marked runs, so
+// Markdown block rules (for example a LaTeX row starting with "- ") cannot
+// split a formula into lists/paragraphs. Math is rendered with KaTeX later.
+function protectPreviewMath(src, stash) {
+  let out = ''
+  let i = 0
+  const n = src.length
+  while (i < n) {
+    const atLineStart = i === 0 || src[i - 1] === '\n'
+    if (atLineStart) {
+      let j = i
+      while (j < n && (src[j] === ' ' || src[j] === '\t') && j - i < 4) j += 1
+      const fenceMatch = /^(`{3,}|~{3,})([^\n]*)\n/.exec(src.slice(j))
+      if (fenceMatch) {
+        const fence = fenceMatch[1]
+        const lang = fenceMatch[2].trim().toLowerCase()
+        const bodyStart = j + fenceMatch[0].length
+        const closeRe = new RegExp(`(^|\\n)[ \\t]*${fence[0] === '`' ? '`' : '~'}{${fence.length},}[ \\t]*(?=\\n|$)`)
+        const closeMatch = closeRe.exec(src.slice(bodyStart))
+        const bodyEnd = closeMatch ? bodyStart + closeMatch.index : n
+        const afterFence = closeMatch ? bodyEnd + closeMatch[0].length : n
+        if (/^(katex|ketex|latex|tex|math)$/.test(lang)) {
+          let content = src.slice(bodyStart, bodyEnd).trim()
+          if (content.startsWith('$$') && content.endsWith('$$')) content = content.slice(2, -2).trim()
+          else if (content.startsWith('\\[') && content.endsWith('\\]')) content = content.slice(2, -2).trim()
+          out += stash(renderPreviewMath(content, true))
+        } else {
+          out += src.slice(i, afterFence)
+        }
+        i = afterFence
+        continue
+      }
+    }
+    if (src[i] === '`') {
+      const run = /^(`+)/.exec(src.slice(i))[1]
+      const close = src.indexOf(run, i + run.length)
+      if (close >= 0) {
+        const end = close + run.length
+        out += src.slice(i, end)
+        i = end
+        continue
+      }
+    }
+    if (src[i] === '\\' && src[i + 1] === '$') {
+      out += '\\$'
+      i += 2
+      continue
+    }
+    if (src.startsWith('$$', i)) {
+      const end = src.indexOf('$$', i + 2)
+      if (end >= 0) {
+        out += stash(renderPreviewMath(src.slice(i + 2, end), true))
+        i = end + 2
+        continue
+      }
+    }
+    if (src.startsWith('\\[', i)) {
+      const end = src.indexOf('\\]', i + 2)
+      if (end >= 0) {
+        out += stash(renderPreviewMath(src.slice(i + 2, end), true))
+        i = end + 2
+        continue
+      }
+    }
+    if (src.startsWith('\\(', i)) {
+      const end = src.indexOf('\\)', i + 2)
+      if (end >= 0) {
+        out += stash(renderPreviewMath(src.slice(i + 2, end), false))
+        i = end + 2
+        continue
+      }
+    }
+    if (src[i] === '$') {
+      const match = /^\$([^$\n]+?)\$/.exec(src.slice(i))
+      if (match) {
+        out += stash(renderPreviewMath(match[1], false))
+        i += match[0].length
+        continue
+      }
+    }
+    if (src.startsWith('\\begin{', i)) {
+      const open = /^\\begin\{([A-Za-z*]+)\}/.exec(src.slice(i))
+      if (open) {
+        const endToken = `\\end{${open[1]}}`
+        let end = src.indexOf(endToken, i + open[0].length)
+        if (end >= 0) {
+          end += endToken.length
+          // Absorb spacing commands and adjacent environments (e.g. array \qquad array).
+          for (;;) {
+            let j = end
+            while (j < n && /\s/.test(src[j])) j += 1
+            const spacing = /^\\(?:qquad|quad|,|;|:|!| )/.exec(src.slice(j))
+            if (spacing) {
+              end = j + spacing[0].length
+              continue
+            }
+            const nextOpen = /^\\begin\{([A-Za-z*]+)\}/.exec(src.slice(j))
+            if (nextOpen) {
+              const nextEndToken = `\\end{${nextOpen[1]}}`
+              const nextEnd = src.indexOf(nextEndToken, j + nextOpen[0].length)
+              if (nextEnd >= 0) {
+                end = nextEnd + nextEndToken.length
+                continue
+              }
+            }
+            break
+          }
+          out += stash(renderPreviewMath(src.slice(i, end), true))
+          i = end
+          continue
+        }
+      }
+    }
+    out += src[i]
+    i += 1
+  }
+  return out
+}
+
+function renderPreviewMarkdown(rawText, onImageClick) {
+  const markedInstance = getPreviewMarked()
+  if (!markedInstance) return ''
+  const placeholders = []
+  const stash = (html) => {
+    const token = `KPMATHPLACEHOLDER${placeholders.length}X`
+    placeholders.push(html)
+    return token
+  }
+  const source = String(rawText == null ? '' : rawText).replace(/\r\n?/g, '\n')
+  const trimmed = source.trim()
+  let prepared
+  if (trimmed && !/\$|\\\(|\\\[/.test(trimmed) && looksLikeBareLatex(trimmed)) {
+    prepared = stash(renderPreviewMath(trimmed, true))
+  } else {
+    prepared = protectPreviewMath(source, stash)
+  }
+  let html = markedInstance.parse(prepared)
+  html = html.replace(/<p>\s*KPMATHPLACEHOLDER(\d+)X\s*<\/p>/g, (_, index) => placeholders[Number(index)] || '')
+  html = html.replace(/KPMATHPLACEHOLDER(\d+)X/g, (_, index) => placeholders[Number(index)] || '')
+  if (onImageClick) {
+    html = html.replace(
+      /<img class="kp-rich-img"/g,
+      '<img class="kp-rich-img" tabindex="0" role="button" title="点击放大"',
+    )
+  }
+  return html
+}
+
 function RichText({ text, className, onImageClick }) {
-  const raw = String(text == null ? '' : text)
+  const rawText = String(text == null ? '' : text)
+  const markedInstance = getPreviewMarked()
+  if (markedInstance) {
+    let html = ''
+    try {
+      html = renderPreviewMarkdown(rawText, onImageClick)
+    } catch (_) {
+      html = ''
+    }
+    if (html) {
+      const findPreviewImage = (target) => {
+        if (!target || target.tagName !== 'IMG') return null
+        const cls = typeof target.className === 'string' ? target.className : ''
+        return cls.split(/\s+/).indexOf('kp-rich-img') >= 0 ? target : null
+      }
+      return h('span', {
+        className: cx('kp-rich kp-rich-md', className),
+        onClick: onImageClick ? (event) => {
+          const image = findPreviewImage(event && event.target)
+          if (!image) return
+          event.preventDefault()
+          onImageClick(image.getAttribute('src'))
+        } : undefined,
+        onKeyDown: onImageClick ? (event) => {
+          if (event.key !== 'Enter' && event.key !== ' ') return
+          const image = findPreviewImage(event && event.target)
+          if (!image) return
+          event.preventDefault()
+          onImageClick(image.getAttribute('src'))
+        } : undefined,
+        dangerouslySetInnerHTML: { __html: html },
+      })
+    }
+  }
+  const raw = rawText
     .replace(/\r\n?/g, '\n')
     .replace(/^[ \t]{0,3}#{1,6}[ \t]+/gm, '')
     .replace(/^[ \t]{0,3}[-*+][ \t]+/gm, '• ')
@@ -288,7 +598,12 @@ function RichText({ text, className, onImageClick }) {
           src,
           alt: alt || '题目插图',
           title: onImageClick ? '点击放大' : undefined,
+          tabIndex: onImageClick ? 0 : undefined,
+          role: onImageClick ? 'button' : undefined,
           onClick: onImageClick ? () => onImageClick(src) : undefined,
+          onKeyDown: onImageClick ? (event) => {
+            if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onImageClick(src) }
+          } : undefined,
         }))
       }
     } else if (token === '[图]') {
@@ -303,7 +618,7 @@ function RichText({ text, className, onImageClick }) {
       else if (token.startsWith('$')) inner = token.slice(1, -1)
       else if (token.startsWith('\\(')) inner = token.slice(2, -2)
       else if (token.startsWith('\\[')) inner = token.slice(2, -2)
-      nodes.push(h('span', { key: key++, className: 'kp-math' }, formatMath(inner)))
+      nodes.push(h('span', { key: key++, className: 'kp-math kp-math-plain' }, formatMath(inner)))
     }
     last = match.index + token.length
   }
@@ -600,6 +915,403 @@ function makeDraft(overrides) {
   return draft
 }
 
+/* --------------------- Cross-panel workbench state store ------------------- */
+// DSH renders main slots with entryKey = activePanelId ?? 'conversation', so
+// switching to a DSH session unmounts KidPilotApp entirely. This store belongs to
+// the plugin client context (created in apply(ctx) and injected via slot props),
+// keeping intake images, OCR queue progress, modal edits and navigation alive
+// across panel unmount/remount cycles and disposing only on plugin teardown.
+
+function uploadUrl(ref) {
+  return ref ? `${API_BASE}/uploads/${encodeURIComponent(ref)}` : ''
+}
+
+// Assign stable per-image/per-question numbers once, so removing a draft never renumbers the rest.
+function assignDraftLabels(drafts) {
+  let lastImageNo = 0
+  let lastQuestionNo = 0
+  let previousRef = '__start__'
+  drafts.forEach((draft) => {
+    if (Number.isFinite(draft.labelImageNo) && Number.isFinite(draft.labelQuestionNo)) {
+      previousRef = draft.originalImageRef || '__single__'
+      lastImageNo = draft.labelImageNo
+      lastQuestionNo = draft.labelQuestionNo
+      return
+    }
+    const ref = draft.originalImageRef || '__single__'
+    if (ref !== previousRef) {
+      previousRef = ref
+      lastImageNo += 1
+      lastQuestionNo = 0
+    }
+    lastQuestionNo += 1
+    draft.labelImageNo = lastImageNo
+    draft.labelQuestionNo = lastQuestionNo
+  })
+  return drafts
+}
+
+function normalizeImportState(value) {
+  if (!value) return null
+  const drafts = assignDraftLabels((Array.isArray(value.drafts) ? value.drafts : []).map((item) => makeDraft(item)))
+  return Object.assign(
+    { images: [], image: null, autoConfirm: false, index: 0, resolutions: {}, dup: null, legacyRef: null },
+    value,
+    {
+      drafts,
+      images: Array.isArray(value.images) ? value.images : [],
+      index: typeof value.index === 'number' ? value.index : 0,
+      resolutions: value.resolutions || {},
+    },
+  )
+}
+
+function createWorkbenchStore() {
+  let state = {
+    view: 'intake',
+    examId: null,
+    detailId: null,
+    detailBack: 'notebook',
+    notebookJump: null,
+    tab: 'photo',
+    photoError: null,
+    quickText: '',
+    direct: makeDraft({}),
+    images: [],
+    importState: null,
+    intakeConfig: null,
+    paused: false,
+  }
+  const listeners = new Set()
+  let queue = []
+  let processing = false
+  let removedPreviewUrls = []
+  let configRequestSeq = 0
+  let disposed = false
+
+  const setState = (updater) => {
+    if (disposed) return
+    const next = typeof updater === 'function' ? updater(state) : updater
+    if (!next || next === state) return
+    state = next
+    listeners.forEach((listener) => listener(state))
+  }
+  const patch = (partial) => {
+    setState((prev) => Object.assign({}, prev, typeof partial === 'function' ? partial(prev) : partial))
+  }
+
+  const updateImages = (updater) => {
+    setState((prev) => ({ ...prev, images: typeof updater === 'function' ? updater(prev.images) : updater }))
+  }
+  const updateImage = (localId, imagePatch) => {
+    updateImages((items) => items.map((item) => item.localId === localId
+      ? Object.assign({}, item, typeof imagePatch === 'function' ? imagePatch(item) : imagePatch)
+      : item))
+  }
+
+  const openImport = (payload) => {
+    setState((prev) => ({ ...prev, importState: normalizeImportState(payload) }))
+  }
+
+  const updateImport = (updater) => {
+    setState((prev) => {
+      if (!prev.importState) return prev
+      const resolved = typeof updater === 'function' ? updater(prev.importState) : updater
+      if (!resolved) return prev
+      return { ...prev, importState: Object.assign({}, prev.importState, resolved) }
+    })
+  }
+
+  const flushRemovedPreviews = () => {
+    const urls = removedPreviewUrls.splice(0)
+    urls.forEach((url) => releasePreview(url))
+  }
+
+  const maybeAutoOpenConfirm = () => {
+    if (state.importState) return
+    const done = state.images.filter((item) => item.status === 'done' && item.drafts && item.drafts.length > 0)
+    const drafts = done.flatMap((item) => item.drafts)
+    if (drafts.length === 0) return
+    const referenced = new Set(drafts.map((draft) => draft.originalImageRef).filter(Boolean))
+    const imageList = state.images
+      .filter((item) => item.ref && referenced.has(item.ref))
+      .map((item) => ({ ref: item.ref, previewUrl: item.previewUrl || uploadUrl(item.ref), name: item.name }))
+    openImport({ drafts, images: imageList, image: null, autoConfirm: false })
+  }
+
+  const processOne = async (localId) => {
+    const currentItem = state.images.find((item) => item.localId === localId)
+    if (!currentItem) return
+    try {
+      let ref = currentItem.ref
+      if (!ref) {
+        updateImage(localId, { status: 'uploading', error: null })
+        const dataUrl = await readFileAsDataUrl(currentItem.file)
+        const uploaded = await api('POST', '/uploads', { dataUrl, fileName: currentItem.name || 'question.png' })
+        ref = uploaded.ref
+        // The user may have removed or cleared the image while it was uploading.
+        if (!state.images.some((item) => item.localId === localId)) return
+        updateImage(localId, { status: 'recognizing', ref, error: null })
+      } else {
+        updateImage(localId, { status: 'recognizing', error: null })
+      }
+      if (state.intakeConfig && state.intakeConfig.ocrAvailable === false) {
+        const unavailable = new Error('OCR service is not available.')
+        unavailable.code = 'KIDPILOT_OCR_UNAVAILABLE'
+        throw unavailable
+      }
+      const result = await api('POST', '/intake/recognize', { ref, fileName: currentItem.name || 'question.png' })
+      updateImage(localId, {
+        status: 'done',
+        drafts: Array.isArray(result.drafts) ? result.drafts : [],
+        warnings: Array.isArray(result.warnings) ? result.warnings : [],
+        engine: result.engine || null,
+        backend: result.backend || null,
+        error: null,
+      })
+    } catch (error) {
+      updateImage(localId, { status: 'error', error })
+    }
+  }
+
+  const drainQueue = async () => {
+    if (processing) return
+    processing = true
+    try {
+      while (queue.length > 0 && !state.paused) {
+        const localId = queue.shift()
+        if (!state.images.some((item) => item.localId === localId)) continue
+        await processOne(localId)
+      }
+    } finally {
+      processing = false
+      if (!state.paused && queue.length > 0) {
+        void drainQueue()
+        return
+      }
+      if (!state.paused) maybeAutoOpenConfirm()
+    }
+  }
+
+  const handleFiles = (fileList, limits) => {
+    const opts = limits || {}
+    const raw = fileList && typeof fileList.length === 'number' ? Array.from(fileList) : []
+    if (raw.length === 0) return
+    const accepted = /^image\/(png|jpeg|jpg|webp|gif)$/i
+    const limit = typeof opts.maxBytes === 'number' && opts.maxBytes > 0 ? opts.maxBytes : DEFAULT_MAX_UPLOAD_IMAGE_BYTES
+    const currentImages = state.images
+    const configMax = state.intakeConfig && state.intakeConfig.maxImages
+    const max = typeof opts.maxImages === 'number' && opts.maxImages > 0
+      ? opts.maxImages
+      : (typeof configMax === 'number' && configMax > 0 ? configMax : DEFAULT_MAX_INTAKE_IMAGES)
+    const maxLabel = formatUploadLimit(limit)
+    const existingKeys = new Set(currentImages.map((item) => item.dedupeKey))
+    const nextItems = []
+    let duplicateCount = 0
+    let invalidTypeCount = 0
+    let tooLargeCount = 0
+    let overLimitCount = 0
+    for (const file of raw) {
+      if (!file) continue
+      if (!accepted.test(file.type || '')) { invalidTypeCount += 1; continue }
+      if (file.size > limit) { tooLargeCount += 1; continue }
+      const key = `${file.name || 'image'}|${file.size || 0}|${file.lastModified || 0}`
+      if (existingKeys.has(key)) { duplicateCount += 1; continue }
+      if (currentImages.length + nextItems.length >= max) { overLimitCount += 1; continue }
+      existingKeys.add(key)
+      nextItems.push({
+        localId: nextIntakeId(),
+        file,
+        previewUrl: filePreviewUrl(file),
+        name: file.name || '粘贴的图片.png',
+        size: file.size || 0,
+        status: 'queued',
+        ref: null,
+        drafts: [],
+        warnings: [],
+        engine: null,
+        backend: null,
+        error: null,
+        dedupeKey: key,
+      })
+    }
+    if (nextItems.length > 0) {
+      updateImages(currentImages.concat(nextItems))
+      queue.push(...nextItems.map((item) => item.localId))
+      void drainQueue()
+    }
+    const ignored = []
+    if (invalidTypeCount > 0) ignored.push(`${invalidTypeCount} 张不是支持的图片格式`)
+    if (tooLargeCount > 0) ignored.push(`${tooLargeCount} 张超过单张 ${maxLabel}`)
+    if (duplicateCount > 0) ignored.push(`${duplicateCount} 张已经添加过`)
+    if (overLimitCount > 0) ignored.push(`${overLimitCount} 张超过本次 ${max} 张上限`)
+    patch({ photoError: ignored.length > 0 ? `${nextItems.length > 0 ? `已添加 ${nextItems.length} 张；` : ''}已忽略 ${ignored.join('、')}。` : null })
+  }
+
+  const removeImage = (localId) => {
+    const target = state.images.find((item) => item.localId === localId)
+    if (target) releasePreview(target.previewUrl)
+    queue = queue.filter((id) => id !== localId)
+    updateImages(state.images.filter((item) => item.localId !== localId))
+  }
+
+  const clearImages = () => {
+    state.images.forEach((item) => releasePreview(item.previewUrl))
+    queue = []
+    updateImages([])
+    patch({ photoError: null, paused: false })
+  }
+
+  const retryImage = (localId) => {
+    updateImage(localId, { status: 'queued', error: null })
+    queue.push(localId)
+    if (state.paused) patch({ paused: false })
+    void drainQueue()
+  }
+
+  const togglePause = () => {
+    const next = !state.paused
+    patch({ paused: next })
+    if (!next) void drainQueue()
+  }
+
+  const openConfirmFromImages = (onlyLocalId) => {
+    const done = state.images.filter((item) =>
+      item.status === 'done'
+      && item.drafts
+      && item.drafts.length > 0
+      && (!onlyLocalId || item.localId === onlyLocalId))
+    if (done.length === 0) return false
+    const drafts = done.flatMap((item) => item.drafts)
+    const referenced = new Set(drafts.map((draft) => draft.originalImageRef).filter(Boolean))
+    const imageList = state.images
+      .filter((item) => item.ref && referenced.has(item.ref))
+      .map((item) => ({ ref: item.ref, previewUrl: item.previewUrl || uploadUrl(item.ref), name: item.name }))
+    openImport({ drafts, images: imageList, image: null, autoConfirm: false })
+    return true
+  }
+
+  const onDraftRemoved = (draftId) => {
+    if (!draftId) return
+    let changed = false
+    const next = []
+    state.images.forEach((item) => {
+      if (item.status === 'done' && item.drafts && item.drafts.some((draft) => draft.id === draftId)) {
+        const kept = item.drafts.filter((draft) => draft.id !== draftId)
+        changed = true
+        // Keep preview alive until the modal closes so its left pane can still render.
+        if (kept.length === 0) removedPreviewUrls.push(item.previewUrl)
+        else next.push(Object.assign({}, item, { drafts: kept }))
+      } else {
+        next.push(item)
+      }
+    })
+    if (changed) updateImages(next)
+  }
+
+  const closeImport = () => {
+    flushRemovedPreviews()
+    setState((prev) => ({ ...prev, importState: null }))
+  }
+
+  const onImportDone = (results, savedIds, viewCtx) => {
+    const list = Array.isArray(results) ? results : []
+    const created = list.filter((item) => item.action === 'created').length
+    const merged = list.filter((item) => item.action === 'merged').length
+    const saved = new Set(Array.isArray(savedIds) ? savedIds : [])
+    let remaining = 0
+    if (saved.size > 0) {
+      const next = []
+      state.images.forEach((item) => {
+        if (item.status === 'done' && item.drafts && item.drafts.length > 0) {
+          const kept = item.drafts.filter((draft) => !saved.has(draft.id))
+          remaining += kept.length
+          if (kept.length === 0) releasePreview(item.previewUrl)
+          else next.push(Object.assign({}, item, { drafts: kept }))
+        } else {
+          next.push(item)
+        }
+      })
+      updateImages(next)
+    } else {
+      state.images.forEach((item) => releasePreview(item.previewUrl))
+      updateImages([])
+    }
+    flushRemovedPreviews()
+    setState((prev) => ({
+      ...prev,
+      importState: null,
+      quickText: '',
+      direct: makeDraft({}),
+    }))
+    if (viewCtx) {
+      viewCtx.showToast(`${merged > 0 ? `已保存 ${created} 道新错题，并合并 ${merged} 条再错记录。` : `已保存 ${created} 道错题。`}${remaining > 0 ? ` 还有 ${remaining} 道待确认。` : ''}`)
+      viewCtx.refreshAll()
+      if (remaining === 0) viewCtx.navigate('notebook')
+    }
+    return remaining
+  }
+
+  const loadIntakeConfig = async (force) => {
+    const seq = ++configRequestSeq
+    if (force) patch({ intakeConfig: null })
+    try {
+      const result = await api('GET', '/intake/config')
+      if (!disposed && seq === configRequestSeq) patch({ intakeConfig: result })
+    } catch (_) { /* OCR status is advisory; uploads still work */ }
+  }
+
+  return {
+    getState: () => state,
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    patch,
+    navigate: (next) => patch({ view: next, examId: next === 'exams' ? null : state.examId }),
+    openDetail: (id, from) => patch({ detailId: id, detailBack: from || state.view || 'notebook', view: 'detail' }),
+    openExam: (id) => patch({ examId: id, view: 'exams' }),
+    setExamId: (value) => patch((prev) => ({ examId: typeof value === 'function' ? value(prev.examId) : value })),
+    goNotebookWith: (filter) => patch({ notebookJump: { filter, nonce: Date.now() }, view: 'notebook' }),
+    openImport,
+    updateImport,
+    closeImport,
+    setIntakeTab: (tab) => patch({ tab }),
+    setPhotoError: (photoError) => patch({ photoError }),
+    setQuickText: (quickText) => patch({ quickText }),
+    setDirect: (direct) => patch((prev) => ({ direct: typeof direct === 'function' ? direct(prev.direct) : direct })),
+    handleFiles,
+    removeImage,
+    clearImages,
+    retryImage,
+    togglePause,
+    openConfirmFromImages,
+    openConfirm: (drafts, image, autoConfirm) => openImport({ drafts, images: [], image: image || null, autoConfirm: autoConfirm === true }),
+    onDraftRemoved,
+    onImportDone,
+    loadIntakeConfig,
+    dispose: () => {
+      if (disposed) return
+      queue = []
+      listeners.clear()
+      state.images.forEach((item) => releasePreview(item.previewUrl))
+      removedPreviewUrls.forEach((url) => releasePreview(url))
+      removedPreviewUrls = []
+      disposed = true
+    },
+  }
+}
+
+function useStoreState(store) {
+  const [, setTick] = useState(0)
+  useEffect(() => {
+    const unsubscribe = store.subscribe(() => setTick((value) => value + 1))
+    setTick((value) => value + 1)
+    return unsubscribe
+  }, [store])
+  return store.getState()
+}
+
 function splitComma(value) {
   return String(value || '').split(/[,，、\n]+/).map((item) => item.trim()).filter(Boolean)
 }
@@ -614,6 +1326,34 @@ function parseHashTags(value) {
     tags.push(tag)
   })
   return tags
+}
+
+function draftToMistakePayload(draft, options) {
+  const opts = options || {}
+  const payload = {
+    stem: String(draft.stem || '').trim(),
+    wrongAnswer: draft.wrongAnswer || undefined,
+    answer: draft.answer || undefined,
+    solution: draft.solution || undefined,
+    mistakeTypes: mistakeTypesOf(draft),
+    subject: draft.subject || undefined,
+    difficulty: Number(draft.difficulty) || 3,
+    paperTier: draft.paperTier || undefined,
+    gradeTerm: draft.gradeTerm || undefined,
+    topicTags: parseHashTags(draft.topicTags),
+    canonicalTopicIds: splitComma(draft.canonicalTopicIds),
+    prerequisiteIds: splitComma(draft.prerequisiteIds),
+    gradingSource: draft.gradingSource || undefined,
+    ocrConfidence: draft.ocrConfidence,
+    mergeIfDuplicate: opts.mergeIfDuplicate === true,
+  }
+  const ref = draft.originalImageRef || opts.fallbackRef
+  if (ref) payload.originalImageRef = ref
+  if (draft.notebookId) payload.notebookId = draft.notebookId
+  if (draft.ocrConfidence !== null && draft.ocrConfidence !== '' && draft.ocrConfidence !== undefined) {
+    payload.ocrConfidence = Number(draft.ocrConfidence)
+  }
+  return payload
 }
 
 function Banner({ error, notice, onDismiss }) {
@@ -632,7 +1372,8 @@ function EmptyState({ title, text, actionLabel, onAction, icon }) {
 }
 
 function Modal({ title, subtitle, onClose, children, wide, footer, className }) {
-  return h('div', { className: 'kp-modal-backdrop', role: 'presentation', onMouseDown: (event) => { if (event.target === event.currentTarget && onClose) onClose() } },
+  // Backdrop clicks never dismiss: modals can hold unsaved intake/settings edits, so closing requires an explicit control.
+  return h('div', { className: 'kp-modal-backdrop', role: 'presentation' },
     h('div', { className: cx('kp-modal', wide ? 'kp-modal-wide' : '', className || ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
       h('div', { className: 'kp-modal-head' },
         h('div', null,
@@ -661,18 +1402,67 @@ function StarRating({ value, onChange, disabled }) {
 
 function MistakeTypeTags({ value, onChange }) {
   const selected = Array.isArray(value) ? value : []
+  const [customOpen, setCustomOpen] = useState(false)
+  const [customText, setCustomText] = useState('')
+  const customSettledRef = useRef(false)
   const toggle = (type) => {
     const next = selected.indexOf(type) >= 0
       ? selected.filter((entry) => entry !== type)
       : selected.concat([type])
     onChange(next)
   }
+  const openCustom = () => {
+    customSettledRef.current = false
+    setCustomText('')
+    setCustomOpen(true)
+  }
+  const closeCustom = () => {
+    customSettledRef.current = true
+    setCustomOpen(false)
+    setCustomText('')
+  }
+  // Inline chip input: Enter or blur commits; empty text or Esc cancels.
+  const commitCustom = () => {
+    if (customSettledRef.current) return
+    customSettledRef.current = true
+    const raw = String(customText || '').trim()
+    setCustomOpen(false)
+    setCustomText('')
+    if (!raw) return
+    const label = Array.from(raw).slice(0, CUSTOM_MISTAKE_MAX).join('')
+    const builtin = MISTAKE_TYPES.find((type) => MISTAKE_LABELS[type] === label)
+    const entry = builtin || label
+    if (selected.indexOf(entry) < 0) onChange(selected.concat([entry]))
+  }
+  const customSelected = selected.filter((type) => MISTAKE_TYPES.indexOf(type) < 0)
   return h('div', { className: 'kp-type-tags', role: 'group', 'aria-label': '错因（可多选）' },
     MISTAKE_TYPES.map((type) => h('button', {
       key: type, type: 'button', 'aria-pressed': selected.indexOf(type) >= 0,
       className: cx('kp-chip', selected.indexOf(type) >= 0 ? 'kp-chip-active' : ''),
       onClick: () => toggle(type),
-    }, MISTAKE_LABELS[type] || type)))
+    }, MISTAKE_LABELS[type] || type)),
+    customSelected.map((type) => h('button', {
+      key: `custom:${type}`, type: 'button', 'aria-pressed': 'true', title: '自定义错因（点击取消）',
+      className: 'kp-chip kp-chip-active kp-chip-custom',
+      onClick: () => toggle(type),
+    }, type)),
+    customOpen
+      ? h('input', {
+        className: 'kp-chip kp-chip-active kp-chip-custom kp-type-custom-input', type: 'text',
+        maxLength: CUSTOM_MISTAKE_MAX, autoFocus: true,
+        'aria-label': `自定义错因（最多 ${CUSTOM_MISTAKE_MAX} 个字）`,
+        placeholder: '输入错因，回车确认', value: customText,
+        onChange: (e) => setCustomText(e.target.value),
+        onKeyDown: (e) => {
+          if (e.nativeEvent && e.nativeEvent.isComposing) return
+          if (e.key === 'Enter') { e.preventDefault(); commitCustom() } else if (e.key === 'Escape') { e.preventDefault(); closeCustom() }
+        },
+        onBlur: () => commitCustom(),
+      })
+      : h('button', {
+        type: 'button', className: 'kp-chip kp-chip-custom-add', 'aria-label': '自定义错因',
+        onClick: openCustom,
+      }, '自定义'))
 }
 
 function StatusBadge({ state, size }) {
@@ -712,7 +1502,7 @@ function KidPilotMarkSvg(edge) {
   )
 }
 
-function Topbar({ view, overview, role, onNavigate, onToggleRole, onOpenSettings }) {
+function Topbar({ view, overview, role, onNavigate, onToggleRole, onOpenSettings, settingsOpen }) {
   const due = overview ? overview.dueCount : 0
   return h('header', { className: 'kp-topbar' },
     h('div', { className: 'kp-brand' },
@@ -731,7 +1521,7 @@ function Topbar({ view, overview, role, onNavigate, onToggleRole, onOpenSettings
       h('button', { type: 'button', className: 'kp-role-pill', onClick: onToggleRole, title: '切换学生/家长视角' },
         h('span', { className: 'kp-role-avatar' }, role === 'student' ? '学' : '家'),
         h('span', { className: 'kp-role-label' }, role === 'student' ? '学生视角' : '家长视角')),
-      h('button', { type: 'button', className: 'kp-icon-btn kp-settings-btn', onClick: onOpenSettings, 'aria-label': '打开设置', title: '设置' }, h(Icon, { name: 'settings', size: 19 }))))
+      h('button', { type: 'button', className: cx('kp-icon-btn', 'kp-settings-btn', settingsOpen ? 'kp-settings-btn-open' : ''), onClick: onOpenSettings, 'aria-label': '打开设置', 'aria-expanded': settingsOpen ? 'true' : 'false', 'aria-controls': 'kp-settings-drawer', title: '设置' }, h(Icon, { name: 'settings', size: 19 }))))
 }
 
 function BottomNav({ view, overview, onNavigate }) {
@@ -749,66 +1539,250 @@ function BottomNav({ view, overview, onNavigate }) {
 /* ------------------------------- Intake view ------------------------------- */
 
 function ImageLightbox({ src, alt, onClose }) {
-  const [zoom, setZoom] = useState(1)
-  const [pos, setPos] = useState(null)
+  const [zoom, setZoom] = useState(100)
+  const [pan, setPan] = useState({ x: 0, y: 0 })
+  const [panning, setPanning] = useState(false)
+  const stageRef = useRef(null)
+  const closeBtnRef = useRef(null)
+  const dialogRef = useRef(null)
+  const toolbarRef = useRef(null)
   const dragRef = useRef(null)
-  const changeZoom = (delta) => setZoom((value) => Math.max(0.25, Math.min(4, Math.round((value + delta) * 100) / 100)))
+  const wheelAccumRef = useRef(0)
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+  const latestRef = useRef({ zoom, pan })
+  latestRef.current = { zoom, pan }
+
+  const applyView = (nextZoom, nextPan) => {
+    if (nextZoom <= 100 && (panning || dragRef.current)) {
+      dragRef.current = null
+      setPanning(false)
+    }
+    latestRef.current = { zoom: nextZoom, pan: nextPan }
+    setZoom(nextZoom)
+    setPan(nextPan)
+  }
+  const zoomAt = (nextZoom, clientX, clientY) => {
+    const old = latestRef.current.zoom
+    const next = Math.min(400, Math.max(25, Math.round(nextZoom)))
+    if (next === old) return
+    if (next <= 100) {
+      applyView(next, { x: 0, y: 0 })
+      return
+    }
+    const stage = stageRef.current
+    let v = { x: 0, y: 0 }
+    if (clientX !== undefined && clientY !== undefined && stage && typeof stage.getBoundingClientRect === 'function') {
+      const rect = stage.getBoundingClientRect()
+      if (rect) {
+        v = {
+          x: clientX - (rect.left + rect.width / 2),
+          y: clientY - (rect.top + rect.height / 2),
+        }
+      }
+    }
+    const k = next / old
+    const prevPan = latestRef.current.pan
+    applyView(next, {
+      x: v.x - (v.x - prevPan.x) * k,
+      y: v.y - (v.y - prevPan.y) * k,
+    })
+  }
+  const changeZoom = (delta) => zoomAt(latestRef.current.zoom + delta)
+  const resetZoom = () => applyView(100, { x: 0, y: 0 })
+  const stopUiEvent = (event) => { if (event && event.stopPropagation) event.stopPropagation() }
+  const isUiTarget = (target) => Boolean(target && typeof target.closest === 'function' && target.closest('[data-lightbox-ui],button'))
+  const safeFocus = (el) => {
+    if (el && typeof el.focus === 'function') {
+      try { el.focus() } catch (err) { /* ignore focus errors */ }
+    }
+  }
+
+  // Non-passive wheel listener with small-delta accumulation for trackpads.
+  useEffect(() => {
+    const el = stageRef.current
+    if (!el || typeof el.addEventListener !== 'function') return undefined
+    const onWheel = (event) => {
+      if (event.preventDefault) event.preventDefault()
+      if (event.stopPropagation) event.stopPropagation()
+      const dy = typeof event.deltaY === 'number' ? event.deltaY : 0
+      if (dy === 0) return
+      wheelAccumRef.current += dy
+      if (Math.abs(wheelAccumRef.current) < 40) return
+      const delta = wheelAccumRef.current < 0 ? 25 : -25
+      wheelAccumRef.current = 0
+      zoomAt(latestRef.current.zoom + delta, event.clientX, event.clientY)
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel, { passive: false })
+  }, [])
+
+  // Capture-phase keyboard isolation, Tab trap, initial focus & focus restore.
+  // Runs once per mount; latest callbacks/state are read through refs.
   useEffect(() => {
     if (typeof window === 'undefined') return undefined
+    const prevActive = typeof document !== 'undefined' ? document.activeElement : null
+    safeFocus(closeBtnRef.current)
     const onKey = (event) => {
+      if (event.key === 'Escape') {
+        if (event.preventDefault) event.preventDefault()
+        if (event.stopPropagation) event.stopPropagation()
+        if (event.stopImmediatePropagation) event.stopImmediatePropagation()
+        if (onCloseRef.current) onCloseRef.current()
+        return
+      }
+      if (event.key === 'Tab') {
+        if (event.ctrlKey || event.metaKey || event.altKey) return
+        let focusables = []
+        const dialog = dialogRef.current
+        if (dialog && typeof dialog.querySelectorAll === 'function') {
+          focusables = Array.prototype.slice.call(dialog.querySelectorAll('button:not(:disabled)') || []).filter(Boolean)
+        }
+        if (!focusables.length) {
+          const fallback = [closeBtnRef.current]
+          const toolbar = toolbarRef.current
+          if (toolbar && typeof toolbar.querySelectorAll === 'function') {
+            Array.prototype.slice.call(toolbar.querySelectorAll('button:not(:disabled)') || []).forEach((btn) => fallback.push(btn))
+          }
+          fallback.forEach((btn) => { if (btn && focusables.indexOf(btn) === -1) focusables.push(btn) })
+        }
+        if (!focusables.length) return
+        const active = typeof document !== 'undefined' ? document.activeElement : null
+        const idx = focusables.indexOf(active)
+        let nextIdx
+        if (event.shiftKey) nextIdx = idx <= 0 ? focusables.length - 1 : idx - 1
+        else nextIdx = idx < 0 || idx === focusables.length - 1 ? 0 : idx + 1
+        if (event.preventDefault) event.preventDefault()
+        if (event.stopPropagation) event.stopPropagation()
+        if (event.stopImmediatePropagation) event.stopImmediatePropagation()
+        safeFocus(focusables[nextIdx])
+        return
+      }
       const target = event.target
       const tag = target && target.tagName ? String(target.tagName).toLowerCase() : ''
-      const typing = tag === 'input' || tag === 'textarea' || tag === 'select' || (target && target.isContentEditable)
-      if (typing) return
-      if (event.key === 'Escape') { if (onClose) onClose() }
-      else if (event.key === '+' || event.key === '=') changeZoom(0.25)
-      else if (event.key === '-') changeZoom(-0.25)
-      else if (event.key === '0') setZoom(1)
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || (target && target.isContentEditable)) return
+      if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return
+      if (event.key === '+' || event.key === '=') {
+        if (event.preventDefault) event.preventDefault()
+        if (event.stopPropagation) event.stopPropagation()
+        changeZoom(25)
+      } else if (event.key === '-') {
+        if (event.preventDefault) event.preventDefault()
+        if (event.stopPropagation) event.stopPropagation()
+        changeZoom(-25)
+      } else if (event.key === '0') {
+        if (event.preventDefault) event.preventDefault()
+        if (event.stopPropagation) event.stopPropagation()
+        resetZoom()
+      }
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+    window.addEventListener('keydown', onKey, true)
+    return () => {
+      window.removeEventListener('keydown', onKey, true)
+      if (prevActive && prevActive.isConnected !== false && typeof prevActive.focus === 'function') {
+        try { prevActive.focus() } catch (err) { /* ignore focus errors */ }
+      }
+    }
+  }, [])
+
+  // Switching image source resets any zoomed/panned view back to fit-to-stage.
+  useEffect(() => {
+    if (latestRef.current.zoom !== 100 || latestRef.current.pan.x !== 0 || latestRef.current.pan.y !== 0) resetZoom()
+  }, [src])
+
   if (!src) return null
-  const startDrag = (event) => {
-    if (typeof window === 'undefined') return
+
+  const startPan = (event) => {
     if (event.button !== undefined && event.button !== 0) return
-    const target = event.target
-    if (target && target.closest && target.closest('button')) return
-    event.preventDefault()
-    const startX = event.clientX
-    const startY = event.clientY
-    const panel = event.currentTarget && event.currentTarget.parentElement
-    const rect = panel && panel.getBoundingClientRect ? panel.getBoundingClientRect() : { left: 0, top: 0 }
-    const originX = pos ? pos.x : rect.left
-    const originY = pos ? pos.y : rect.top
-    const onMove = (moveEvent) => {
-      const x = Math.max(4, Math.min((window.innerWidth || 1280) - 80, originX + moveEvent.clientX - startX))
-      const y = Math.max(4, Math.min((window.innerHeight || 800) - 60, originY + moveEvent.clientY - startY))
-      dragRef.current = { x, y }
-      setPos({ x, y })
+    if (isUiTarget(event.target)) return
+    if (latestRef.current.zoom <= 100) return
+    if (event.preventDefault) event.preventDefault()
+    const currentStage = event.currentTarget
+    if (currentStage && typeof currentStage.setPointerCapture === 'function') {
+      try { currentStage.setPointerCapture(event.pointerId) } catch (err) { /* ignore capture errors */ }
     }
-    const onUp = () => {
-      window.removeEventListener('mousemove', onMove)
-      window.removeEventListener('mouseup', onUp)
+    dragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      originX: latestRef.current.pan.x,
+      originY: latestRef.current.pan.y,
     }
-    window.addEventListener('mousemove', onMove)
-    window.addEventListener('mouseup', onUp)
+    setPanning(true)
   }
-  const style = pos ? { left: `${pos.x}px`, top: `${pos.y}px`, right: 'auto' } : undefined
+  const endPan = (event) => {
+    const drag = dragRef.current
+    if (!drag || (event && event.pointerId !== undefined && drag.pointerId !== event.pointerId)) return
+    dragRef.current = null
+    setPanning(false)
+    const currentStage = event && event.currentTarget
+    if (currentStage && typeof currentStage.releasePointerCapture === 'function') {
+      try { currentStage.releasePointerCapture(drag.pointerId) } catch (err) { /* ignore release errors */ }
+    }
+  }
+  const movePan = (event) => {
+    if (event.pointerType === 'mouse' && event.buttons === 0) { endPan(event); return }
+    const drag = dragRef.current
+    if (!drag || drag.pointerId !== event.pointerId) return
+    applyView(latestRef.current.zoom, {
+      x: drag.originX + (event.clientX - drag.startX),
+      y: drag.originY + (event.clientY - drag.startY),
+    })
+  }
+
+  const cursor = zoom > 100 ? (panning ? 'grabbing' : 'grab') : 'zoom-in'
   return h('div', {
-    className: 'kp-lightbox kp-lightbox-floating', role: 'dialog', 'aria-modal': 'false', 'aria-label': '原题图片放大预览',
-    style,
+    className: 'kp-lightbox-backdrop',
+    onMouseDown: (event) => {
+      stopUiEvent(event)
+      if (event.target === event.currentTarget && onClose) onClose()
+    },
+    onClick: stopUiEvent,
   },
-  h('div', { className: 'kp-lightbox-toolbar', onMouseDown: startDrag, title: '按住空白处拖动窗口；右下角拖动可调整窗口大小' },
-    h('span', { className: 'kp-lightbox-title' }, '原题图 · 可拖动'),
-    h('button', { type: 'button', className: 'kp-btn kp-btn-sm', title: '缩小（最低 25%）', onClick: () => changeZoom(-0.25) }, '缩小'),
-    h('span', { className: 'kp-lightbox-zoom' }, `${Math.round(zoom * 100)}%`),
-    h('button', { type: 'button', className: 'kp-btn kp-btn-sm', title: '放大（最高 400%）', onClick: () => changeZoom(0.25) }, '放大'),
-    h('button', { type: 'button', className: 'kp-btn kp-btn-sm', title: '还原到默认 100%', onClick: () => setZoom(1) }, '还原'),
-    h('button', { type: 'button', className: 'kp-btn kp-btn-sm kp-btn-primary', onClick: onClose }, '关闭')),
-  h('div', { className: 'kp-lightbox-stage', style: { justifyContent: zoom > 1 ? 'flex-start' : 'center' } },
-    h('div', { className: 'kp-lightbox-canvas', style: { width: `${Math.round(zoom * 100)}%` } },
-      h('img', { src, alt: alt || '原题图片放大预览', className: 'kp-lightbox-img' }))))
+  h('div', {
+    ref: dialogRef,
+    className: 'kp-lightbox', role: 'dialog', 'aria-modal': 'true', 'aria-label': '原题图片放大预览', tabIndex: -1,
+    onMouseDown: stopUiEvent, onClick: stopUiEvent, onKeyDown: stopUiEvent,
+  },
+  h('div', {
+    ref: stageRef,
+    className: panning && zoom > 100 ? 'kp-lightbox-stage is-panning' : 'kp-lightbox-stage',
+    style: { cursor },
+    onPointerDown: startPan,
+    onPointerMove: movePan,
+    onPointerUp: endPan,
+    onPointerCancel: endPan,
+    onLostPointerCapture: endPan,
+    onDoubleClick: (event) => {
+      if (isUiTarget(event.target)) return
+      if (latestRef.current.zoom === 100) zoomAt(200, event.clientX, event.clientY)
+      else resetZoom()
+    },
+  },
+  h('img', {
+    src, alt: alt || '原题图片放大预览', className: 'kp-lightbox-img', draggable: false,
+    style: {
+      transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom / 100})`,
+      transformOrigin: 'center center',
+      transition: panning ? 'none' : 'transform 120ms ease-out',
+    },
+    onDragStart: (event) => event.preventDefault(),
+  })),
+  h('div', { className: 'kp-lightbox-hint', 'data-lightbox-ui': 'true' }, '滚轮缩放 · 拖拽平移 · 双击切换 · Esc 关闭'),
+  h('button', {
+    type: 'button', className: 'kp-lightbox-close', 'data-lightbox-ui': 'true',
+    'aria-label': '关闭预览', title: '关闭预览（Esc）', ref: closeBtnRef,
+    onMouseDown: stopUiEvent, onClick: () => { if (onClose) onClose() },
+  }, '关闭'),
+  h('div', {
+    ref: toolbarRef,
+    className: 'kp-lightbox-toolbar', 'data-lightbox-ui': 'true',
+    onMouseDown: stopUiEvent, onPointerDown: stopUiEvent, onClick: stopUiEvent,
+  },
+  h('button', { type: 'button', className: 'kp-btn kp-btn-sm', title: '缩小（-）', 'aria-label': '缩小', onClick: () => changeZoom(-25) }, '缩小'),
+  h('span', { className: 'kp-lightbox-zoom-label', 'aria-live': 'polite' }, `${zoom}%`),
+  h('button', { type: 'button', className: 'kp-btn kp-btn-sm', title: '放大（+）', 'aria-label': '放大', onClick: () => changeZoom(25) }, '放大'),
+  h('button', { type: 'button', className: 'kp-btn kp-btn-sm', title: '还原为完整适配（0）', 'aria-label': '还原', onClick: resetZoom }, '还原'))))
 }
 
 function cropImageRegion(imgEl, rect) {
@@ -830,14 +1804,237 @@ function cropImageRegion(imgEl, rect) {
   return canvas.toDataURL('image/jpeg', 0.92)
 }
 
-function ImportModal({ drafts: initialDrafts, image, images, autoConfirm, ctx, onClose, onDone, onDraftRemoved }) {
-  const [drafts, setDrafts] = useState(() => (initialDrafts || []).map((item) => makeDraft(item)))
-  const [index, setIndex] = useState(0)
+const HOVER_LOUPE_SCALE = 2.4
+
+function ImportImageViewer({ src, alt, ordinal, total, onOpenFullscreen, children }) {
+  const [zoom, setZoom] = useState(100)
+  const [pan, setPan] = useState({ x: 0, y: 0 })
+  const [panning, setPanning] = useState(false)
+  const [hover, setHover] = useState(null)
+  const stageRef = useRef(null)
+  const imgRef = useRef(null)
+  const dragRef = useRef(null)
+  const wheelAccumRef = useRef(0)
+  const latestRef = useRef({ zoom, pan })
+  latestRef.current = { zoom, pan }
+
+  const applyView = (nextZoom, nextPan) => {
+    if (nextZoom <= 100 && (panning || dragRef.current)) {
+      dragRef.current = null
+      setPanning(false)
+    }
+    if (nextZoom !== 100) setHover(null)
+    latestRef.current = { zoom: nextZoom, pan: nextPan }
+    setZoom(nextZoom)
+    setPan(nextPan)
+  }
+  const zoomAt = (nextZoom, clientX, clientY) => {
+    const old = latestRef.current.zoom
+    const next = Math.min(400, Math.max(25, Math.round(nextZoom)))
+    if (next === old) return
+    if (next <= 100) {
+      applyView(next, { x: 0, y: 0 })
+      return
+    }
+    const stage = stageRef.current
+    let v = { x: 0, y: 0 }
+    if (clientX !== undefined && clientY !== undefined && stage && typeof stage.getBoundingClientRect === 'function') {
+      const rect = stage.getBoundingClientRect()
+      if (rect) {
+        v = {
+          x: clientX - (rect.left + rect.width / 2),
+          y: clientY - (rect.top + rect.height / 2),
+        }
+      }
+    }
+    const k = next / old
+    const prevPan = latestRef.current.pan
+    applyView(next, {
+      x: v.x - (v.x - prevPan.x) * k,
+      y: v.y - (v.y - prevPan.y) * k,
+    })
+  }
+  const changeZoom = (delta) => zoomAt(latestRef.current.zoom + delta)
+  const resetZoom = () => applyView(100, { x: 0, y: 0 })
+
+  // Non-passive wheel listener so zooming the original image never scrolls the form.
+  useEffect(() => {
+    const el = stageRef.current
+    if (!el || typeof el.addEventListener !== 'function') return undefined
+    const onWheel = (event) => {
+      if (event.preventDefault) event.preventDefault()
+      if (event.stopPropagation) event.stopPropagation()
+      const dy = typeof event.deltaY === 'number' ? event.deltaY : 0
+      if (dy === 0) return
+      wheelAccumRef.current += dy
+      if (Math.abs(wheelAccumRef.current) < 40) return
+      const delta = wheelAccumRef.current < 0 ? 25 : -25
+      wheelAccumRef.current = 0
+      zoomAt(latestRef.current.zoom + delta, event.clientX, event.clientY)
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel, { passive: false })
+  }, [])
+
+  // Switching questions/images resets the inline view to fit-to-pane.
+  useEffect(() => {
+    if (latestRef.current.zoom !== 100 || latestRef.current.pan.x !== 0 || latestRef.current.pan.y !== 0) resetZoom()
+    setHover(null)
+  }, [src])
+
+  if (!src) {
+    return h('div', { className: 'kp-import-viewer' },
+      h('div', { className: 'kp-import-viewer-head' },
+        h('div', { className: 'kp-import-viewer-title' }, h('span', { className: 'kp-mini-label' }, '原题图片'))),
+      h('div', { className: 'kp-import-viewer-stage' },
+        h('div', { className: 'kp-import-viewer-empty' }, h(Icon, { name: 'eye', size: 26 }), h('span', null, '当前题目没有可预览的原图'))),
+      h('div', { className: 'kp-import-viewer-foot' }, children))
+  }
+
+  const startPan = (event) => {
+    if (event.button !== undefined && event.button !== 0) return
+    if (latestRef.current.zoom <= 100) return
+    if (event.preventDefault) event.preventDefault()
+    setHover(null)
+    const currentStage = event.currentTarget
+    if (currentStage && typeof currentStage.setPointerCapture === 'function') {
+      try { currentStage.setPointerCapture(event.pointerId) } catch (err) { /* ignore capture errors */ }
+    }
+    dragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      originX: latestRef.current.pan.x,
+      originY: latestRef.current.pan.y,
+    }
+    setPanning(true)
+  }
+  const endPan = (event) => {
+    const drag = dragRef.current
+    if (!drag || (event && event.pointerId !== undefined && drag.pointerId !== event.pointerId)) return
+    dragRef.current = null
+    setPanning(false)
+    const currentStage = event && event.currentTarget
+    if (currentStage && typeof currentStage.releasePointerCapture === 'function') {
+      try { currentStage.releasePointerCapture(drag.pointerId) } catch (err) { /* ignore release errors */ }
+    }
+  }
+  const movePan = (event) => {
+    if (event.pointerType === 'mouse' && event.buttons === 0) { endPan(event); return }
+    const drag = dragRef.current
+    if (!drag || drag.pointerId !== event.pointerId) return
+    applyView(latestRef.current.zoom, {
+      x: drag.originX + (event.clientX - drag.startX),
+      y: drag.originY + (event.clientY - drag.startY),
+    })
+  }
+  // Taobao-style hover loupe: magnifies the area under the cursor inside the left pane
+  // without blocking the form on the right.
+  const handleHoverMove = (event) => {
+    if (latestRef.current.zoom !== 100 || panning || dragRef.current) {
+      if (hover) setHover(null)
+      return
+    }
+    const stage = event.currentTarget || stageRef.current
+    if (!stage || typeof stage.getBoundingClientRect !== 'function') return
+    const stageRect = stage.getBoundingClientRect()
+    if (!stageRect || stageRect.width <= 0 || stageRect.height <= 0) return
+    const img = imgRef.current
+    const imgRect = img && typeof img.getBoundingClientRect === 'function' ? img.getBoundingClientRect() : stageRect
+    if (!imgRect || imgRect.width <= 0 || imgRect.height <= 0) return
+    const cx = typeof event.clientX === 'number' ? event.clientX : 0
+    const cy = typeof event.clientY === 'number' ? event.clientY : 0
+    if (cx < imgRect.left || cx > imgRect.right || cy < imgRect.top || cy > imgRect.bottom) {
+      if (hover) setHover(null)
+      return
+    }
+    const x = cx - imgRect.left
+    const y = cy - imgRect.top
+    const stageW = stageRect.width
+    const stageH = stageRect.height
+    const size = Math.max(150, Math.min(240, Math.round(Math.min(stageW, stageH) * 0.46)))
+    const bgW = imgRect.width * HOVER_LOUPE_SCALE
+    const bgH = imgRect.height * HOVER_LOUPE_SCALE
+    const clampBg = (value, total) => (total >= size ? Math.min(0, Math.max(size - total, value)) : (size - total) / 2)
+    const bgX = clampBg(-(x * HOVER_LOUPE_SCALE - size / 2), bgW)
+    const bgY = clampBg(-(y * HOVER_LOUPE_SCALE - size / 2), bgH)
+    const sx = cx - stageRect.left
+    const sy = cy - stageRect.top
+    const gap = 18
+    const margin = 8
+    let left = sx + gap
+    if (left + size > stageW - margin) left = sx - gap - size
+    let top = sy + gap
+    if (top + size > stageH - margin) top = sy - gap - size
+    left = stageW - size - margin < margin ? Math.max(0, (stageW - size) / 2) : Math.max(margin, Math.min(stageW - size - margin, left))
+    top = stageH - size - margin < margin ? Math.max(0, (stageH - size) / 2) : Math.max(margin, Math.min(stageH - size - margin, top))
+    setHover({ size, left, top, bgW, bgH, bgX, bgY, url: src })
+  }
+
+  const cursor = zoom > 100 ? (panning ? 'grabbing' : 'grab') : 'zoom-in'
+  const loupeUrl = String(hover && hover.url ? hover.url : src).replace(/"/g, '\\"')
+  return h('div', { className: 'kp-import-viewer' },
+    h('div', { className: 'kp-import-viewer-head' },
+      h('div', { className: 'kp-import-viewer-title' },
+        h('span', { className: 'kp-mini-label' }, '原题图片'),
+        total > 1 ? h('span', { className: 'kp-import-viewer-badge' }, `图 ${ordinal || 1} / ${total}`) : null),
+      h('div', { className: 'kp-import-viewer-tools' },
+        h('button', { type: 'button', className: 'kp-btn kp-btn-sm', title: '缩小原图（-）', 'aria-label': '缩小原图', disabled: zoom <= 25, onClick: () => changeZoom(-25) }, '缩小'),
+        h('span', { className: 'kp-import-zoom-label', 'aria-live': 'polite' }, `${zoom}%`),
+        h('button', { type: 'button', className: 'kp-btn kp-btn-sm', title: '放大原图（+）', 'aria-label': '放大原图', disabled: zoom >= 400, onClick: () => changeZoom(25) }, '放大'),
+        h('button', { type: 'button', className: 'kp-btn kp-btn-sm', title: '还原为完整适配', 'aria-label': '还原原图', onClick: resetZoom }, '还原'),
+        onOpenFullscreen ? h('button', { type: 'button', className: 'kp-btn kp-btn-sm', title: '全屏查看原图（Esc 关闭）', 'aria-label': '全屏查看原图', onClick: onOpenFullscreen }, '全屏') : null)),
+    h('div', {
+      ref: stageRef,
+      className: panning && zoom > 100 ? 'kp-import-viewer-stage is-panning' : 'kp-import-viewer-stage',
+      style: { cursor },
+      onPointerDown: startPan, onPointerMove: movePan, onPointerUp: endPan, onPointerCancel: endPan, onLostPointerCapture: endPan,
+      onMouseMove: handleHoverMove, onMouseLeave: () => { if (hover) setHover(null) },
+      onDoubleClick: (event) => {
+        if (latestRef.current.zoom === 100) zoomAt(200, event.clientX, event.clientY)
+        else resetZoom()
+      },
+    },
+    h('img', {
+      ref: imgRef, src, alt: alt || '原题图片预览', className: 'kp-import-viewer-img', draggable: false,
+      style: {
+        transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom / 100})`,
+        transformOrigin: 'center center',
+        transition: panning ? 'none' : 'transform 120ms ease-out',
+      },
+      onDragStart: (event) => event.preventDefault(),
+    }),
+    hover ? h('div', {
+      className: 'kp-import-loupe', 'aria-hidden': 'true',
+      style: {
+        left: `${hover.left}px`, top: `${hover.top}px`, width: `${hover.size}px`, height: `${hover.size}px`,
+        backgroundImage: `url("${loupeUrl}")`, backgroundSize: `${hover.bgW}px ${hover.bgH}px`, backgroundPosition: `${hover.bgX}px ${hover.bgY}px`,
+      },
+    }) : null),
+    h('div', { className: 'kp-import-viewer-foot' },
+      h('div', { className: 'kp-import-viewer-hint' }, '悬停局部放大 · 滚轮缩放 · 拖拽平移 · 双击切换'),
+      children))
+}
+
+function ImportModal({ importState, onUpdateImport, image, images, autoConfirm, ctx, onClose, onDone, onDraftRemoved }) {
+  const draftState = importState || {}
+  const drafts = Array.isArray(draftState.drafts) ? draftState.drafts : []
+  const index = typeof draftState.index === 'number' ? draftState.index : 0
+  const dup = draftState.dup || null
+  const resolutions = draftState.resolutions || {}
+  const legacyRef = draftState.legacyRef || null
+  // Draft edits, selection index and dedup resolutions live in workbenchStore so
+  // they survive the whole KidPilot panel being unmounted by DSH.
+  const bindField = (key) => (value) => onUpdateImport((current) => ({
+    [key]: typeof value === 'function' ? value(current[key]) : value,
+  }))
+  const setDrafts = bindField('drafts')
+  const setIndex = bindField('index')
+  const setResolutions = bindField('resolutions')
+  const setDup = bindField('dup')
+  const setLegacyRef = bindField('legacyRef')
   const [busy, setBusy] = useState(false)
-  const [dup, setDup] = useState(null)
-  const [resolutions, setResolutions] = useState({})
   const [modalError, setModalError] = useState(null)
-  const [legacyRef, setLegacyRef] = useState(null)
   const [zoomOpen, setZoomOpen] = useState(false)
   const [solving, setSolving] = useState(false)
   const [solveError, setSolveError] = useState(null)
@@ -849,15 +2046,17 @@ function ImportModal({ drafts: initialDrafts, image, images, autoConfirm, ctx, o
   const handwriteImgRef = useRef(null)
   const handwriteDragRef = useRef(null)
   const [pendingDelete, setPendingDelete] = useState(null)
-  const openLightbox = (src) => {
+  const [stemPreview, setStemPreview] = useState(false)
+  const [stemRegionOpen, setStemRegionOpen] = useState(false)
+  const openLightbox = useCallback((src) => {
     if (!src) return
     setZoomSrc(src)
     setZoomOpen(true)
-  }
-  const closeLightbox = () => {
+  }, [])
+  const closeLightbox = useCallback(() => {
     setZoomOpen(false)
     setZoomSrc(null)
-  }
+  }, [])
   const startHandwriteSelect = (event) => {
     if (handwriteBusy || typeof window === 'undefined') return
     if (event.button !== undefined && event.button !== 0) return
@@ -891,17 +2090,31 @@ function ImportModal({ drafts: initialDrafts, image, images, autoConfirm, ctx, o
     window.addEventListener('mousemove', apply)
     window.addEventListener('mouseup', onUp)
   }
-  const recognizeHandwrite = async () => {
+  const toggleRegionPanel = (target) => {
+    setHandwriteError(null)
+    setHandwriteRect(null)
+    if (target === 'stem') {
+      const opening = !stemRegionOpen
+      setHandwriteOpen(false)
+      setStemRegionOpen(opening)
+      if (opening) setStemPreview(false)
+    } else {
+      const opening = !handwriteOpen
+      setStemRegionOpen(false)
+      setHandwriteOpen(opening)
+    }
+  }
+  const recognizeRegion = async (target) => {
     if (handwriteBusy || busy || solving) return
     const img = handwriteImgRef.current
     const rect = handwriteRect
     if (!img || !rect || rect.w < 0.02 || rect.h < 0.02) {
-      ctx.showToast('请先在原图上按住鼠标拖动框选学生手写区域。')
+      ctx.showToast('请先在原图上按住鼠标拖动框选要识别的区域。')
       return
     }
     const dataUrl = cropImageRegion(img, rect)
     if (!dataUrl) {
-      ctx.showToast('当前环境无法裁剪图片，请直接手动填写错误作答。')
+      ctx.showToast('当前环境无法裁剪图片，请直接手动填写。')
       return
     }
     setHandwriteError(null)
@@ -911,6 +2124,9 @@ function ImportModal({ drafts: initialDrafts, image, images, autoConfirm, ctx, o
       const text = String(result && result.text ? result.text : '').trim()
       if (!text) {
         ctx.showToast('框选区域没有识别到文字，请调整范围后重试。')
+      } else if (target === 'stem') {
+        setField('stem', text)
+        ctx.showToast('已识别所选区域并填入「题干」，请核对。')
       } else {
         setField('wrongAnswer', text)
         ctx.showToast('已识别手写内容并填入「错误作答」，请核对。')
@@ -921,6 +2137,29 @@ function ImportModal({ drafts: initialDrafts, image, images, autoConfirm, ctx, o
       setHandwriteBusy(false)
     }
   }
+  const renderRegionPanel = (target, title, hint, stageTitle, emptyHint) => h('div', { className: 'kp-handwrite-panel' },
+    h('div', { className: 'kp-handwrite-head' },
+      h('span', { className: 'kp-mini-label' }, title),
+      h('div', { className: 'kp-row kp-row-wrap kp-handwrite-actions' },
+        h('button', {
+          type: 'button', className: 'kp-btn kp-btn-sm kp-btn-primary',
+          disabled: handwriteBusy || busy || solving || !handwriteRect || !currentImageSrc,
+          onClick: () => { void recognizeRegion(target) },
+        }, handwriteBusy ? '正在识别…' : '识别所选区域'),
+        handwriteRect ? h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: handwriteBusy, onClick: () => setHandwriteRect(null) }, '清除框选') : null)),
+    h('span', { className: 'kp-hint' }, handwriteBusy ? '正在调用 OCR 识别框选区域…' : hint),
+    currentImageSrc ? h('div', { className: 'kp-handwrite-canvas' },
+      h('img', { ref: handwriteImgRef, src: currentImageSrc, alt: target === 'stem' ? '框选题目区域的原图' : '框选学生手写作答的原图', className: 'kp-handwrite-img', draggable: false }),
+      h('div', {
+        className: 'kp-handwrite-stage', title: stageTitle, onMouseDown: startHandwriteSelect,
+      }, handwriteRect ? h('div', {
+        className: 'kp-handwrite-rect',
+        style: {
+          left: `${handwriteRect.x * 100}%`, top: `${handwriteRect.y * 100}%`,
+          width: `${handwriteRect.w * 100}%`, height: `${handwriteRect.h * 100}%`,
+        },
+      }) : null)) : h('div', { className: 'kp-hint' }, emptyHint),
+    handwriteError ? h('div', { className: 'kp-inline-error' }, h(Icon, { name: 'alert', size: 15 }), h('span', null, humanError(handwriteError))) : null)
   const current = drafts[index] || drafts[0] || makeDraft()
   const notebooks = (ctx.overview && ctx.overview.notebooks) || []
   const imageList = Array.isArray(images) && images.length > 0
@@ -938,19 +2177,14 @@ function ImportModal({ drafts: initialDrafts, image, images, autoConfirm, ctx, o
   const currentImageSrc = imageSrc(currentImage)
   const currentImageOrdinal = Math.max(1, imageList.findIndex((entry) => currentImage && entry.ref === currentImage.ref) + 1)
 
-  let labelImageNo = 0
-  let labelQuestionNo = 0
-  let previousRef = '__start__'
-  const draftLabels = drafts.map((draft) => {
-    const ref = draft.originalImageRef || '__single__'
-    if (ref !== previousRef) {
-      previousRef = ref
-      labelImageNo += 1
-      labelQuestionNo = 0
-    }
-    labelQuestionNo += 1
-    return { imageNo: labelImageNo, questionNo: labelQuestionNo }
+  const draftLabel = (draft, fallbackIndex) => ({
+    imageNo: Number(draft && draft.labelImageNo) || 1,
+    questionNo: Number(draft && draft.labelQuestionNo) || (fallbackIndex + 1),
   })
+  const labelText = (draft, fallbackIndex) => {
+    const label = draftLabel(draft, fallbackIndex)
+    return imageList.length > 1 ? `图 ${label.imageNo} · 题 ${label.questionNo}` : `第 ${label.questionNo} 题`
+  }
 
   const setField = (field, value) => {
     setDrafts((items) => items.map((item, i) => (i === index ? Object.assign({}, item, { [field]: value }) : item)))
@@ -1012,12 +2246,18 @@ function ImportModal({ drafts: initialDrafts, image, images, autoConfirm, ctx, o
   }
 
   const addDraft = () => {
+    const ref = current.originalImageRef || ''
+    const sameImage = drafts.filter((draft) => (draft.originalImageRef || '') === ref)
+    const nextImageNo = Number(current.labelImageNo) || (sameImage.length ? Number(sameImage[0].labelImageNo) || 1 : 1)
+    const nextQuestionNo = sameImage.reduce((max, draft) => Math.max(max, Number(draft.labelQuestionNo) || 0), 0) + 1
     setDrafts((items) => items.concat([makeDraft({
       gradeTerm: current.gradeTerm || readStoredGradeTerm() || '七年级上',
       subject: current.subject || readStoredSubject() || '数学',
-      originalImageRef: current.originalImageRef || '',
+      originalImageRef: ref,
       sourceName: current.sourceName || '',
       notebookId: current.notebookId || '',
+      labelImageNo: nextImageNo,
+      labelQuestionNo: nextQuestionNo,
     })]))
     setIndex(drafts.length)
     setDup(null)
@@ -1035,18 +2275,6 @@ function ImportModal({ drafts: initialDrafts, image, images, autoConfirm, ctx, o
     if (removed && removed.id && typeof onDraftRemoved === 'function') onDraftRemoved(removed.id)
   }
 
-  const toggleAll = (checked) => {
-    setDrafts((items) => items.map((item) => Object.assign({}, item, { include: checked })))
-  }
-
-  const applyBulkNotebook = (value) => {
-    if (!value) return
-    const notebookId = value === '__default__' ? '' : value
-    const target = notebookId ? notebooks.find((notebook) => notebook.id === notebookId) : null
-    setDrafts((items) => items.map((item) => (item.include ? Object.assign({}, item, { notebookId }) : item)))
-    ctx.showToast(`已把勾选的 ${includedCount} 道题批量放入「${target ? target.name : '默认错题本'}」。`)
-  }
-
   const jumpToImage = (ref) => {
     const firstIndex = drafts.findIndex((draft) => draft.originalImageRef === ref)
     if (firstIndex >= 0) {
@@ -1062,14 +2290,13 @@ function ImportModal({ drafts: initialDrafts, image, images, autoConfirm, ctx, o
       const includedIndexes = []
       for (let i = 0; i < drafts.length; i += 1) {
         const draft = drafts[i]
-        if (!draft.include) continue
         if (!String(draft.stem || '').trim()) {
           setIndex(i)
-          throw new Error(`第 ${i + 1} 题的题干不能为空。`)
+          throw new Error(`${labelText(draft, i)}的题干不能为空。`)
         }
         includedIndexes.push(i)
       }
-      if (includedIndexes.length === 0) throw new Error('请至少勾选一道题再加入错题本。')
+      if (includedIndexes.length === 0) throw new Error('请至少保留一道题再加入错题本。')
 
       const unresolved = []
       for (const i of includedIndexes) {
@@ -1099,30 +2326,10 @@ function ImportModal({ drafts: initialDrafts, image, images, autoConfirm, ctx, o
       const savedIds = []
       for (const i of includedIndexes) {
         const draft = drafts[i]
-        const stem = String(draft.stem || '').trim()
-        const payload = {
-          stem,
-          wrongAnswer: draft.wrongAnswer || undefined,
-          answer: draft.answer || undefined,
-          solution: draft.solution || undefined,
-          mistakeTypes: mistakeTypesOf(draft),
-          subject: draft.subject || undefined,
-          difficulty: Number(draft.difficulty) || 3,
-          paperTier: draft.paperTier || undefined,
-          gradeTerm: draft.gradeTerm || undefined,
-          topicTags: parseHashTags(draft.topicTags),
-          canonicalTopicIds: splitComma(draft.canonicalTopicIds),
-          prerequisiteIds: splitComma(draft.prerequisiteIds),
-          gradingSource: draft.gradingSource || undefined,
-          ocrConfidence: draft.ocrConfidence,
+        const payload = draftToMistakePayload(draft, {
+          fallbackRef,
           mergeIfDuplicate: chosenResolutions[i] === 'merge',
-        }
-        const ref = draft.originalImageRef || fallbackRef
-        if (ref) payload.originalImageRef = ref
-        if (draft.notebookId) payload.notebookId = draft.notebookId
-        if (draft.ocrConfidence !== null && draft.ocrConfidence !== '' && draft.ocrConfidence !== undefined) {
-          payload.ocrConfidence = Number(draft.ocrConfidence)
-        }
+        })
         const result = await api('POST', '/mistakes', payload)
         results.push(result)
         if (draft.id) savedIds.push(draft.id)
@@ -1136,77 +2343,73 @@ function ImportModal({ drafts: initialDrafts, image, images, autoConfirm, ctx, o
   }
 
   useEffect(() => {
-    if (autoConfirm) void saveAll({})
+    if (autoConfirm) {
+      // Clear the flag before saving so remounting the panel never re-submits.
+      onUpdateImport({ autoConfirm: false })
+      void saveAll({})
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const includedDrafts = drafts.filter((draft) => draft.include)
-  const includedCount = includedDrafts.length
-  const commonNotebookId = includedDrafts.length > 0
-    && includedDrafts.every((draft) => (draft.notebookId || '') === (includedDrafts[0].notebookId || ''))
-    ? (includedDrafts[0].notebookId || '__default__')
-    : ''
-  const subtitle = `共 ${imageList.length || 0} 张图 · ${drafts.length} 道题 · 已选 ${includedCount} 道。核对后才写入本地错题本。`
+  // Switching questions returns the stem field to edit mode and closes region panels.
+  useEffect(() => {
+    setStemPreview(false)
+    setStemRegionOpen(false)
+    setHandwriteOpen(false)
+    setHandwriteRect(null)
+    setHandwriteError(null)
+  }, [index])
+
+  const subtitle = `共 ${imageList.length || 0} 张图 · ${drafts.length} 道题。核对后才写入本地错题本。`
 
   return h(React.Fragment, null,
   h(Modal, {
     title: '确认录入错题',
     subtitle,
     onClose: busy ? null : onClose,
-    wide: true,
-    className: zoomOpen ? 'kp-modal-zoom-open' : '',
+    className: 'kp-import-modal',
     footer: h(React.Fragment, null,
       h('button', { type: 'button', className: 'kp-btn', disabled: busy, onClick: onClose }, '取消'),
-      h('button', { type: 'button', className: 'kp-btn kp-btn-primary', disabled: busy || solving || includedCount === 0, onClick: () => saveAll(resolutions) },
-        busy ? '正在保存…' : `确认入库（${includedCount} 题）`)),
+      h('button', { type: 'button', className: 'kp-btn kp-btn-primary', disabled: busy || solving || drafts.length === 0, onClick: () => saveAll(resolutions) },
+        busy ? '正在保存…' : `确认入库（${drafts.length} 题）`)),
   },
-  modalError ? h('div', { className: 'kp-inline-error' }, h(Icon, { name: 'alert', size: 16 }), h('span', null, humanError(modalError))) : null,
   h('div', { className: 'kp-import-layout' },
-    h('div', { className: 'kp-import-side' },
-      currentImageSrc ? h('div', { className: 'kp-original-preview' },
-        h('button', {
-          type: 'button', className: 'kp-original-zoom', title: '点击放大查看原图', 'aria-label': '放大查看原题图片',
-          onClick: () => openLightbox(currentImageSrc),
-        },
-          h('img', { src: currentImageSrc, alt: '原题图片预览' }),
-          h('span', { className: 'kp-original-zoom-hint' }, h(Icon, { name: 'search', size: 12 }), '点击放大')),
-        h('div', { className: 'kp-preview-note' }, h(Icon, { name: 'lock', size: 12 }), imageList.length > 1 ? `图 ${currentImageOrdinal} / ${imageList.length} · 仅本地预览` : '仅本地预览，入库时只保存受控文件名')) : null,
+    h(ImportImageViewer, {
+      src: currentImageSrc, alt: '原题图片预览', ordinal: currentImageOrdinal, total: imageList.length,
+      onOpenFullscreen: () => openLightbox(currentImageSrc),
+    },
       imageList.length > 1 ? h('div', { className: 'kp-import-image-strip' },
         imageList.map((entry, i) => h('button', {
           key: entry.ref || i, type: 'button',
           className: cx('kp-import-image-thumb', currentImage && entry.ref === currentImage.ref ? 'kp-import-image-thumb-active' : ''),
           title: entry.name || `图 ${i + 1}`,
           onClick: () => jumpToImage(entry.ref),
-        }, h('img', { src: imageSrc(entry), alt: `图 ${i + 1}` }), h('span', null, `图 ${i + 1}`)))) : null,
-      drafts.length > 0 ? h('div', { className: 'kp-import-bulk' },
-        h('label', { className: 'kp-check' },
-          h('input', { type: 'checkbox', checked: includedCount === drafts.length && drafts.length > 0, onChange: (event) => toggleAll(event.target.checked) }),
-          h('span', null, '全选')),
-        h('span', { className: 'kp-hint' }, `已选 ${includedCount} / ${drafts.length} 道`),
-        h('label', { className: 'kp-import-bulk-select' },
-          h('span', { className: 'kp-mini-label' }, '批量放入错题本'),
-          h(Select, { className: 'kp-dd-sm kp-dd-full', value: commonNotebookId, onChange: (value) => applyBulkNotebook(value), ariaLabel: '批量放入错题本', options: [{ value: '', label: '每道题分别设置…' }, { value: '__default__', label: '默认错题本' }].concat(notebooks.map((notebook) => ({ value: notebook.id, label: `${notebook.name} · ${notebook.stage}` }))) })),
-        h('span', { className: 'kp-hint' }, `只改已勾选的 ${includedCount} 道题；右侧「放入错题本」只改当前题。`)) : null,
-      drafts.length > 0 ? h('div', { className: 'kp-import-tabs kp-import-tabs-scroll' },
-        drafts.map((draft, i) => h('div', { key: draft.id || i, className: cx('kp-import-tab', i === index ? 'kp-import-tab-active' : '', pendingDelete === i ? 'kp-import-tab-pending' : '') },
-          h('label', { className: 'kp-check' }, h('input', { type: 'checkbox', checked: draft.include, onChange: (event) => setDrafts((items) => items.map((it, idx) => idx === i ? Object.assign({}, it, { include: event.target.checked }) : it)) })),
-          h('button', { type: 'button', className: 'kp-linkbtn', title: draft.sourceName || '', onClick: () => { setIndex(i); setDup(null); setPendingDelete(null) } },
-            imageList.length > 1 ? `图 ${draftLabels[i].imageNo} · 题 ${draftLabels[i].questionNo}` : `第 ${i + 1} 题`),
-          h('button', {
-            type: 'button', className: cx('kp-icon-btn kp-icon-btn-sm', pendingDelete === i ? 'kp-icon-btn-danger' : ''),
-            title: pendingDelete === i ? '再点一次取消，或点下方「确认移除」' : '这道题不需要录入？点 X 后还需确认移除',
-            'aria-label': '删除这道题',
-            onClick: () => { setIndex(i); setDup(null); setPendingDelete((old) => (old === i ? null : i)) },
-          }, h(Icon, { name: 'close', size: 12 }))))) : null,
-      pendingDelete !== null && drafts[pendingDelete] ? h('div', { className: 'kp-delete-confirm', role: 'alertdialog', 'aria-label': '确认移除这道题' },
-        h('div', { className: 'kp-delete-confirm-text' },
-          `确定不录入${imageList.length > 1 ? `图 ${draftLabels[pendingDelete].imageNo} · 题 ${draftLabels[pendingDelete].questionNo}` : `第 ${pendingDelete + 1} 题`}吗？移除后不会再出现在录入列表。`),
-        h('div', { className: 'kp-row kp-row-wrap' },
-          h('button', { type: 'button', className: 'kp-btn kp-btn-sm kp-btn-danger', onClick: () => { const target = pendingDelete; setPendingDelete(null); removeDraft(target) } }, '确认移除'),
-          h('button', { type: 'button', className: 'kp-btn kp-btn-sm', onClick: () => setPendingDelete(null) }, '取消'))) : null,
-      h('button', { type: 'button', className: 'kp-btn kp-btn-sm kp-btn-dashed', onClick: addDraft }, h(Icon, { name: 'plus', size: 14 }), '拆出另一道题'),
-      h('div', { className: 'kp-privacy-mini' }, h(Icon, { name: 'lock', size: 13 }), '上传前请裁剪姓名、学校与班级。外部识别时，图片或文字会发送到你配置的服务端点。')),
-    h('div', { className: 'kp-import-form' },
+        }, h('img', { src: imageSrc(entry), alt: `图 ${i + 1}` }), h('span', null, `图 ${i + 1}`)))) : null),
+    h('div', { className: 'kp-import-pane' },
+      h('div', { className: 'kp-import-pane-head' },
+        h('div', { className: 'kp-import-tabs-row' },
+          drafts.length > 0 ? h('div', { className: 'kp-import-tabs', role: 'tablist', 'aria-label': '待录入题目' },
+            drafts.map((draft, i) => h('div', { key: draft.id || i, className: cx('kp-import-tab', i === index ? 'kp-import-tab-active' : '', pendingDelete === i ? 'kp-import-tab-pending' : '') },
+              h('button', {
+                type: 'button', role: 'tab', 'aria-selected': i === index,
+                className: cx('kp-linkbtn', 'kp-import-tab-label', i === index ? 'kp-import-tab-label-active' : ''), title: draft.sourceName || '',
+                onClick: () => { setIndex(i); setDup(null); setPendingDelete(null) },
+              }, labelText(draft, i)),
+              h('button', {
+                type: 'button', className: cx('kp-icon-btn kp-icon-btn-sm', pendingDelete === i ? 'kp-icon-btn-danger' : ''),
+                title: pendingDelete === i ? '再点一次取消，或点下方「确认移除」' : '这道题不需要录入？点 X 后还需确认移除',
+                'aria-label': '删除这道题',
+                onClick: () => { setIndex(i); setDup(null); setPendingDelete((old) => (old === i ? null : i)) },
+              }, h(Icon, { name: 'close', size: 12 }))))) : null,
+          h('button', { type: 'button', className: 'kp-btn kp-btn-sm kp-btn-dashed kp-import-add', onClick: addDraft }, h(Icon, { name: 'plus', size: 14 }), '拆出另一道题')),
+        pendingDelete !== null && drafts[pendingDelete] ? h('div', { className: 'kp-delete-confirm', role: 'alertdialog', 'aria-label': '确认移除这道题' },
+          h('div', { className: 'kp-delete-confirm-text' },
+            `确定不录入${labelText(drafts[pendingDelete], pendingDelete)}吗？移除后不会再出现在录入列表。`),
+          h('div', { className: 'kp-row kp-row-wrap' },
+            h('button', { type: 'button', className: 'kp-btn kp-btn-sm kp-btn-danger', onClick: () => { const target = pendingDelete; setPendingDelete(null); removeDraft(target) } }, '确认移除'),
+            h('button', { type: 'button', className: 'kp-btn kp-btn-sm', onClick: () => setPendingDelete(null) }, '取消'))) : null),
+      h('div', { className: 'kp-import-pane-body' },
+        modalError ? h('div', { className: 'kp-inline-error' }, h(Icon, { name: 'alert', size: 16 }), h('span', null, humanError(modalError))) : null,
       dup ? h('div', { className: 'kp-dup-card' },
         h('div', { className: 'kp-dup-title' }, h(Icon, { name: 'alert', size: 16 }), `发现相似题目 · 相似度 ${Math.round(dup.candidate.similarity * 100)}%${dup.remaining > 0 ? ` · 还有 ${dup.remaining} 道待确认` : ''}`),
         h('div', { className: 'kp-dup-grid' },
@@ -1237,17 +2440,29 @@ function ImportModal({ drafts: initialDrafts, image, images, autoConfirm, ctx, o
       current.ocrConfidence !== null && current.ocrConfidence !== '' && Number(current.ocrConfidence) < 0.85 ? h('div', { className: 'kp-low-confidence' },
         h(Icon, { name: 'alert', size: 15 }),
         h('span', null, '这一题识别把握较低，请重点核对题干与公式；也可以关闭后重试整张图片。')) : null,
-      drafts.length === 0 ? h('div', { className: 'kp-soft-empty' }, '已移除全部题目。可以点击左侧「拆出另一道题」重新添加，或关闭窗口。') : h('div', { className: 'kp-form-grid' },
-        h('label', { className: 'kp-field kp-field-full' },
-          h('span', { className: 'kp-label' }, '题干（支持 Markdown / LaTeX）'),
-          h('textarea', { className: 'kp-input kp-textarea', rows: 4, value: current.stem, onChange: (e) => setField('stem', e.target.value), placeholder: '例如：解方程 $\\frac{x+2}{3}-\\frac{x-1}{2}=1$' })),
-        h('div', { className: 'kp-stem-preview kp-field-full' },
-          h('div', { className: 'kp-stem-preview-head' },
-            h('span', { className: 'kp-mini-label' }, '题干预览'),
-            h('span', { className: 'kp-hint' }, '按 Markdown / LaTeX 渲染；点击插图可在浮动窗口放大，不挡住右侧输入')),
-          h('div', { className: 'kp-stem-preview-body' }, String(current.stem || '').trim()
-            ? h(RichText, { text: current.stem, onImageClick: openLightbox })
-            : h('span', { className: 'kp-hint' }, '填写题干后这里会显示渲染效果。'))),
+      drafts.length === 0 ? h('div', { className: 'kp-soft-empty' }, '已移除全部题目。可以点击上方「拆出另一道题」重新添加，或关闭窗口。') : h('div', { className: 'kp-form-grid' },
+        h('div', { className: 'kp-field kp-field-full' },
+          h('div', { className: 'kp-field-head' },
+            h('span', { className: 'kp-label' }, '编辑题干', h('span', { className: 'kp-label-hint' }, '支持 Markdown / LaTeX')),
+            h('div', { className: 'kp-row kp-row-wrap' },
+              h('button', {
+                type: 'button', className: 'kp-btn kp-btn-sm', disabled: busy || solving || !currentImageSrc,
+                title: '在原图上框选题目区域，重新调用 OCR 识别并填入题干',
+                onClick: () => toggleRegionPanel('stem'),
+              }, h(Icon, { name: stemRegionOpen ? 'close' : 'search', size: 14 }), stemRegionOpen ? '关闭识别' : '区域识别'),
+              h('button', {
+                type: 'button', className: 'kp-btn kp-btn-sm', 'aria-label': stemPreview ? '返回编辑题干' : '预览题干', 'aria-pressed': stemPreview,
+                title: stemPreview ? '返回编辑题干' : '按 Markdown / LaTeX 渲染查看题干效果',
+                onClick: () => setStemPreview((open) => !open),
+              }, h(Icon, { name: stemPreview ? 'edit' : 'eye', size: 14 }), stemPreview ? '返回编辑' : '预览'))),
+          stemPreview
+            ? h('div', { className: 'kp-stem-preview-body kp-stem-preview-box' }, String(current.stem || '').trim()
+              ? h(RichText, { text: current.stem, onImageClick: openLightbox })
+              : h('span', { className: 'kp-hint' }, '填写题干后这里会显示渲染效果。'))
+            : h('textarea', { className: 'kp-input kp-textarea', rows: 4, 'aria-label': '编辑题干', value: current.stem, onChange: (e) => setField('stem', e.target.value), placeholder: '例如：解方程 $\\frac{x+2}{3}-\\frac{x-1}{2}=1$' }),
+          stemRegionOpen ? renderRegionPanel('stem', '区域识别',
+            '在原图上按住鼠标拖动框出题目区域，再点「识别所选区域」；识别结果会覆盖「编辑题干」，可再手动修改。',
+            '按住鼠标拖动框选题目区域', '当前题目没有可用的原图，无法框选，请直接手动填写题干。') : null),
         h('div', { className: 'kp-row kp-row-wrap kp-field-full' },
           h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: busy || solving, title: '把 OCR 的 HTML 片段转为 Markdown/LaTeX，并规范公式写法', onClick: fixFormula }, h(Icon, { name: 'sparkles', size: 14 }), '仅修复公式排版'),
           h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: busy || solving, title: '调用当前 DSH 配置的模型生成参考答案', onClick: () => { void regenerateSolution() } }, h(Icon, { name: 'bulb', size: 14 }), solving ? '正在生成参考答案…' : '重新生成解答（覆盖前确认）')),
@@ -1258,32 +2473,12 @@ function ImportModal({ drafts: initialDrafts, image, images, autoConfirm, ctx, o
             h('button', {
               type: 'button', className: 'kp-btn kp-btn-sm', disabled: busy || solving || !currentImageSrc,
               title: '在原图上框选学生手写内容，只识别这一块并填入错误作答',
-              onClick: () => { setHandwriteError(null); setHandwriteOpen((open) => !open) },
+              onClick: () => toggleRegionPanel('wrongAnswer'),
             }, h(Icon, { name: handwriteOpen ? 'close' : 'search', size: 14 }), handwriteOpen ? '关闭识别' : '识别手写作答')),
           h('textarea', { className: 'kp-input kp-textarea kp-textarea-resizable', rows: 2, value: current.wrongAnswer, onChange: (e) => setField('wrongAnswer', e.target.value), placeholder: '写下当时的错误答案或卡住的地方（可拖动右下角调整高度）' }),
-          handwriteOpen ? h('div', { className: 'kp-handwrite-panel' },
-            h('div', { className: 'kp-handwrite-head' },
-              h('span', { className: 'kp-mini-label' }, '识别手写作答'),
-              h('div', { className: 'kp-row kp-row-wrap kp-handwrite-actions' },
-                h('button', {
-                  type: 'button', className: 'kp-btn kp-btn-sm kp-btn-primary',
-                  disabled: handwriteBusy || busy || solving || !handwriteRect || !currentImageSrc,
-                  onClick: () => { void recognizeHandwrite() },
-                }, handwriteBusy ? '正在识别手写…' : '识别所选区域'),
-                handwriteRect ? h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: handwriteBusy, onClick: () => setHandwriteRect(null) }, '清除框选') : null)),
-            h('span', { className: 'kp-hint' }, handwriteBusy ? '正在调用 OCR 识别框选区域…' : '在原图上按住鼠标拖动框出学生手写答案，再点「识别所选区域」；结果会覆盖「错误作答」，可再手动修改。'),
-            currentImageSrc ? h('div', { className: 'kp-handwrite-canvas' },
-              h('img', { ref: handwriteImgRef, src: currentImageSrc, alt: '框选学生手写作答的原图', className: 'kp-handwrite-img', draggable: false }),
-              h('div', {
-                className: 'kp-handwrite-stage', title: '按住鼠标拖动框选学生手写区域', onMouseDown: startHandwriteSelect,
-              }, handwriteRect ? h('div', {
-                className: 'kp-handwrite-rect',
-                style: {
-                  left: `${handwriteRect.x * 100}%`, top: `${handwriteRect.y * 100}%`,
-                  width: `${handwriteRect.w * 100}%`, height: `${handwriteRect.h * 100}%`,
-                },
-              }) : null)) : h('div', { className: 'kp-hint' }, '当前题目没有可用的原图，无法框选，请直接手动填写错误作答。'),
-            handwriteError ? h('div', { className: 'kp-inline-error' }, h(Icon, { name: 'alert', size: 15 }), h('span', null, humanError(handwriteError))) : null) : null),
+          handwriteOpen ? renderRegionPanel('wrongAnswer', '识别手写作答',
+            '在原图上按住鼠标拖动框出学生手写答案，再点「识别所选区域」；结果会覆盖「错误作答」，可再手动修改。',
+            '按住鼠标拖动框选学生手写区域', '当前题目没有可用的原图，无法框选，请直接手动填写错误作答。') : null),
         h('label', { className: 'kp-field kp-field-full' }, h('span', { className: 'kp-label' }, '参考答案'), h('textarea', { className: 'kp-input kp-textarea kp-textarea-resizable', rows: 2, value: current.answer, onChange: (e) => setField('answer', e.target.value), placeholder: '如：x = 1（可拖动右下角调整高度）' })),
         h('div', { className: 'kp-field kp-field-full' },
           h('span', { className: 'kp-label' }, '错因（可多选）'),
@@ -1292,189 +2487,36 @@ function ImportModal({ drafts: initialDrafts, image, images, autoConfirm, ctx, o
           h('span', { className: 'kp-label' }, '难度'),
           h(StarRating, { value: Number(current.difficulty) || 3, onChange: (n) => setField('difficulty', n) })),
         h('label', { className: 'kp-field' }, h('span', { className: 'kp-label' }, '年级/学期'),
-          h(Select, { className: 'kp-dd-full', value: current.gradeTerm, ariaLabel: '年级/学期', onChange: (value) => { setField('gradeTerm', value); storeGradeTerm(value) }, options: optionsWithCurrent(GRADE_TERMS, current.gradeTerm).map((term) => ({ value: term, label: term })) })),
+          h(Select, { className: 'kp-dd-full', placement: 'up', value: current.gradeTerm, ariaLabel: '年级/学期', onChange: (value) => { setField('gradeTerm', value); storeGradeTerm(value) }, options: optionsWithCurrent(GRADE_TERMS, current.gradeTerm).map((term) => ({ value: term, label: term })) })),
         h('label', { className: 'kp-field' }, h('span', { className: 'kp-label' }, '科目'),
-          h(Select, { className: 'kp-dd-full', value: current.subject, ariaLabel: '科目', onChange: (value) => { setField('subject', value); storeSubject(value) }, options: optionsWithCurrent(SUBJECT_OPTIONS, current.subject).map((subject) => ({ value: subject, label: subject })) })),
+          h(Select, { className: 'kp-dd-full', placement: 'up', value: current.subject, ariaLabel: '科目', onChange: (value) => { setField('subject', value); storeSubject(value) }, options: optionsWithCurrent(SUBJECT_OPTIONS, current.subject).map((subject) => ({ value: subject, label: subject })) })),
         h('label', { className: 'kp-field' }, h('span', { className: 'kp-label' }, '筛选标签'), h('input', { className: 'kp-input', value: current.topicTags, onChange: (e) => setField('topicTags', e.target.value), placeholder: '如：#一元一次方程 #去分母' })),
-        h('label', { className: 'kp-field' }, h('span', { className: 'kp-label' }, '放入错题本（当前题）'), h(Select, { className: 'kp-dd-full', value: current.notebookId, ariaLabel: '放入错题本（当前题）', onChange: (value) => setField('notebookId', value), options: [{ value: '', label: '默认错题本' }].concat(notebooks.map((notebook) => ({ value: notebook.id, label: `${notebook.name} · ${notebook.stage}` }))) })))))),
+        h('label', { className: 'kp-field' }, h('span', { className: 'kp-label' }, '放入错题本（当前题）'), h(Select, { className: 'kp-dd-full', placement: 'up', value: current.notebookId, ariaLabel: '放入错题本（当前题）', onChange: (value) => setField('notebookId', value), options: [{ value: '', label: '默认错题本' }].concat(notebooks.map((notebook) => ({ value: notebook.id, label: `${notebook.name} · ${notebook.stage}` }))) }))),
+        h('div', { className: 'kp-privacy-mini' }, h(Icon, { name: 'lock', size: 13 }), '上传前请裁剪姓名、学校与班级。外部识别时，图片或文字会发送到你配置的服务端点。'))))),
   zoomOpen && (zoomSrc || currentImageSrc) ? h(ImageLightbox, {
     src: zoomSrc || currentImageSrc, alt: '原题图片放大预览', onClose: closeLightbox,
   }) : null)
 }
 
-function IntakeView({ ctx, active }) {
-  const [tab, setTab] = useState('photo')
-  const [photoError, setPhotoError] = useState(null)
-  const [quickText, setQuickText] = useState('')
-  const [direct, setDirect] = useState(() => makeDraft({}))
-  const [images, setImages] = useState([])
-  const [importState, setImportState] = useState(null)
-  const [busy, setBusy] = useState(false)
-  const [intakeConfig, setIntakeConfig] = useState(null)
-  const [paused, setPaused] = useState(false)
-  const imagesRef = useRef([])
-  const importStateRef = useRef(null)
-  const queueRef = useRef([])
-  const processingRef = useRef(false)
-  const pausedRef = useRef(false)
-  const aliveRef = useRef(true)
-  const removedPreviewUrlsRef = useRef([])
+function IntakeView({ ctx, active, store }) {
+  const intakeState = useStoreState(store)
+  const { tab, photoError, quickText, direct, images, importState, intakeConfig, paused } = intakeState
+  const [directSaving, setDirectSaving] = useState(false)
   const prefs = ctx.prefs || DEFAULT_PREFS
   const uploadLimitLabel = formatUploadLimit(uploadLimitBytes(ctx))
   const maxImages = intakeMaxImages(ctx, intakeConfig)
   const notebooks = (ctx.overview && ctx.overview.notebooks) || []
 
+  // Intentionally no unmount cleanup here: OCR queue and preview URLs belong to
+  // the workbench store and keep running while the panel is switched away.
   useEffect(() => {
-    aliveRef.current = true
-    return () => {
-      aliveRef.current = false
-      imagesRef.current.forEach((item) => releasePreview(item.previewUrl))
-      removedPreviewUrlsRef.current.forEach((url) => releasePreview(url))
-      removedPreviewUrlsRef.current = []
-    }
-  }, [])
+    void store.loadIntakeConfig(false)
+  }, [store, ctx.dataVersion])
 
-  useEffect(() => {
-    let cancelled = false
-    api('GET', '/intake/config')
-      .then((result) => { if (!cancelled) setIntakeConfig(result) })
-      .catch(() => { /* OCR status is advisory; uploads still work */ })
-    return () => { cancelled = true }
-  }, [ctx.dataVersion])
-
-  const updateImages = (updater) => {
-    const next = typeof updater === 'function' ? updater(imagesRef.current) : updater
-    imagesRef.current = next
-    if (aliveRef.current) setImages(next)
-  }
-
-  const updateImage = (localId, patch) => {
-    updateImages((items) => items.map((item) => item.localId === localId
-      ? Object.assign({}, item, typeof patch === 'function' ? patch(item) : patch)
-      : item))
-  }
-
-  const setImport = (next) => {
-    importStateRef.current = next
-    if (aliveRef.current) setImportState(next)
-  }
-
-  const maybeAutoOpenConfirm = () => {
-    if (importStateRef.current) return
-    const done = imagesRef.current.filter((item) => item.status === 'done' && item.drafts && item.drafts.length > 0)
-    const drafts = done.flatMap((item) => item.drafts)
-    if (drafts.length === 0) return
-    const referenced = new Set(drafts.map((draft) => draft.originalImageRef).filter(Boolean))
-    const imageList = imagesRef.current
-      .filter((item) => item.ref && referenced.has(item.ref))
-      .map((item) => ({ ref: item.ref, previewUrl: item.previewUrl, name: item.name }))
-    setImport({ drafts, images: imageList, image: null, autoConfirm: false })
-  }
-
-  const processOne = async (localId) => {
-    const currentItem = imagesRef.current.find((item) => item.localId === localId)
-    if (!currentItem) return
-    try {
-      let ref = currentItem.ref
-      if (!ref) {
-        updateImage(localId, { status: 'uploading', error: null })
-        const dataUrl = await readFileAsDataUrl(currentItem.file)
-        const uploaded = await api('POST', '/uploads', { dataUrl, fileName: currentItem.name || 'question.png' })
-        ref = uploaded.ref
-        updateImage(localId, { status: 'recognizing', ref, error: null })
-      } else {
-        updateImage(localId, { status: 'recognizing', error: null })
-      }
-      if (intakeConfig && intakeConfig.ocrAvailable === false) {
-        const unavailable = new Error('OCR service is not available.')
-        unavailable.code = 'KIDPILOT_OCR_UNAVAILABLE'
-        throw unavailable
-      }
-      const result = await api('POST', '/intake/recognize', { ref, fileName: currentItem.name || 'question.png' })
-      updateImage(localId, {
-        status: 'done',
-        drafts: Array.isArray(result.drafts) ? result.drafts : [],
-        warnings: Array.isArray(result.warnings) ? result.warnings : [],
-        engine: result.engine || null,
-        backend: result.backend || null,
-        error: null,
-      })
-    } catch (error) {
-      updateImage(localId, { status: 'error', error })
-    }
-  }
-
-  const drainQueue = async () => {
-    if (processingRef.current) return
-    processingRef.current = true
-    try {
-      while (queueRef.current.length > 0 && !pausedRef.current) {
-        const localId = queueRef.current.shift()
-        if (!imagesRef.current.some((item) => item.localId === localId)) continue
-        await processOne(localId)
-      }
-    } finally {
-      processingRef.current = false
-      if (!pausedRef.current && queueRef.current.length > 0) {
-        void drainQueue()
-        return
-      }
-      if (!pausedRef.current) maybeAutoOpenConfirm()
-    }
-  }
-
-  const handleFiles = (fileList) => {
-    const raw = fileList && typeof fileList.length === 'number' ? Array.from(fileList) : []
-    if (raw.length === 0) return
-    const accepted = /^image\/(png|jpeg|jpg|webp|gif)$/i
-    const limit = uploadLimitBytes(ctx)
-    const max = intakeMaxImages(ctx, intakeConfig)
-    const existingKeys = new Set(imagesRef.current.map((item) => item.dedupeKey))
-    const nextItems = []
-    let duplicateCount = 0
-    let invalidTypeCount = 0
-    let tooLargeCount = 0
-    let overLimitCount = 0
-    for (const file of raw) {
-      if (!file) continue
-      if (!accepted.test(file.type || '')) { invalidTypeCount += 1; continue }
-      if (file.size > limit) { tooLargeCount += 1; continue }
-      const key = `${file.name || 'image'}|${file.size || 0}|${file.lastModified || 0}`
-      if (existingKeys.has(key)) { duplicateCount += 1; continue }
-      if (imagesRef.current.length + nextItems.length >= max) { overLimitCount += 1; continue }
-      existingKeys.add(key)
-      nextItems.push({
-        localId: nextIntakeId(),
-        file,
-        previewUrl: filePreviewUrl(file),
-        name: file.name || '粘贴的图片.png',
-        size: file.size || 0,
-        status: 'queued',
-        ref: null,
-        drafts: [],
-        warnings: [],
-        engine: null,
-        backend: null,
-        error: null,
-        dedupeKey: key,
-      })
-    }
-    if (nextItems.length > 0) {
-      updateImages(imagesRef.current.concat(nextItems))
-      queueRef.current.push(...nextItems.map((item) => item.localId))
-      void drainQueue()
-    }
-    const ignored = []
-    if (invalidTypeCount > 0) ignored.push(`${invalidTypeCount} 张不是支持的图片格式`)
-    if (tooLargeCount > 0) ignored.push(`${tooLargeCount} 张超过单张 ${uploadLimitLabel}`)
-    if (duplicateCount > 0) ignored.push(`${duplicateCount} 张已经添加过`)
-    if (overLimitCount > 0) ignored.push(`${overLimitCount} 张超过本次 ${max} 张上限`)
-    if (ignored.length > 0) {
-      setPhotoError(`${nextItems.length > 0 ? `已添加 ${nextItems.length} 张；` : ''}已忽略 ${ignored.join('、')}。`)
-    } else {
-      setPhotoError(null)
-    }
-  }
+  const handleFiles = (fileList) => store.handleFiles(fileList, {
+    maxBytes: uploadLimitBytes(ctx),
+    maxImages: intakeMaxImages(ctx, store.getState().intakeConfig),
+  })
 
   useEffect(() => {
     if (!active || tab !== 'photo' || typeof window === 'undefined') return undefined
@@ -1491,7 +2533,7 @@ function IntakeView({ ctx, active }) {
     }
     window.addEventListener('paste', onPaste)
     return () => window.removeEventListener('paste', onPaste)
-  }, [active, tab, ctx, intakeConfig])
+  }, [active, tab, store])
 
   const openPicker = () => {
     const input = document.getElementById('kp-photo-files')
@@ -1521,128 +2563,47 @@ function IntakeView({ ctx, active }) {
     }
   }
 
-  const removeImage = (localId) => {
-    const target = imagesRef.current.find((item) => item.localId === localId)
-    if (target) releasePreview(target.previewUrl)
-    updateImages(imagesRef.current.filter((item) => item.localId !== localId))
-  }
-
-  const clearImages = () => {
-    imagesRef.current.forEach((item) => releasePreview(item.previewUrl))
-    queueRef.current = []
-    pausedRef.current = false
-    setPaused(false)
-    updateImages([])
-    setPhotoError(null)
-  }
-
-  const retryImage = (localId) => {
-    updateImage(localId, { status: 'queued', error: null })
-    queueRef.current.push(localId)
-    if (pausedRef.current) {
-      pausedRef.current = false
-      setPaused(false)
-    }
-    void drainQueue()
-  }
-
-  const togglePause = () => {
-    const next = !pausedRef.current
-    pausedRef.current = next
-    setPaused(next)
-    if (!next) void drainQueue()
-  }
+  const removeImage = store.removeImage
+  const clearImages = store.clearImages
+  const retryImage = store.retryImage
+  const togglePause = store.togglePause
+  const setQuickText = store.setQuickText
+  const setDirect = store.setDirect
+  const openConfirm = store.openConfirm
 
   const openConfirmFromImages = (onlyLocalId) => {
-    const done = imagesRef.current.filter((item) =>
-      item.status === 'done'
-      && item.drafts
-      && item.drafts.length > 0
-      && (!onlyLocalId || item.localId === onlyLocalId))
-    if (done.length === 0) {
-      ctx.showToast('还没有可确认的识别结果。')
-      return
-    }
-    const drafts = done.flatMap((item) => item.drafts)
-    const referenced = new Set(drafts.map((draft) => draft.originalImageRef).filter(Boolean))
-    const imageList = imagesRef.current
-      .filter((item) => item.ref && referenced.has(item.ref))
-      .map((item) => ({ ref: item.ref, previewUrl: item.previewUrl, name: item.name }))
-    setImport({ drafts, images: imageList, image: null, autoConfirm: false })
+    if (!store.openConfirmFromImages(onlyLocalId)) ctx.showToast('还没有可确认的识别结果。')
   }
 
-  const openConfirm = (drafts, image, autoConfirm) => {
-    setImport({ drafts, images: [], image: image || null, autoConfirm: autoConfirm === true })
-  }
-
-  const onDraftRemoved = (draftId) => {
-    if (!draftId) return
-    let changed = false
-    const next = []
-    imagesRef.current.forEach((item) => {
-      if (item.status === 'done' && item.drafts && item.drafts.some((draft) => draft.id === draftId)) {
-        const kept = item.drafts.filter((draft) => draft.id !== draftId)
-        changed = true
-        if (kept.length === 0) removedPreviewUrlsRef.current.push(item.previewUrl)
-        else next.push(Object.assign({}, item, { drafts: kept }))
-      } else {
-        next.push(item)
-      }
-    })
-    if (changed) updateImages(next)
-  }
-
-  const flushRemovedPreviews = () => {
-    const urls = removedPreviewUrlsRef.current.splice(0)
-    urls.forEach((url) => releasePreview(url))
-  }
-
-  const onImportDone = (results, savedIds) => {
-    const created = results.filter((item) => item.action === 'created').length
-    const merged = results.filter((item) => item.action === 'merged').length
-    const saved = new Set(Array.isArray(savedIds) ? savedIds : [])
-    let remaining = 0
-    if (saved.size > 0) {
-      const next = []
-      imagesRef.current.forEach((item) => {
-        if (item.status === 'done' && item.drafts && item.drafts.length > 0) {
-          const kept = item.drafts.filter((draft) => !saved.has(draft.id))
-          remaining += kept.length
-          if (kept.length === 0) releasePreview(item.previewUrl)
-          else next.push(Object.assign({}, item, { drafts: kept }))
-        } else {
-          next.push(item)
-        }
-      })
-      updateImages(next)
-    } else {
-      imagesRef.current.forEach((item) => releasePreview(item.previewUrl))
-      updateImages([])
-    }
-    flushRemovedPreviews()
-    setImport(null)
-    setQuickText('')
-    setDirect(makeDraft({}))
-    ctx.showToast(`${merged > 0 ? `已保存 ${created} 道新错题，并合并 ${merged} 条再错记录。` : `已保存 ${created} 道错题。`}${remaining > 0 ? ` 还有 ${remaining} 道待确认。` : ''}`)
-    ctx.refreshAll()
-    if (remaining === 0) ctx.navigate('notebook')
-  }
-
-  const closeImport = () => {
-    flushRemovedPreviews()
-    setImport(null)
-  }
-
-  const saveDirect = () => {
+  const saveDirect = async () => {
+    if (directSaving) return
     const draft = Object.assign({}, direct, { include: true })
-    if (!String(draft.stem || '').trim()) { ctx.reportError(new Error('请先填写题干。')); return }
-    openConfirm([draft], null, !prefs.confirmBeforeImport)
+    const stem = String(draft.stem || '').trim()
+    if (!stem) { ctx.reportError(new Error('请先填写题干。')); return }
+    setDirectSaving(true)
+    try {
+      const check = await api('POST', '/mistakes/check-dup', { stem, wrongAnswer: draft.wrongAnswer || undefined })
+      if (check && check.duplicate) {
+        // Duplicate stems still need an explicit merge/new choice; ordinary direct entries save immediately.
+        openConfirm([draft], null, false)
+        return
+      }
+      const result = await api('POST', '/mistakes', draftToMistakePayload(draft))
+      store.setDirect(makeDraft({}))
+      ctx.showToast(result && result.action === 'merged' ? '已合并到原题，并记录本次错答。' : '已保存到错题本。')
+      ctx.refreshAll()
+      ctx.navigate('notebook')
+    } catch (error) {
+      ctx.reportError(error)
+    } finally {
+      setDirectSaving(false)
+    }
   }
 
   const saveQuickText = () => {
     const drafts = parseQuickText(quickText)
     if (drafts.length === 0) { ctx.reportError(new Error('请先输入或粘贴题目文字。')); return }
-    openConfirm(drafts, null, false)
+    openConfirm(drafts, null, !prefs.confirmBeforeImport)
   }
 
   const overview = ctx.overview || {}
@@ -1686,7 +2647,7 @@ function IntakeView({ ctx, active }) {
         h('div', null, h('h2', { className: 'kp-card-title-lg' }, '录入错题')),
         h('div', { className: 'kp-segmented kp-segmented-wide' },
           [{ value: 'photo', label: '图片上传' }, { value: 'text', label: '手动输入' }, { value: 'direct', label: '直接录入' }].map((option) =>
-            h('button', { key: option.value, type: 'button', className: cx('kp-segmented-btn', tab === option.value ? 'kp-segmented-active' : ''), onClick: () => setTab(option.value) }, option.label)))),
+            h('button', { key: option.value, type: 'button', className: cx('kp-segmented-btn', tab === option.value ? 'kp-segmented-active' : ''), onClick: () => store.setIntakeTab(option.value) }, option.label)))),
       tab === 'photo' ? h('div', { className: 'kp-intake-panel' },
         h('div', {
           className: cx('kp-dropzone', images.length > 0 ? 'kp-dropzone-compact' : ''),
@@ -1712,7 +2673,7 @@ function IntakeView({ ctx, active }) {
           h('div', { className: 'kp-ai-callout-copy' },
             h('strong', null, ocrHealthy ? '图片添加后自动进行 AI 识别' : (!intakeConfig ? '正在检查自动识别服务…' : (ocrReady ? '自动识别还差一步' : '自动识别未开启'))),
             h('p', null, ocrStatusText)),
-          intakeConfig && !ocrHealthy ? h('button', { type: 'button', className: 'kp-btn kp-btn-soft', onClick: () => { setIntakeConfig(null); api('GET', '/intake/config').then(setIntakeConfig).catch(() => {}) } }, '重新检查') : null),
+          intakeConfig && !ocrHealthy ? h('button', { type: 'button', className: 'kp-btn kp-btn-soft', onClick: () => { void store.loadIntakeConfig(true) } }, '重新检查') : null),
         images.length > 0 ? h('div', { className: 'kp-intake-batch' },
           h('div', { className: 'kp-intake-batch-head' },
             h('div', null,
@@ -1723,7 +2684,7 @@ function IntakeView({ ctx, active }) {
           h('div', { className: 'kp-progress kp-progress-sm' }, h('div', { className: 'kp-progress-fill kp-progress-blue', style: { width: `${progressPercent}%` } })),
           h('div', { className: 'kp-intake-grid' }, images.map((item) => h('div', { key: item.localId, className: 'kp-intake-item' },
             h('div', { className: 'kp-intake-item-thumb' },
-              item.previewUrl ? h('img', { src: item.previewUrl, alt: item.name }) : h('div', { className: 'kp-intake-item-placeholder' }, h(Icon, { name: 'camera', size: 24 }))),
+              (item.previewUrl || item.ref) ? h('img', { src: item.previewUrl || uploadUrl(item.ref), alt: item.name }) : h('div', { className: 'kp-intake-item-placeholder' }, h(Icon, { name: 'camera', size: 24 }))),
             h('div', { className: 'kp-intake-item-body' },
               h('div', { className: 'kp-intake-item-name', title: item.name }, item.name),
               h('div', { className: 'kp-intake-item-meta' }, `${humanSize(item.size)} · ${item.status === 'done' ? `识别出 ${(item.drafts || []).length} 道题` : item.status === 'error' ? '识别失败' : item.status === 'queued' ? '等待识别' : item.status === 'uploading' ? '上传中…' : 'AI 识别中…'}`),
@@ -1761,28 +2722,19 @@ function IntakeView({ ctx, active }) {
             h(Select, { className: 'kp-dd-full', value: direct.subject, ariaLabel: '科目', onChange: (value) => { setDirect(Object.assign({}, direct, { subject: value })); storeSubject(value) }, options: optionsWithCurrent(SUBJECT_OPTIONS, direct.subject).map((subject) => ({ value: subject, label: subject })) })),
           h('label', { className: 'kp-field' }, h('span', { className: 'kp-label' }, '筛选标签'), h('input', { className: 'kp-input', value: direct.topicTags, onChange: (e) => setDirect(Object.assign({}, direct, { topicTags: e.target.value })), placeholder: '如：#一元一次方程 #移项' })),
           h('label', { className: 'kp-field' }, h('span', { className: 'kp-label' }, '放入错题本'), h(Select, { className: 'kp-dd-full', value: direct.notebookId, ariaLabel: '放入错题本', onChange: (value) => setDirect(Object.assign({}, direct, { notebookId: value })), options: [{ value: '', label: '默认错题本' }].concat(notebooks.map((notebook) => ({ value: notebook.id, label: `${notebook.name} · ${notebook.stage}` }))) }))),
-        h('div', { className: 'kp-intake-actions' }, h('button', { type: 'button', className: 'kp-btn kp-btn-primary', onClick: saveDirect }, '保存到错题本 →'))) : null),
+        h('div', { className: 'kp-intake-actions' }, h('button', { type: 'button', className: 'kp-btn kp-btn-primary', disabled: directSaving, onClick: () => { void saveDirect() } }, directSaving ? '正在保存…' : '保存到错题本 →'))) : null),
     h('div', { className: 'kp-boundary-note' }, h(Icon, { name: 'lock', size: 15 }), '数据边界：题目与学习记录保存在本地；图片添加后会自动发送到你配置的 OCR 服务端点，请先裁剪姓名、学校、班级等信息。确认前不会写入错题本。'),
     importState ? h(ImportModal, {
-      drafts: importState.drafts, image: importState.image || null, images: importState.images || [],
+      importState, onUpdateImport: store.updateImport,
+      image: importState.image || null, images: importState.images || [],
       autoConfirm: importState.autoConfirm === true, ctx,
-      onDraftRemoved: onDraftRemoved,
-      onClose: closeImport,
-      onDone: onImportDone,
+      onDraftRemoved: store.onDraftRemoved,
+      onClose: store.closeImport,
+      onDone: (results, savedIds) => store.onImportDone(results, savedIds, ctx),
     }) : null)
 }
 
 /* ------------------------------- Notebook view ----------------------------- */
-
-function CompareModal({ pairs, threshold, onClose }) {
-  return h(Modal, { title: '题目相似度比较', subtitle: `当前判重阈值 ${Math.round(threshold * 100)}%，相似度达到阈值时会在导入前提示。`, onClose, wide: true },
-    h('div', { className: 'kp-compare-list' }, pairs.length === 0 ? h('p', { className: 'kp-hint' }, '至少选择两道题才能比较相似度。') : pairs.map((pair, index) => h('div', { key: index, className: cx('kp-compare-row', pair.similarity >= threshold ? 'kp-compare-row-hit' : '') },
-      h('div', { className: 'kp-compare-pair' },
-        h('div', { className: 'kp-compare-item' }, h('span', { className: 'kp-shortid kp-shortid-static' }, pair.a.shortId), h(RichText, { text: pair.a.stem })),
-        h('div', { className: 'kp-compare-vs' }, '对比'),
-        h('div', { className: 'kp-compare-item' }, h('span', { className: 'kp-shortid kp-shortid-static' }, pair.b.shortId), h(RichText, { text: pair.b.stem }))),
-      h('div', { className: 'kp-compare-score' }, h('strong', null, `${Math.round(pair.similarity * 100)}%`), h('span', null, pair.similarity >= threshold ? '可能重复' : '视为不同题'))))))
-}
 
 function NotebookView({ ctx, jumpFilter }) {
   const [items, setItems] = useState([])
@@ -1790,8 +2742,6 @@ function NotebookView({ ctx, jumpFilter }) {
   const [filters, setFilters] = useState({ q: '', gradeTerm: '', status: '', tag: '', paperTier: '' })
   const [selectMode, setSelectMode] = useState(false)
   const [selected, setSelected] = useState([])
-  const [compare, setCompare] = useState(null)
-  const [busy, setBusy] = useState(false)
   const [localError, setLocalError] = useState(null)
 
   useEffect(() => {
@@ -1835,69 +2785,69 @@ function NotebookView({ ctx, jumpFilter }) {
     setSelected((list) => list.includes(id) ? list.filter((entry) => entry !== id) : list.concat([id]))
   }
 
-  const createExamFromIds = async (ids) => {
-    if (!ids || ids.length === 0) { ctx.showToast('请先选择要组卷的错题。'); return }
-    setBusy(true)
-    try {
-      const title = `错题练习 · ${formatDate(new Date().toISOString()).slice(0, 10)}`
-      const result = await api('POST', '/exams', { title, mistakeIds: ids })
-      ctx.showToast(`已生成试卷，共 ${result.itemCount} 题。`)
-      setSelected([])
-      setSelectMode(false)
-      ctx.refreshAll()
-      ctx.openExam(result.examId)
-    } catch (error) { setLocalError(error) } finally { setBusy(false) }
+  const startExportSelection = () => {
+    if (filtered.length === 0) { ctx.showToast('当前筛选结果为空，没有可导出的错题。'); return }
+    setSelectMode(true)
+    setSelected(filtered.map((item) => item.id))
   }
 
-  const compareSelected = async () => {
-    if (selected.length < 2) { ctx.showToast('请至少选择两道题再比较相似度。'); return }
-    setBusy(true)
-    try {
-      const result = await api('POST', '/mistakes/compare', { ids: selected })
-      setCompare(result)
-    } catch (error) { setLocalError(error) } finally { setBusy(false) }
+  const cancelExportSelection = () => {
+    setSelectMode(false)
+    setSelected([])
   }
 
-  const reidentifySelected = () => {
-    const ids = selected.length > 0 ? selected : []
-    const chosen = items.filter((item) => ids.includes(item.id))
-    if (chosen.length === 0) { ctx.showToast('请先选择需要重新识别标签的错题。'); return }
-    const prompt = `请帮我重新识别这些错题的知识点标签，保留原题不改动，并把建议的中文知识点和课标规范 ID 返回给我：\n${chosen.map((item, index) => `${index + 1}. ${item.stem}`).join('\n')}`
+  const buildExamTypesetPrompt = (chosen) => {
+    const gradeTerms = Array.from(new Set(chosen.map((item) => item.gradeTerm).filter(Boolean)))
+    const subjects = Array.from(new Set(chosen.map((item) => item.subject).filter(Boolean)))
+    const lines = [
+      `请把下面 ${chosen.length} 道错题排版成一份可以直接打印给小朋友做的 A4 纵向 Word 试卷（.docx 文件成品）。`,
+      '',
+      '执行方式与排版要求（必须全部满足）：',
+      '1. 第一步先用 skill 工具加载 `exam-paper-typesetter`（KidPilot 已内置注册），严格按该 Skill 的流程生成原生可编辑的 Word（.docx）试卷，不要用 Markdown 或 HTML 充当最终试卷文件。',
+      `2. 本批错题范围：年级学期「${gradeTerms.join('、') || '见各题标注'}」，科目「${subjects.join('、') || '见各题标注'}」。`,
+      '3. 纸张与颜色：A4 打印格式（210mm × 297mm，纵向），纸张大小按实际大小 100% 打印；所有文字、边框、填空线一律纯黑（#000000），不要使用灰色、浅灰或灰底纹。',
+      '4. 版面结构：题目之间保持严格清晰的间隔；每道题必须完整落在同一页内，不能出现一半题目在这一页、另一半在下一页（宁可留白也不要拆题）；题号 1 到 N 连续。',
+      '5. 细节美观：填空长度要匹配答案长度（数字空、方向词空、短语空宽度有别，不要过短写不下或过长跨行）；表格设计美观；emoji 图标（如 ⬛ ⭐ 🔶 ⚫）要映射成黑白打印清晰、形状互不混淆的几何图形，必要时可自定义图标映射。',
+      '6. 保真与答案：保持原题内容不变，不要漏题、不要擅自改数字或合并不同考点的题；发现 OCR 漏字/错字或原答案笔误时写入 Skill 生成的《核对说明.md》（提醒家长留存，不要发给孩子）。参考答案统一放在卷尾独立部分（独立页码），并同时交付一份学生纯题目 .docx。',
+      '7. 图片防剧透：题干中的 /kidpilot/api/uploads/... 图片链接在嵌入前必须先用读图工具实际看图；凡含手写作答、答案或批改痕迹的图片一律不嵌入学生卷，需要示意图时优先用 Skill 的干净线段图组件重绘。',
+      '8. 零安装与真分页验收：不要安装 Python、pip 包或 LibreOffice，不要改本地环境，直接运行 Skill 自带脚本（会自动使用 DSH 现有 Python 与内置 LibreOffice 渲染 PNG）。生成后必须用读图工具逐页查看渲染图，确认无跨页断题、无裁切、无乱码后再交付 .docx 文件路径。',
+      '',
+      '题目列表：',
+    ]
+    chosen.forEach((item, index) => {
+      lines.push(`${index + 1}. 题干：${item.stem}`)
+      if (item.shortId) lines.push(`   短ID：${item.shortId}`)
+      const meta = [item.gradeTerm, item.subject].filter(Boolean).join(' · ')
+      if (meta) lines.push(`   年级/科目：${meta}`)
+      if (item.answer) lines.push(`   参考答案：${item.answer}`)
+      if (item.solution) lines.push(`   解析：${item.solution}`)
+      if (item.originalImageRef) lines.push(`   原卷照片文件名（仅供核对题干，勿直接嵌学生卷）：${item.originalImageRef}`)
+    })
+    return lines.join('\n')
+  }
+
+  const handoffToAi = () => {
+    const chosen = items.filter((item) => selected.includes(item.id))
+    if (chosen.length === 0) { ctx.showToast('请先勾选需要排版的错题。'); return }
+    const prompt = buildExamTypesetPrompt(chosen)
     if (ctx.openConversation) ctx.openConversation(prompt)
-    else copyText(prompt, () => ctx.showToast('已复制标签识别引导语。'))
-  }
-
-  const deleteSelected = async () => {
-    if (selected.length === 0) return
-    if (typeof window !== 'undefined' && !window.confirm(`确定删除选中的 ${selected.length} 道错题吗？相关练习记录也会一起删除。`)) return
-    setBusy(true)
-    try {
-      for (const id of selected) await api('DELETE', `/mistakes/${encodeURIComponent(id)}`)
-      ctx.showToast(`已删除 ${selected.length} 道错题。`)
-      setSelected([])
-      setSelectMode(false)
-      ctx.refreshAll()
-      await load()
-    } catch (error) { setLocalError(error) } finally { setBusy(false) }
-  }
-
-  const exportPrint = () => {
-    const ids = selected.length > 0 ? selected : filtered.map((item) => item.id)
-    void createExamFromIds(ids)
+    else copyText(prompt, () => ctx.showToast('已复制 AI 排版试卷提示语。'))
+    cancelExportSelection()
   }
 
   return h('section', { className: 'kp-view' },
     h('div', { className: 'kp-page-head' },
       h('div', null,
         h('div', { className: 'kp-eyebrow' }, h(Icon, { name: 'book', size: 15 }), '错题本'),
-        h('h1', { className: 'kp-page-title' }, '把每一次卡住，变成下一次会做'),
-        h('p', { className: 'kp-page-sub' }, `共 ${items.length} 道错题 · 点击卡片查看知识点、启发辅导或练习历史`)),
+        h('h1', { className: 'kp-page-title' }, '把每一次卡住，变成下一次会做')),
       h('div', { className: 'kp-head-actions' },
-        h('button', { type: 'button', className: cx('kp-btn kp-btn-sm', selectMode ? 'kp-btn-soft' : ''), onClick: () => { setSelectMode(!selectMode); setSelected([]) } }, h(Icon, { name: 'check', size: 15 }), selectMode ? '退出多选' : '多选'),
-        h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: busy, onClick: exportPrint }, h(Icon, { name: 'print', size: 15 }), '导出打印'),
-        h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: busy, onClick: () => void compareSelected() }, '比较相似度'),
-        h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: busy, onClick: reidentifySelected }, '重新识别标签'),
-        h('button', { type: 'button', className: 'kp-btn kp-btn-primary kp-btn-sm', onClick: () => ctx.navigate('intake') }, h(Icon, { name: 'plus', size: 15 }), '录入错题'))),
+        selectMode
+          ? h(React.Fragment, null,
+            h('button', { type: 'button', className: 'kp-btn kp-btn-primary kp-btn-sm', onClick: handoffToAi }, h(Icon, { name: 'sparkles', size: 15 }), '交给AI排版试卷'),
+            h('button', { type: 'button', className: 'kp-btn kp-btn-sm', onClick: cancelExportSelection }, '取消'))
+          : h(React.Fragment, null,
+            h('button', { type: 'button', className: 'kp-btn kp-btn-primary kp-btn-sm', onClick: () => ctx.navigate('intake') }, h(Icon, { name: 'plus', size: 15 }), '录入错题'),
+            h('button', { type: 'button', className: 'kp-btn kp-btn-sm', onClick: startExportSelection }, h(Icon, { name: 'print', size: 15 }), '导出试卷')))),
     localError ? h('div', { className: 'kp-inline-error' }, h(Icon, { name: 'alert', size: 16 }), humanError(localError)) : null,
     h('div', { className: 'kp-toolbar kp-card' },
       h('div', { className: 'kp-toolbar-top' },
@@ -1940,7 +2890,7 @@ function NotebookView({ ctx, jumpFilter }) {
       h('div', { className: 'kp-mistake-stem' }, h(RichText, { text: item.stem })),
       h('div', { className: 'kp-mistake-badges' },
         h('span', { className: `kp-badge kp-badge-${statusMeta.tone}` }, statusMeta.label),
-        mistakeTypesOf(item).map((type) => h('span', { key: type, className: 'kp-badge kp-badge-amber' }, MISTAKE_LABELS[type] || type)),
+        mistakeTypesOf(item).map((type) => h('span', { key: type, className: 'kp-badge kp-badge-amber' }, mistakeTypeLabel(type))),
         h('span', { className: 'kp-badge kp-badge-gray' }, item.gradeTerm || '未指定')),
       h('div', { className: 'kp-mistake-bottom' },
         h('div', { className: 'kp-tag-row' },
@@ -1950,16 +2900,7 @@ function NotebookView({ ctx, jumpFilter }) {
         h('div', { className: 'kp-mistake-foot' },
           h(Stars, { value: item.difficulty, size: 'sm' }),
           h('span', { className: 'kp-hint' }, `${item.practiceCount || 0} 次练习`))))
-    })),
-    selectMode && selected.length > 0 ? h('div', { className: 'kp-batch-bar' },
-      h('span', { className: 'kp-batch-count' }, `已选 ${selected.length} 题`),
-      h('div', { className: 'kp-row kp-row-wrap' },
-        h('button', { type: 'button', className: 'kp-btn kp-btn-primary kp-btn-sm', disabled: busy, onClick: () => void createExamFromIds(selected) }, h(Icon, { name: 'print', size: 14 }), '批量打印 / 组卷'),
-        h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: busy, onClick: () => void compareSelected() }, '比较相似度'),
-        h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: busy, onClick: reidentifySelected }, '重新识别标签'),
-        h('button', { type: 'button', className: 'kp-btn kp-btn-sm kp-btn-danger', disabled: busy, onClick: () => void deleteSelected() }, h(Icon, { name: 'trash', size: 14 }), '删除'),
-        h('button', { type: 'button', className: 'kp-btn kp-btn-sm', onClick: () => { setSelected([]); setSelectMode(false) } }, '取消'))) : null,
-    compare ? h(CompareModal, { pairs: compare.pairs || [], threshold: compare.threshold || 0.9, onClose: () => setCompare(null) }) : null)
+    })))
 }
 
 /* -------------------------------- Detail view ------------------------------ */
@@ -2323,7 +3264,12 @@ function DetailView({ ctx, mistakeId, backTarget }) {
     h('div', { className: 'kp-detail-layout' },
       h('div', { className: 'kp-detail-main' },
         h('div', { className: 'kp-card kp-detail-card' },
-          h('div', { className: 'kp-card-head' }, h('h2', { className: 'kp-card-title' }, '题目'), canEdit && !editing ? h('button', { type: 'button', className: 'kp-btn kp-btn-sm', onClick: startEdit }, h(Icon, { name: 'edit', size: 14 }), '编辑') : null),
+          h('div', { className: 'kp-card-head' },
+            h('h2', { className: 'kp-card-title' }, '题目'),
+            canEdit && !editing ? h('div', { className: 'kp-row kp-row-wrap' },
+              h('input', { id: 'kp-detail-image', type: 'file', accept: 'image/*', className: 'kp-hidden-file', onChange: (event) => { void uploadImage(event.target.files); event.target.value = '' } }),
+              h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: busy, onClick: () => { const input = document.getElementById('kp-detail-image'); if (input) input.click() } }, h(Icon, { name: 'camera', size: 14 }), detail.originalImageRef ? '更换原题图' : '上传原题图'),
+              h('button', { type: 'button', className: 'kp-btn kp-btn-sm', onClick: startEdit }, h(Icon, { name: 'edit', size: 14 }), '编辑')) : null),
           editing ? h('div', { className: 'kp-form-grid' },
             h('label', { className: 'kp-field kp-field-full' }, h('span', { className: 'kp-label' }, '题干'), h('textarea', { className: 'kp-input kp-textarea', rows: 4, value: editDraft.stem, onChange: (e) => setEditDraft(Object.assign({}, editDraft, { stem: e.target.value })) })),
             h('label', { className: 'kp-field kp-field-full' }, h('span', { className: 'kp-label' }, '错误作答'), h('textarea', { className: 'kp-input kp-textarea kp-textarea-resizable', rows: 2, value: editDraft.wrongAnswer, onChange: (e) => setEditDraft(Object.assign({}, editDraft, { wrongAnswer: e.target.value })) })),
@@ -2347,10 +3293,7 @@ function DetailView({ ctx, mistakeId, backTarget }) {
             detail.wrongAnswer ? h('div', { className: 'kp-wrong-answer-line' }, h('span', { className: 'kp-mini-label' }, '错误作答'), h('div', { className: 'kp-wrong-answer-box' }, h(RichText, { text: detail.wrongAnswer }))) : null,
             detail.originalImageRef ? h('div', { className: 'kp-original-image' },
               h('img', { src: `${API_BASE}/uploads/${encodeURIComponent(detail.originalImageRef)}`, alt: '原题图片' }),
-              h('div', { className: 'kp-preview-note' }, h(Icon, { name: 'lock', size: 12 }), `原题图已保存在受控目录：${detail.originalImageRef}`)) : null,
-            canEdit ? h('div', { className: 'kp-row kp-row-wrap' },
-              h('input', { id: 'kp-detail-image', type: 'file', accept: 'image/*', className: 'kp-hidden-file', onChange: (event) => { void uploadImage(event.target.files); event.target.value = '' } }),
-              h('button', { type: 'button', className: 'kp-btn kp-btn-sm kp-btn-ghost', disabled: busy, onClick: () => { const input = document.getElementById('kp-detail-image'); if (input) input.click() } }, h(Icon, { name: 'camera', size: 14 }), detail.originalImageRef ? '更换原题图' : '上传原题图')) : null)),
+              h('div', { className: 'kp-preview-note' }, h(Icon, { name: 'lock', size: 12 }), `原题图已保存在受控目录：${detail.originalImageRef}`)) : null)),
         h('div', { className: 'kp-card kp-detail-card kp-kp-card' },
           h('div', { className: 'kp-card-head' },
             h('div', { className: 'kp-card-title-wrap' },
@@ -2477,7 +3420,7 @@ function DetailView({ ctx, mistakeId, backTarget }) {
               h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: busy, onClick: () => void recordManual('wrong') }, '记一次做错')))),
         h('div', { className: 'kp-card kp-wrong-card' },
           h('div', { className: 'kp-card-head' }, h('h2', { className: 'kp-card-title' }, '错误解答与错因'),
-            mistakeTypesOf(detail).map((type) => h('span', { key: type, className: 'kp-badge kp-badge-amber' }, MISTAKE_LABELS[type] || type))),
+            mistakeTypesOf(detail).map((type) => h('span', { key: type, className: 'kp-badge kp-badge-amber' }, mistakeTypeLabel(type)))),
           h('div', { className: 'kp-wrong-answer-box' }, detail.wrongAnswer ? h(RichText, { text: detail.wrongAnswer }) : '还没有记录当时的错误作答。'),
           wrongAnswerHistory.length > 0 ? h('div', { className: 'kp-wrong-history' },
             h('div', { className: 'kp-mini-label' }, `历史错误作答（${wrongAnswerHistory.length}）`),
@@ -3022,7 +3965,7 @@ function StatsView({ ctx }) {
         h('div', { className: 'kp-card' },
           h('h2', { className: 'kp-card-title' }, '错因分布'),
           errorStats.mistakeTypeDistribution.length === 0 ? h('div', { className: 'kp-soft-empty' }, '暂无错因记录。') : h('div', { className: 'kp-bar-list' }, errorStats.mistakeTypeDistribution.map((row) => h('div', { key: row.type, className: 'kp-bar-row' },
-            h('div', { className: 'kp-bar-head' }, h('span', null, row.type === 'unknown' ? '暂未归因' : (MISTAKE_LABELS[row.type] || row.type)), h('strong', null, String(row.count))),
+            h('div', { className: 'kp-bar-head' }, h('span', null, row.type === 'unknown' ? '暂未归因' : mistakeTypeLabel(row.type)), h('strong', null, String(row.count))),
             h('div', { className: 'kp-progress kp-progress-sm' }, h('div', { className: 'kp-progress-fill kp-progress-blue', style: { width: `${errorStats.totalMistakes > 0 ? (row.count / errorStats.totalMistakes) * 100 : 0}%` } })))))),
         h('div', { className: 'kp-card' },
           h('h2', { className: 'kp-card-title' }, '难度分布'),
@@ -3059,18 +4002,12 @@ function StatsView({ ctx }) {
 
 /* --------------------------------- Exams view ------------------------------ */
 
-function examPrintUrl(examId, answers, blank) {
-  return `${API_BASE}/exams/${encodeURIComponent(examId)}/print?answers=${answers ? '1' : '0'}&blank=${encodeURIComponent(blank || 'auto')}`
-}
-
 function ExamsView({ ctx, examId, setExamId }) {
   const [list, setList] = useState([])
   const [loadingList, setLoadingList] = useState(true)
   const [exam, setExam] = useState(null)
   const [loadingExam, setLoadingExam] = useState(false)
   const [localError, setLocalError] = useState(null)
-  const [answers, setAnswers] = useState(false)
-  const [blank, setBlank] = useState('auto')
   const [results, setResults] = useState({})
   const [busy, setBusy] = useState(false)
 
@@ -3097,38 +4034,6 @@ function ExamsView({ ctx, examId, setExamId }) {
   useEffect(() => { if (!examId) void loadList() }, [loadList, examId, ctx.dataVersion])
   useEffect(() => { if (examId) void loadExam() }, [loadExam, ctx.dataVersion])
 
-  const printExam = () => {
-    if (!exam) return
-    const url = examPrintUrl(exam.id, answers, blank)
-    if (typeof window !== 'undefined' && typeof window.open === 'function') {
-      window.open(url, '_blank', 'noopener,noreferrer')
-    } else { ctx.showToast('请在新窗口打开打印预览。') }
-  }
-
-  const downloadOffline = async () => {
-    if (!exam) return
-    setBusy(true)
-    try {
-      const response = await fetch(examPrintUrl(exam.id, answers, blank), { credentials: 'same-origin', cache: 'no-store' })
-      if (!response.ok) throw new Error('离线试卷生成失败。')
-      const html = await response.text()
-      downloadText(html, `${exam.title || 'KidPilot试卷'}.html`, 'text/html;charset=utf-8')
-      ctx.showToast('已下载可离线打开的 A4 试卷 HTML。')
-    } catch (error) { setLocalError(error) } finally { setBusy(false) }
-  }
-
-  const saveLayout = async () => {
-    if (!exam) return
-    setBusy(true)
-    try {
-      const updated = await api('PATCH', `/exams/${encodeURIComponent(exam.id)}`, {
-        items: exam.items.map((item) => ({ mistakeId: item.mistakeId, blankHeightPx: item.blankHeightPx })),
-      })
-      setExam(updated)
-      ctx.showToast('单题留白设置已保存。')
-    } catch (error) { setLocalError(error) } finally { setBusy(false) }
-  }
-
   const submitResults = async () => {
     if (!exam) return
     const missing = exam.items.filter((item) => !results[item.mistakeId])
@@ -3149,14 +4054,13 @@ function ExamsView({ ctx, examId, setExamId }) {
       h('div', { className: 'kp-page-head' },
         h('div', null,
           h('div', { className: 'kp-eyebrow' }, h(Icon, { name: 'file', size: 15 }), '试卷'),
-          h('h1', { className: 'kp-page-title' }, '把错题组一张纸，回到纸笔练习'),
-          h('p', { className: 'kp-page-sub' }, '支持 A4 打印、离线 HTML 和按来源短 ID 回填结果。')),
-        h('button', { type: 'button', className: 'kp-btn kp-btn-primary', onClick: () => ctx.navigate('notebook') }, h(Icon, { name: 'plus', size: 16 }), '从错题本组卷')),
+          h('h1', { className: 'kp-page-title' }, '记录纸笔练习，回填掌握进度'),
+          h('p', { className: 'kp-page-sub' }, '按来源短 ID 回填结果，自动更新错题掌握度和复习计划。'))),
       localError ? h('div', { className: 'kp-inline-error' }, h(Icon, { name: 'alert', size: 16 }), humanError(localError)) : null,
       loadingList ? h('div', { className: 'kp-loading' }, '正在整理试卷列表…') : list.length === 0 ? h(EmptyState, {
-        title: '还没有生成试卷',
-        text: '去错题本多选几道题，点击“批量打印 / 组卷”，就能生成可打印的 A4 练习卷。',
-        actionLabel: '去错题本选题目',
+        title: '还没有试卷记录',
+        text: '通过 KidPilot 工具创建试卷后，可以在这里按来源短 ID 回填纸笔练习结果。',
+        actionLabel: '去错题本',
         onAction: () => ctx.navigate('notebook'),
         icon: 'file',
       }) : h('div', { className: 'kp-exam-list' }, list.map((entry) => h('article', { key: entry.id, className: 'kp-exam-card' },
@@ -3167,8 +4071,7 @@ function ExamsView({ ctx, examId, setExamId }) {
           h('h2', { className: 'kp-exam-title' }, entry.title),
           h('div', { className: 'kp-exam-meta' }, `生成于 ${formatDate(entry.createdAt, true)}${entry.completedAt ? ` · 完成于 ${formatDate(entry.completedAt, true)}` : ''}`)),
         h('div', { className: 'kp-exam-card-actions' },
-          h('button', { type: 'button', className: 'kp-btn kp-btn-primary kp-btn-sm', onClick: () => setExamId(entry.id) }, entry.status === 'completed' ? '查看与打印' : '继续 / 打印'),
-          h('button', { type: 'button', className: 'kp-btn kp-btn-sm', onClick: () => { ctx.showToast('打开试卷详情后可预览 A4 打印版。'); setExamId(entry.id) } }, '打印预览'))))))
+          h('button', { type: 'button', className: 'kp-btn kp-btn-primary kp-btn-sm', onClick: () => setExamId(entry.id) }, entry.status === 'completed' ? '查看回填' : '继续回填'))))))
   }
 
   if (loadingExam && !exam) return h('section', { className: 'kp-view' }, h('div', { className: 'kp-loading' }, '正在打开试卷…'))
@@ -3182,58 +4085,105 @@ function ExamsView({ ctx, examId, setExamId }) {
           h('button', { type: 'button', className: 'kp-btn kp-btn-ghost kp-btn-sm', onClick: () => setExamId(null) }, h(Icon, { name: 'arrowLeft', size: 15 }), '返回试卷列表'),
           h('span', { className: `kp-badge ${status === 'completed' ? 'kp-badge-green' : 'kp-badge-blue'}` }, status === 'completed' ? '已完成' : '已生成')),
         h('h1', { className: 'kp-page-title kp-page-title-sm' }, exam.title),
-        h('p', { className: 'kp-page-sub' }, `${exam.items.length} 道题 · 生成于 ${formatDate(exam.createdAt, true)}${exam.completedAt ? ` · 完成于 ${formatDate(exam.completedAt, true)}` : ''}`)),
-      h('div', { className: 'kp-head-actions' },
-        h('button', { type: 'button', className: 'kp-btn kp-btn-primary', disabled: busy, onClick: printExam }, h(Icon, { name: 'print', size: 16 }), '打印 / 保存 PDF'),
-        h('button', { type: 'button', className: 'kp-btn', disabled: busy, onClick: () => void downloadOffline() }, h(Icon, { name: 'download', size: 16 }), '下载离线 HTML'))),
+        h('p', { className: 'kp-page-sub' }, `${exam.items.length} 道题 · 生成于 ${formatDate(exam.createdAt, true)}${exam.completedAt ? ` · 完成于 ${formatDate(exam.completedAt, true)}` : ''}`))),
     localError ? h('div', { className: 'kp-inline-error' }, h(Icon, { name: 'alert', size: 16 }), humanError(localError)) : null,
-    h('div', { className: 'kp-exam-detail-layout' },
-      h('div', { className: 'kp-exam-preview-col' },
-        h('div', { className: 'kp-card kp-print-settings' },
-          h('div', { className: 'kp-card-head' }, h('h2', { className: 'kp-card-title' }, 'A4 打印设置'), h('span', { className: 'kp-hint' }, '默认不包含答案页，避免偷看')),
-          h('div', { className: 'kp-print-controls' },
-            h('label', { className: 'kp-check kp-check-lg' }, h('input', { type: 'checkbox', checked: answers, onChange: (e) => setAnswers(e.target.checked) }), '包含答案页'),
-            h('label', { className: 'kp-field kp-field-inline' }, h('span', { className: 'kp-label' }, '留白模式'), h(Select, { value: blank, ariaLabel: '留白模式', onChange: setBlank, options: Object.keys(BLANK_LABELS).map((key) => ({ value: key, label: BLANK_LABELS[key] })) })))),
-        h('div', { className: 'kp-card kp-preview-card' },
-          h('div', { className: 'kp-card-head' }, h('h2', { className: 'kp-card-title' }, 'A4 预览'), h('span', { className: 'kp-hint' }, '打印 / 另存 PDF 会使用这份排版')),
-          h('iframe', { className: 'kp-print-frame', title: 'A4 打印预览', src: examPrintUrl(exam.id, answers, blank) })),
-        h('div', { className: 'kp-card' },
-          h('div', { className: 'kp-card-head' }, h('h2', { className: 'kp-card-title' }, '单题留白微调'), h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: busy, onClick: () => void saveLayout() }, '保存留白')),
-          h('div', { className: 'kp-blank-list' }, exam.items.map((item, index) => h('div', { key: item.mistakeId, className: 'kp-blank-row' },
-            h('span', { className: 'kp-blank-num' }, `${index + 1}.`),
-            h('span', { className: 'kp-blank-stem' }, h(RichText, { text: item.stem })),
-            h('input', { className: 'kp-input kp-blank-input', type: 'number', min: '0', max: '2000', value: item.blankHeightPx === null ? '' : String(item.blankHeightPx), placeholder: '自动', onChange: (e) => setExam(Object.assign({}, exam, { items: exam.items.map((it) => it.mistakeId === item.mistakeId ? Object.assign({}, it, { blankHeightPx: e.target.value === '' ? null : Number(e.target.value) }) : it) })) }),
-            h('span', { className: 'kp-hint' }, 'px'))))),
-      h('div', { className: 'kp-exam-result-col' },
-        h('div', { className: 'kp-card' },
-          h('div', { className: 'kp-card-head' }, h('h2', { className: 'kp-card-title' }, '纸笔结果回填'), h('span', { className: `kp-badge ${status === 'completed' ? 'kp-badge-green' : 'kp-badge-amber'}` }, status === 'completed' ? '已回填' : '等待回填')),
-          h('p', { className: 'kp-hint' }, '每题右上角都有来源 ID。做完后按题录入结果，会自动回写到来源错题的时间线、掌握度和复习周期。'),
-          h('div', { className: 'kp-result-list' }, exam.items.map((item, index) => h('div', { key: item.mistakeId, className: 'kp-result-item' },
-            h('div', { className: 'kp-result-item-head' },
-              h('span', { className: 'kp-result-num' }, `${index + 1}.`),
-              h('button', { type: 'button', className: 'kp-linkbtn', onClick: () => ctx.openDetail(item.mistakeId, 'exams') }, `来源 ${item.shortId}`),
-              h('span', { className: 'kp-badge kp-badge-gray' }, QUESTION_TYPE_LABELS[item.questionType] || '题目'),
-              item.attempts.map((attempt, i) => h('span', { key: i, className: `kp-badge ${attempt.result === 'correct' ? 'kp-badge-green' : 'kp-badge-red'}` }, `第 ${i + 1} 次 ${formatShortDate(attempt.ts)} ${RESULT_LABELS[attempt.result]}`))),
-            h('div', { className: 'kp-result-stem' }, h(RichText, { text: item.stem })),
-            h('div', { className: 'kp-result-buttons' },
-              h('button', { type: 'button', className: cx('kp-result-btn', results[item.mistakeId] === 'correct' ? 'kp-result-btn-correct' : ''), onClick: () => setResults(Object.assign({}, results, { [item.mistakeId]: 'correct' })) }, '做对'),
-              h('button', { type: 'button', className: cx('kp-result-btn', results[item.mistakeId] === 'wrong' ? 'kp-result-btn-wrong' : ''), onClick: () => setResults(Object.assign({}, results, { [item.mistakeId]: 'wrong' })) }, '做错'),
-              h('button', { type: 'button', className: cx('kp-result-btn', results[item.mistakeId] === 'wrong' ? 'kp-result-btn-wrong' : ''), onClick: () => setResults(Object.assign({}, results, { [item.mistakeId]: 'wrong' })) }, '不会做')))))),
-          h('div', { className: 'kp-result-footer' },
-            h('span', { className: 'kp-hint' }, `已选择 ${Object.keys(results).length} / ${exam.items.length} 题`),
-            h('button', { type: 'button', className: 'kp-btn kp-btn-primary', disabled: busy || Object.keys(results).length !== exam.items.length, onClick: () => void submitResults() }, busy ? '正在回填…' : '保存回填结果'))))))
+    h('div', { className: 'kp-exam-result-col' },
+      h('div', { className: 'kp-card' },
+        h('div', { className: 'kp-card-head' },
+          h('h2', { className: 'kp-card-title' }, '纸笔结果回填'),
+          h('span', { className: `kp-badge ${status === 'completed' ? 'kp-badge-green' : 'kp-badge-amber'}` }, status === 'completed' ? '已回填' : '等待回填')),
+        h('p', { className: 'kp-hint' }, '按来源短 ID 核对题目，做完后录入结果，会自动回写到来源错题的时间线、掌握度和复习周期。'),
+        h('div', { className: 'kp-result-list' }, exam.items.map((item, index) => h('div', { key: item.mistakeId, className: 'kp-result-item' },
+          h('div', { className: 'kp-result-item-head' },
+            h('span', { className: 'kp-result-num' }, `${index + 1}.`),
+            h('button', { type: 'button', className: 'kp-linkbtn', onClick: () => ctx.openDetail(item.mistakeId, 'exams') }, `来源 ${item.shortId}`),
+            h('span', { className: 'kp-badge kp-badge-gray' }, QUESTION_TYPE_LABELS[item.questionType] || '题目'),
+            item.attempts.map((attempt, i) => h('span', { key: i, className: `kp-badge ${attempt.result === 'correct' ? 'kp-badge-green' : 'kp-badge-red'}` }, `第 ${i + 1} 次 ${formatShortDate(attempt.ts)} ${RESULT_LABELS[attempt.result]}`))),
+          h('div', { className: 'kp-result-stem' }, h(RichText, { text: item.stem })),
+          h('div', { className: 'kp-result-buttons' },
+            h('button', { type: 'button', className: cx('kp-result-btn', results[item.mistakeId] === 'correct' ? 'kp-result-btn-correct' : ''), onClick: () => setResults(Object.assign({}, results, { [item.mistakeId]: 'correct' })) }, '做对'),
+            h('button', { type: 'button', className: cx('kp-result-btn', results[item.mistakeId] === 'wrong' ? 'kp-result-btn-wrong' : ''), onClick: () => setResults(Object.assign({}, results, { [item.mistakeId]: 'wrong' })) }, '做错'),
+            h('button', { type: 'button', className: cx('kp-result-btn', results[item.mistakeId] === 'wrong' ? 'kp-result-btn-wrong' : ''), onClick: () => setResults(Object.assign({}, results, { [item.mistakeId]: 'wrong' })) }, '不会做'))))),
+        h('div', { className: 'kp-result-footer' },
+          h('span', { className: 'kp-hint' }, `已选择 ${Object.keys(results).length} / ${exam.items.length} 题`),
+          h('button', { type: 'button', className: 'kp-btn kp-btn-primary', disabled: busy || Object.keys(results).length !== exam.items.length, onClick: () => void submitResults() }, busy ? '正在回填…' : '保存回填结果')))))
 }
 
 /* -------------------------------- Settings -------------------------------- */
 
-function Toggle({ checked, onChange, label, desc }) {
-  return h('label', { className: 'kp-setting-row' },
-    h('div', { className: 'kp-setting-copy' }, h('strong', null, label), desc ? h('span', null, desc) : null),
-    h('button', { type: 'button', role: 'switch', 'aria-checked': checked, className: cx('kp-switch', checked ? 'kp-switch-on' : ''), onClick: () => onChange(!checked) }, h('span', { className: 'kp-switch-knob' })))
+const SETTINGS_SECTIONS = [
+  { id: 'learning', label: '学习偏好', title: '学习与视角', sub: '控制录入确认方式与可视化讲解能力', icon: 'sparkles', tone: 'indigo' },
+  { id: 'notebooks', label: '错题本', title: '错题本管理', sub: '按学科整理孩子的错题空间', icon: 'notebook', tone: 'violet' },
+  { id: 'rules', label: '判重规则', title: '判重与掌握', sub: '微调相似题合并与掌握判定的手感', icon: 'sliders', tone: 'amber' },
+  { id: 'data', label: '数据备份', title: '数据与隐私', sub: '本地记录、外部服务边界与完整备份', icon: 'shield', tone: 'green' },
+]
+
+function SettingsSectionCard({ id, meta, badge, delay, onRef, children }) {
+  return h('section', {
+    ref: onRef, 'data-section': id, 'aria-label': meta.title,
+    className: cx('kp-settings-card', `kp-settings-card-${meta.tone}`),
+    style: { animationDelay: `${delay || 0}ms` },
+  },
+  h('div', { className: 'kp-settings-card-head' },
+    h('div', { className: 'kp-settings-card-icon' }, h(Icon, { name: meta.icon, size: 18 })),
+    h('div', { className: 'kp-settings-card-heading' },
+      h('h3', { className: 'kp-settings-title' }, meta.title),
+      h('p', { className: 'kp-settings-card-sub' }, meta.sub)),
+    badge !== undefined && badge !== null ? h('span', { className: 'kp-settings-card-badge' }, badge) : null),
+  h('div', { className: 'kp-settings-card-body' }, children))
 }
 
-function SettingsModal({ ctx, prefs, onClose, onSaved }) {
-  const [draft, setDraft] = useState(Object.assign({}, DEFAULT_PREFS, prefs || {}))
+function Toggle({ checked, onChange, label, desc, icon, tag }) {
+  const flip = (event) => {
+    if (event) event.stopPropagation()
+    onChange(!checked)
+  }
+  return h('div', {
+    className: cx('kp-setting-row', checked ? 'kp-setting-row-on' : ''),
+    onClick: (event) => { if (event) event.stopPropagation(); onChange(!checked) },
+  },
+  icon ? h('div', { className: 'kp-setting-row-icon' }, h(Icon, { name: icon, size: 17 })) : null,
+  h('div', { className: 'kp-setting-copy' },
+    h('div', { className: 'kp-setting-label-line' }, h('strong', null, label), tag ? h('span', { className: 'kp-setting-tag' }, tag) : null),
+    desc ? h('span', null, desc) : null),
+  h('button', {
+    type: 'button', role: 'switch', 'aria-checked': Boolean(checked), 'aria-label': label,
+    className: cx('kp-switch', checked ? 'kp-switch-on' : ''), onClick: flip,
+  }, h('span', { className: 'kp-switch-knob' }, checked ? h(Icon, { name: 'check', size: 11 }) : null)))
+}
+
+function ThresholdControl({ label, value, min, max, presets, lowLabel, highLabel, hint, ariaLabel, onChange }) {
+  const pct = Math.max(0, Math.min(100, ((Number(value) - min) / (max - min)) * 100))
+  return h('div', { className: 'kp-threshold' },
+    h('div', { className: 'kp-threshold-head' },
+      h('span', { className: 'kp-label' }, label),
+      h('span', { className: 'kp-threshold-value' }, `${Math.round(value)}%`)),
+    h('input', {
+      type: 'range', min: String(min), max: String(max), step: '1', value: String(Math.round(value)),
+      'aria-label': ariaLabel || label, className: 'kp-range',
+      style: { '--kp-range-pct': `${pct.toFixed(2)}%` },
+      onChange: (e) => onChange(Number(e.target.value)),
+    }),
+    h('div', { className: 'kp-threshold-scale' }, h('span', null, lowLabel), h('span', null, highLabel)),
+    h('div', { className: 'kp-preset-row', role: 'group', 'aria-label': `${label}快捷预设` },
+      presets.map((preset) => h('button', {
+        key: preset.value, type: 'button',
+        className: cx('kp-preset-chip', Math.round(value) === preset.value ? 'kp-preset-chip-active' : ''),
+        'aria-pressed': Math.round(value) === preset.value ? 'true' : 'false',
+        onClick: (event) => { if (event) event.stopPropagation(); onChange(preset.value) },
+      }, preset.label))),
+    h('p', { className: 'kp-threshold-hint' }, h(Icon, { name: 'sparkles', size: 13 }), h('span', null, hint)))
+}
+
+// Mount into document.body so host panel padding, transforms, and overflow clipping cannot inset the fixed drawer.
+function DrawerPortal({ children }) {
+  const target = typeof document !== 'undefined' && document.body ? document.body : null
+  if (reactDomCreatePortal && target) return reactDomCreatePortal(children, target)
+  return children
+}
+
+function SettingsDrawer({ ctx, prefs, onClose, onSaved }) {
+  const [draft, setDraft] = useState(Object.assign({}, DEFAULT_PREFS, prefs || {}, { paperTierLabels: ((prefs && prefs.paperTierLabels) || DEFAULT_PREFS.paperTierLabels).slice() }))
   const [busy, setBusy] = useState(false)
   const [localError, setLocalError] = useState(null)
   const [backupBusy, setBackupBusy] = useState(false)
@@ -3241,8 +4191,98 @@ function SettingsModal({ ctx, prefs, onClose, onSaved }) {
   const [newNotebookName, setNewNotebookName] = useState('')
   const [newNotebookSubject, setNewNotebookSubject] = useState('math')
   const [notebookBusy, setNotebookBusy] = useState(false)
-  const set = (patch) => setDraft(Object.assign({}, draft, patch))
+  const [closing, setClosing] = useState(false)
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const [activeSection, setActiveSection] = useState(SETTINGS_SECTIONS[0].id)
+  const [tierInput, setTierInput] = useState('')
+  const closeTimerRef = useRef(null)
+  const drawerRef = useRef(null)
+  const bodyRef = useRef(null)
+  const sectionRefs = useRef({})
+  const scrollLockRef = useRef(0)
+
+  const set = (patch) => setDraft((prev) => Object.assign({}, prev, patch))
   const notebooks = (ctx.overview && ctx.overview.notebooks) || []
+  const basePrefs = Object.assign({}, DEFAULT_PREFS, prefs || {})
+  const dirtyFlags = [
+    Boolean(draft.confirmBeforeImport) !== Boolean(basePrefs.confirmBeforeImport),
+    Math.round(Number(draft.dedupThreshold) * 100) !== Math.round(Number(basePrefs.dedupThreshold) * 100),
+    Number(draft.masteryThreshold) !== Number(basePrefs.masteryThreshold),
+    Boolean(draft.enableSvgAnimation) !== Boolean(basePrefs.enableSvgAnimation),
+    Boolean(draft.enableGeoGebra) !== Boolean(basePrefs.enableGeoGebra),
+    JSON.stringify(draft.paperTierLabels || []) !== JSON.stringify(basePrefs.paperTierLabels || []),
+  ]
+  const dirtyCount = dirtyFlags.filter(Boolean).length
+  const hasUnsaved = dirtyCount > 0 || Boolean(tierInput.trim()) || Boolean(newNotebookName.trim())
+
+  const requestClose = (force) => {
+    if (busy || importing || closing) return
+    if (!force && hasUnsaved) { setConfirmDiscard(true); return }
+    setConfirmDiscard(false)
+    if (typeof window === 'undefined') { onClose(); return }
+    setClosing(true)
+    closeTimerRef.current = setTimeout(() => { closeTimerRef.current = null; onClose() }, 260)
+  }
+
+  useEffect(() => {
+    if (typeof document === 'undefined' || !document.body) return undefined
+    const previousActive = document.activeElement
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const drawerEl = drawerRef.current
+    if (drawerEl && typeof drawerEl.querySelector === 'function') {
+      const focusTarget = drawerEl.querySelector('.kp-settings-close') || drawerEl
+      if (focusTarget && typeof focusTarget.focus === 'function') focusTarget.focus()
+    }
+    return () => {
+      document.body.style.overflow = previousOverflow
+      if (closeTimerRef.current) { clearTimeout(closeTimerRef.current); closeTimerRef.current = null }
+      if (previousActive && typeof previousActive.focus === 'function') {
+        try { previousActive.focus() } catch (_) { /* element may have unmounted */ }
+      }
+    }
+  }, [])
+
+  const handleDrawerKeyDown = (event) => {
+    if (event.key === 'Escape') {
+      if (event.preventDefault) event.preventDefault()
+      if (event.stopPropagation) event.stopPropagation()
+      if (busy || importing || closing) return
+      if (confirmDiscard) { setConfirmDiscard(false); return }
+      requestClose(false)
+      return
+    }
+    if (event.key !== 'Tab') return
+    const drawerEl = drawerRef.current
+    if (!drawerEl || typeof drawerEl.querySelectorAll !== 'function' || typeof document === 'undefined') return
+    const focusables = Array.prototype.slice.call(drawerEl.querySelectorAll('button:not(:disabled), input:not(:disabled):not([type="file"]), [tabindex]:not([tabindex="-1"])'))
+    if (!focusables.length) return
+    const first = focusables[0]
+    const last = focusables[focusables.length - 1]
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus() }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
+  }
+
+  const scrollToSection = (id) => {
+    setActiveSection(id)
+    scrollLockRef.current = Date.now() + 800
+    const node = sectionRefs.current[id]
+    if (node && typeof node.scrollIntoView === 'function') node.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
+  const handleBodyScroll = () => {
+    if (Date.now() < scrollLockRef.current) return
+    const bodyEl = bodyRef.current
+    if (!bodyEl || typeof bodyEl.getBoundingClientRect !== 'function') return
+    const top = bodyEl.getBoundingClientRect().top
+    let current = SETTINGS_SECTIONS[0].id
+    if (bodyEl.scrollHeight - bodyEl.scrollTop - bodyEl.clientHeight < 40) current = SETTINGS_SECTIONS[SETTINGS_SECTIONS.length - 1].id
+    else SETTINGS_SECTIONS.forEach((section) => {
+      const node = sectionRefs.current[section.id]
+      if (node && typeof node.getBoundingClientRect === 'function' && node.getBoundingClientRect().top - top <= 160) current = section.id
+    })
+    if (current !== activeSection) setActiveSection(current)
+  }
 
   const createNotebook = async () => {
     const name = newNotebookName.trim()
@@ -3258,6 +4298,10 @@ function SettingsModal({ ctx, prefs, onClose, onSaved }) {
   }
 
   const save = async () => {
+    if (!Array.isArray(draft.paperTierLabels) || draft.paperTierLabels.length === 0) {
+      setLocalError(new Error('请至少保留一个难度分组标签。'))
+      return
+    }
     setBusy(true)
     setLocalError(null)
     try {
@@ -3266,6 +4310,45 @@ function SettingsModal({ ctx, prefs, onClose, onSaved }) {
       ctx.showToast('设置已保存。')
       onClose()
     } catch (error) { setLocalError(error) } finally { setBusy(false) }
+  }
+
+  const resetDefaults = () => {
+    set({ confirmBeforeImport: DEFAULT_PREFS.confirmBeforeImport, dedupThreshold: DEFAULT_PREFS.dedupThreshold, masteryThreshold: DEFAULT_PREFS.masteryThreshold, enableSvgAnimation: DEFAULT_PREFS.enableSvgAnimation, enableGeoGebra: DEFAULT_PREFS.enableGeoGebra, paperTierLabels: DEFAULT_PREFS.paperTierLabels.slice() })
+    setTierInput('')
+    setLocalError(null)
+    ctx.showToast('已恢复默认偏好，点击「保存设置」后生效。')
+  }
+
+  const addTierLabels = (raw) => {
+    const incoming = splitComma(raw).map((label) => label.slice(0, 30)).filter(Boolean)
+    if (!incoming.length) return false
+    setDraft((prev) => {
+      const next = (Array.isArray(prev.paperTierLabels) ? prev.paperTierLabels : []).slice()
+      incoming.forEach((label) => {
+        if (next.indexOf(label) < 0 && next.length < 10) next.push(label)
+      })
+      return Object.assign({}, prev, { paperTierLabels: next })
+    })
+    const freshCount = incoming.filter((label) => tierLabels.indexOf(label) < 0).length
+    if (tierLabels.length + freshCount > 10) {
+      setLocalError(new Error('难度分组标签最多 10 个，超出部分已忽略。'))
+    } else if (localError) setLocalError(null)
+    return true
+  }
+
+  const removeTierLabel = (index) => {
+    const labels = draft.paperTierLabels || []
+    if (labels.length <= 1) return
+    set({ paperTierLabels: labels.filter((_, i) => i !== index) })
+  }
+
+  const handleTierInputChange = (value) => {
+    if (/[,，、]/.test(value)) {
+      const parts = value.split(/[,，、]+/)
+      const rest = parts.pop() || ''
+      if (parts.some((part) => part.trim())) addTierLabels(parts.join('，'))
+      setTierInput(rest)
+    } else setTierInput(value)
   }
 
   const exportBackup = async () => {
@@ -3295,50 +4378,146 @@ function SettingsModal({ ctx, prefs, onClose, onSaved }) {
     } catch (error) { setLocalError(error) } finally { setImporting(false) }
   }
 
-  return h(Modal, {
-    title: '设置',
-    subtitle: '把学习节奏调成适合自己家的样子。',
-    onClose: busy || importing ? null : onClose,
-    wide: true,
-    footer: h(React.Fragment, null,
-      h('button', { type: 'button', className: 'kp-btn', disabled: busy, onClick: onClose }, '取消'),
-      h('button', { type: 'button', className: 'kp-btn kp-btn-primary', disabled: busy, onClick: () => void save() }, busy ? '保存中…' : '保存设置')),
+  const dedupPct = Math.round(draft.dedupThreshold * 100)
+  const masteryPct = Number(draft.masteryThreshold)
+  const dedupHint = dedupPct >= 94
+    ? '极严手感：只有高度雷同的题目才会合并，适合错题来源很多的家庭。'
+    : dedupPct >= 86
+      ? '均衡手感：能准确抓住重复错题，又不容易误合并相似题型。'
+      : '宽松手感：题型相近就可能合并，题库更精简但请留意判重卡。'
+  const masteryHint = masteryPct >= 80
+    ? '高标准：需要多轮稳定做对才判定掌握，复习节奏更扎实。'
+    : masteryPct >= 60
+      ? '稳健标准：兼顾巩固与进度，适合日常同步练习。'
+      : '轻快标准：更快跨过掌握线，适合先建立信心、后续滚动复习。'
+  const subjectOptions = Object.keys(SUBJECT_LABELS).filter((key) => key !== 'mathematics').map((key) => ({ value: key, label: SUBJECT_LABELS[key] }))
+  const tierLabels = draft.paperTierLabels || []
+
+  return h('div', {
+    className: cx('kp-settings-backdrop', closing ? 'kp-settings-backdrop-closing' : ''),
+    role: 'presentation',
+    // Like other dialogs here, backdrop clicks never discard unsaved edits.
   },
-  localError ? h('div', { className: 'kp-inline-error' }, h(Icon, { name: 'alert', size: 16 }), humanError(localError)) : null,
-  h('div', { className: 'kp-settings-section' },
-    h('h3', { className: 'kp-settings-title' }, '学习与视角'),
-    h('div', { className: 'kp-settings-row-static' }, h('span', null, '语言 / 时区'), h('strong', null, '简体中文 · 跟随本机时区')),
-    h(Toggle, { checked: draft.confirmBeforeImport, onChange: (value) => set({ confirmBeforeImport: value }), label: '导入前人工确认', desc: '关闭后手动/直接录入可直接保存；AI 识别的图片结果始终需要确认。' }),
-    h(Toggle, { checked: draft.enableSvgAnimation, onChange: (value) => set({ enableSvgAnimation: value }), label: 'SVG 分步动画讲解（可选增强）', desc: '默认关闭，避免 AI 演示误导；开启后也请结合原题核对。' }),
-    h(Toggle, { checked: draft.enableGeoGebra, onChange: (value) => set({ enableGeoGebra: value }), label: 'GeoGebra 动态几何（预留）', desc: '当前版本仅保存偏好，后续演进接入。' })),
-  h('div', { className: 'kp-settings-section' },
-    h('h3', { className: 'kp-settings-title' }, '错题本管理'),
-    h('div', { className: 'kp-notebook-list' }, notebooks.map((notebook) => h('span', { key: notebook.id, className: 'kp-notebook-chip' }, h(Icon, { name: 'book', size: 13 }), `${notebook.name} · ${notebook.stage}`))),
-    h('div', { className: 'kp-row kp-row-wrap' },
-      h('input', { className: 'kp-input', style: { maxWidth: '180px' }, value: newNotebookName, onChange: (e) => setNewNotebookName(e.target.value), placeholder: '新错题本名称，如英语' }),
-      h(Select, { value: newNotebookSubject, ariaLabel: '错题本学科', onChange: setNewNotebookSubject, options: Object.keys(SUBJECT_LABELS).filter((key) => key !== 'mathematics').map((key) => ({ value: key, label: SUBJECT_LABELS[key] })) }),
-      h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: notebookBusy, onClick: () => void createNotebook() }, h(Icon, { name: 'plus', size: 14 }), notebookBusy ? '创建中…' : '新建错题本'))),
-  h('div', { className: 'kp-settings-section' },
-    h('h3', { className: 'kp-settings-title' }, '判重与掌握'),
-    h('div', { className: 'kp-settings-grid' },
-      h('label', { className: 'kp-field' }, h('span', { className: 'kp-label' }, `题目判重相似度阈值：${Math.round(draft.dedupThreshold * 100)}%`), h('input', { type: 'range', min: '50', max: '100', step: '1', value: String(Math.round(draft.dedupThreshold * 100)), onChange: (e) => set({ dedupThreshold: Number(e.target.value) / 100 }), className: 'kp-range' })),
-      h('label', { className: 'kp-field' }, h('span', { className: 'kp-label' }, `掌握判定阈值：${draft.masteryThreshold}%`), h('input', { type: 'range', min: '30', max: '95', step: '1', value: String(draft.masteryThreshold), onChange: (e) => set({ masteryThreshold: Number(e.target.value) }), className: 'kp-range' })),
-      h('label', { className: 'kp-field kp-field-full' }, h('span', { className: 'kp-label' }, '难度分组标签（逗号分隔）'), h('input', { className: 'kp-input', value: (draft.paperTierLabels || []).join('，'), onChange: (e) => set({ paperTierLabels: splitComma(e.target.value) }), placeholder: '基础，提高，其他' })))),
-  h('div', { className: 'kp-settings-section' },
-    h('h3', { className: 'kp-settings-title' }, '数据与隐私'),
-    h('p', { className: 'kp-privacy-text' }, '本地保存题目与学习记录；调用外部 OCR / 大模型时，对应题目图片或文字会发送至已配置的服务端点。上传前请裁剪姓名与学校信息。密钥只通过凭据存储提供，不会出现在本页面或备份里。'),
-    h('div', { className: 'kp-backup-actions' },
-      h('button', { type: 'button', className: 'kp-btn', disabled: backupBusy || importing, onClick: () => void exportBackup() }, h(Icon, { name: 'download', size: 15 }), backupBusy ? '正在导出…' : '导出完整 JSON 备份'),
-      h('label', { className: cx('kp-btn', importing ? 'kp-btn-disabled' : '') }, h(Icon, { name: 'upload', size: 15 }), importing ? '正在导入…' : '导入 JSON 备份', h('input', { type: 'file', accept: 'application/json,.json', className: 'kp-hidden-file', disabled: importing, onChange: (e) => { void importBackup(e.target.files); e.target.value = '' } })))),
-  h('div', { className: 'kp-settings-section kp-settings-section-last' },
-    h('div', { className: 'kp-boundary-note' }, h(Icon, { name: 'lock', size: 15 }), '导入备份会先校验格式版本与字段，再整体替换本地数据；建议先导出一份当前备份。')))
+  h('div', {
+    id: 'kp-settings-drawer', ref: drawerRef, tabIndex: -1,
+    className: cx('kp-settings-drawer', closing ? 'kp-settings-drawer-closing' : ''),
+    role: 'dialog', 'aria-modal': 'true', 'aria-label': '设置',
+    onKeyDown: handleDrawerKeyDown,
+  },
+  h('div', { className: 'kp-settings-orb', 'aria-hidden': 'true' }),
+  h('div', { className: 'kp-settings-head' },
+    h('div', { className: 'kp-settings-head-top' },
+      h('span', { className: 'kp-settings-eyebrow' }, h(Icon, { name: 'sparkles', size: 13 }), '偏好中心'),
+      h('button', { type: 'button', className: 'kp-icon-btn kp-settings-close', onClick: () => requestClose(false), disabled: busy || importing || closing, 'aria-label': '关闭设置', title: '关闭 (Esc)' }, h(Icon, { name: 'close', size: 18 }))),
+    h('div', { className: 'kp-settings-title-row' },
+      h('div', null,
+        h('h2', { className: 'kp-settings-hero-title' }, '设置'),
+        h('p', { className: 'kp-settings-hero-sub' }, '把学习节奏调成适合自己家的样子。')),
+      h('button', { type: 'button', className: 'kp-settings-reset', onClick: resetDefaults, 'aria-label': '恢复默认偏好', title: '恢复默认偏好（保存后生效）' }, h(Icon, { name: 'refresh', size: 13 }), '恢复默认'))),
+  h('div', { className: 'kp-settings-nav-wrap' },
+    h('nav', { className: 'kp-settings-nav', 'aria-label': '设置分组导航' },
+      SETTINGS_SECTIONS.map((section) => h('button', {
+        key: section.id, type: 'button',
+        className: cx('kp-settings-nav-btn', activeSection === section.id ? 'kp-settings-nav-btn-active' : ''),
+        'aria-current': activeSection === section.id ? 'true' : undefined,
+        onClick: () => scrollToSection(section.id),
+      }, section.label)))),
+  h('div', { ref: bodyRef, className: 'kp-settings-body', onScroll: handleBodyScroll },
+    localError ? h('div', { className: 'kp-inline-error', role: 'alert' }, h(Icon, { name: 'alert', size: 16 }), h('span', null, humanError(localError))) : null,
+    h(SettingsSectionCard, { id: 'learning', meta: SETTINGS_SECTIONS[0], delay: 60, badge: '3 项开关', onRef: (node) => { sectionRefs.current.learning = node } },
+      h('div', { className: 'kp-settings-locale-strip' },
+        h('span', { className: 'kp-settings-locale-left' }, h(Icon, { name: 'clock', size: 14 }), '语言 / 时区'),
+        h('span', { className: 'kp-settings-locale-value' }, '简体中文 · 跟随本机时区')),
+      h('div', { className: 'kp-toggle-stack' },
+        h(Toggle, { icon: 'check', tag: '录入流程', checked: draft.confirmBeforeImport, onChange: (value) => set({ confirmBeforeImport: value }), label: '导入前人工确认', desc: '关闭后「手动输入」可直接保存；「直接录入」始终直接保存；AI 识别的图片结果始终需要确认。' }),
+        h(Toggle, { icon: 'sparkles', tag: 'AI 增强', checked: draft.enableSvgAnimation, onChange: (value) => set({ enableSvgAnimation: value }), label: 'SVG 分步动画讲解（可选增强）', desc: '默认关闭，避免 AI 演示误导；开启后也请结合原题核对。' }),
+        h(Toggle, { icon: 'layers', tag: '实验室', checked: draft.enableGeoGebra, onChange: (value) => set({ enableGeoGebra: value }), label: 'GeoGebra 动态几何（预留）', desc: '当前版本仅保存偏好，后续演进接入。' }))),
+    h(SettingsSectionCard, { id: 'notebooks', meta: SETTINGS_SECTIONS[1], delay: 120, badge: `${notebooks.length} 个`, onRef: (node) => { sectionRefs.current.notebooks = node } },
+      notebooks.length
+        ? h('div', { className: 'kp-notebook-grid' }, notebooks.map((notebook, index) => h('div', { key: notebook.id, className: cx('kp-notebook-tile', `kp-notebook-tile-${index % 4}`) },
+          h('span', { className: 'kp-notebook-tile-icon' }, h(Icon, { name: 'book', size: 15 })),
+          h('span', { className: 'kp-notebook-tile-copy' }, h('strong', null, notebook.name), h('small', null, notebook.stage)))))
+        : h('p', { className: 'kp-settings-soft-note' }, '还没有错题本，先创建一个吧。'),
+      h('div', { className: 'kp-notebook-create' },
+        h('div', { className: 'kp-notebook-create-head' },
+          h('span', { className: 'kp-label' }, '新建错题本'),
+          newNotebookName.trim() ? h('span', { className: 'kp-notebook-preview-pill' }, `预览：${newNotebookName.trim()}`) : null),
+        h('div', { className: 'kp-notebook-create-fields' },
+          h('input', { className: 'kp-input kp-notebook-name-input', value: newNotebookName, 'aria-label': '新错题本名称', onChange: (e) => setNewNotebookName(e.target.value), onKeyDown: (e) => { if (e.key === 'Enter') { e.preventDefault(); if (!notebookBusy) void createNotebook() } }, placeholder: '名称，如英语（回车快速创建）' }),
+          h(Select, { className: 'kp-notebook-subject-select', value: newNotebookSubject, ariaLabel: '错题本学科', onChange: setNewNotebookSubject, options: subjectOptions })),
+        h('button', { type: 'button', className: cx('kp-btn', 'kp-notebook-create-btn', newNotebookName.trim() ? 'kp-notebook-create-btn-ready' : ''), disabled: notebookBusy, onClick: () => void createNotebook() }, h(Icon, { name: 'plus', size: 14 }), notebookBusy ? '创建中…' : '新建错题本'))),
+    h(SettingsSectionCard, { id: 'rules', meta: SETTINGS_SECTIONS[2], delay: 180, onRef: (node) => { sectionRefs.current.rules = node } },
+      h('div', { className: 'kp-threshold-stack' },
+        h(ThresholdControl, { label: '题目判重相似度阈值', ariaLabel: '题目判重相似度阈值', value: dedupPct, min: 50, max: 100, lowLabel: '50% · 宽松合并', highLabel: '100% · 严格判重', hint: dedupHint, presets: [{ label: '宽松 80%', value: 80 }, { label: '标准 90%', value: 90 }, { label: '严格 96%', value: 96 }], onChange: (value) => set({ dedupThreshold: value / 100 }) }),
+        h(ThresholdControl, { label: '掌握判定阈值', ariaLabel: '掌握判定阈值', value: masteryPct, min: 30, max: 95, lowLabel: '30% · 轻快推进', highLabel: '95% · 熟练巩固', hint: masteryHint, presets: [{ label: '基础 50%', value: 50 }, { label: '稳健 70%', value: 70 }, { label: '熟练 85%', value: 85 }], onChange: (value) => set({ masteryThreshold: value }) })),
+      h('div', { className: 'kp-tier-editor' },
+        h('div', { className: 'kp-tier-editor-head' },
+          h('span', { className: 'kp-label' }, '难度分组标签'),
+          h('span', { className: 'kp-tier-count' }, `${tierLabels.length}/10`)),
+        h('div', { className: 'kp-tier-tags' },
+          tierLabels.map((label, index) => h('span', { key: `${label}-${index}`, className: cx('kp-tier-chip', `kp-tier-chip-${index % 3}`) },
+            h('span', null, label),
+            h('button', { type: 'button', 'aria-label': `移除难度标签 ${label}`, title: tierLabels.length <= 1 ? '至少保留一个标签' : `移除 ${label}`, disabled: tierLabels.length <= 1, onClick: () => removeTierLabel(index) }, h(Icon, { name: 'close', size: 11 })))),
+          h('input', {
+            className: 'kp-tier-input', value: tierInput, maxLength: 30, 'aria-label': '难度分组标签',
+            placeholder: tierLabels.length >= 10 ? '已达 10 个上限' : '添加标签，回车确认…',
+            disabled: tierLabels.length >= 10,
+            onChange: (e) => handleTierInputChange(e.target.value),
+            onKeyDown: (e) => {
+              if (e.key === 'Enter') { e.preventDefault(); if (addTierLabels(tierInput)) setTierInput('') }
+              else if (e.key === 'Backspace' && tierInput === '' && tierLabels.length > 1) removeTierLabel(tierLabels.length - 1)
+            },
+          })),
+        h('p', { className: 'kp-tier-tip' }, '输入逗号可连续添加 · 支持 1–10 个标签，每个不超过 30 字'))),
+    h(SettingsSectionCard, { id: 'data', meta: SETTINGS_SECTIONS[3], delay: 240, badge: '本地优先', onRef: (node) => { sectionRefs.current.data = node } },
+      h('div', { className: 'kp-privacy-panel' },
+        h('span', { className: 'kp-privacy-panel-icon' }, h(Icon, { name: 'shield', size: 17 })),
+        h('p', { className: 'kp-privacy-text' }, '本地保存题目与学习记录；调用外部 OCR / 大模型时，对应题目图片或文字会发送至已配置的服务端点。上传前请裁剪姓名与学校信息。密钥只通过凭据存储提供，不会出现在本页面或备份里。')),
+      h('div', { className: 'kp-backup-grid' },
+        h('button', { type: 'button', className: 'kp-backup-card', disabled: backupBusy || importing, onClick: () => void exportBackup() },
+          h('span', { className: 'kp-backup-card-icon' }, h(Icon, { name: 'download', size: 17 })),
+          h('span', { className: 'kp-backup-card-copy' },
+            h('strong', null, backupBusy ? '正在导出…' : '导出完整 JSON 备份'),
+            h('small', null, '留存当前题库与学习记录')),
+          h('span', { className: 'kp-backup-card-arrow' }, h(Icon, { name: 'arrowRight', size: 15 }))),
+        h('label', { className: cx('kp-backup-card', 'kp-backup-card-label', importing || backupBusy ? 'kp-btn-disabled' : ''), tabIndex: importing || backupBusy ? -1 : 0, onKeyDown: (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.currentTarget && e.currentTarget.querySelector) { e.preventDefault(); const input = e.currentTarget.querySelector('input'); if (input) input.click() } } },
+          h('span', { className: 'kp-backup-card-icon' }, h(Icon, { name: 'upload', size: 17 })),
+          h('span', { className: 'kp-backup-card-copy' },
+            h('strong', null, importing ? '正在导入…' : '导入 JSON 备份'),
+            h('small', null, '校验版本后恢复完整数据')),
+          h('span', { className: 'kp-backup-card-arrow' }, h(Icon, { name: 'arrowRight', size: 15 })),
+          h('input', { type: 'file', accept: 'application/json,.json', className: 'kp-hidden-file', disabled: importing, onChange: (e) => { void importBackup(e.target.files); e.target.value = '' } }))),
+      h('div', { className: 'kp-settings-warning' }, h(Icon, { name: 'lock', size: 14 }), h('span', null, '导入备份会先校验格式版本与字段，再整体替换本地数据；建议先导出一份当前备份。')))),
+  confirmDiscard ? h('div', { className: 'kp-discard-bar', role: 'alert' },
+    h('span', { className: 'kp-discard-icon' }, h(Icon, { name: 'alert', size: 16 })),
+    h('div', { className: 'kp-discard-copy' }, h('strong', null, '还有未保存的更改'), h('span', null, '现在离开将放弃本次调整。')),
+    h('div', { className: 'kp-discard-actions' },
+      h('button', { type: 'button', className: 'kp-btn kp-btn-sm', onClick: () => setConfirmDiscard(false) }, '继续编辑'),
+      h('button', { type: 'button', className: 'kp-btn kp-btn-sm kp-btn-danger', onClick: () => requestClose(true) }, '放弃修改'))) : null,
+  h('div', { className: 'kp-settings-footer' },
+    h('div', { className: cx('kp-settings-save-status', dirtyCount > 0 ? 'kp-settings-save-status-dirty' : '') },
+      h('span', { className: 'kp-settings-status-dot' }),
+      h('span', null, busy ? '正在保存更改…' : dirtyCount > 0 ? `${dirtyCount} 项偏好待保存` : '所有偏好已同步')),
+    h('div', { className: 'kp-settings-footer-actions' },
+      h('button', { type: 'button', className: 'kp-btn kp-settings-cancel-btn', disabled: busy || importing || closing, onClick: () => requestClose(false) }, '取消'),
+      h('button', { type: 'button', className: cx('kp-btn', 'kp-btn-primary', 'kp-settings-save-btn', dirtyCount > 0 ? 'kp-settings-save-btn-dirty' : ''), disabled: busy || importing || closing, onClick: () => void save() },
+        busy ? h('span', { className: 'kp-settings-spinner', 'aria-hidden': 'true' }) : h(Icon, { name: 'check', size: 15 }),
+        busy ? '保存中…' : '保存设置')))))
 }
 
 /* --------------------------------- App shell ------------------------------- */
 
+let fallbackWorkbenchStore = null
+function getWorkbenchStore(store) {
+  if (store) return store
+  if (!fallbackWorkbenchStore) fallbackWorkbenchStore = createWorkbenchStore()
+  return fallbackWorkbenchStore
+}
+
 function KidPilotApp(props) {
   const openConversation = props.openConversation
-  const [view, setView] = useState('intake')
+  const workbenchStore = getWorkbenchStore(props.workbenchStore)
+  const { view, examId, detailId, detailBack, notebookJump } = useStoreState(workbenchStore)
   const [role, setRole] = useState(readStoredRole)
   const [prefs, setPrefs] = useState(DEFAULT_PREFS)
   const [overview, setOverview] = useState(null)
@@ -3347,10 +4526,6 @@ function KidPilotApp(props) {
   const [dataVersion, setDataVersion] = useState(0)
   const [modal, setModal] = useState(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [examId, setExamId] = useState(null)
-  const [detailId, setDetailId] = useState(null)
-  const [detailBack, setDetailBack] = useState('notebook')
-  const [notebookJump, setNotebookJump] = useState(null)
 
   const showToast = useCallback((message) => { setToast(message) }, [])
   const reportError = useCallback((err) => { setError(err); setToast(null) }, [])
@@ -3395,32 +4570,27 @@ function KidPilotApp(props) {
 
   const navigate = useCallback((next) => {
     setError(null)
-    if (next === 'exams') setExamId(null)
-    setView(next)
+    workbenchStore.navigate(next)
     scrollTop()
-  }, [])
+  }, [workbenchStore])
 
   const openDetail = useCallback((id, from) => {
-    setDetailId(id)
-    setDetailBack(from || view)
     setError(null)
-    setView('detail')
+    workbenchStore.openDetail(id, from)
     scrollTop()
-  }, [view])
+  }, [workbenchStore])
 
   const openExam = useCallback((id) => {
-    setExamId(id)
     setError(null)
-    setView('exams')
+    workbenchStore.openExam(id)
     scrollTop()
-  }, [])
+  }, [workbenchStore])
 
   const goNotebookWith = useCallback((filter) => {
-    setNotebookJump({ filter, nonce: Date.now() })
     setError(null)
-    setView('notebook')
+    workbenchStore.goNotebookWith(filter)
     scrollTop()
-  }, [])
+  }, [workbenchStore])
 
   const openTutor = useCallback((item) => setModal({ type: 'tutor', item }), [])
   const openVariant = useCallback((item) => setModal({ type: 'variant', item }), [])
@@ -3449,21 +4619,21 @@ function KidPilotApp(props) {
   else if (view === 'review') body = h(ReviewView, { ctx })
   else if (view === 'tags') body = h(TagsView, { ctx })
   else if (view === 'stats') body = h(StatsView, { ctx })
-  else if (view === 'exams') body = h(ExamsView, { ctx, examId, setExamId })
+  else if (view === 'exams') body = h(ExamsView, { ctx, examId, setExamId: workbenchStore.setExamId })
   else body = null
 
   return h('div', { className: 'kp-root' },
-    h(Topbar, { view, overview, role, onNavigate: navigate, onToggleRole: toggleRole, onOpenSettings: () => setSettingsOpen(true) }),
+    h(Topbar, { view, overview, role, onNavigate: navigate, onToggleRole: toggleRole, onOpenSettings: () => setSettingsOpen(true), settingsOpen }),
     h('main', { className: 'kp-shell' },
       h('div', { className: 'kp-shell-inner' },
         h(Banner, { error, notice: null, onDismiss: () => setError(null) }),
-        // Keep the intake workbench mounted while navigating so selected files,
-        // uploads, OCR progress, and unconfirmed drafts survive page switches.
-        h('div', { className: 'kp-intake-host', hidden: view !== 'intake' }, h(IntakeView, { ctx, active: view === 'intake' })),
+        // Keep the intake workbench mounted while navigating inside KidPilot; the
+        // workbenchStore also keeps its state alive when DSH unmounts the whole panel.
+        h('div', { className: 'kp-intake-host', hidden: view !== 'intake' }, h(IntakeView, { ctx, active: view === 'intake', store: workbenchStore })),
         body)),
     h(BottomNav, { view, overview, onNavigate: navigate }),
     toast ? h('div', { className: 'kp-toast', role: 'status' }, h(Icon, { name: 'check', size: 16 }), h('span', null, toast)) : null,
-    settingsOpen ? h(SettingsModal, { ctx, prefs, onClose: () => setSettingsOpen(false), onSaved: (saved) => { setPrefs(saved); refreshAll() } }) : null,
+    settingsOpen ? h(DrawerPortal, null, h(SettingsDrawer, { ctx, prefs, onClose: () => setSettingsOpen(false), onSaved: (saved) => { setPrefs(saved); refreshAll() } })) : null,
     modal && modal.type === 'tutor' ? h(TutorModal, { ctx, item: modal.item, onClose: closeActionModal }) : null,
     modal && modal.type === 'variant' ? h(VariantModal, { ctx, item: modal.item, onClose: closeActionModal }) : null)
 }
@@ -3529,6 +4699,7 @@ const STYLES = `
 .kp-hint { font-size: 12px; color: var(--kp-muted); }
 .kp-mini-label { font-size: 11px; font-weight: 700; color: var(--kp-muted); letter-spacing: .02em; }
 .kp-label { font-size: 12px; font-weight: 600; color: #475569; }
+.kp-label-hint { margin-left: 6px; font-size: 11px; font-weight: 500; color: var(--kp-muted); }
 .kp-label-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
 .kp-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid #D7DEE9; background: #fff; color: #334155; border-radius: 10px; padding: 8px 14px; font-size: 13px; font-weight: 600; cursor: pointer; transition: background .15s, border-color .15s, box-shadow .15s, transform .1s; white-space: nowrap; }
 .kp-btn:hover:not(:disabled) { background: #F8FAFC; border-color: #C7D2E3; }
@@ -3600,6 +4771,10 @@ const STYLES = `
 .kp-chip-active { background: var(--kp-primary-soft); border-color: #BFCBFF; color: var(--kp-primary); font-weight: 700; }
 .kp-chip-ok { color: #15803D; border-color: #86EFAC; background: #F0FDF4; }
 .kp-chip-warn { color: #B45309; border-color: #FCD34D; background: #FFFBEB; }
+.kp-chip-custom-add { border-style: dashed; color: #64748B; }
+.kp-chip-custom { border-style: dashed; }
+.kp-type-tags .kp-type-custom-input { width: 132px; max-width: 100%; border-radius: 999px; padding: 4px 11px; font-size: 12px; line-height: 1.5; border: 1px solid #BFCBFF; background: var(--kp-primary-soft); color: var(--kp-primary); font-weight: 700; outline: none; box-shadow: 0 0 0 3px rgba(59, 91, 219, .1); }
+.kp-type-tags .kp-type-custom-input::placeholder { color: #7C8AA5; font-weight: 500; }
 .kp-chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .kp-input { width: 100%; border: 1px solid #D7DEE9; border-radius: 9px; background: #fff; color: var(--kp-ink); padding: 8px 10px; font-size: 13px; outline: none; transition: border-color .15s, box-shadow .15s; }
 .kp-input:focus { border-color: #93A7F5; box-shadow: 0 0 0 3px rgba(59, 91, 219, .11); }
@@ -3626,11 +4801,41 @@ const STYLES = `
 .kp-code-block { display: block; margin: 4px 0; padding: 4px 7px; border-radius: 6px; background: #F1F5F9; color: #475569; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; word-break: break-all; }
 .kp-trace-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .kp-rich { white-space: pre-wrap; overflow-wrap: anywhere; }
-.kp-math { font-family: "Cambria Math", "STIX Two Math", Georgia, serif; color: #263B8F; background: #F4F6FF; border-radius: 4px; padding: 0 3px; }
+.kp-rich-md { white-space: normal; display: inline; }
+.kp-rich-md > :first-child { margin-top: 0; }
+.kp-rich-md > :last-child { margin-bottom: 0; }
+.kp-rich-md p { margin: 0 0 8px; }
+.kp-rich-md h1, .kp-rich-md h2, .kp-rich-md h3, .kp-rich-md h4, .kp-rich-md h5, .kp-rich-md h6 { margin: 10px 0 6px; line-height: 1.35; font-weight: 700; color: #1E293B; }
+.kp-rich-md h1 { font-size: 1.3em; }
+.kp-rich-md h2 { font-size: 1.18em; }
+.kp-rich-md h3 { font-size: 1.08em; }
+.kp-rich-md ul, .kp-rich-md ol { margin: 4px 0 8px; padding-left: 1.5em; }
+.kp-rich-md li { margin: 2px 0; }
+.kp-rich-md li > p { margin: 0; }
+.kp-rich-md blockquote { margin: 6px 0; padding: 4px 10px; border-left: 3px solid #CBD5E1; color: #475569; background: #F8FAFC; border-radius: 0 8px 8px 0; }
+.kp-rich-md blockquote > :first-child { margin-top: 0; }
+.kp-rich-md blockquote > :last-child { margin-bottom: 0; }
+.kp-rich-md pre { margin: 6px 0; padding: 10px 12px; background: #0F172A; color: #E2E8F0; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.6; }
+.kp-rich-md pre code { background: transparent; padding: 0; color: inherit; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: inherit; }
+.kp-rich-md :not(pre) > code { background: #F1F5F9; padding: 1px 5px; border-radius: 4px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .92em; }
+.kp-rich-md table { border-collapse: collapse; margin: 6px 0; font-size: 12.5px; max-width: 100%; }
+.kp-rich-md th, .kp-rich-md td { border: 1px solid #E2E8F0; padding: 4px 8px; text-align: left; }
+.kp-rich-md th { background: #F8FAFC; font-weight: 700; }
+.kp-rich-md hr { border: 0; border-top: 1px solid #E2E8F0; margin: 8px 0; }
+.kp-rich-md a.kp-rich-link { color: var(--kp-primary); text-decoration: underline; text-underline-offset: 2px; }
+.kp-rich-md .kp-figure-chip { vertical-align: baseline; }
+.kp-math { display: inline-block; max-width: 100%; vertical-align: middle; }
+.kp-math .katex { font-size: 1.08em; }
+.kp-math-display { display: block; margin: 8px 0; text-align: center; overflow-x: auto; overflow-y: hidden; }
+.kp-math-display .katex-display { margin: 0; }
+.kp-math-plain { display: inline; font-family: "Cambria Math", "STIX Two Math", Georgia, serif; color: #263B8F; background: #F4F6FF; border-radius: 4px; padding: 0 3px; }
+.kp-math-error { color: #B91C1C; background: #FEF2F2; border-radius: 4px; padding: 0 4px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .92em; }
 .kp-inline-code { background: #F1F5F9; padding: 1px 5px; border-radius: 4px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .92em; }
 .kp-figure-chip { display: inline-flex; align-items: center; padding: 1px 8px; margin: 0 2px; border-radius: 999px; background: #EEF2FF; color: #3B5BDB; border: 1px solid #D7E0FF; font-size: 11px; font-weight: 700; line-height: 1.6; vertical-align: 1px; }
 .kp-rich-img { display: inline-block; max-width: 100%; max-height: 200px; margin: 3px 4px; vertical-align: middle; border-radius: 6px; border: 1px solid var(--kp-border); background: #fff; object-fit: contain; }
 .kp-rich-img[title] { cursor: zoom-in; }
+.kp-rich-img[role="button"] { cursor: zoom-in; }
+.kp-rich-img[role="button"]:focus-visible { outline: 2px solid var(--kp-primary); outline-offset: 2px; }
 .kp-hidden-file { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }
 .kp-inline-error { display: flex; align-items: flex-start; gap: 8px; border-radius: 10px; padding: 10px 12px; background: var(--kp-red-soft); border: 1px solid #FECDD3; color: #B91C1C; font-size: 12.5px; line-height: 1.5; }
 .kp-inline-error svg { flex: none; margin-top: 1px; }
@@ -3706,55 +4911,82 @@ const STYLES = `
 .kp-modal-backdrop { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 22px; background: rgba(15, 23, 42, .38); backdrop-filter: blur(2px); }
 .kp-modal { width: min(560px, 100%); max-height: min(88vh, 860px); display: flex; flex-direction: column; background: #fff; border-radius: 18px; box-shadow: 0 24px 70px rgba(15, 23, 42, .24); overflow: hidden; }
 .kp-modal-wide { width: min(840px, 100%); }
-.kp-modal.kp-modal-zoom-open { width: min(840px, calc(100vw - 520px)); margin-right: 460px; }
 .kp-modal-head { flex: none; display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 18px 20px 12px; border-bottom: 1px solid #EEF1F6; }
 .kp-modal-title { margin: 0; font-size: 18px; font-weight: 800; letter-spacing: -.01em; }
 .kp-modal-sub { margin: 4px 0 0; font-size: 12px; color: var(--kp-muted); }
 .kp-modal-body { padding: 16px 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
 .kp-modal-footer { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 20px 16px; border-top: 1px solid #EEF1F6; background: #FBFCFE; }
 .kp-modal-actions-right { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; padding-top: 2px; }
-.kp-import-layout { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 16px; align-items: start; }
-.kp-import-side { display: flex; flex-direction: column; gap: 9px; }
-.kp-original-preview { border: 1px solid var(--kp-border); border-radius: 11px; padding: 8px; background: #FAFBFD; }
-.kp-original-preview img { width: 100%; max-height: 200px; object-fit: contain; border-radius: 7px; background: #fff; display: block; }
-.kp-original-zoom { position: relative; display: block; width: 100%; padding: 0; margin: 0 0 6px; border: 0; border-radius: 7px; background: transparent; cursor: zoom-in; overflow: hidden; }
-.kp-original-zoom:focus-visible { outline: 2px solid var(--kp-primary); outline-offset: 2px; }
-.kp-original-zoom img { transition: transform .15s; }
-.kp-original-zoom:hover img { transform: scale(1.02); }
-.kp-original-zoom-hint { position: absolute; right: 5px; bottom: 5px; display: inline-flex; align-items: center; gap: 3px; padding: 2px 7px; border-radius: 999px; background: rgba(15, 23, 42, .62); color: #fff; font-size: 10px; line-height: 1.5; pointer-events: none; }
-.kp-stem-preview { border: 1px solid var(--kp-border); border-radius: 10px; background: #FBFCFE; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
-.kp-stem-preview-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.kp-import-modal { width: min(1280px, 100%); height: min(90vh, 880px); max-height: 92vh; }
+.kp-import-modal .kp-modal-body { flex: 1; min-height: 0; padding: 0; overflow: hidden; gap: 0; }
+.kp-import-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); flex: 1; height: 100%; min-height: 0; }
+.kp-import-viewer { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #1E293B; border-right: 1px solid #E2E8F0; }
+.kp-import-viewer-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 9px 14px; background: #FBFCFE; border-bottom: 1px solid #EEF1F6; }
+.kp-import-viewer-title { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
+.kp-import-viewer-badge { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; background: var(--kp-primary-soft); color: #2F4BC0; font-size: 11px; font-weight: 600; line-height: 1.6; }
+.kp-import-viewer-tools { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.kp-import-viewer-tools .kp-btn.kp-btn-sm { padding: 4px 9px; font-size: 12px; }
+.kp-import-zoom-label { min-width: 46px; text-align: center; font: 600 12.5px/1 system-ui, -apple-system, sans-serif; color: #1F2937; font-variant-numeric: tabular-nums; }
+.kp-import-viewer-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; padding: 14px; background: #1E293B; touch-action: none; user-select: none; }
+.kp-import-viewer-stage.is-panning { cursor: grabbing; }
+.kp-import-viewer-img { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; min-width: 0; min-height: 0; flex: 0 0 auto; object-fit: contain; border-radius: 4px; background: #fff; box-shadow: 0 6px 26px rgba(0, 0, 0, .35); will-change: transform; user-select: none; -webkit-user-drag: none; }
+.kp-import-loupe { position: absolute; z-index: 3; border-radius: 12px; border: 2px solid #fff; box-shadow: 0 10px 30px rgba(0, 0, 0, .45), 0 0 0 1px rgba(15, 23, 42, .25); background-color: #fff; background-repeat: no-repeat; pointer-events: none; }
+.kp-import-viewer-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 20px; color: #94A3B8; font-size: 12.5px; line-height: 1.6; text-align: center; }
+.kp-import-viewer-foot { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 8px 14px 10px; background: #FBFCFE; border-top: 1px solid #EEF1F6; }
+.kp-import-viewer-hint { font-size: 11.5px; line-height: 1.5; color: #64748B; }
+.kp-import-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #fff; }
+.kp-import-pane-head { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 11px 16px 10px; border-bottom: 1px solid #EEF1F6; background: #fff; }
+.kp-import-pane-body { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 16px 16px; display: flex; flex-direction: column; gap: 12px; }
+.kp-import-tabs-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.kp-import-tabs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 5px; overflow-x: auto; padding: 2px 2px 3px; scrollbar-width: thin; }
+.kp-import-tab { flex: none; display: inline-flex; align-items: center; gap: 3px; padding: 3px 5px 3px 8px; border-radius: 10px; border: 1px solid var(--kp-border); background: #fff; }
+.kp-import-tab-active { background: var(--kp-primary-soft); border-color: #B9C6FF; box-shadow: 0 0 0 2px rgba(59, 91, 219, .08); }
+.kp-import-tab-pending { background: #FFF7F8; border-color: #FECDD3; }
+.kp-import-tab-label { padding: 2px 3px; font-size: 12.5px; font-weight: 600; color: #475569; white-space: nowrap; }
+.kp-import-tab-label-active { color: #2F4BC0; font-weight: 800; }
+.kp-import-add { flex: none; white-space: nowrap; }
+@media (max-width: 900px) {
+  .kp-import-modal { width: min(720px, 100%); height: min(92vh, 900px); }
+  .kp-import-layout { grid-template-columns: 1fr; grid-template-rows: minmax(210px, 38vh) minmax(0, 1fr); }
+  .kp-import-viewer { border-right: 0; border-bottom: 1px solid #E2E8F0; }
+  .kp-import-viewer-stage { padding: 10px; }
+}
 .kp-stem-preview-body { font-size: 14px; line-height: 1.75; color: #1F2937; min-height: 22px; }
-.kp-lightbox { position: fixed; z-index: 200; display: flex; flex-direction: column; padding: 10px; background: #fff; border: 1px solid var(--kp-border); border-radius: 14px; box-shadow: 0 18px 50px rgba(15, 23, 42, .28); }
-.kp-lightbox-floating { top: 16px; right: 16px; width: min(520px, 48vw); height: min(76vh, 680px); min-width: 300px; min-height: 220px; max-width: calc(100vw - 24px); max-height: calc(100vh - 24px); resize: both; overflow: hidden; }
-.kp-lightbox-toolbar { flex: none; display: flex; align-items: center; justify-content: flex-start; gap: 6px; padding: 2px 2px 8px; flex-wrap: wrap; cursor: move; user-select: none; }
-.kp-lightbox-title { font-size: 12px; font-weight: 700; color: #334155; margin-right: auto; white-space: nowrap; }
-.kp-lightbox-zoom { color: #334155; font-size: 12px; min-width: 44px; text-align: center; }
-.kp-lightbox-stage { flex: 1; min-height: 0; overflow: auto; display: flex; align-items: flex-start; justify-content: center; border-radius: 10px; background: #F8FAFC; border: 1px solid #EEF1F6; padding: 8px; cursor: default; }
-.kp-lightbox-canvas { flex: none; max-width: none; }
-.kp-lightbox-img { display: block; width: 100%; height: auto; border-radius: 8px; background: #fff; }
+.kp-stem-preview-box { border: 1px solid var(--kp-border); border-radius: 10px; background: #FBFCFE; padding: 10px 12px; min-height: 104px; overflow-wrap: anywhere; }
+.kp-lightbox-backdrop { position: fixed; inset: 0; z-index: 300; background: rgba(15, 23, 42, .86); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; padding: 24px; }
+.kp-lightbox { position: relative; width: min(92vw, 1400px); height: 90vh; border-radius: 16px; overflow: hidden; background: #1E293B; box-shadow: 0 24px 64px rgba(15, 23, 42, .45); outline: none; }
+.kp-lightbox-stage { position: absolute; inset: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; touch-action: none; user-select: none; }
+.kp-lightbox-img { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; min-width: 0; min-height: 0; flex: 0 0 auto; object-fit: contain; will-change: transform; user-select: none; box-shadow: 0 4px 24px rgba(0, 0, 0, .35); background: #fff; }
+.kp-lightbox-toolbar { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 2; display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 12px; background: rgba(255, 255, 255, .96); color: #1F2937; box-shadow: 0 8px 24px rgba(15, 23, 42, .28); border: 1px solid #E5E9F0; white-space: nowrap; max-width: calc(100% - 32px); }
+.kp-lightbox-toolbar .kp-btn.kp-btn-sm { background: #fff; color: #1F2937; border: 1px solid #E5E9F0; box-shadow: none; }
+.kp-lightbox-toolbar .kp-btn.kp-btn-sm:hover:not(:disabled) { background: #EEF2FF; color: #2F4BC0; border-color: #C7D2FE; }
+.kp-lightbox-zoom-label { min-width: 52px; text-align: center; font: 600 13px/1 system-ui, -apple-system, sans-serif; color: #1F2937; font-variant-numeric: tabular-nums; }
+.kp-lightbox-close { position: absolute; top: 16px; right: 16px; z-index: 2; height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid #E5E9F0; background: rgba(255, 255, 255, .96); color: #1F2937; font-size: 13px; font-weight: 600; cursor: pointer; box-shadow: 0 8px 24px rgba(15, 23, 42, .28); }
+.kp-lightbox-close:hover { color: #2F4BC0; background: #fff; }
+.kp-lightbox button:focus-visible { outline: 2px solid #3B5BDB; outline-offset: 2px; }
+.kp-lightbox-hint { position: absolute; top: 16px; left: 16px; z-index: 2; padding: 6px 12px; border-radius: 999px; background: rgba(255, 255, 255, .92); color: #475569; font-size: 12px; line-height: 1.5; pointer-events: none; white-space: nowrap; border: 1px solid rgba(15, 23, 42, .1); }
+@media (max-width: 640px) {
+  .kp-lightbox-backdrop { padding: 0; }
+  .kp-lightbox { width: 100vw; height: 100dvh; border-radius: 0; }
+  .kp-lightbox-toolbar { bottom: 14px; max-width: calc(100vw - 24px); gap: 4px; overflow-x: auto; }
+  .kp-lightbox-toolbar .kp-btn.kp-btn-sm { padding: 7px 10px; font-size: 12px; }
+  .kp-lightbox-hint { display: none; }
+  .kp-lightbox-close { top: 12px; right: 12px; height: 38px; }
+}
 .kp-preview-note { display: flex; align-items: flex-start; gap: 5px; font-size: 11px; color: var(--kp-muted); line-height: 1.5; }
 .kp-preview-note svg { flex: none; margin-top: 2px; }
-.kp-import-tabs { display: flex; flex-direction: column; gap: 4px; }
-.kp-import-tab { display: flex; align-items: center; gap: 4px; padding: 5px 7px; border-radius: 8px; border: 1px solid transparent; }
-.kp-import-tab-active { background: var(--kp-primary-soft); border-color: #D7E0FF; }
-.kp-import-tab-pending { background: #FFF7F8; border-color: #FECDD3; }
 .kp-icon-btn-danger { color: var(--kp-red); background: var(--kp-red-soft); }
 .kp-delete-confirm { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid #FECDD3; border-radius: 9px; background: #FFF7F8; }
 .kp-delete-confirm-text { font-size: 11.5px; line-height: 1.5; color: #9F1239; }
-.kp-import-tabs-scroll { max-height: 360px; overflow-y: auto; padding-right: 2px; }
 .kp-import-image-strip { display: flex; gap: 5px; overflow-x: auto; padding-bottom: 2px; }
 .kp-import-image-thumb { flex: none; width: 52px; border: 1px solid var(--kp-border); border-radius: 8px; background: #fff; padding: 3px; display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer; }
 .kp-import-image-thumb img { width: 100%; height: 38px; object-fit: cover; border-radius: 5px; display: block; }
 .kp-import-image-thumb span { font-size: 9.5px; color: var(--kp-muted); }
 .kp-import-image-thumb-active { border-color: #93A7F5; box-shadow: 0 0 0 2px rgba(59, 91, 219, .1); }
-.kp-import-bulk { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--kp-border); border-radius: 9px; background: #FAFBFD; }
-.kp-import-bulk-select { display: flex; flex-direction: column; gap: 3px; }
 .kp-input-sm { padding: 5px 7px; font-size: 11.5px; }
 .kp-check { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: #475569; cursor: pointer; }
 .kp-check input { accent-color: var(--kp-primary); }
 .kp-check-lg { font-size: 13px; font-weight: 600; }
-.kp-import-form { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .kp-dup-card { border: 1px solid #FDE68A; background: #FFFBEB; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
 .kp-dup-title { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: #92400E; }
 .kp-dup-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -3766,14 +4998,6 @@ const STYLES = `
 .kp-dup-note { font-size: 12px; line-height: 1.6; color: #92400E; }
 .kp-dup-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .kp-low-confidence { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; background: #FFFBEB; border: 1px solid #FDE68A; color: #92400E; border-radius: 9px; padding: 8px 10px; font-size: 12px; }
-.kp-compare-list { display: flex; flex-direction: column; gap: 10px; }
-.kp-compare-row { border: 1px solid var(--kp-border); border-radius: 11px; padding: 11px; display: flex; flex-direction: column; gap: 9px; background: #FAFBFD; }
-.kp-compare-row-hit { border-color: #FCD34D; background: #FFFDF5; }
-.kp-compare-pair { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; }
-.kp-compare-item { font-size: 12px; color: #475569; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.kp-compare-vs { font-size: 11px; color: var(--kp-faint); }
-.kp-compare-score { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--kp-muted); }
-.kp-compare-score strong { color: var(--kp-primary); font-size: 14px; }
 /* notebook */
 .kp-toolbar { padding: 13px 16px 12px; display: flex; flex-direction: column; gap: 11px; }
 .kp-toolbar-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -3812,14 +5036,6 @@ const STYLES = `
 .kp-status-dot { width: 7px; height: 7px; border-radius: 50%; background: #D97706; }
 .kp-status-mastered .kp-status-dot { background: #16A34A; }
 .kp-status-reviewing .kp-status-dot { background: #4F46E5; }
-.kp-batch-bar { position: sticky; bottom: 16px; z-index: 10; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 14px; background: #1F2937; color: #fff; border-radius: 14px; box-shadow: 0 14px 32px rgba(15, 23, 42, .25); }
-.kp-batch-count { font-size: 13px; font-weight: 700; white-space: nowrap; }
-.kp-batch-bar .kp-btn { background: rgba(255, 255, 255, .1); border-color: rgba(255, 255, 255, .18); color: #fff; }
-.kp-batch-bar .kp-btn:hover:not(:disabled) { background: rgba(255, 255, 255, .2); border-color: rgba(255, 255, 255, .3); color: #fff; }
-.kp-batch-bar .kp-btn-primary { background: var(--kp-primary); border-color: var(--kp-primary); }
-.kp-batch-bar .kp-btn-primary:hover:not(:disabled) { background: var(--kp-primary-hover); border-color: var(--kp-primary-hover); color: #fff; }
-.kp-batch-bar .kp-btn-danger { background: rgba(225, 29, 72, .25); border-color: rgba(253, 164, 175, .35); color: #FFE4E6; }
-.kp-batch-bar .kp-btn-danger:hover:not(:disabled) { background: rgba(225, 29, 72, .4); border-color: rgba(253, 164, 175, .5); color: #fff; }
 /* detail */
 .kp-detail-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .kp-detail-layout { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(280px, .85fr); gap: 16px; align-items: start; }
@@ -3910,6 +5126,8 @@ const STYLES = `
 .kp-dd-sm .kp-dd-caret { width: 20px; height: 20px; border-radius: 6px; }
 .kp-dd-menu { position: absolute; top: calc(100% + 6px); left: 0; min-width: 100%; width: max-content; max-width: min(320px, 78vw); max-height: 280px; overflow-y: auto; padding: 5px; border-radius: 12px; border: 1px solid #E3E9F2; background: #fff; box-shadow: 0 14px 36px rgba(15, 23, 42, .14), 0 2px 6px rgba(15, 23, 42, .05); z-index: 60; display: flex; flex-direction: column; gap: 1px; animation: kp-dd-in .12s ease-out; }
 @keyframes kp-dd-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+.kp-dd-menu-up { top: auto; bottom: calc(100% + 6px); max-height: min(280px, 46vh); animation: kp-dd-in-up .12s ease-out; }
+@keyframes kp-dd-in-up { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
 .kp-dd-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; border: 0; background: transparent; color: #334155; padding: 7px 9px; border-radius: 8px; font-size: 13px; font-weight: 500; text-align: left; cursor: pointer; white-space: nowrap; }
 .kp-dd-option:hover { background: #F4F6FB; color: #1E2A56; }
 .kp-dd-option-selected { background: var(--kp-primary-soft); color: var(--kp-primary); font-weight: 700; }
@@ -4098,17 +5316,7 @@ const STYLES = `
 .kp-exam-title { margin: 0; font-size: 16px; font-weight: 750; }
 .kp-exam-meta { font-size: 11.5px; color: var(--kp-muted); }
 .kp-exam-card-actions { display: flex; gap: 7px; flex-wrap: wrap; margin-top: auto; }
-.kp-exam-detail-layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(310px, .85fr); gap: 16px; align-items: start; }
-.kp-exam-preview-col, .kp-exam-result-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-.kp-print-settings { padding: 14px 16px; }
-.kp-print-controls { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
-.kp-preview-card { padding: 14px 16px 16px; }
-.kp-print-frame { width: 100%; height: 560px; border: 1px solid var(--kp-border); border-radius: 10px; background: #EEF1F6; display: block; }
-.kp-blank-list { display: flex; flex-direction: column; gap: 7px; max-height: 280px; overflow-y: auto; }
-.kp-blank-row { display: flex; align-items: center; gap: 7px; font-size: 12px; color: #475569; }
-.kp-blank-num { width: 20px; flex: none; color: var(--kp-faint); font-size: 11px; }
-.kp-blank-stem { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.kp-blank-input { width: 66px; flex: none; padding: 5px 7px; font-size: 12px; }
+.kp-exam-result-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; max-width: 820px; }
 .kp-result-list { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; max-height: 680px; overflow-y: auto; padding-right: 3px; }
 .kp-result-item { border: 1px solid var(--kp-border); border-radius: 11px; padding: 10px; background: #FCFDFF; display: flex; flex-direction: column; gap: 7px; }
 .kp-result-item-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -4120,30 +5328,220 @@ const STYLES = `
 .kp-result-btn-correct { background: #F0FDF4; border-color: #86EFAC; color: #15803D; }
 .kp-result-btn-wrong { background: #FEF2F2; border-color: #FCA5A5; color: #BE123C; }
 .kp-result-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 12px; padding-top: 11px; border-top: 1px solid #EEF1F6; }
-/* settings */
-.kp-settings-section { border-bottom: 1px solid #EEF1F6; padding-bottom: 13px; display: flex; flex-direction: column; gap: 4px; }
-.kp-settings-section-last { border-bottom: 0; padding-bottom: 0; }
-.kp-settings-title { margin: 0 0 4px; font-size: 13px; font-weight: 800; color: #334155; }
-.kp-notebook-list { display: flex; flex-wrap: wrap; gap: 7px; margin: 4px 0 8px; }
-.kp-notebook-chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 999px; background: #F1F5F9; color: #475569; font-size: 11.5px; }
-.kp-settings-row-static, .kp-setting-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 8px 0; }
-.kp-settings-row-static { font-size: 12.5px; color: #475569; }
-.kp-settings-row-static strong { font-weight: 600; color: #334155; }
-.kp-setting-copy { display: flex; flex-direction: column; gap: 2px; }
-.kp-setting-copy strong { font-size: 13px; font-weight: 600; color: #334155; }
-.kp-setting-copy span { font-size: 11.5px; color: var(--kp-muted); line-height: 1.5; }
-.kp-switch { width: 42px; height: 24px; flex: none; border: 0; border-radius: 999px; background: #CBD5E1; padding: 3px; cursor: pointer; transition: background .15s; }
-.kp-switch-knob { display: block; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(15, 23, 42, .2); transition: transform .15s; }
-.kp-switch-on { background: var(--kp-primary); }
-.kp-switch-on .kp-switch-knob { transform: translateX(18px); }
-.kp-settings-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 13px 18px; padding-top: 4px; }
-.kp-range { width: 100%; accent-color: var(--kp-primary); }
-.kp-backup-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.kp-backup-actions label.kp-btn { position: relative; cursor: pointer; }
+/* settings drawer */
+.kp-settings-btn { position: relative; transition: background .2s, color .2s, transform .2s; }
+.kp-settings-btn svg { transition: transform .38s cubic-bezier(.22, 1, .36, 1); }
+.kp-settings-btn:hover { color: var(--kp-primary); background: var(--kp-primary-soft); }
+.kp-settings-btn:hover svg { transform: rotate(38deg); }
+.kp-settings-btn-open { background: var(--kp-primary-soft); color: var(--kp-primary); }
+.kp-settings-btn-open svg { transform: rotate(90deg); }
+.kp-settings-backdrop {
+  position: fixed; inset: 0 !important; width: 100% !important; max-width: 100vw !important; height: 100% !important; max-height: none !important;
+  z-index: 1200; overflow: hidden; display: flex; align-items: stretch; justify-content: flex-end; padding: 0 !important; margin: 0 !important;
+  background: rgba(15, 23, 42, .28); backdrop-filter: blur(6px) saturate(115%); -webkit-backdrop-filter: blur(6px) saturate(115%);
+  animation: kp-drawer-fade-in .28s ease-out both;
+}
+.kp-settings-drawer {
+  --kp-bg: #F4F6FA; --kp-card: #FFFFFF; --kp-ink: #1F2937; --kp-muted: #64748B; --kp-faint: #94A3B8;
+  --kp-border: #E5E9F0; --kp-primary: #3B5BDB; --kp-primary-hover: #2F4BC0; --kp-primary-soft: #EEF2FF;
+  --kp-green: #16A34A; --kp-green-soft: #F0FDF4; --kp-amber: #D97706; --kp-amber-soft: #FFFBEB;
+  --kp-indigo: #4F46E5; --kp-indigo-soft: #EEF2FF; --kp-red: #E11D48; --kp-red-soft: #FEF2F2;
+  position: relative; width: min(484px, 100vw); flex: 0 0 min(484px, 100vw); min-width: 0; max-width: 100vw !important; height: 100% !important; max-height: none !important; margin: 0 !important; align-self: stretch; overflow: hidden;
+  display: flex; flex-direction: column; background: linear-gradient(180deg, #F5F7FD 0%, #F4F6FA 100%);
+  border-left: 1px solid rgba(255, 255, 255, .85); border-radius: 26px 0 0 26px;
+  box-shadow: -28px 0 80px rgba(15, 23, 42, .22), -4px 0 18px rgba(15, 23, 42, .06);
+  outline: none; animation: kp-drawer-slide-in .44s cubic-bezier(.22, 1, .36, 1) both;
+  color: var(--kp-ink); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  font-size: 14px; line-height: 1.55; text-align: left; color-scheme: light;
+}
+.kp-settings-drawer *, .kp-settings-drawer *::before, .kp-settings-drawer *::after { box-sizing: border-box; }
+.kp-settings-drawer button, .kp-settings-drawer input { font-family: inherit; }
+:where(.kp-settings-drawer button) { color: inherit; }
+.kp-settings-drawer button:focus-visible, .kp-settings-drawer input:focus-visible { outline: 2px solid #93A7F5; outline-offset: 2px; }
+.kp-settings-backdrop-closing { animation: kp-drawer-fade-out .24s ease-in both; }
+.kp-settings-drawer-closing { animation: kp-drawer-slide-out .26s cubic-bezier(.4, 0, 1, 1) both; }
+.kp-settings-orb {
+  position: absolute; top: -90px; right: -56px; width: 260px; height: 260px; border-radius: 50%; pointer-events: none; z-index: 0;
+  background: radial-gradient(circle, rgba(99, 102, 241, .16) 0%, rgba(168, 85, 247, .08) 38%, rgba(255, 255, 255, 0) 70%);
+}
+.kp-settings-head { position: relative; z-index: 2; flex: none; padding: 20px 24px 10px; }
+.kp-settings-head-top { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.kp-settings-eyebrow { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: rgba(238, 242, 255, .92); border: 1px solid #DCE4FF; color: #4338CA; font-size: 11px; font-weight: 700; letter-spacing: .04em; }
+.kp-settings-close { background: rgba(255, 255, 255, .78); border-color: rgba(220, 227, 242, .9); box-shadow: 0 2px 8px rgba(15, 23, 42, .04); transition: transform .22s, background .2s, color .2s; }
+.kp-settings-close:hover:not(:disabled) { background: #fff; color: #0F172A; transform: rotate(90deg); }
+.kp-settings-title-row { position: relative; z-index: 1; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.kp-settings-hero-title { margin: 0; font-size: 26px; line-height: 1.2; font-weight: 850; letter-spacing: -.03em; color: #162040; }
+.kp-settings-hero-sub { margin: 6px 0 0; font-size: 12.5px; color: var(--kp-muted); }
+.kp-settings-reset { flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 999px; border: 1px solid #DFE6F3; background: rgba(255, 255, 255, .75); color: #52607A; font-size: 11.5px; font-weight: 600; cursor: pointer; transition: all .2s; }
+.kp-settings-reset:hover { background: #fff; color: var(--kp-primary); border-color: #C7D4FF; box-shadow: 0 4px 12px rgba(59, 91, 219, .1); }
+.kp-settings-reset:hover svg { transform: rotate(-35deg); }
+.kp-settings-reset svg { transition: transform .25s ease; }
+.kp-settings-nav-wrap { position: relative; z-index: 3; flex: none; padding: 4px 24px 12px; }
+.kp-settings-nav { display: flex; align-items: center; gap: 3px; padding: 4px; border-radius: 13px; background: rgba(228, 233, 245, .68); border: 1px solid rgba(219, 226, 240, .7); }
+.kp-settings-nav-btn { flex: 1; border: 0; background: transparent; border-radius: 9px; padding: 7px 4px; color: #64748B; font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: background .22s, color .22s, box-shadow .22s, transform .15s; }
+.kp-settings-nav-btn:hover { color: #1E2A56; }
+.kp-settings-nav-btn:active { transform: scale(.97); }
+.kp-settings-nav-btn-active, .kp-settings-nav-btn-active:hover { background: #fff; color: var(--kp-primary); box-shadow: 0 2px 8px rgba(15, 23, 42, .08); font-weight: 700; }
+.kp-settings-body { position: relative; z-index: 1; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 22px 24px; display: flex; flex-direction: column; gap: 14px; scroll-padding-top: 10px; scrollbar-width: thin; scrollbar-color: #CBD5E1 transparent; }
+.kp-settings-card {
+  flex: none; scroll-margin-top: 10px; position: relative; border-radius: 20px; padding: 17px 18px 18px;
+  background: rgba(255, 255, 255, .94); border: 1px solid rgba(226, 232, 244, .95);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .03), 0 10px 26px rgba(30, 42, 86, .045);
+  transition: border-color .25s, box-shadow .25s, transform .25s;
+  opacity: 0; animation: kp-settings-card-rise .48s cubic-bezier(.22, 1, .36, 1) forwards;
+}
+.kp-settings-card:hover { border-color: #D4DDF2; box-shadow: 0 4px 12px rgba(15, 23, 42, .04), 0 16px 34px rgba(30, 42, 86, .065); }
+.kp-settings-card-head { display: flex; align-items: center; gap: 11px; margin-bottom: 13px; }
+.kp-settings-card-icon { width: 36px; height: 36px; flex: none; border-radius: 12px; display: grid; place-items: center; transition: transform .28s cubic-bezier(.34, 1.56, .64, 1); }
+.kp-settings-card:hover .kp-settings-card-icon { transform: scale(1.06) rotate(-4deg); }
+.kp-settings-card-indigo .kp-settings-card-icon { background: linear-gradient(135deg, #EEF2FF, #E0E7FF); color: #4338CA; }
+.kp-settings-card-violet .kp-settings-card-icon { background: linear-gradient(135deg, #F5F3FF, #EDE9FE); color: #6D28D9; }
+.kp-settings-card-amber .kp-settings-card-icon { background: linear-gradient(135deg, #FFFBEB, #FEF3C7); color: #B45309; }
+.kp-settings-card-green .kp-settings-card-icon { background: linear-gradient(135deg, #ECFDF5, #D1FAE5); color: #047857; }
+.kp-settings-card-heading { flex: 1; min-width: 0; }
+.kp-settings-title { margin: 0; font-size: 14px; font-weight: 800; color: #1E293B; letter-spacing: -.01em; }
+.kp-settings-card-sub { margin: 2px 0 0; font-size: 11.5px; color: var(--kp-muted); }
+.kp-settings-card-badge { flex: none; padding: 3px 9px; border-radius: 999px; background: #F5F7FB; border: 1px solid #EAEFF7; color: #64748B; font-size: 10.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.kp-settings-card-body { display: flex; flex-direction: column; gap: 11px; }
+.kp-settings-locale-strip { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 11px; border-radius: 11px; background: #F8FAFD; border: 1px dashed #DFE6F2; font-size: 11.5px; color: #64748B; }
+.kp-settings-locale-left { display: inline-flex; align-items: center; gap: 6px; color: #475569; font-weight: 600; }
+.kp-settings-locale-left svg { color: #6366F1; }
+.kp-settings-locale-value { color: #334155; font-weight: 600; text-align: right; }
+.kp-toggle-stack { display: flex; flex-direction: column; gap: 8px; }
+.kp-setting-row {
+  display: flex; align-items: center; gap: 11px; padding: 11px 12px; border-radius: 14px; cursor: pointer; user-select: none;
+  background: #FAFBFE; border: 1px solid #EDF1F7; transition: background .2s, border-color .2s, box-shadow .2s, transform .15s;
+}
+.kp-setting-row:hover { background: #F5F7FF; border-color: #DCE4FA; transform: translateY(-1px); }
+.kp-setting-row:active { transform: scale(.995); }
+.kp-setting-row-on { background: linear-gradient(100deg, rgba(238, 242, 255, .78), rgba(250, 251, 255, .95)); border-color: #DCE4FF; }
+.kp-setting-row-icon { width: 32px; height: 32px; flex: none; display: grid; place-items: center; border-radius: 10px; background: #fff; border: 1px solid #E6EBF5; color: #64748B; transition: color .2s, border-color .2s, transform .25s; }
+.kp-setting-row-on .kp-setting-row-icon { color: var(--kp-primary); border-color: #D6DFFF; box-shadow: 0 3px 8px rgba(59, 91, 219, .09); }
+.kp-setting-row:hover .kp-setting-row-icon { transform: scale(1.05); }
+.kp-setting-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.kp-setting-label-line { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.kp-setting-copy strong { font-size: 12.5px; font-weight: 700; color: #273449; line-height: 1.4; }
+.kp-setting-copy > span { font-size: 11.5px; color: var(--kp-muted); line-height: 1.5; }
+.kp-setting-tag { padding: 1px 6px; border-radius: 5px; background: rgba(255, 255, 255, .85); border: 1px solid #E4E9F4; color: #64748B; font-size: 10px; font-weight: 700; line-height: 1.45; }
+.kp-setting-row-on .kp-setting-tag { color: #4338CA; border-color: #DCE4FF; background: rgba(238, 242, 255, .8); }
+.kp-switch {
+  position: relative; width: 46px; height: 26px; flex: none; border: 0; border-radius: 999px; padding: 3px; cursor: pointer;
+  background: #CBD5E1; box-shadow: inset 0 1px 3px rgba(15, 23, 42, .12);
+  transition: background .24s, box-shadow .24s;
+}
+.kp-switch:hover { box-shadow: inset 0 1px 3px rgba(15, 23, 42, .14), 0 0 0 4px rgba(59, 91, 219, .07); }
+.kp-switch-knob { width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 2px 5px rgba(15, 23, 42, .2); display: grid; place-items: center; color: #64748B; transition: transform .3s cubic-bezier(.34, 1.56, .64, 1), width .2s; }
+.kp-switch:active .kp-switch-knob { width: 23px; }
+.kp-switch-on { background: linear-gradient(135deg, #6366F1, #3B5BDB); box-shadow: inset 0 1px 2px rgba(30, 27, 75, .18), 0 4px 12px rgba(59, 91, 219, .25); }
+.kp-switch-on .kp-switch-knob { transform: translateX(20px); color: var(--kp-primary); }
+.kp-switch-on:active .kp-switch-knob { transform: translateX(17px); }
+.kp-notebook-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.kp-notebook-tile { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 9px 10px; border-radius: 13px; border: 1px solid #EAEFF7; background: #FCFDFF; transition: transform .2s, box-shadow .2s, border-color .2s; }
+.kp-notebook-tile:hover { transform: translateY(-2px); border-color: #D6DFFF; box-shadow: 0 8px 18px rgba(30, 42, 86, .07); }
+.kp-notebook-tile-icon { width: 29px; height: 29px; flex: none; display: grid; place-items: center; border-radius: 9px; background: #EEF2FF; color: #4F46E5; }
+.kp-notebook-tile-1 .kp-notebook-tile-icon { background: #F3E8FF; color: #7C3AED; }
+.kp-notebook-tile-2 .kp-notebook-tile-icon { background: #ECFDF5; color: #059669; }
+.kp-notebook-tile-3 .kp-notebook-tile-icon { background: #FFF7ED; color: #EA580C; }
+.kp-notebook-tile-copy { display: flex; flex-direction: column; min-width: 0; }
+.kp-notebook-tile-copy strong { font-size: 12.5px; font-weight: 700; color: #334155; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kp-notebook-tile-copy small { font-size: 10.5px; color: var(--kp-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kp-settings-soft-note { margin: 0; padding: 12px; border-radius: 11px; border: 1px dashed #DCE3EF; background: #FAFBFD; font-size: 12px; color: var(--kp-muted); text-align: center; }
+.kp-notebook-create { padding: 12px; border-radius: 14px; background: linear-gradient(135deg, #F8FAFF, #FBF9FF); border: 1px solid #E6EAF7; display: flex; flex-direction: column; gap: 9px; }
+.kp-notebook-create-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.kp-notebook-preview-pill { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 8px; border-radius: 999px; background: #EEF2FF; color: var(--kp-primary); font-size: 11px; font-weight: 600; animation: kp-settings-pop .22s ease-out; }
+.kp-notebook-create-fields { display: flex; align-items: center; gap: 8px; }
+.kp-notebook-name-input { flex: 1; min-width: 0; }
+.kp-notebook-subject-select { flex: none; width: 112px; }
+.kp-notebook-subject-select .kp-dd-trigger { width: 100%; }
+.kp-notebook-create-btn { align-self: flex-start; background: #F1F5F9; border-color: #E2E8F0; color: #475569; box-shadow: none; transition: all .22s; }
+.kp-notebook-create-btn-ready { background: linear-gradient(135deg, #4F46E5, #3B5BDB); border-color: transparent; color: #fff; box-shadow: 0 6px 16px rgba(59, 91, 219, .22); }
+.kp-notebook-create-btn-ready:hover:not(:disabled) { background: linear-gradient(135deg, #4338CA, #2F4BC0); border-color: transparent; color: #fff; transform: translateY(-1px); }
+.kp-threshold-stack { display: flex; flex-direction: column; gap: 14px; }
+.kp-threshold { padding: 12px 13px; border-radius: 15px; background: #FBFCFF; border: 1px solid #EBEFF7; display: flex; flex-direction: column; gap: 8px; }
+.kp-threshold-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.kp-threshold-value { min-width: 52px; text-align: center; padding: 3px 9px; border-radius: 9px; background: linear-gradient(135deg, #EEF2FF, #F5F3FF); border: 1px solid #DEE5FF; color: #4338CA; font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; box-shadow: 0 2px 6px rgba(99, 102, 241, .08); }
+.kp-range { -webkit-appearance: none; appearance: none; width: 100%; height: 6px; margin: 5px 0 2px; border-radius: 999px; outline: none; cursor: pointer; background: linear-gradient(90deg, #8B5CF6 0%, #3B5BDB var(--kp-range-pct, 50%), #E5EAF3 var(--kp-range-pct, 50%), #E5EAF3 100%); }
+.kp-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 20px; height: 20px; border-radius: 50%; background: #fff; border: 3px solid #4F46E5; box-shadow: 0 2px 8px rgba(59, 91, 219, .28); cursor: grab; transition: transform .2s cubic-bezier(.34, 1.56, .64, 1), box-shadow .2s; }
+.kp-range::-webkit-slider-thumb:hover { transform: scale(1.16); box-shadow: 0 3px 12px rgba(59, 91, 219, .36); }
+.kp-range:active::-webkit-slider-thumb { cursor: grabbing; transform: scale(1.22); }
+.kp-range::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 3px solid #4F46E5; box-shadow: 0 2px 8px rgba(59, 91, 219, .28); cursor: grab; transition: transform .2s; }
+.kp-range:focus-visible { box-shadow: 0 0 0 4px rgba(59, 91, 219, .13); }
+.kp-threshold-scale { display: flex; align-items: center; justify-content: space-between; font-size: 10.5px; color: #94A3B8; font-variant-numeric: tabular-nums; }
+.kp-preset-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.kp-preset-chip { padding: 4px 10px; border-radius: 999px; border: 1px solid #E4E9F3; background: #fff; color: #64748B; font-size: 11px; font-weight: 600; cursor: pointer; transition: all .2s; }
+.kp-preset-chip:hover { border-color: #BFCBFF; color: var(--kp-primary); transform: translateY(-1px); }
+.kp-preset-chip-active, .kp-preset-chip-active:hover { background: #EEF2FF; border-color: #C7D2FE; color: #4338CA; box-shadow: 0 3px 8px rgba(99, 102, 241, .12); font-weight: 700; }
+.kp-threshold-hint { margin: 0; display: flex; align-items: flex-start; gap: 5px; font-size: 11px; line-height: 1.5; color: #64748B; }
+.kp-threshold-hint svg { flex: none; margin-top: 2px; color: #8B5CF6; }
+.kp-tier-editor { padding: 12px 13px; border-radius: 15px; background: #FBFCFF; border: 1px solid #EBEFF7; display: flex; flex-direction: column; gap: 8px; }
+.kp-tier-editor-head { display: flex; align-items: center; justify-content: space-between; }
+.kp-tier-count { font-size: 11px; font-weight: 700; color: #94A3B8; font-variant-numeric: tabular-nums; }
+.kp-tier-tags { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 8px; min-height: 44px; border-radius: 11px; background: #fff; border: 1px solid #D7DEE9; transition: border-color .2s, box-shadow .2s; }
+.kp-tier-tags:focus-within { border-color: #93A7F5; box-shadow: 0 0 0 3px rgba(59, 91, 219, .1); }
+.kp-tier-chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 5px 4px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700; animation: kp-settings-pop .2s ease-out; }
+.kp-tier-chip-0 { background: #EEF2FF; color: #4338CA; }
+.kp-tier-chip-1 { background: #F3E8FF; color: #7C3AED; }
+.kp-tier-chip-2 { background: #ECFDF5; color: #047857; }
+.kp-tier-chip button { width: 17px; height: 17px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, .65); color: inherit; cursor: pointer; transition: background .15s, transform .15s; }
+.kp-tier-chip button:hover:not(:disabled) { background: #fff; transform: scale(1.12); }
+.kp-tier-chip button:disabled { opacity: .4; cursor: not-allowed; }
+.kp-tier-input { flex: 1; min-width: 110px; border: 0; outline: none; background: transparent; padding: 4px 3px; font-size: 12px; color: #334155; }
+.kp-tier-input::placeholder { color: #A3AFBF; }
+.kp-tier-tip { margin: 0; font-size: 11px; color: #94A3B8; }
+.kp-privacy-panel { display: flex; align-items: flex-start; gap: 10px; padding: 11px 12px; border-radius: 13px; background: linear-gradient(135deg, #F0FDF4, #F8FAFC); border: 1px solid #D8F3E3; }
+.kp-privacy-panel-icon { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 9px; background: #fff; color: #059669; box-shadow: 0 2px 6px rgba(5, 150, 105, .1); }
+.kp-privacy-panel .kp-privacy-text { margin: 0; font-size: 11.5px; line-height: 1.65; color: #475569; }
+.kp-backup-grid { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.kp-backup-card { position: relative; width: 100%; display: flex; align-items: center; gap: 11px; padding: 11px 12px; border-radius: 14px; border: 1px solid #E7ECF5; background: #fff; text-align: left; cursor: pointer; transition: transform .2s, border-color .2s, box-shadow .2s, background .2s; }
+.kp-backup-card:hover:not(:disabled) { transform: translateY(-1px); border-color: #C7D2FE; background: linear-gradient(95deg, #fff, #FAFBFF); box-shadow: 0 10px 24px rgba(59, 91, 219, .08); }
+.kp-backup-card-label:focus-visible { outline: 2px solid #93A7F5; outline-offset: 2px; }
+.kp-backup-card-icon { width: 34px; height: 34px; flex: none; display: grid; place-items: center; border-radius: 10px; background: #F1F5FF; color: var(--kp-primary); transition: transform .25s cubic-bezier(.34, 1.56, .64, 1); }
+.kp-backup-card:hover .kp-backup-card-icon { transform: scale(1.08); }
+.kp-backup-card-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.kp-backup-card-copy strong { font-size: 12.5px; font-weight: 700; color: #273449; }
+.kp-backup-card-copy small { font-size: 11px; color: var(--kp-muted); }
+.kp-backup-card-arrow { color: #94A3B8; display: inline-flex; transition: transform .22s, color .22s; }
+.kp-backup-card:hover .kp-backup-card-arrow { transform: translateX(3px); color: var(--kp-primary); }
+.kp-settings-warning { display: flex; align-items: flex-start; gap: 7px; padding: 9px 11px; border-radius: 11px; background: #FFFBEB; border: 1px solid #FDE68A; color: #92400E; font-size: 11.5px; line-height: 1.55; }
+.kp-settings-warning svg { flex: none; margin-top: 2px; color: #D97706; }
+.kp-discard-bar {
+  position: absolute; z-index: 8; left: 20px; right: 20px; bottom: 80px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 12px 14px; border-radius: 16px; background: rgba(255, 255, 255, .96); backdrop-filter: blur(14px);
+  border: 1px solid #FCD34D; box-shadow: 0 18px 44px rgba(15, 23, 42, .2); animation: kp-discard-in .24s cubic-bezier(.22, 1, .36, 1) both;
+}
+.kp-discard-icon { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 10px; background: #FFFBEB; color: #D97706; }
+.kp-discard-copy { flex: 1; min-width: 150px; display: flex; flex-direction: column; }
+.kp-discard-copy strong { font-size: 12.5px; font-weight: 800; color: #1E293B; }
+.kp-discard-copy span { font-size: 11px; color: #64748B; }
+.kp-discard-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.kp-settings-footer { position: relative; z-index: 4; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 24px calc(15px + env(safe-area-inset-bottom)); border-top: 1px solid rgba(222, 229, 242, .9); background: rgba(255, 255, 255, .86); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: 0 -10px 26px rgba(15, 23, 42, .045); }
+.kp-settings-save-status { display: flex; align-items: center; gap: 7px; font-size: 11.5px; color: #64748B; min-width: 0; }
+.kp-settings-status-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: #22C55E; box-shadow: 0 0 0 3px rgba(34, 197, 94, .12); }
+.kp-settings-save-status-dirty { color: #B45309; font-weight: 600; }
+.kp-settings-save-status-dirty .kp-settings-status-dot { background: #F59E0B; box-shadow: 0 0 0 3px rgba(245, 158, 11, .18); animation: kp-status-pulse 1.6s ease-in-out infinite; }
+.kp-settings-footer-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+.kp-settings-cancel-btn { border-color: transparent; background: transparent; }
+.kp-settings-cancel-btn:hover:not(:disabled) { background: #F1F5F9; border-color: transparent; }
+.kp-settings-save-btn { position: relative; overflow: hidden; min-width: 112px; padding: 9px 18px; border-radius: 12px; border: 0; background: linear-gradient(135deg, #4F46E5 0%, #3B5BDB 100%); box-shadow: 0 8px 20px rgba(59, 91, 219, .24); transition: transform .2s, box-shadow .25s, filter .2s; }
+.kp-settings-save-btn::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 42%; background: linear-gradient(100deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, .28), rgba(255, 255, 255, 0)); transform: translateX(-160%) skewX(-20deg); transition: transform .6s ease; pointer-events: none; }
+.kp-settings-save-btn:hover:not(:disabled) { background: linear-gradient(135deg, #4338CA 0%, #2F4BC0 100%); border-color: transparent; transform: translateY(-1px); box-shadow: 0 12px 26px rgba(59, 91, 219, .32); }
+.kp-settings-save-btn:hover:not(:disabled)::after { transform: translateX(300%) skewX(-20deg); }
+.kp-settings-save-btn:active:not(:disabled) { transform: translateY(0) scale(.98); }
+.kp-settings-save-btn-dirty { box-shadow: 0 8px 24px rgba(79, 70, 229, .34), 0 0 0 4px rgba(99, 102, 241, .08); }
+.kp-settings-spinner { width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .4); border-top-color: #fff; animation: kp-spin .7s linear infinite; }
+@keyframes kp-drawer-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes kp-drawer-fade-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes kp-drawer-slide-in { from { transform: translate3d(104%, 0, 0); } to { transform: translate3d(0, 0, 0); } }
+@keyframes kp-drawer-slide-out { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(104%, 0, 0); } }
+@keyframes kp-settings-card-rise { from { opacity: 0; transform: translateY(14px) scale(.99); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes kp-settings-pop { from { opacity: 0; transform: scale(.9); } to { opacity: 1; transform: scale(1); } }
+@keyframes kp-discard-in { from { opacity: 0; transform: translateY(14px) scale(.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes kp-status-pulse { 0%, 100% { box-shadow: 0 0 0 3px rgba(245, 158, 11, .16); } 50% { box-shadow: 0 0 0 6px rgba(245, 158, 11, .06); } }
+@keyframes kp-spin { to { transform: rotate(360deg); } }
 /* responsive */
 @media (max-width: 1080px) {
   .kp-mistake-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .kp-detail-layout, .kp-exam-detail-layout { grid-template-columns: minmax(0, 1fr) minmax(260px, .72fr); }
+  .kp-detail-layout { grid-template-columns: minmax(0, 1fr) minmax(260px, .72fr); }
   .kp-tags-layout { grid-template-columns: minmax(0, 1.1fr) minmax(260px, .9fr); }
 }
 @media (max-width: 900px) {
@@ -4153,7 +5551,7 @@ const STYLES = `
   .kp-hero { flex-direction: column; align-items: flex-start; }
   .kp-hero-stats { width: 100%; }
   .kp-hero-stat { flex: 1; }
-  .kp-detail-layout, .kp-exam-detail-layout, .kp-tags-layout { grid-template-columns: 1fr; }
+  .kp-detail-layout, .kp-tags-layout { grid-template-columns: 1fr; }
   .kp-tag-detail { position: static; }
   .kp-stats-grid { grid-template-columns: 1fr; }
 }
@@ -4168,11 +5566,8 @@ const STYLES = `
   .kp-bottomnav-icon { position: relative; display: inline-flex; }
   .kp-bottomnav-badge { position: absolute; top: -5px; right: -11px; min-width: 16px; height: 16px; padding: 0 4px; display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; background: var(--kp-red); color: #fff; font-size: 9px; font-weight: 700; }
   .kp-toast { bottom: 84px; }
-  .kp-batch-bar { bottom: 76px; }
   .kp-modal-backdrop { padding: 10px; }
   .kp-modal { max-height: 92vh; border-radius: 16px; }
-  .kp-modal.kp-modal-zoom-open { width: min(840px, 100%); margin-right: 0; }
-  .kp-lightbox-floating { width: min(46vw, 360px); height: min(60vh, 460px); }
 }
 @media (max-width: 700px) {
   .kp-mistake-grid, .kp-exam-list, .kp-kpi-grid { grid-template-columns: 1fr; }
@@ -4184,14 +5579,21 @@ const STYLES = `
   .kp-hero-stats { gap: 7px; }
   .kp-hero-stat { min-width: 0; padding: 8px 10px; }
   .kp-hero-stat-num { font-size: 21px; }
-  .kp-form-grid, .kp-settings-grid, .kp-info-grid { grid-template-columns: 1fr; }
-  .kp-import-layout { grid-template-columns: 1fr; }
-  .kp-modal.kp-modal-zoom-open { width: min(840px, 100%); margin-right: 0; }
-  .kp-lightbox-floating { width: min(92vw, 420px); height: min(56vh, 480px); top: 12px; right: 12px; }
-  .kp-import-side { order: 2; }
+  .kp-form-grid, .kp-info-grid { grid-template-columns: 1fr; }
+  .kp-settings-head { padding: 16px 16px 8px; }
+  .kp-settings-nav-wrap { padding: 4px 16px 10px; }
+  .kp-settings-nav-btn { font-size: 11px; padding: 7px 2px; }
+  .kp-settings-body { padding: 4px 14px 20px; }
+  .kp-settings-card { padding: 15px 14px 15px; border-radius: 18px; }
+  .kp-settings-card-sub { font-size: 11px; }
+  .kp-settings-hero-title { font-size: 23px; }
+  .kp-settings-drawer { border-radius: 22px 0 0 22px; }
+  .kp-settings-footer { padding-left: 16px; padding-right: 16px; }
+  .kp-settings-save-status { font-size: 11px; }
+  .kp-notebook-create-fields { flex-wrap: wrap; }
+  .kp-notebook-subject-select { flex: 1; width: auto; min-width: 112px; }
+  .kp-import-layout { grid-template-columns: 1fr; grid-template-rows: minmax(170px, 32vh) minmax(0, 1fr); }
   .kp-dup-grid { grid-template-columns: 1fr; }
-  .kp-compare-pair { grid-template-columns: 1fr; }
-  .kp-compare-vs { display: none; }
   .kp-review-card { flex-direction: column; align-items: stretch; }
   .kp-review-actions { flex-direction: row; }
   .kp-review-actions .kp-btn { flex: 1; }
@@ -4203,12 +5605,21 @@ const STYLES = `
   .kp-shell-inner { padding-left: 13px; padding-right: 13px; gap: 13px; }
   .kp-card { padding: 14px; }
   .kp-page-title { font-size: 22px; }
-  .kp-print-frame { height: 430px; }
   .kp-result-list { max-height: none; }
   .kp-modal-head, .kp-modal-body, .kp-modal-footer { padding-left: 15px; padding-right: 15px; }
 }
+@media (max-width: 560px) {
+  .kp-settings-drawer { width: 100vw; flex-basis: 100vw; border-radius: 0; border-left: 0; }
+  .kp-settings-card-badge { display: none; }
+  .kp-notebook-grid { grid-template-columns: 1fr; }
+  .kp-discard-bar { left: 12px; right: 12px; bottom: 74px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kp-settings-backdrop, .kp-settings-drawer, .kp-settings-card, .kp-discard-bar, .kp-settings-spinner, .kp-settings-save-status-dirty .kp-settings-status-dot { animation: none !important; opacity: 1 !important; }
+  .kp-settings-drawer *, .kp-settings-reset { transition-duration: 0s !important; }
+}
 @media print {
-  .kp-topbar, .kp-bottomnav, .kp-toast, .kp-modal-backdrop, .kp-batch-bar { display: none !important; }
+  .kp-topbar, .kp-bottomnav, .kp-toast, .kp-modal-backdrop, .kp-settings-backdrop, .kp-lightbox-backdrop { display: none !important; }
   .kp-root, .kp-shell { overflow: visible !important; height: auto !important; background: #fff !important; }
   .kp-shell-inner { max-width: none; padding: 0 !important; }
 }
@@ -4217,14 +5628,24 @@ const STYLES = `
 function installStyles() {
   const doc = globalThis.document
   if (!doc || typeof doc.createElement !== 'function') return undefined
-  if (doc.querySelector(`style[${STYLE_ATTR}]`)) return undefined
-  const style = doc.createElement('style')
-  style.setAttribute(STYLE_ATTR, '')
-  style.textContent = STYLES
   const head = doc.head || doc.body
   if (!head || typeof head.appendChild !== 'function') return undefined
-  head.appendChild(style)
-  return () => { style.remove() }
+  const created = []
+  if (!doc.querySelector(`style[${STYLE_ATTR}]`)) {
+    const style = doc.createElement('style')
+    style.setAttribute(STYLE_ATTR, '')
+    style.textContent = STYLES
+    head.appendChild(style)
+    created.push(style)
+  }
+  if (katexCssText && !doc.querySelector(`style[${KATEX_STYLE_ATTR}]`)) {
+    const katexStyle = doc.createElement('style')
+    katexStyle.setAttribute(KATEX_STYLE_ATTR, '')
+    katexStyle.textContent = katexCssText
+    head.appendChild(katexStyle)
+    created.push(katexStyle)
+  }
+  return created.length > 0 ? () => { created.forEach((node) => node.remove()) } : undefined
 }
 
 function KidPilotIcon(props) {
@@ -4246,6 +5667,9 @@ function KidPilotIcon(props) {
 
 function apply(ctx) {
   ctx.effect(installStyles, `${ENTRY_NAME}: styles`)
+  const workbenchStore = createWorkbenchStore()
+  // Only disposed when the plugin fiber unloads, never on main-panel switches.
+  ctx.effect(() => () => workbenchStore.dispose(), `${ENTRY_NAME}: workbench store`)
   const openConversation = (prompt) => {
     try {
       const workspace = ctx.get('uiWorkspace')
@@ -4261,7 +5685,7 @@ function apply(ctx) {
   ctx.slots.inject('main', () => ctx.slots.register({
     name: 'main',
     key: PANEL_ID,
-    inject: () => ({ openConversation }),
+    inject: () => ({ openConversation, workbenchStore }),
   }, KidPilotApp))
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
     name: 'sidebar.panellist',

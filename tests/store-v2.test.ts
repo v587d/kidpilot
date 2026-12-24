@@ -80,7 +80,7 @@ function makeExam(overrides: Partial<PaperExamRecord> = {}): PaperExamRecord {
     status: 'generated',
     items: [{
       mistakeId: 'mis_1', shortId: 'A7k2Pq', order: 0, stem: '解方程 2x + 4 = 10', answer: 'x = 3',
-      solution: '2x = 6', questionType: 'fill', blankHeightPx: null, attempts: [],
+      solution: '2x = 6', questionType: 'fill', attempts: [],
     }],
     createdAt: '2026-12-22T02:00:00.000Z',
     completedAt: null,

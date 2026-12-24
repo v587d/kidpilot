@@ -1,5 +1,5 @@
 import { MISTAKE_TYPES } from './state-machine.js'
-import type { HomeworkQuestionRecord, MistakeType } from './types.js'
+import type { HomeworkQuestionRecord } from './types.js'
 
 /** Aggregated grading and remediation summary for one homework session. */
 export interface SessionSummaryData {
@@ -9,7 +9,8 @@ export interface SessionSummaryData {
     incorrect: number
     needsReview: number
   }
-  mistakeBreakdown: Partial<Record<MistakeType, number>>
+  /** Counts keyed by built-in category code or custom mistake label. */
+  mistakeBreakdown: Record<string, number>
   weakTopics: string[]
   nextFocus: string[]
 }
@@ -24,10 +25,15 @@ export function computeSessionSummary(questions: readonly HomeworkQuestionRecord
   let correct = 0
   let incorrect = 0
   let needsReview = 0
-  const mistakeBreakdown: Partial<Record<MistakeType, number>> = {}
+  const mistakeBreakdown: Record<string, number> = {}
   for (const type of MISTAKE_TYPES) {
     const count = questions.filter((question) => question.mistakeType === type).length
     if (count > 0) mistakeBreakdown[type] = count
+  }
+  for (const question of questions) {
+    const type = question.mistakeType
+    if (!type || Object.prototype.hasOwnProperty.call(mistakeBreakdown, type)) continue
+    mistakeBreakdown[type] = questions.filter((entry) => entry.mistakeType === type).length
   }
   for (const question of questions) {
     if (!question.resultRecorded) continue

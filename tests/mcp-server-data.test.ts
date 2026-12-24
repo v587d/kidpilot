@@ -33,7 +33,7 @@ describe('data directory resolution', () => {
 
 describe('data loader and canonical IDs', () => {
   it('loads both complementary datasets with expected counts', () => {
-    expect(store.datasets).toHaveLength(2)
+    expect(store.datasets).toHaveLength(4)
     expect(xy.namespace).toBe('@xiaoyang111222/cn-math-taxonomy')
     expect(mh.namespace).toBe('@momoheal/studyhard')
     expect(xy.topics).toHaveLength(1893)
@@ -148,7 +148,7 @@ describe('topic search and prerequisites', () => {
     expect(infinite.length).toBeGreaterThan(0)
     expect(infinite.every((card) => card.subject === 'chinese' && card.grade === 1)).toBe(true)
     const facets = topicFacets(store.datasets)
-    expect(facets).toHaveLength(2)
+    expect(facets).toHaveLength(4)
   })
 
   it('traverses prerequisites inside one dataset with canonical IDs', () => {

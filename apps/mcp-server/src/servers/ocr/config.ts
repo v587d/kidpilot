@@ -4,10 +4,10 @@ import { CodedError } from '../../shared/errors.js'
 import type { OcrEngine } from './presets.js'
 import type { OcrBackend } from './types.js'
 
-/** Default request timeout in milliseconds. */
-export const DEFAULT_OCR_TIMEOUT_MS = 30_000
-/** Default maximum image or PDF file size in bytes (10 MB). */
-export const DEFAULT_OCR_MAX_IMAGE_BYTES = 10 * 1024 * 1024
+/** Default per-HTTP-request timeout in milliseconds (submit, poll, or result download). */
+export const DEFAULT_OCR_TIMEOUT_MS = 120_000
+/** Default maximum image or PDF file size in bytes (50 MB, the PaddleOCR local upload limit). */
+export const DEFAULT_OCR_MAX_IMAGE_BYTES = 50 * 1024 * 1024
 /** Default backend. */
 export const DEFAULT_OCR_BACKEND: OcrBackend = 'aistudio'
 /** Default engine. */

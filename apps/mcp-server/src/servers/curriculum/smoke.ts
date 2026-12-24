@@ -44,8 +44,11 @@ async function main(): Promise<void> {
     const names = tools.map((tool) => tool.name).sort()
     assert.deepEqual(names, [
       'check_answer',
+      'get_chapter_resources',
+      'get_data_coverage',
       'get_prerequisites',
       'get_questions',
+      'get_study_outline',
       'get_textbook_contents',
       'get_topic',
       'list_datasets',
@@ -55,10 +58,23 @@ async function main(): Promise<void> {
 
     const datasets = await callJson(client, 'list_datasets')
     const datasetList = datasets.datasets as Array<Record<string, unknown>>
-    assert.equal(datasetList.length, 2)
+    assert.equal(datasetList.length, 4)
     const namespaces = datasetList.map((dataset) => dataset.namespace)
     assert.ok(namespaces.includes('@xiaoyang111222/cn-math-taxonomy'))
     assert.ok(namespaces.includes('@momoheal/studyhard'))
+    assert.ok(namespaces.includes('@kidpilot/shj54-textbook-catalog'))
+    assert.ok(namespaces.includes('@kidpilot/shj54-alignments'))
+
+    const outline = await callJson(client, 'get_study_outline', { grade: 2, term: 1, subject: 'english' })
+    assert.equal((outline.summary as Record<string, number>).books, 1)
+    const outlineBook = (outline.books as Array<Record<string, unknown>>)[0]
+    assert.ok(outlineBook, 'expected an English outline book')
+    assert.equal((outlineBook.nodes as unknown[]).length, 14)
+    assert.equal((outlineBook.stats as Record<string, number>).question_count, 90)
+    const coverage = await callJson(client, 'get_data_coverage', { grade: 2, term: 1 })
+    assert.equal((coverage.books as unknown[]).length, 4)
+    const chapter = await callJson(client, 'get_chapter_resources', { chapter_id: 'en-g2-vol1-u9' })
+    assert.equal((chapter.topics as unknown[]).length, 1)
 
     const search = await callJson(client, 'search_topics', { query: '分数', limit: 5 })
     const topics = search.items as Array<Record<string, unknown>>

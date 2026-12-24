@@ -14,8 +14,8 @@ export const DEFAULT_DEDUP_THRESHOLD = 0.9
 export const DEFAULT_MASTERY_THRESHOLD = 50
 /** Default pre-import confirmation preference. */
 export const DEFAULT_CONFIRM_BEFORE_IMPORT = true
-/** Default maximum original-image upload size (10 MiB), matching the OCR server default. */
-export const DEFAULT_MAX_UPLOAD_IMAGE_BYTES = 10 * 1024 * 1024
+/** Default maximum original-image upload size (50 MiB), matching the OCR server and PaddleOCR upload default. */
+export const DEFAULT_MAX_UPLOAD_IMAGE_BYTES = 50 * 1024 * 1024
 /** Smallest accepted maximum upload size (1 MiB). */
 export const MIN_MAX_UPLOAD_IMAGE_BYTES = 1024 * 1024
 /** Largest accepted maximum upload size (50 MiB). */
@@ -26,14 +26,16 @@ export const DEFAULT_MAX_INTAKE_IMAGES = 200
 export const MAX_MAX_INTAKE_IMAGES = 500
 /** Default OCR MCP serverName used for automatic image recognition. */
 export const DEFAULT_OCR_SERVER_NAME = 'kidpilot_ocr'
-/** Default per-image OCR tool-call timeout (2 minutes). */
-export const DEFAULT_OCR_TIMEOUT_MS = 120_000
+/** Default per-image OCR tool-call timeout (6 minutes; above the OCR MCP 5-minute job poll timeout). */
+export const DEFAULT_OCR_TIMEOUT_MS = 360_000
 /** Smallest configurable OCR timeout (10 seconds). */
 export const MIN_OCR_TIMEOUT_MS = 10_000
 /** Largest configurable OCR timeout (10 minutes). */
 export const MAX_OCR_TIMEOUT_MS = 600_000
 /** Default per-request LLM solution-generation timeout (60 seconds). */
 export const DEFAULT_LLM_TIMEOUT_MS = 60_000
+/** Default enablement for the bundled `exam-paper-typesetter` skill provider. */
+export const DEFAULT_EXAM_SKILL_ENABLED = true
 /** Smallest configurable LLM timeout (10 seconds). */
 export const MIN_LLM_TIMEOUT_MS = 10_000
 /** Largest configurable LLM timeout (10 minutes). */
@@ -143,6 +145,10 @@ export function resolveKidPilotConfig(
       `KidPilot ocrTimeoutMs must be an integer between ${MIN_OCR_TIMEOUT_MS} and ${MAX_OCR_TIMEOUT_MS}; got ${JSON.stringify(ocrTimeoutMs)}.`,
     )
   }
+  const examSkillEnabled = config?.examSkillEnabled ?? DEFAULT_EXAM_SKILL_ENABLED
+  if (typeof examSkillEnabled !== 'boolean') {
+    throw new Error('KidPilot examSkillEnabled must be a boolean.')
+  }
   const llmTimeoutMs = config?.llmTimeoutMs ?? DEFAULT_LLM_TIMEOUT_MS
   if (
     !Number.isSafeInteger(llmTimeoutMs)
@@ -167,5 +173,6 @@ export function resolveKidPilotConfig(
     ocrInputDir,
     ocrTimeoutMs,
     llmTimeoutMs,
+    examSkillEnabled,
   }
 }

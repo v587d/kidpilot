@@ -35,12 +35,15 @@ afterAll(async () => {
 })
 
 describe('MCP tools over an in-memory transport', () => {
-  it('exposes all eight read-only tools', async () => {
+  it('exposes all eleven read-only tools', async () => {
     const { tools } = await client.listTools()
     expect(tools.map((tool) => tool.name).sort()).toEqual([
       'check_answer',
+      'get_chapter_resources',
+      'get_data_coverage',
       'get_prerequisites',
       'get_questions',
+      'get_study_outline',
       'get_textbook_contents',
       'get_topic',
       'list_datasets',
@@ -52,14 +55,21 @@ describe('MCP tools over an in-memory transport', () => {
 
   it('lists complementary datasets and searches across both by default', async () => {
     const datasets = await callJson('list_datasets')
-    expect((datasets.datasets as unknown[]).length).toBe(2)
+    expect((datasets.datasets as unknown[]).length).toBe(4)
 
     const markdown = await client.callTool({ name: 'list_datasets', arguments: {} })
     expect(firstText(markdown)).toContain('@xiaoyang111222/cn-math-taxonomy')
     expect(firstText(markdown)).toContain('@momoheal/studyhard')
+    expect(firstText(markdown)).toContain('@kidpilot/shj54-textbook-catalog')
+    expect(firstText(markdown)).toContain('@kidpilot/shj54-alignments')
 
     const all = await callJson('search_topics', { query: '分数', limit: 5 })
-    expect(all.dataset_scope).toEqual(['@xiaoyang111222/cn-math-taxonomy', '@momoheal/studyhard'])
+    expect(all.dataset_scope).toEqual([
+      '@xiaoyang111222/cn-math-taxonomy',
+      '@momoheal/studyhard',
+      '@kidpilot/shj54-textbook-catalog',
+      '@kidpilot/shj54-alignments',
+    ])
     expect((all.items as unknown[]).length).toBeGreaterThan(0)
 
     const narrowed = await callJson('search_topics', { query: '分数', dataset: 'momoheal/studyhard' })

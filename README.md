@@ -146,7 +146,8 @@ actionable unavailable message and can be completed with manual entry.
 
 For curriculum server defaults, `KIDPILOT_DATA_DIR` is only needed to serve an
 external data directory. See [apps/mcp-server/README.md](apps/mcp-server/README.md)
-for the 8 curriculum tools, canonical IDs, and data notes, and
+for the 11 curriculum tools (including grade 2 term 1 multi-source study views),
+canonical IDs, and data notes, and
 [apps/mcp-server/OCR_README.md](apps/mcp-server/OCR_README.md) for the 3 OCR
 tools, privacy/security limits, mock backend, and environment variables.
 
@@ -204,10 +205,10 @@ Plugin configuration is supplied through the DSH patch row for `kidpilot`:
     defaultDedupThreshold: 0.9
     defaultMasteryThreshold: 50
     defaultConfirmBeforeImport: true
-    maxUploadImageBytes: 10485760   # 1–50 MiB; default 10 MiB
+    maxUploadImageBytes: 52428800   # 1–50 MiB; default 50 MiB
     maxIntakeImages: 200            # bulk image batch cap (1–500)
     ocrServerName: kidpilot_ocr     # MCP serverName for automatic OCR
-    ocrTimeoutMs: 120000
+    ocrTimeoutMs: 360000             # per-image OCR timeout (default > MCP 5min poll timeout)
     llmTimeoutMs: 60000             # solution-generation timeout (10s–10min)
     # ocrInputDir defaults to <DSH_HOME or ~/.dsh>/storages/kidpilot-uploads
     # storageDir defaults to <DSH_HOME or ~/.dsh>/storages/kidpilot-state
@@ -247,6 +248,13 @@ KidPilot builds on the work of the open-source community:
 - **PaddleOCR / Baidu AI Studio** — the hosted OCR API and documentation used
   by `@v587d/kidpilot-ocr-mcp` (the OCR server sends user-selected files to
   the configured AI Studio endpoint).
+- **上海空中课堂** (`basic.sh.smartedu.cn/airclassroom`) — grade 2 term 1
+  English TOC and lesson task-sheet textbook identity (《英语（上海版）》,
+  上海教育出版社, 2025年7月); only catalog metadata is stored.
+- **国家中小学智慧教育平台** (`basic.smartedu.cn/tchMaterial`) — printed TOCs
+  for grade 2 term 1 math, Chinese, and morality & law, cross-checked against
+  EduGraph `catalog-supplements`; no textbook body, cover, or video content is
+  bundled.
 
 Dataset licenses and attribution requirements are described under
 [License](#license) and in each dataset's `LICENSE` and `manifest.json`.
@@ -267,12 +275,14 @@ is gitignored (see `.env.example`).
 
 Source code is licensed under the [MIT License](LICENSE). The
 `@v587d/kidpilot-curriculum-mcp` package also bundles datasets under
-`apps/mcp-server/data/` that are third-party works licensed under
-**CC BY-NC 4.0** (non-commercial, attribution required); see each dataset's
-`LICENSE` and manifest. The MIT License does not cover those datasets, so that
-package's SPDX expression is `MIT AND CC-BY-NC-4.0` (see
-[apps/mcp-server/NOTICE](apps/mcp-server/NOTICE)). The OCR package and DSH
-plugin are MIT-licensed and bundle no third-party datasets.
+`apps/mcp-server/data/`: KidPilot-curated `@kidpilot/` catalog and alignment
+metadata are MIT, while third-party `@xiaoyang111222/` and `@momoheal/`
+datasets are licensed under **CC BY-NC 4.0** (non-commercial, attribution
+required); see each dataset's `LICENSE` and manifest. The MIT License does not
+cover the third-party datasets, so that package's SPDX expression is
+`MIT AND CC-BY-NC-4.0` (see [apps/mcp-server/NOTICE](apps/mcp-server/NOTICE)).
+The OCR package and DSH plugin are MIT-licensed and bundle no third-party
+datasets.
 
 ## Conventions
 

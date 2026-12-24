@@ -1,6 +1,6 @@
-import type { HomeworkQuestionRecord, MistakeType, TutorPhase } from './types.js'
+import type { BuiltinMistakeType, HomeworkQuestionRecord, TutorPhase } from './types.js'
 
-const HINT_PREFIX: Record<MistakeType, string> = {
+const HINT_PREFIX: Record<BuiltinMistakeType, string> = {
   careless: '先慢下来，逐行对照原题，检查有没有抄错数字、符号或漏写步骤。',
   calculation: '先回头检查每一步运算，尤其是符号、括号、去括号和同类项合并。',
   concept: '先用自己的话复述这道题用到的概念或规则，再确认题目满足它的适用条件。',
@@ -24,7 +24,9 @@ export function buildQuestionHints(
   question: Pick<HomeworkQuestionRecord, 'mistakeType'>,
 ): [string, string, string] {
   if (question.mistakeType === null) return [...COMMON_HINTS]
-  return [HINT_PREFIX[question.mistakeType], COMMON_HINTS[0], COMMON_HINTS[1]]
+  const prefix = (HINT_PREFIX as Record<string, string>)[question.mistakeType]
+  if (!prefix) return [...COMMON_HINTS]
+  return [prefix, COMMON_HINTS[0], COMMON_HINTS[1]]
 }
 
 /**

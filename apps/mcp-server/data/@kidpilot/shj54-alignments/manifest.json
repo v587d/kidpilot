@@ -1,0 +1,24 @@
+{
+  "id": "kidpilot/shj54-alignments",
+  "version": "2026.12.24-audit",
+  "source": "KidPilot 自研跨源对齐表",
+  "license": "MIT",
+  "status": "curated",
+  "kind": "alignments",
+  "scope": "上海五四学制 小学二年级第一学期（二上）教材章节与各数据源 topic 的对齐关系",
+  "quality": "英语 10 单元已做公开资料抽查：u5/u7 aligned，u1-4/8/9 partial，u6/u10 mismatch 需修订；数学 p298 归入第7项复习，p041 标为不在本册；语文对齐基于官方目录标题；道法待补。",
+  "files": {
+    "alignments": "alignments.json"
+  },
+  "counts": {
+    "alignments": 68,
+    "chapter_relations": 10,
+    "gaps": 3,
+    "extras": 1
+  },
+  "notes": [
+    "对齐记录仅引用其他数据集的 canonical ID（@author/project:raw_id），源数据集保持独立不作合并。",
+    "跨源组合视图由 curriculum MCP 在查询时生成，不落库、不写回源数据。",
+    "2026-12-24 抽查记录见 docs/audits/shj54-g2t1-audit-2026-12-24.md；content_status 与 review_status 分开展示：标题对齐成立不代表内容已核对通过。"
+  ]
+}
