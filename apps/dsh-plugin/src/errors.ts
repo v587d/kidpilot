@@ -32,6 +32,16 @@ export const KIDPILOT_LLM_FAILED = 'KIDPILOT_LLM_FAILED' as const
 export const KIDPILOT_CURRICULUM_UNAVAILABLE = 'KIDPILOT_CURRICULUM_UNAVAILABLE' as const
 /** Error code: the curriculum MCP call failed or returned an unusable result. */
 export const KIDPILOT_CURRICULUM_FAILED = 'KIDPILOT_CURRICULUM_FAILED' as const
+/** Error code: no DSH agent runtime or model is available for a KidPilot AI run. */
+export const KIDPILOT_AI_UNAVAILABLE = 'KIDPILOT_AI_UNAVAILABLE' as const
+/** Error code: the requested KidPilot AI run does not exist. */
+export const KIDPILOT_AI_RUN_NOT_FOUND = 'KIDPILOT_AI_RUN_NOT_FOUND' as const
+/** Error code: the requested KidPilot AI artifact does not exist. */
+export const KIDPILOT_AI_ARTIFACT_NOT_FOUND = 'KIDPILOT_AI_ARTIFACT_NOT_FOUND' as const
+/** Error code: the AI run finished without a valid result manifest or usable artifacts. */
+export const KIDPILOT_AI_RESULT_INVALID = 'KIDPILOT_AI_RESULT_INVALID' as const
+/** Error code: too many KidPilot AI runs are active; retry after one finishes. */
+export const KIDPILOT_AI_BUSY = 'KIDPILOT_AI_BUSY' as const
 
 /** Stable KidPilot error codes documented in the ADR and README. */
 export type KidPilotErrorCode =
@@ -51,6 +61,11 @@ export type KidPilotErrorCode =
   | typeof KIDPILOT_LLM_FAILED
   | typeof KIDPILOT_CURRICULUM_UNAVAILABLE
   | typeof KIDPILOT_CURRICULUM_FAILED
+  | typeof KIDPILOT_AI_UNAVAILABLE
+  | typeof KIDPILOT_AI_RUN_NOT_FOUND
+  | typeof KIDPILOT_AI_ARTIFACT_NOT_FOUND
+  | typeof KIDPILOT_AI_RESULT_INVALID
+  | typeof KIDPILOT_AI_BUSY
 
 /** Domain error carrying a stable machine-routable `HarnessError.code`. */
 export class KidPilotError extends HarnessError {

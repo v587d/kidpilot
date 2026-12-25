@@ -1,7 +1,17 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import Schema from '@deepseek-ai/schemastery'
+import { createDshAgentRunner } from './ai/dsh-agent-runner.js'
+import { AI_FEATURES } from './ai/features.js'
 import {
+  AiModelService,
+} from './ai/model-service.js'
+import type { AiDefaultModelLike, AiLlmLike } from './ai/model.js'
+import { AiRuntime } from './ai/runtime.js'
+import { AiStateStore } from './ai/store.js'
+import {
+  DEFAULT_AI_MAX_CONCURRENT_RUNS,
+  DEFAULT_AI_RUN_TIMEOUT_MS,
   DEFAULT_CONFIRM_BEFORE_IMPORT,
   DEFAULT_EXAM_SKILL_ENABLED,
   DEFAULT_DEDUP_THRESHOLD,
@@ -14,10 +24,13 @@ import {
   DEFAULT_OCR_TIMEOUT_MS,
   DEFAULT_LLM_TIMEOUT_MS,
   MAX_OCR_TIMEOUT_MS,
+  MAX_AI_MAX_CONCURRENT_RUNS,
+  MAX_AI_RUN_TIMEOUT_MS,
   MAX_LLM_TIMEOUT_MS,
   MAX_MAX_INTAKE_IMAGES,
   MAX_MAX_UPLOAD_IMAGE_BYTES,
   MIN_OCR_TIMEOUT_MS,
+  MIN_AI_RUN_TIMEOUT_MS,
   MIN_LLM_TIMEOUT_MS,
   MIN_MAX_UPLOAD_IMAGE_BYTES,
   DEFAULT_STORAGE_BACKEND,
@@ -66,6 +79,14 @@ export const Config = Schema.object({
     .min(MIN_LLM_TIMEOUT_MS)
     .max(MAX_LLM_TIMEOUT_MS)
     .default(DEFAULT_LLM_TIMEOUT_MS),
+  aiRunTimeoutMs: Schema.natural()
+    .min(MIN_AI_RUN_TIMEOUT_MS)
+    .max(MAX_AI_RUN_TIMEOUT_MS)
+    .default(DEFAULT_AI_RUN_TIMEOUT_MS),
+  aiMaxConcurrentRuns: Schema.natural()
+    .min(1)
+    .max(MAX_AI_MAX_CONCURRENT_RUNS)
+    .default(DEFAULT_AI_MAX_CONCURRENT_RUNS),
   examSkillEnabled: Schema.boolean()
     .description('Register the bundled exam-paper-typesetter Word skill in DSH in memory (no local files copied).')
     .default(DEFAULT_EXAM_SKILL_ENABLED),
@@ -85,6 +106,59 @@ export function apply(ctx: Context, config: KidPilotConfig): void {
   })
   ctx.effect(() => () => store.close())
   registerExamTypesetSkill(ctx, { enabled: resolved.examSkillEnabled })
+
+  const readService = <T>(name: string): T | undefined => {
+    try {
+      const getter = (ctx as unknown as { get?: (key: string) => unknown }).get
+      if (typeof getter !== 'function') return undefined
+      return getter.call(ctx, name) as T | undefined
+    } catch {
+      return undefined
+    }
+  }
+  const log = (level: 'info' | 'warn' | 'error', message: string): void => {
+    try {
+      ctx.logger[level](message)
+    } catch {
+      // The host logger is optional in minimal test contexts.
+    }
+  }
+  const aiState = new AiStateStore(resolved.storageDir)
+  const aiModels = new AiModelService({
+    state: aiState,
+    getLlm: () => readService<AiLlmLike>('llm'),
+    getDefaultModel: () => readService<AiDefaultModelLike>('agentDefaultModel'),
+  })
+  let dshRunner: ReturnType<typeof createDshAgentRunner> | undefined
+  const aiRuntime = new AiRuntime({
+    storageDir: resolved.storageDir,
+    store,
+    config: resolved,
+    state: aiState,
+    features: AI_FEATURES,
+    getRunner: () => {
+      const agents = readService<{ create?: unknown }>('agents')
+      if (!agents || typeof agents.create !== 'function') return null
+      if (!dshRunner) dshRunner = createDshAgentRunner({ getService: readService, log })
+      return dshRunner
+    },
+    resolveModel: async (preference) => {
+      try {
+        const resolvedModel = await aiModels.resolve()
+        if (resolvedModel) return resolvedModel
+        return preference ? { selection: preference, source: 'preference' as const } : null
+      } catch {
+        return null
+      }
+    },
+    registerWorkspace: async (directory, title) => {
+      const registry = readService<{ create?: (dir: string, title?: string) => unknown }>('workspaceRegistry')
+      if (!registry || typeof registry.create !== 'function') return
+      await registry.create(directory, title)
+    },
+    log,
+  })
+  ctx.effect(() => () => aiRuntime.dispose())
 
   // Registration is an effect: unloading this plugin unregisters every tool.
   ctx.effect(() => ctx.tools.register(defineTool({
@@ -120,6 +194,10 @@ export function apply(ctx: Context, config: KidPilotConfig): void {
         return undefined
       }
     },
+    ai: {
+      runtime: aiRuntime,
+      models: aiModels,
+    },
     log: (level, message) => {
       try {
         ctx.logger[level](message)
@@ -145,5 +223,6 @@ export * from './exam-builder.js'
 export * from './stats.js'
 export * from './intake.js'
 export * from './solve.js'
+export * from './ai/index.js'
 export { registerKidPilotTools } from './tools.js'
 export { registerExamTypesetSkill, bundledExamSkillDir, EXAM_SKILL_NAME } from './exam-skill.js'

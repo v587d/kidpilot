@@ -20,6 +20,7 @@ interface HookStore {
 function loadClient(options: {
   withPreviewLibs?: boolean
   workspace?: { startSession?: (...args: unknown[]) => void }
+  sessions?: { refresh?: () => unknown }
   reactDom?: { createPortal: (node: unknown, container: unknown) => unknown }
 } = {}) {
   const source = readFileSync(
@@ -72,7 +73,11 @@ function loadClient(options: {
   let capturedMainOptions: { name: string; inject?: () => Record<string, unknown> } | null = null
   const ctx = {
     effect(callback: () => unknown) { try { callback() } catch { /* no DOM */ } },
-    get(name: string) { return name === 'uiWorkspace' ? options.workspace : undefined },
+    get(name: string) {
+      if (name === 'uiWorkspace') return options.workspace
+      if (name === 'sessions') return options.sessions
+      return undefined
+    },
     slots: {
       inject(_name: string, callback: () => unknown) { callback() },
       register(options: { name: string; inject?: () => Record<string, unknown> }, component: (props: Record<string, unknown>) => unknown) {
@@ -195,7 +200,7 @@ const practiceStats = {
 }
 
 describe('KidPilot v2 client render smoke', () => {
-  it('notebook keeps only 录入错题 / 导出试卷 and hands selected filtered mistakes to an AI A4 typesetting session', () => {
+  it('notebook keeps only 录入错题 / 导出试卷 and shows the in-KidPilot AI typesetting action for selected mistakes', () => {
     const sessionCalls: unknown[][] = []
     const app = loadClient({ workspace: { startSession: (...args: unknown[]) => { sessionCalls.push(args) } } })
     const root = app.rootStore()
@@ -247,11 +252,11 @@ describe('KidPilot v2 client render smoke', () => {
     html = app.rerender()
     expect(notebook.states[3]).toBe(true)
     expect(notebook.states[4]).toEqual(['mis_1', 'mis_2'])
-    expect(html).toContain('交给AI排版试卷')
+    expect(html).toContain('AI 排版试卷（2 道）')
     expect(html).toContain('取消')
     expect(buttonHasText('导出试卷')).toBeUndefined()
     expect(buttonHasText('录入错题')).toBeUndefined()
-    expect(headActionLabels()).toEqual(['交给AI排版试卷', '取消'])
+    expect(headActionLabels()).toEqual(['AI 排版试卷（2 道）', '取消'])
     const checkboxes = app.hostElementsOf('input').filter((element) => element.props.type === 'checkbox')
     expect(checkboxes).toHaveLength(2)
     expect(checkboxes.every((element) => element.props.checked === true)).toBe(true)
@@ -270,30 +275,13 @@ describe('KidPilot v2 client render smoke', () => {
     ;(secondCheckbox!.props.onChange as () => void)()
     app.rerender()
     expect(notebook.states[4]).toEqual(['mis_1'])
-    ;(buttonHasText('交给AI排版试卷')!.props.onClick as () => void)()
-    app.rerender()
-    expect(notebook.states[3]).toBe(false)
-    expect(notebook.states[4]).toEqual([])
-    expect(sessionCalls).toHaveLength(1)
-    expect(sessionCalls[0]![0]).toBeUndefined()
-    const sessionOptions = sessionCalls[0]![1] as { prompt: string; whenDraftExists: string }
-    expect(sessionOptions.whenDraftExists).toBe('append')
-    expect(sessionOptions.prompt).toContain('1 道错题')
-    expect(sessionOptions.prompt).toContain(first.stem)
-    expect(sessionOptions.prompt).not.toContain(second.stem)
-    expect(sessionOptions.prompt).not.toContain(third.stem)
-    expect(sessionOptions.prompt).toContain('参考答案：x=3')
-    expect(sessionOptions.prompt).toContain('exam-paper-typesetter')
-    expect(sessionOptions.prompt).toContain('.docx')
-    expect(sessionOptions.prompt).toContain('A4 打印格式')
-    expect(sessionOptions.prompt).toContain('不要用 Markdown')
-    expect(sessionOptions.prompt).toContain('#000000')
-    expect(sessionOptions.prompt).toContain('不要使用灰色')
-    expect(sessionOptions.prompt).toContain('一半题目在这一页、另一半在下一页')
-    expect(sessionOptions.prompt).toContain('短ID：A7k2Pq')
-    expect(sessionOptions.prompt).toContain('年级学期「七年级上」')
-    expect(sessionOptions.prompt).toContain('不要安装 Python')
-    expect(sessionOptions.prompt).not.toContain('@page { size: A4')
+    expect(buttonHasText('AI 排版试卷（1 道）')).toBeTruthy()
+    // AI typesetting is now started inside KidPilot through the AI runtime API (covered by the next test);
+    // selecting mistakes must never open a DSH conversation or copy a prompt.
+    expect(sessionCalls).toHaveLength(0)
+    expect(first.id).toBe('mis_1')
+    expect(second.id).toBe('mis_2')
+    expect(third.id).toBe('mis_3')
   })
 
   it('toggles notebook sort on the search row, filters by created date and mistake type, and omits the empty tag placeholder', () => {
@@ -1219,6 +1207,14 @@ describe('KidPilot v2 client render smoke', () => {
     expect(app.hostElementsOf('section').filter((element) => String(element.props.className || '').split(' ')[0] === 'kp-settings-card')).toHaveLength(4)
     expect(html).toContain('判重与掌握')
     expect(html).toContain('本地优先')
+    expect(html).not.toContain('仅对 KidPilot 生效')
+    const modelSelect = app.hostElementsOf('button').find((element) => element.props['aria-label'] === 'KidPilot AI 模型')
+    expect(modelSelect).toBeTruthy()
+    expect(String(modelSelect!.props.className)).toContain('kp-dd-trigger')
+    const source = readFileSync(resolve(fileURLToPath(new URL('..', import.meta.url)), 'apps/dsh-plugin/src/client/index.cjs'), 'utf8')
+    expect(source).toMatch(/\.kp-settings-drawer \{[^}]*transform: translate3d\(104%, 0, 0\) !important;[^}]*transition: transform \.42s/)
+    expect(source).toContain('.kp-settings-drawer-open { transform: translate3d(0, 0, 0) !important; }')
+    expect(source).toContain('focusTarget.focus({ preventScroll: true })')
 
     // Section quick navigation updates the active pill.
     const navButton = app.hostElementsOf('button').find((element) => element.props.className === 'kp-settings-nav-btn' && element.children.includes('判重规则'))
@@ -1344,6 +1340,392 @@ describe('KidPilot v2 client render smoke', () => {
       expect(saveReq.body).toMatchObject({ confirmBeforeImport: false, paperTierLabels: ['基础', '提高', '其他'] })
       expect(app.rootStore().states[2]).toEqual(savedPrefs)
       expect(app.rerender()).toContain('设置已保存。')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('starts AI exam typesetting inside KidPilot and shows the key-node run panel without opening a DSH conversation', async () => {
+    const requests: Array<{ url: string; method?: string; body?: Record<string, unknown> }> = []
+    const run = {
+      id: 'airun_client_test_1', feature: 'exam-typeset', featureTitle: 'AI 试卷排版', title: '错题排版 · 1 道题',
+      status: 'queued', createdAt: now, updatedAt: now, startedAt: null, completedAt: null, sessionId: null,
+      model: { provider: 'prov', model: 'model-a' }, modelSource: 'agentDefault',
+      input: { mistakeIds: ['mis_1'], title: null }, promptVersion: 'exam-typeset/test',
+      yields: [{ seq: 1, ts: now, stage: 'prepare', title: '已整理 1 道错题与完整上下文', detail: '任务、题目、原图与交付要求已准备就绪', status: 'done' }],
+      artifacts: [], result: null, error: null,
+      stages: [
+        { key: 'prepare', label: '整理题目' }, { key: 'study', label: '研读题目与原图' }, { key: 'compose', label: '编排试卷' },
+        { key: 'build', label: '生成 Word 试卷' }, { key: 'verify', label: '逐页验收' }, { key: 'deliver', label: '交付产物' },
+      ],
+    }
+    vi.stubGlobal('fetch', async (url: string, init?: { method?: string; body?: string }) => {
+      const body = init?.body ? JSON.parse(init.body) as Record<string, unknown> : undefined
+      requests.push({ url, method: init?.method, body })
+      if (url.endsWith('/ai/exam-typeset/runs')) return { ok: true, status: 201, json: async () => ({ ok: true, data: { run } }) }
+      return { ok: true, status: 200, json: async () => ({ ok: true, data: {} }) }
+    })
+    try {
+      const sessionCalls: unknown[][] = []
+      const refreshCalls: number[] = []
+      const app = loadClient({
+        workspace: { startSession: (...args: unknown[]) => { sessionCalls.push(args) } },
+        sessions: { refresh: () => { refreshCalls.push(Date.now()); return Promise.resolve() } },
+      })
+      const root = app.rootStore()
+      root.states[3] = { notebookCount: 1, mistakeCount: 1, dueCount: 0, masteredCount: 0, reviewingCount: 0, newCount: 1, notebooks: [{ id: 'nb_default_math', name: '数学', subject: 'math', stage: '上海五四制' }] }
+      root.states[2] = { confirmBeforeImport: true, dedupThreshold: 0.9, masteryThreshold: 50, enableSvgAnimation: false, enableGeoGebra: false, paperTierLabels: ['基础', '提高', '其他'] }
+      app.store.navigate('notebook')
+      app.rerender()
+      const notebook = app.storeOf('NotebookView')
+      notebook.states[0] = [{ ...item, answer: 'x=3' }]
+      notebook.states[1] = false
+      notebook.states[2] = { q: '', gradeTerm: '', status: '', tag: '', paperTier: '' }
+      notebook.states[3] = true
+      notebook.states[4] = ['mis_1']
+      app.rerender()
+      const startButton = app.hostElementsOf('button').find((element) => element.children.some((child) => typeof child === 'string' && child.includes('AI 排版试卷')))
+      expect(startButton).toBeTruthy()
+      ;(startButton!.props.onClick as () => void)()
+      await vi.waitFor(() => expect(requests.some((entry) => entry.url.endsWith('/ai/exam-typeset/runs') && entry.method === 'POST')).toBe(true))
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      const html = app.rerender()
+      const post = requests.find((entry) => entry.url.endsWith('/ai/exam-typeset/runs'))!
+      expect(post.body).toEqual({ mistakeIds: ['mis_1'] })
+      expect(sessionCalls).toHaveLength(0)
+      expect(app.store.getState().aiTask).toEqual({ runId: run.id, initialRun: run, collapsed: false })
+      expect(refreshCalls.length).toBeGreaterThanOrEqual(1)
+      const hasClass = (tag: string, name: string) => app.hostElementsOf(tag).some((element) => String(element.props.className || '').split(/\s+/).includes(name))
+      expect(html).toContain('错题排版 · 1 道题')
+      expect(html).toContain('AI 正在处理中')
+      expect(html).toContain('当前正在执行')
+      expect(html).toContain('已整理 1 道错题与完整上下文')
+      expect(html).toContain('整理题目')
+      expect(html).toContain('停止本次运行')
+      expect(html).toContain('AI 排版已开始')
+      expect(html).not.toContain('试卷已排版完成')
+      expect(hasClass('div', 'kp-ai-live-hero')).toBe(true)
+      expect(hasClass('div', 'kp-ai-done-hero')).toBe(false)
+
+      // 右上角收起按钮使用双箭头而不是 "-" 横线。
+      const headCollapse = app.hostElementsOf('button').find((element) => element.props['aria-label'] === '收起到右上角')
+      expect(headCollapse).toBeTruthy()
+      const collapseIcon = (headCollapse!.children as Array<{ props?: { name?: string } }>)[0]
+      expect(collapseIcon?.props?.name).toBe('chevronsRight')
+
+      // 收起 → 常驻 Agent 图标仍在家长/学生视角右侧：图标本身恒定，仅外围 loading 环提示运行中，不弹气泡。
+      const collapseButton = app.hostElementsOf('button').find((element) => element.children.some((child) => child === '收起后台继续'))
+      expect(collapseButton).toBeTruthy()
+      ;(collapseButton!.props.onClick as () => void)()
+      app.rerender()
+      expect(app.store.getState().aiTask.collapsed).toBe(true)
+      expect(hasClass('button', 'kp-agent-top-btn')).toBe(true)
+      expect(hasClass('span', 'kp-agent-top-ring')).toBe(true)
+      expect(hasClass('div', 'kp-ai-notice')).toBe(false)
+      const collapsedDrawer = app.hostElementsOf('div').find((element) => element.props.id === 'kp-ai-run-drawer')
+      expect(collapsedDrawer?.props['aria-hidden']).toBe('true')
+
+      // 收起期间收到新 yield：图标 glyph 不变，仅 tooltip 与屏幕阅读器实时文本更新，不反复弹气泡。
+      const nextRun = {
+        ...run, status: 'running', updatedAt: '2026-12-22T08:01:00.000Z',
+        yields: [...run.yields, { seq: 2, ts: '2026-12-22T08:01:00.000Z', stage: 'study', title: '正在核对第 1 题原图', detail: '检查题干完整性', status: 'running' }],
+      }
+      app.storeOf('AiRunDrawer').states[0] = nextRun
+      app.store.updateAiTaskRun(nextRun)
+      const collapsedHtml = app.rerender()
+      const agentButton = () => app.hostElementsOf('button').find((element) => element.props['aria-label'] === 'Agent')!
+      const iconOf = (btn: { children?: unknown[] }) => {
+        const box = (btn.children as Array<{ children?: Array<{ props?: { name?: string } }> }>)[0]
+        return box?.children?.[0]?.props?.name
+      }
+      expect(iconOf(agentButton())).toBe('agent')
+      expect(String(agentButton().props.title)).toContain('正在核对第 1 题原图')
+      expect(collapsedHtml).toContain('Agent 最新进展：正在核对第 1 题原图')
+      expect(hasClass('div', 'kp-ai-notice')).toBe(false)
+
+      // 点右上角常驻 Agent 图标：始终推出 Agent 交互记录抽屉，而不是单条排版详情。
+      ;(agentButton().props.onClick as () => void)()
+      let hubHtml = app.rerender()
+      expect(app.store.getState().aiHubOpen).toBe(true)
+      expect(app.store.getState().aiTask.collapsed).toBe(true)
+      expect(hubHtml).toContain('交互记录')
+      expect(hubHtml).toContain('把 1 道错题排成 A4 试卷')
+
+      // 点记录进入详情 → 点详情左上角「Agent」返回列表。
+      const recordCard = app.hostElementsOf('button').find((element) => String(element.props.className || '').includes('kp-agent-record'))!
+      expect(recordCard).toBeTruthy()
+      ;(recordCard.props.onClick as () => void)()
+      app.rerender()
+      expect(app.store.getState().aiHubOpen).toBe(false)
+      expect(app.store.getState().aiTask.collapsed).toBe(false)
+      const backToAgent = app.hostElementsOf('button').find((element) => String(element.props.className || '').includes('kp-ai-back-list'))!
+      expect(backToAgent).toBeTruthy()
+      ;(backToAgent.props.onClick as () => void)()
+      app.rerender()
+      expect(app.store.getState().aiHubOpen).toBe(true)
+      app.store.closeAiHub()
+      app.rerender()
+      const stillHiddenDrawer = app.hostElementsOf('div').find((element) => element.props.id === 'kp-ai-run-drawer')
+      expect(stillHiddenDrawer?.props['aria-hidden']).toBe('true')
+      expect(app.hostElementsOf('div').some((element) => element.props.id === 'kp-agent-hub-drawer')).toBe(false)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('shows a distinct delivery-first layout after completion with folded run logs and a persistent header AI button', async () => {
+    const source = readFileSync(resolve(fileURLToPath(new URL('..', import.meta.url)), 'apps/dsh-plugin/src/client/index.cjs'), 'utf8')
+    // Single drawer scroll container (no nested timeline scrollbar), link-button color override,
+    // and !important guards against dsh-claude-style's [role=dialog] overlay rules (48px bottom gap).
+    expect(source).toContain('.kp-ai-drawer-body { flex: 1; min-height: 0; overflow-y: auto;')
+    expect(source).not.toMatch(/\.kp-ai-timeline \{[^}]*overflow-y:/)
+    expect(source).toContain('.kp-ai-drawer a.kp-btn-primary:visited')
+    expect(source).toMatch(/\.kp-ai-drawer \{[^}]*max-height: none !important;[^}]*margin-top: 0 !important;[^}]*margin-bottom: 0 !important;[^}]*overflow: hidden !important;/)
+    expect(source).toMatch(/\.kp-ai-drawer-backdrop \{[^}]*inset: 0 !important;[^}]*height: 100% !important;[^}]*padding: 0 !important;/)
+    expect(source).toContain('8000)')
+
+    const yields = Array.from({ length: 22 }, (_, index) => ({
+      seq: index + 1, ts: now, stage: index < 8 ? 'study' : index < 18 ? 'verify' : 'deliver',
+      title: `关键节点 ${index + 1}`, detail: index === 21 ? '全部产物已校验' : null,
+      status: index === 1 || index === 10 ? 'running' : 'done',
+    }))
+    yields[21] = { seq: 22, ts: now, stage: 'deliver', title: '排版完成，产物已就绪', detail: '6 个产物已保存，可在本次运行中查看和下载', status: 'done' }
+    const completedRun = {
+      id: 'airun_client_test_done', status: 'succeeded', startedAt: now, completedAt: now,
+      sessionId: 'kp-airun_client_test_done', yields,
+      feature: 'exam-typeset', featureTitle: 'AI 试卷排版', title: '错题排版 · 3 道题',
+      createdAt: now, updatedAt: now,
+      model: { provider: 'prov', model: 'model-a' }, modelSource: 'agentDefault',
+      input: { mistakeIds: ['mis_1', 'mis_2', 'mis_3'], title: null }, promptVersion: 'exam-typeset/test',
+      stages: [
+        { key: 'prepare', label: '整理题目' }, { key: 'study', label: '研读题目与原图' }, { key: 'compose', label: '编排试卷' },
+        { key: 'build', label: '生成 Word 试卷' }, { key: 'verify', label: '逐页验收' }, { key: 'deliver', label: '交付产物' },
+      ],
+      error: null,
+      result: { summary: '已完成 3 道题的 A4 Word 排版', checks: [], artifactCount: 3 },
+      artifacts: [
+        { id: 'art_student', path: 'artifacts/学生卷.docx', kind: 'docx', title: '学生卷（纯题目）', description: '可直接打印', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', size: 29581, sha256: 'a'.repeat(64), createdAt: now, runId: 'airun_client_test_done', url: '/kidpilot/api/ai/artifacts/art_student/content', downloadUrl: '/kidpilot/api/ai/artifacts/art_student/content?download=1' },
+        { id: 'art_notes', path: 'artifacts/核对说明.md', kind: 'markdown', title: '核对说明（家长）', description: '记录核对要点', mime: 'text/markdown', size: 1200, sha256: 'b'.repeat(64), createdAt: now, runId: 'airun_client_test_done', url: '/kidpilot/api/ai/artifacts/art_notes/content', downloadUrl: '/kidpilot/api/ai/artifacts/art_notes/content?download=1' },
+        { id: 'art_preview', path: 'artifacts/preview/page-0001.png', kind: 'png', title: '学生卷第 1 页预览', description: null, mime: 'image/png', size: 46595, sha256: 'c'.repeat(64), createdAt: now, runId: 'airun_client_test_done', url: '/kidpilot/api/ai/artifacts/art_preview/content', downloadUrl: '/kidpilot/api/ai/artifacts/art_preview/content?download=1' },
+      ],
+    }
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (url.endsWith('/overview')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { notebookCount: 1, mistakeCount: 3, dueCount: 0, masteredCount: 0, reviewingCount: 0, newCount: 3 } }) }
+      if (url.endsWith('/preferences')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { confirmBeforeImport: true, dedupThreshold: 0.9, masteryThreshold: 50, enableSvgAnimation: false, enableGeoGebra: false, paperTierLabels: ['基础', '提高', '其他'] } }) }
+      return { ok: true, status: 200, json: async () => ({ ok: true, data: {} }) }
+    })
+    try {
+      const refreshCalls: number[] = []
+      const hasClass = (tag: string, name: string) => app.hostElementsOf(tag).some((element) => String(element.props.className || '').split(/\s+/).includes(name))
+      const app = loadClient({ sessions: { refresh: () => { refreshCalls.push(Date.now()); return Promise.resolve() } } })
+      app.store.openAiTask(completedRun)
+      let html = app.rerender()
+      expect(html).toContain('试卷已排版完成')
+      expect(html).toContain('交付产物')
+      expect(html).toContain('学生卷（纯题目）')
+      expect(html).toContain('核对说明（家长）')
+      expect(html).not.toContain('逐页预览')
+      expect(html).toContain('2 个文件已校验')
+      expect(html).toContain('查看运行过程')
+      // 完成后默认收起运行过程，界面聚焦交付文件；展开后仍保留完整关键节点与时间线。
+      expect(html).not.toContain('关键节点 1')
+      expect(html).not.toContain('关键节点 21')
+      expect(hasClass('div', 'kp-ai-done-hero')).toBe(true)
+      expect(hasClass('div', 'kp-ai-live-hero')).toBe(false)
+      expect(hasClass('div', 'kp-ai-preview-block')).toBe(false)
+      const foldTrigger = app.hostElementsOf('button').find((element) => String(element.props.className || '').includes('kp-ai-fold-trigger'))
+      expect(foldTrigger?.props['aria-expanded']).toBe('false')
+      ;(foldTrigger!.props.onClick as () => void)()
+      html = app.rerender()
+      expect(html).toContain('关键节点 1')
+      expect(html).toContain('关键节点 21')
+      const downloadLinks = app.hostElementsOf('a').filter((element) => String(element.props.className || '').includes('kp-btn-primary'))
+      expect(downloadLinks).toHaveLength(1)
+      expect(String(downloadLinks[0].props.className)).toContain('kp-btn-primary')
+
+      // 收起到右上角：Agent 图标仍然不变形、不换颜色；仅移除 loading 环。因为已查看结果，不重复弹提醒。
+      // Simulate the drawerOpen useEffect acknowledgement (effects are skipped in this harness).
+      app.storeOf('AgentTopbarEntry').states[0] = `${completedRun.id}:${completedRun.status}`
+      app.store.collapseAiTask()
+      app.rerender()
+      const topAgentButton = () => app.hostElementsOf('button').find((element) => element.props['aria-label'] === 'Agent')!
+      const iconOf = (btn: { children?: unknown[] }) => {
+        const box = (btn.children as Array<{ children?: Array<{ props?: { name?: string } }> }>)[0]
+        return box?.children?.[0]?.props?.name
+      }
+      expect(iconOf(topAgentButton())).toBe('agent')
+      expect(hasClass('button', 'kp-agent-top-btn')).toBe(true)
+      expect(hasClass('span', 'kp-agent-top-ring')).toBe(false)
+      expect(hasClass('div', 'kp-ai-notice')).toBe(false)
+      const collapsedDrawer = app.hostElementsOf('div').find((element) => element.props.id === 'kp-ai-run-drawer')
+      expect(collapsedDrawer?.props['aria-hidden']).toBe('true')
+
+      // 详情打开时点右上角 Agent 图标：回到 Agent 交互记录面板（详情抽屉收起但后台继续挂载）。
+      app.store.expandAiTask()
+      app.rerender()
+      ;(topAgentButton().props.onClick as () => void)()
+      const hubHtml = app.rerender()
+      expect(app.store.getState().aiHubOpen).toBe(true)
+      expect(app.store.getState().aiTask.collapsed).toBe(true)
+      expect(app.hostElementsOf('div').some((element) => element.props.id === 'kp-agent-hub-drawer')).toBe(true)
+      expect(hubHtml).toContain('交互记录')
+      expect(hubHtml).toContain('把 3 道错题排成 A4 试卷')
+      expect(hubHtml).toContain('2 份交付文件')
+
+      // 从交互记录点进详情再点「完成」清除当前任务：Agent 图标依然常驻且 icon 不变。
+      const recordCard = app.hostElementsOf('button').find((element) => String(element.props.className || '').includes('kp-agent-record'))!
+      ;(recordCard.props.onClick as () => void)()
+      app.rerender()
+      expect(app.store.getState().aiHubOpen).toBe(false)
+      const finishButton = app.hostElementsOf('button').find((element) => element.children.some((child) => child === '完成'))!
+      ;(finishButton.props.onClick as () => void)()
+      app.rerender()
+      expect(app.store.getState().aiTask).toBeNull()
+      expect(hasClass('div', 'kp-ai-drawer')).toBe(false)
+      expect(iconOf(topAgentButton())).toBe('agent')
+      const hubClose = app.hostElementsOf('button').find((element) => element.props['aria-label'] === '收起 Agent 面板')
+      expect(hubClose).toBeUndefined()
+
+      // 空闲时点 Agent 图标打开空态记录面板；关闭按钮可收起。
+      ;(topAgentButton().props.onClick as () => void)()
+      app.rerender()
+      expect(app.store.getState().aiHubOpen).toBe(true)
+      const closeBtn = app.hostElementsOf('button').find((element) => element.props['aria-label'] === '收起 Agent 面板')
+      expect(closeBtn).toBeTruthy()
+      ;(closeBtn!.props.onClick as () => void)()
+      expect(app.store.getState().aiHubOpen).toBe(false)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('auto-pops a completion notice only when a collapsed background run finishes, counts deliverables only, and can be dismissed', () => {
+    const running = {
+      id: 'airun_bg_notice', feature: 'exam-typeset', featureTitle: 'AI 试卷排版', title: '错题排版 · 3 道题',
+      status: 'running', createdAt: now, updatedAt: now, sessionId: 'sess_bg',
+      yields: [{ seq: 1, ts: now, stage: 'study', title: '正在研读第 2 题原图', detail: null, status: 'running' }],
+      stages: [{ key: 'prepare', label: '整理题目' }, { key: 'study', label: '研读题目与原图' }, { key: 'deliver', label: '交付产物' }],
+      artifacts: [], result: null, error: null,
+    }
+    const done = {
+      ...running, status: 'succeeded', updatedAt: '2026-12-22T08:05:00.000Z',
+      result: { summary: '已完成 3 道题的 A4 Word 排版', artifactCount: 3 },
+      yields: [...running.yields, { seq: 2, ts: '2026-12-22T08:05:00.000Z', stage: 'deliver', title: '排版完成，产物已就绪', detail: '6 个产物已保存', status: 'done' }],
+      artifacts: [
+        { id: 'a1', kind: 'docx', title: '学生卷', path: 'artifacts/a.docx', size: 100, url: '/a', downloadUrl: '/a?download=1' },
+        { id: 'a2', kind: 'docx', title: '答案卷', path: 'artifacts/b.docx', size: 100, url: '/b', downloadUrl: '/b?download=1' },
+        { id: 'a3', kind: 'markdown', title: '核对说明', path: 'artifacts/c.md', size: 50, url: '/c', downloadUrl: '/c?download=1' },
+        ...[4, 5, 6].map((n) => ({ id: `p${n}`, kind: 'png', title: `第 ${n} 页预览`, path: `artifacts/p${n}.png`, size: 50, url: `/p${n}`, downloadUrl: `/p${n}?download=1` })),
+      ],
+    }
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (url.endsWith('/overview')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { notebookCount: 1, mistakeCount: 3, dueCount: 0, masteredCount: 0, reviewingCount: 0, newCount: 3 } }) }
+      return { ok: true, status: 200, json: async () => ({ ok: true, data: {} }) }
+    })
+    const textOf = (node: unknown): string => {
+      if (node === null || node === undefined || typeof node === 'boolean') return ''
+      if (typeof node === 'string' || typeof node === 'number') return String(node)
+      if (Array.isArray(node)) return node.map(textOf).join('')
+      return (((node as { children?: unknown[] }).children) || []).map(textOf).join('')
+    }
+    const app = loadClient()
+    try {
+      app.store.openAiTask(running)
+      app.store.collapseAiTask()
+      app.rerender()
+      const findNotice = () => app.hostElementsOf('div').find((element) => String(element.props.className || '').split(/\s+/).includes('kp-ai-notice'))
+      expect(findNotice()).toBeUndefined()
+
+      // 后台运行转为完成：自动弹出完成提醒，文件数按交付文件计（3 份），不把预览图算成 6 个产物。
+      app.store.updateAiTaskRun(done)
+      app.rerender()
+      expect(findNotice()).toBeTruthy()
+      const noticeText = textOf(findNotice())
+      expect(noticeText).toContain('排版完成，3 份文件可下载')
+      expect(noticeText).not.toContain('6 个产物已保存')
+      app.rerender()
+      const topAgentBtn = app.hostElementsOf('button').find((element) => element.props['aria-label'] === 'Agent')!
+      expect(String(topAgentBtn.props.title)).toContain('上次任务已完成')
+      expect(app.hostElementsOf('span').some((element) => element.props.className === 'kp-agent-top-ring')).toBe(false)
+
+      // 手动关闭提醒立即消失，不影响后台任务与顶栏完成入口。
+      const closeNotice = app.hostElementsOf('button').find((element) => element.props['aria-label'] === '关闭完成提醒')
+      expect(closeNotice).toBeTruthy()
+      ;(closeNotice!.props.onClick as () => void)()
+      app.rerender()
+      expect(findNotice()).toBeUndefined()
+      expect(app.store.getState().aiTask).not.toBeNull()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('opens the cross-feature Agent interaction list from a fixed-shape icon and lists non-exam features', async () => {
+    const requestedUrls: string[] = []
+    const records = [
+      {
+        id: 'airun_typeset_list', feature: 'exam-typeset', featureTitle: 'AI 试卷排版', title: '错题排版 · 2 道题',
+        status: 'succeeded', createdAt: '2026-12-24T08:00:00.000Z', updatedAt: '2026-12-24T08:05:00.000Z',
+        input: { mistakeIds: ['mis_1', 'mis_2'] }, yields: [],
+        result: { summary: '已生成 2 道题的试卷' }, error: null,
+        artifacts: [{ id: 'a1', kind: 'docx', title: '学生卷', path: 'artifacts/a.docx', size: 100, url: '/a', downloadUrl: '/a?d=1' }],
+      },
+      {
+        id: 'airun_variant_list', feature: 'similar-practice', featureTitle: '举一反三', title: '举一反三 · 一元一次方程',
+        status: 'running', createdAt: '2026-12-25T08:00:00.000Z', updatedAt: '2026-12-25T08:01:00.000Z',
+        input: {}, yields: [{ seq: 1, ts: now, stage: 'gen', title: '正在生成第 2 道变式题', detail: null, status: 'running' }],
+        result: null, error: null, artifacts: [],
+      },
+    ]
+    vi.stubGlobal('fetch', async (url: string) => {
+      requestedUrls.push(url)
+      if (url.includes('/ai/runs?')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { items: records, total: 2 } }) }
+      return { ok: true, status: 200, json: async () => ({ ok: true, data: {} }) }
+    })
+    try {
+      const source = readFileSync(resolve(fileURLToPath(new URL('..', import.meta.url)), 'apps/dsh-plugin/src/client/index.cjs'), 'utf8')
+      // Fixed 36x36 icon button; no status-dependent icon color classes or variable-width label in the button.
+      expect(source).toMatch(/\.kp-agent-top-btn \{[^}]*width: 36px !important;[^}]*min-width: 36px;/)
+      expect(source).not.toContain('kp-ai-top-task-succeeded')
+      expect(source).not.toContain('kp-ai-top-latest')
+
+      const app = loadClient()
+      // Idle state: top button is always rendered with aria-label "Agent" and the bot glyph.
+      const topBtn = () => app.hostElementsOf('button').find((element) => element.props['aria-label'] === 'Agent')!
+      expect(topBtn()).toBeTruthy()
+      ;(topBtn().props.onClick as () => void)()
+      app.rerender()
+      expect(app.store.getState().aiHubOpen).toBe(true)
+
+      // Simulate the hub fetch completing (effects are skipped in the render-only harness).
+      const hub = app.storeOf('AgentHubDrawer')
+      hub.states[0] = records
+      hub.states[1] = false
+      const refreshBtn = app.hostElementsOf('button').find((element) => element.props.title === '刷新交互记录')!
+      ;(refreshBtn.props.onClick as () => void)()
+      await vi.waitFor(() => expect(requestedUrls.some((url) => url.includes('/ai/runs?'))).toBe(true))
+      const html = app.rerender()
+      expect(requestedUrls.some((url) => url.includes('/ai/runs?limit=50') && !url.includes('feature='))).toBe(true)
+      expect(html).toContain('举一反三')
+      expect(html).toContain('举一反三 · 一元一次方程')
+      expect(html).toContain('正在生成第 2 道变式题')
+      expect(html).toContain('把 2 道错题排成 A4 试卷')
+      expect(html).toContain('全部记录 2')
+      // Agent hub shows only the enlarged heading (no duplicate serif h2) and no launch card.
+      expect(source).toContain('kp-agent-hub-heading')
+      expect(source).toMatch(/\.kp-agent-hub-heading \{[^}]*font-size: 20px !important;/)
+      expect(html).not.toContain('错题试卷排版')
+      expect(html).not.toContain('去发起')
+      expect(app.hostElementsOf('h2').some((el) => String(el.props.className || '').includes('kp-ai-drawer-title'))).toBe(false)
+      expect(app.hostElementsOf('span').some((el) => String(el.props.className || '').includes('kp-agent-hub-heading'))).toBe(true)
+
+      // Filter to active tasks only.
+      const activeTab = app.hostElementsOf('button').find((element) => element.props.role === 'tab' && element.children.some((child) => typeof child === 'string' && child.startsWith('进行中')))!
+      ;(activeTab.props.onClick as () => void)()
+      const activeHtml = app.rerender()
+      expect(activeHtml).toContain('举一反三 · 一元一次方程')
+      expect(activeHtml).not.toContain('把 2 道错题排成 A4 试卷')
+      expect(app.store.getState().aiTask).toBeNull()
     } finally {
       vi.unstubAllGlobals()
     }

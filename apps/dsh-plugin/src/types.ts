@@ -50,6 +50,10 @@ export interface KidPilotConfig {
   ocrTimeoutMs: number
   /** Per-request LLM solution-generation timeout in milliseconds; defaults to 60000. */
   llmTimeoutMs: number
+  /** Maximum wall-clock time for one KidPilot AI run in milliseconds; defaults to 900000. */
+  aiRunTimeoutMs?: number
+  /** Maximum number of concurrently active KidPilot AI runs; defaults to 2. */
+  aiMaxConcurrentRuns?: number
   /** Register the bundled `exam-paper-typesetter` skill with DSH's skill registry; defaults to true. */
   examSkillEnabled?: boolean
 }
@@ -69,6 +73,8 @@ export interface ResolvedKidPilotConfig {
   ocrInputDir: string
   ocrTimeoutMs: number
   llmTimeoutMs: number
+  aiRunTimeoutMs: number
+  aiMaxConcurrentRuns: number
   examSkillEnabled: boolean
 }
 

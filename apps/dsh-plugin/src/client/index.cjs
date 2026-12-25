@@ -101,6 +101,7 @@ const ICON_PATHS = {
   clipboard: ['M8 4h8v3H8V4Z', 'M6 6H4v15h16V6h-2', 'M8 11h8M8 15h5'],
   screen: ['M3 5h18v12H3V5Z', 'M8 21h8M12 17v4'],
   close: ['M6 6l12 12M18 6 6 18'],
+  minimize: ['M5 12h14'],
   check: ['m5 12 4 4L19 6'],
   trash: ['M4 7h16', 'M9 7V4h6v3', 'M7 7l1 14h8l1-14', 'M10 11v6M14 11v6'],
   edit: ['M4 20h4L20 8l-4-4L4 16v4Z', 'm14 6 4 4'],
@@ -118,8 +119,10 @@ const ICON_PATHS = {
   alert: ['M12 3 2 21h20L12 3Z', 'M12 9v5', 'M12 17h.01'],
   lock: ['M6 11h12v10H6V11Z', 'M8 11V8a4 4 0 0 1 8 0v3'],
   sparkles: ['m12 3 1.5 4.5L18 9l-4.5 1.5L12 15l-1.5-4.5L6 9l4.5-1.5L12 3Z', 'm19 15 .8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15Z'],
+  agent: ['M12 3v3', 'M5 8h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2Z', 'M2 14h1M21 14h1', 'M9 12.5v3M15 12.5v3'],
   chevronDown: ['m6 9 6 6 6-6'],
   chevronRight: ['m9 6 6 6-6 6'],
+  chevronsRight: ['m6.5 6 6 6-6 6', 'm12.5 6 6 6-6 6'],
   filter: ['M3 5h18l-7 8v6l-4 2v-8L3 5Z'],
   sliders: ['M3 6h11', 'M18 6h3', 'M3 12h3', 'M10 12h11', 'M3 18h9', 'M16 18h5', 'M14 3v6M6 9v6M12 15v6'],
   shield: ['M12 3 4.5 6v5.5c0 4.6 3.2 8.6 7.5 9.5 4.3-.9 7.5-4.9 7.5-9.5V6L12 3Z', 'm9 12 2 2 4-4'],
@@ -172,7 +175,7 @@ function Select({ value, onChange, options, className, ariaLabel, disabled, plac
   },
   h('button', {
     type: 'button', className: 'kp-dd-trigger', disabled: !!disabled,
-    'aria-haspopup': 'listbox', 'aria-expanded': open ? 'true' : 'false', 'aria-label': ariaLabel,
+    'aria-haspopup': 'listbox', 'aria-expanded': open ? 'true' : 'false', 'aria-label': ariaLabel, title: label || undefined,
     onClick: (event) => { if (event) { event.preventDefault(); event.stopPropagation() } if (!disabled) setOpen(!open) },
     onKeyDown: (event) => {
       if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && !open) { event.preventDefault(); setOpen(true) }
@@ -626,8 +629,9 @@ function RichText({ text, className, onImageClick }) {
   return h('span', { className: cx('kp-rich', className) }, nodes)
 }
 
-async function api(method, path, body) {
+async function api(method, path, body, options) {
   const init = { method, credentials: 'same-origin', cache: 'no-store', headers: {} }
+  if (options && options.signal) init.signal = options.signal
   if (body !== undefined) {
     init.headers['content-type'] = 'application/json'
     init.body = JSON.stringify(body)
@@ -636,6 +640,7 @@ async function api(method, path, body) {
   try {
     response = await fetch(`${API_BASE}${path}`, init)
   } catch (error) {
+    if (error && error.name === 'AbortError') throw error
     const err = new Error('网络连接失败，请检查本机服务是否仍在运行。')
     err.code = 'KIDPILOT_NETWORK_ERROR'
     throw err
@@ -671,6 +676,15 @@ function humanError(error) {
   if (code === 'KIDPILOT_LLM_FAILED') return error.message || 'AI 请求失败，请稍后重试；变式练习也可以先用「家长判定」手动记录。'
   if (code === 'KIDPILOT_CURRICULUM_UNAVAILABLE') return '课标知识点服务还没有挂载：暂时没法从知识点库里搜索。请确认 DSH 里的 curriculum MCP 服务已启用，或先把概念写成自定义知识点。'
   if (code === 'KIDPILOT_CURRICULUM_FAILED') return '知识点库请求失败，请稍后重试；也可以先把概念写成自定义知识点。'
+  if (code === 'KIDPILOT_AI_UNAVAILABLE') return error.message || 'AI 服务暂时不可用：请确认 DSH 已登录并配置了可用模型。'
+  if (code === 'KIDPILOT_AI_BUSY') return error.message || '同时运行的 AI 任务已达上限，请等待其中一个完成后再试。'
+  if (code === 'KIDPILOT_AI_RUN_NOT_FOUND') return '这次 AI 运行记录可能已被清理，请刷新后重试。'
+  if (code === 'KIDPILOT_AI_ARTIFACT_NOT_FOUND') return '产物文件已经不在工作区里了，请重新生成。'
+  if (code === 'KIDPILOT_AI_RESULT_INVALID') return error.message || 'AI 交付没有通过校验，请重试或查看运行记录。'
+  if (code === 'KIDPILOT_AI_TIMEOUT') return error.message || 'AI 运行超时，已自动停止。'
+  if (code === 'KIDPILOT_AI_CANCELLED') return '本次运行已取消。'
+  if (code === 'KIDPILOT_AI_INTERRUPTED') return error.message || 'KidPilot 重新加载，上次运行被中断。'
+  if (code === 'KIDPILOT_AI_FAILED') return error.message || 'AI 运行失败，请稍后重试。'
   if (code === 'KIDPILOT_STORAGE_ERROR') return '本地保存失败，请稍后重试。'
   return error.message || String(error)
 }
@@ -981,6 +995,8 @@ function createWorkbenchStore() {
     importState: null,
     intakeConfig: null,
     paused: false,
+    aiTask: null,
+    aiHubOpen: false,
   }
   const listeners = new Set()
   let queue = []
@@ -1273,6 +1289,34 @@ function createWorkbenchStore() {
     openExam: (id) => patch({ examId: id, view: 'exams' }),
     setExamId: (value) => patch((prev) => ({ examId: typeof value === 'function' ? value(prev.examId) : value })),
     goNotebookWith: (filter) => patch({ notebookJump: { filter, nonce: Date.now() }, view: 'notebook' }),
+    openAiTask: (run) => patch({ aiTask: { runId: run.id, initialRun: run, collapsed: false }, aiHubOpen: false }),
+    openAiHub: () => patch((prev) => ({ aiHubOpen: true, aiTask: prev.aiTask ? { ...prev.aiTask, collapsed: true } : null })),
+    closeAiHub: () => patch({ aiHubOpen: false }),
+    collapseAiTask: () => patch((prev) => prev.aiTask ? { ...prev, aiTask: { ...prev.aiTask, collapsed: true } } : {}),
+    expandAiTask: () => patch((prev) => prev.aiTask ? { ...prev, aiTask: { ...prev.aiTask, collapsed: false } } : {}),
+    updateAiTaskRun: (run) => {
+      if (!run || !run.id) return
+      setState((prev) => {
+        const task = prev.aiTask
+        if (!task || task.runId !== run.id) return prev
+        const old = task.initialRun || {}
+        const same = old.updatedAt === run.updatedAt
+          && old.status === run.status
+          && old.sessionId === run.sessionId
+          && (old.yields || []).length === (run.yields || []).length
+          && (old.artifacts || []).length === (run.artifacts || []).length
+        return same ? prev : { ...prev, aiTask: { ...task, initialRun: run } }
+      })
+    },
+    dismissAiTask: (run) => {
+      setState((prev) => {
+        const task = prev.aiTask
+        if (!task) return prev
+        const status = (run && run.status) || (task.initialRun && task.initialRun.status)
+        if (!['succeeded', 'failed', 'cancelled'].includes(status)) return prev
+        return { ...prev, aiTask: null }
+      })
+    },
     openImport,
     updateImport,
     closeImport,
@@ -1371,15 +1415,17 @@ function EmptyState({ title, text, actionLabel, onAction, icon }) {
     actionLabel ? h('button', { type: 'button', className: 'kp-btn kp-btn-primary', onClick: onAction }, actionLabel) : null)
 }
 
-function Modal({ title, subtitle, onClose, children, wide, footer, className }) {
+function Modal({ title, subtitle, onClose, children, wide, footer, className, closeIcon, closeLabel }) {
   // Backdrop clicks never dismiss: modals can hold unsaved intake/settings edits, so closing requires an explicit control.
+  const icon = closeIcon || 'close'
+  const label = closeLabel || '关闭弹窗'
   return h('div', { className: 'kp-modal-backdrop', role: 'presentation' },
     h('div', { className: cx('kp-modal', wide ? 'kp-modal-wide' : '', className || ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
       h('div', { className: 'kp-modal-head' },
         h('div', null,
           h('h2', { className: 'kp-modal-title' }, title),
           subtitle ? h('p', { className: 'kp-modal-sub' }, subtitle) : null),
-        onClose ? h('button', { type: 'button', className: 'kp-icon-btn', onClick: onClose, 'aria-label': '关闭弹窗' }, h(Icon, { name: 'close', size: 18 })) : null),
+        onClose ? h('button', { type: 'button', className: 'kp-icon-btn', onClick: onClose, title: label, 'aria-label': label }, h(Icon, { name: icon, size: 18 })) : null),
       h('div', { className: 'kp-modal-body' }, children),
       footer ? h('div', { className: 'kp-modal-footer' }, footer) : null))
 }
@@ -1502,7 +1548,7 @@ function KidPilotMarkSvg(edge) {
   )
 }
 
-function Topbar({ view, overview, role, onNavigate, onToggleRole, onOpenSettings, settingsOpen }) {
+function Topbar({ view, overview, role, onNavigate, onToggleRole, onOpenSettings, settingsOpen, aiTask, aiDrawerOpen, onOpenAiHub, onExpandAiTask }) {
   const due = overview ? overview.dueCount : 0
   return h('header', { className: 'kp-topbar' },
     h('div', { className: 'kp-brand' },
@@ -1521,6 +1567,7 @@ function Topbar({ view, overview, role, onNavigate, onToggleRole, onOpenSettings
       h('button', { type: 'button', className: 'kp-role-pill', onClick: onToggleRole, title: '切换学生/家长视角' },
         h('span', { className: 'kp-role-avatar' }, role === 'student' ? '学' : '家'),
         h('span', { className: 'kp-role-label' }, role === 'student' ? '学生视角' : '家长视角')),
+      h(AgentTopbarEntry, { task: aiTask, drawerOpen: aiDrawerOpen, onOpenHub: onOpenAiHub, onOpenCurrent: onExpandAiTask }),
       h('button', { type: 'button', className: cx('kp-icon-btn', 'kp-settings-btn', settingsOpen ? 'kp-settings-btn-open' : ''), onClick: onOpenSettings, 'aria-label': '打开设置', 'aria-expanded': settingsOpen ? 'true' : 'false', 'aria-controls': 'kp-settings-drawer', title: '设置' }, h(Icon, { name: 'settings', size: 19 }))))
 }
 
@@ -2802,6 +2849,7 @@ function NotebookView({ ctx, jumpFilter }) {
   const [selected, setSelected] = useState([])
   const [localError, setLocalError] = useState(null)
   const [kpMeta, setKpMeta] = useState({})
+  const [aiStarting, setAiStarting] = useState(false)
 
   useEffect(() => {
     if (jumpFilter && jumpFilter.filter) {
@@ -2896,46 +2944,28 @@ function NotebookView({ ctx, jumpFilter }) {
     setSelected([])
   }
 
-  const buildExamTypesetPrompt = (chosen) => {
-    const gradeTerms = Array.from(new Set(chosen.map((item) => item.gradeTerm).filter(Boolean)))
-    const subjects = Array.from(new Set(chosen.map((item) => item.subject).filter(Boolean)))
-    const lines = [
-      `请把下面 ${chosen.length} 道错题排版成一份可以直接打印给小朋友做的 A4 纵向 Word 试卷（.docx 文件成品）。`,
-      '',
-      '执行方式与排版要求（必须全部满足）：',
-      '1. 第一步先用 skill 工具加载 `exam-paper-typesetter`（KidPilot 已内置注册），严格按该 Skill 的流程生成原生可编辑的 Word（.docx）试卷，不要用 Markdown 或 HTML 充当最终试卷文件。',
-      `2. 本批错题范围：年级学期「${gradeTerms.join('、') || '见各题标注'}」，科目「${subjects.join('、') || '见各题标注'}」。`,
-      '3. 纸张与颜色：A4 打印格式（210mm × 297mm，纵向），纸张大小按实际大小 100% 打印；所有文字、边框、填空线一律纯黑（#000000），不要使用灰色、浅灰或灰底纹。',
-      '4. 版面结构：题目之间保持严格清晰的间隔；每道题必须完整落在同一页内，不能出现一半题目在这一页、另一半在下一页（宁可留白也不要拆题）；题号 1 到 N 连续。',
-      '5. 细节美观：填空长度要匹配答案长度（数字空、方向词空、短语空宽度有别，不要过短写不下或过长跨行）；表格设计美观；emoji 图标（如 ⬛ ⭐ 🔶 ⚫）要映射成黑白打印清晰、形状互不混淆的几何图形，必要时可自定义图标映射。',
-      '6. 保真与答案：保持原题内容不变，不要漏题、不要擅自改数字或合并不同考点的题；发现 OCR 漏字/错字或原答案笔误时写入 Skill 生成的《核对说明.md》（提醒家长留存，不要发给孩子）。参考答案统一放在卷尾独立部分（独立页码），并同时交付一份学生纯题目 .docx。',
-      '7. 图片防剧透：题干中的 /kidpilot/api/uploads/... 图片链接在嵌入前必须先用读图工具实际看图；凡含手写作答、答案或批改痕迹的图片一律不嵌入学生卷，需要示意图时优先用 Skill 的干净线段图组件重绘。',
-      '8. 零安装与真分页验收：不要安装 Python、pip 包或 LibreOffice，不要改本地环境，直接运行 Skill 自带脚本（会自动使用 DSH 现有 Python 与内置 LibreOffice 渲染 PNG）。生成后必须用读图工具逐页查看渲染图，确认无跨页断题、无裁切、无乱码后再交付 .docx 文件路径。',
-      '',
-      '题目列表：',
-    ]
-    chosen.forEach((item, index) => {
-      lines.push(`${index + 1}. 题干：${item.stem}`)
-      if (item.shortId) lines.push(`   短ID：${item.shortId}`)
-      const meta = [item.gradeTerm, item.subject].filter(Boolean).join(' · ')
-      if (meta) lines.push(`   年级/科目：${meta}`)
-      if (item.answer) lines.push(`   参考答案：${item.answer}`)
-      if (item.solution) lines.push(`   解析：${item.solution}`)
-      if (item.originalImageRef) lines.push(`   原卷照片文件名（仅供核对题干，勿直接嵌学生卷）：${item.originalImageRef}`)
-    })
-    return lines.join('\n')
-  }
-
-  const handoffToAi = () => {
+  const startAiTypeset = async () => {
+    if (aiStarting) return
     const chosen = items.filter((item) => selected.includes(item.id))
     if (chosen.length === 0) { ctx.showToast('请先勾选需要排版的错题。'); return }
-    const prompt = buildExamTypesetPrompt(chosen)
-    if (ctx.openConversation) ctx.openConversation(prompt)
-    else copyText(prompt, () => ctx.showToast('已复制 AI 排版试卷提示语。'))
-    cancelExportSelection()
+    setAiStarting(true)
+    setLocalError(null)
+    try {
+      const data = await api('POST', '/ai/exam-typeset/runs', { mistakeIds: chosen.map((item) => item.id) })
+      ctx.ai.openRun(data.run)
+      if (typeof ctx.refreshDshSessions === 'function') ctx.refreshDshSessions()
+      setSelectMode(false)
+      setSelected([])
+      ctx.showToast('AI 排版已开始，可以在运行面板里看到关键节点。')
+      ctx.refreshAll()
+    } catch (error) {
+      setLocalError(error)
+      ctx.showToast(humanError(error))
+    } finally { setAiStarting(false) }
   }
 
-  return h('section', { className: 'kp-view' },
+  return h(React.Fragment, null,
+  h('section', { className: 'kp-view' },
     h('div', { className: 'kp-page-head' },
       h('div', null,
         h('div', { className: 'kp-eyebrow' }, h(Icon, { name: 'book', size: 15 }), '错题本'),
@@ -2943,7 +2973,7 @@ function NotebookView({ ctx, jumpFilter }) {
       h('div', { className: 'kp-head-actions' },
         selectMode
           ? h(React.Fragment, null,
-            h('button', { type: 'button', className: 'kp-btn kp-btn-primary kp-btn-sm', onClick: handoffToAi }, h(Icon, { name: 'sparkles', size: 15 }), '交给AI排版试卷'),
+            h('button', { type: 'button', className: 'kp-btn kp-btn-primary kp-btn-sm', disabled: aiStarting, onClick: () => void startAiTypeset() }, h(Icon, { name: 'sparkles', size: 15 }), aiStarting ? '正在启动 AI 排版…' : `AI 排版试卷（${selected.length} 道）`),
             h('button', { type: 'button', className: 'kp-btn kp-btn-sm', onClick: cancelExportSelection }, '取消'))
           : h(React.Fragment, null,
             h('button', { type: 'button', className: 'kp-btn kp-btn-primary kp-btn-sm', onClick: () => ctx.navigate('intake') }, h(Icon, { name: 'plus', size: 15 }), '录入错题'),
@@ -3021,7 +3051,7 @@ function NotebookView({ ctx, jumpFilter }) {
         h('div', { className: 'kp-mistake-foot' },
           h(Stars, { value: item.difficulty, size: 'sm' }),
           h('span', { className: 'kp-hint' }, `${item.practiceCount || 0} 次练习`))))
-    })))
+    }))))
 }
 
 /* -------------------------------- Detail view ------------------------------ */
@@ -4183,12 +4213,16 @@ function ExamsView({ ctx, examId, setExamId }) {
       h('div', { className: 'kp-page-head' },
         h('div', null,
           h('div', { className: 'kp-eyebrow' }, h(Icon, { name: 'file', size: 15 }), '试卷'),
-          h('h1', { className: 'kp-page-title' }, '记录纸笔练习，回填掌握进度'),
-          h('p', { className: 'kp-page-sub' }, '按来源短 ID 回填结果，自动更新错题掌握度和复习计划。'))),
+          h('h1', { className: 'kp-page-title' }, '在 KidPilot 里排版试卷，打印出来做完再回填'),
+          h('p', { className: 'kp-page-sub' }, 'AI 排版全程留在 KidPilot：关键节点实时可见，Word 试卷与核对说明都在这里下载；按来源短 ID 回填结果，自动更新掌握度和复习计划。'))),
+      h(AiTypesetPanel, { ctx }),
+      h('div', { className: 'kp-ai-subhead' },
+        h('h2', { className: 'kp-card-title' }, '纸质试卷回填'),
+        h('span', { className: 'kp-hint' }, '按来源短 ID 回填纸笔练习结果，更新错题掌握度和复习计划')),
       localError ? h('div', { className: 'kp-inline-error' }, h(Icon, { name: 'alert', size: 16 }), humanError(localError)) : null,
       loadingList ? h('div', { className: 'kp-loading' }, '正在整理试卷列表…') : list.length === 0 ? h(EmptyState, {
-        title: '还没有试卷记录',
-        text: '通过 KidPilot 工具创建试卷后，可以在这里按来源短 ID 回填纸笔练习结果。',
+        title: '还没有待回填的试卷记录',
+        text: '把 AI 排版好的 Word 试卷打印出来做完，再按来源短 ID 在这里回填结果；每次回填都会更新掌握度和复习计划。',
         actionLabel: '去错题本',
         onAction: () => ctx.navigate('notebook'),
         icon: 'file',
@@ -4238,10 +4272,616 @@ function ExamsView({ ctx, examId, setExamId }) {
           h('button', { type: 'button', className: 'kp-btn kp-btn-primary', disabled: busy || Object.keys(results).length !== exam.items.length, onClick: () => void submitResults() }, busy ? '正在回填…' : '保存回填结果')))))
 }
 
+/* ----------------------------- AI workspace UI ---------------------------- */
+
+const AI_RUN_STATUS_META = {
+  queued: { label: '排队中', tone: 'amber' },
+  running: { label: '正在进行', tone: 'blue' },
+  succeeded: { label: '已完成', tone: 'green' },
+  failed: { label: '未完成', tone: 'red' },
+  cancelled: { label: '已取消', tone: 'gray' },
+}
+const AI_MODEL_SOURCE_LABELS = { preference: 'KidPilot 设置', agentDefault: 'DSH 默认', fallback: '自动选择' }
+const AI_ARTIFACT_KIND_LABELS = { docx: 'Word 文档', png: '预览图片', markdown: '说明文档', html: '网页', pdf: 'PDF', json: 'JSON' }
+
+function aiRunStatusMeta(status) {
+  return AI_RUN_STATUS_META[status] || AI_RUN_STATUS_META.queued
+}
+
+function aiModelLabel(run) {
+  if (!run || !run.model) return ''
+  return `${run.model.provider} / ${run.model.model}`
+}
+
+function formatClock(value) {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  return date.toTimeString().slice(0, 8)
+}
+
+function latestAiYield(run) {
+  const list = (run && run.yields) || []
+  return list.length > 0 ? list[list.length - 1] : null
+}
+
+function AiStatusGlyph({ status, size = 13 }) {
+  if (status === 'done') return h('span', { className: 'kp-ai-node-icon kp-ai-node-done' }, h(Icon, { name: 'check', size }))
+  if (status === 'running') return h('span', { className: 'kp-ai-node-icon kp-ai-node-running' }, h('span', { className: 'kp-ai-spinner', 'aria-hidden': 'true' }))
+  if (status === 'warning') return h('span', { className: 'kp-ai-node-icon kp-ai-node-warning' }, h(Icon, { name: 'alert', size }))
+  if (status === 'error') return h('span', { className: 'kp-ai-node-icon kp-ai-node-error' }, h(Icon, { name: 'close', size }))
+  return h('span', { className: 'kp-ai-node-icon kp-ai-node-pending' }, h('span', { className: 'kp-ai-dot', 'aria-hidden': 'true' }))
+}
+
+function aiStageProgress(run) {
+  const stages = (run && run.stages) || []
+  const yields = (run && run.yields) || []
+  const items = stages.map((stage, index) => {
+    const related = yields.filter((entry) => entry.stage === stage.key)
+    const latest = related.length > 0 ? related[related.length - 1] : null
+    const status = latest ? latest.status : 'pending'
+    return { stage, index, latest, status }
+  })
+  return { items, doneCount: items.filter((item) => item.status === 'done').length, total: stages.length }
+}
+
+function AiStageChecklist({ run }) {
+  const progress = aiStageProgress(run)
+  if (progress.items.length === 0) return null
+  const terminal = ['succeeded', 'failed', 'cancelled'].includes(run.status)
+  return h('div', { className: 'kp-ai-stages', role: 'list', 'aria-label': '关键节点清单' }, progress.items.map(({ stage, index, latest, status }) =>
+    h('div', {
+      key: stage.key, role: 'listitem',
+      className: cx('kp-ai-stage', `kp-ai-stage-${status}`, terminal && !latest ? 'kp-ai-stage-skipped' : ''),
+      title: latest ? `${latest.title}${latest.detail ? `：${latest.detail}` : ''}` : (terminal ? '本次运行没有上报这个节点' : '等待开始'),
+    },
+      h('span', { className: 'kp-ai-stage-num' }, status === 'done'
+        ? h(Icon, { name: 'check', size: 11 })
+        : status === 'running' ? h('span', { className: 'kp-ai-spinner', 'aria-hidden': 'true' }) : String(index + 1)),
+      h('span', { className: 'kp-ai-stage-label' }, stage.label))))
+}
+
+function AiYieldTimeline({ run }) {
+  const yields = (run && run.yields) || []
+  if (yields.length === 0) return h('div', { className: 'kp-ai-timeline-empty' }, 'AI 老师正在准备，马上会列出关键节点…')
+  return h('div', { className: 'kp-ai-timeline', role: 'log', 'aria-label': '关键节点记录' }, yields.map((entry, index) => h('div', {
+    key: entry.seq, className: cx('kp-ai-timeline-row', `kp-ai-timeline-${entry.status}`, index === yields.length - 1 ? 'kp-ai-timeline-latest' : ''),
+  },
+    h('div', { className: 'kp-ai-timeline-rail' }, h(AiStatusGlyph, { status: entry.status })),
+    h('div', { className: 'kp-ai-timeline-body' },
+      h('div', { className: 'kp-ai-timeline-head' },
+        h('strong', null, entry.title),
+        h('span', { className: 'kp-ai-timeline-time' }, formatClock(entry.ts))),
+      entry.detail ? h('div', { className: 'kp-ai-timeline-detail' }, entry.detail) : null))))
+}
+
+function deliverableArtifacts(artifacts) {
+  return (artifacts || []).filter((artifact) => artifact && artifact.kind !== 'png')
+}
+
+// Only real deliverables (Word / notes / PDF) are listed. Page preview PNGs are
+// internal QA artifacts and intentionally not rendered as a gallery here.
+function ArtifactGallery({ artifacts }) {
+  const [md, setMd] = useState(null)
+  const docs = deliverableArtifacts(artifacts)
+  if (docs.length === 0) return null
+  const openMarkdown = async (artifact) => {
+    if (md && md.id === artifact.id && !md.loading && !md.error) { setMd(null); return }
+    setMd({ id: artifact.id, title: artifact.title, text: '', loading: true, error: null })
+    try {
+      const response = await fetch(artifact.url, { credentials: 'same-origin', cache: 'no-store' })
+      if (!response.ok) throw new Error('read failed')
+      const text = await response.text()
+      setMd({ id: artifact.id, title: artifact.title, text, loading: false, error: null })
+    } catch (_) {
+      setMd({ id: artifact.id, title: artifact.title, text: '', loading: false, error: '没能读取这份说明，请下载后查看。' })
+    }
+  }
+  return h('div', { className: 'kp-ai-artifacts' }, docs.map((artifact) => {
+    const fileName = artifact.path.split('/').pop() || 'artifact'
+    const isMd = artifact.kind === 'markdown'
+    const expanded = Boolean(md && md.id === artifact.id)
+    return h('div', { key: artifact.id, className: 'kp-ai-artifact-item' },
+      h('div', { className: cx('kp-ai-artifact-card', expanded ? 'kp-ai-artifact-card-open' : '') },
+        h('div', { className: cx('kp-ai-artifact-icon', isMd ? 'kp-ai-artifact-icon-note' : 'kp-ai-artifact-icon-doc') },
+          h(Icon, { name: isMd ? 'clipboard' : 'file', size: 18 })),
+        h('div', { className: 'kp-ai-artifact-copy' },
+          h('div', { className: 'kp-ai-artifact-title-row' },
+            h('strong', { title: artifact.title }, artifact.title),
+            h('span', { className: 'kp-ai-artifact-kind' }, AI_ARTIFACT_KIND_LABELS[artifact.kind] || artifact.kind),
+            h('span', { className: 'kp-ai-artifact-size' }, humanSize(artifact.size))),
+          artifact.description ? h('div', { className: 'kp-ai-artifact-desc' }, artifact.description) : null),
+        h('div', { className: 'kp-ai-artifact-actions' },
+          isMd ? h('button', {
+            type: 'button', className: cx('kp-btn', 'kp-btn-sm', expanded && !md.loading && !md.error ? 'kp-btn-soft' : ''),
+            onClick: () => void openMarkdown(artifact),
+          }, h(Icon, { name: 'eye', size: 14 }), expanded && !md.loading && !md.error ? '收起' : '查看') : null,
+          h('a', {
+            className: cx('kp-btn', 'kp-btn-sm', artifact.kind === 'docx' ? 'kp-btn-primary' : ''),
+            href: artifact.downloadUrl, download: fileName,
+          }, h(Icon, { name: 'download', size: 14 }), artifact.kind === 'docx' ? '下载 Word' : '下载'))),
+      expanded ? h('div', { className: 'kp-ai-md-panel' },
+        md.loading ? h('div', { className: 'kp-hint' }, '正在读取说明…')
+          : md.error ? h('div', { className: 'kp-inline-error' }, h(Icon, { name: 'alert', size: 14 }), h('span', null, md.error))
+            : h(RichText, { text: String(md.text || '').slice(0, 20000) })) : null)
+  }))
+}
+
+const AI_RUN_TERMINAL_STATUSES = ['succeeded', 'failed', 'cancelled']
+
+function aiRunIsActive(status) {
+  return status === 'queued' || status === 'running'
+}
+
+function AiRunDrawer({ ctx, runId, initialRun, collapsed, onCollapse, onDismiss, onRunChange, onOpenHub }) {
+  const [run, setRun] = useState(initialRun && initialRun.id === runId ? initialRun : null)
+  const [loading, setLoading] = useState(!(initialRun && initialRun.id === runId))
+  const [error, setError] = useState(null)
+  const [cancelling, setCancelling] = useState(false)
+  const refreshTimersRef = useRef([])
+  const refreshKeyRef = useRef('')
+  const entered = useSlideTransition(!collapsed)
+
+  // DSH's sidebar session list only reloads on reconnect or an explicit refresh, so
+  // ask it to re-read after our audit session appears/renames and when the run ends.
+  const scheduleSessionRefresh = (key) => {
+    if (!ctx || typeof ctx.refreshDshSessions !== 'function') return
+    if (refreshKeyRef.current === key) return
+    refreshKeyRef.current = key
+    refreshTimersRef.current.forEach((timer) => clearTimeout(timer))
+    const fire = () => { try { ctx.refreshDshSessions() } catch (_) { /* best-effort sidebar refresh */ } }
+    fire()
+    refreshTimersRef.current = [setTimeout(fire, 1200), setTimeout(fire, 3200)]
+  }
+
+  useEffect(() => () => {
+    refreshTimersRef.current.forEach((timer) => clearTimeout(timer))
+    refreshTimersRef.current = []
+  }, [])
+
+  // Keep this component mounted (returning null when collapsed) so long-polling for
+  // new yields continues while the header AI icon shows live progress.
+  useEffect(() => {
+    if (collapsed || typeof document === 'undefined') return undefined
+    const previousOverflow = document.body ? document.body.style.overflow : ''
+    if (document.body) document.body.style.overflow = 'hidden'
+    const onKeyDown = (event) => { if (event.key === 'Escape') onCollapse() }
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown)
+      if (document.body) document.body.style.overflow = previousOverflow
+    }
+  }, [collapsed, onCollapse])
+
+  useEffect(() => {
+    let alive = true
+    const controller = new AbortController()
+    const applyRun = (next) => {
+      if (!alive || !next) return
+      setRun(next)
+      if (typeof onRunChange === 'function') onRunChange(next)
+      if (next.sessionId) {
+        const terminal = AI_RUN_TERMINAL_STATUSES.includes(next.status)
+        scheduleSessionRefresh(`${next.sessionId}:${terminal ? 'terminal' : 'active'}`)
+      }
+    }
+    const follow = async () => {
+      let current = initialRun && initialRun.id === runId ? initialRun : null
+      try {
+        if (!current) {
+          const data = await api('GET', `/ai/runs/${encodeURIComponent(runId)}`, undefined, { signal: controller.signal })
+          if (!alive) return
+          current = data.run
+          applyRun(current)
+          setLoading(false)
+        } else {
+          applyRun(current)
+        }
+        let after = ((current && current.yields) || []).reduce((max, entry) => Math.max(max, Number(entry.seq) || 0), 0)
+        while (alive) {
+          if (current && AI_RUN_TERMINAL_STATUSES.includes(current.status)) break
+          const data = await api('GET', `/ai/runs/${encodeURIComponent(runId)}/events?after=${after}&waitMs=15000`, undefined, { signal: controller.signal })
+          if (!alive) return
+          current = data.run
+          after = typeof data.nextAfter === 'number' ? data.nextAfter : after
+          applyRun(current)
+          setError(null)
+          if (data.terminal) break
+        }
+      } catch (err) {
+        if (!alive || (err && err.name === 'AbortError')) return
+        setError(err)
+        setLoading(false)
+      }
+    }
+    void follow()
+    return () => { alive = false; controller.abort() }
+  }, [runId])
+
+  const cancel = async () => {
+    if (cancelling) return
+    setCancelling(true)
+    setError(null)
+    try {
+      const data = await api('POST', `/ai/runs/${encodeURIComponent(runId)}/cancel`, {})
+      setRun(data.run)
+      if (typeof onRunChange === 'function') onRunChange(data.run)
+    } catch (err) { setError(err) } finally { setCancelling(false) }
+  }
+
+  const [showProcess, setShowProcess] = useState(false)
+  const statusMeta = aiRunStatusMeta(run && run.status)
+  const active = Boolean(run && aiRunIsActive(run.status))
+  const terminal = Boolean(run && AI_RUN_TERMINAL_STATUSES.includes(run.status))
+  const succeeded = Boolean(run && run.status === 'succeeded')
+  const progress = aiStageProgress(run)
+  const pct = progress.total > 0 ? Math.round((progress.doneCount / progress.total) * 100) : 0
+  const latest = latestAiYield(run)
+  const docs = deliverableArtifacts(run && run.artifacts)
+  const showProcessBody = !succeeded || showProcess
+  const modelText = run && run.model ? `${aiModelLabel(run)} · ${AI_MODEL_SOURCE_LABELS[run.modelSource] || '默认'}` : null
+  const stageSection = progress.total > 0 ? h('section', { className: 'kp-ai-section' },
+    h('div', { className: 'kp-ai-section-head' },
+      h('h3', { className: 'kp-ai-section-title' }, '关键节点'),
+      h('span', { className: 'kp-ai-section-meta' }, `${progress.doneCount}/${progress.total} 已完成`)),
+    h(AiStageChecklist, { run })) : null
+  const timelineSection = h('section', { className: 'kp-ai-section' },
+    h('div', { className: 'kp-ai-section-head' },
+      h('h3', { className: 'kp-ai-section-title' }, '进展记录'),
+      h('span', { className: 'kp-ai-section-meta' }, `${(run && run.yields ? run.yields : []).length} 条`)),
+    h(AiYieldTimeline, { run }))
+  return h(DrawerPortal, null,
+    h('div', {
+      className: cx('kp-ai-drawer-backdrop', !collapsed && entered ? 'kp-ai-drawer-backdrop-open' : ''), role: 'presentation',
+      onMouseDown: (event) => { if (!collapsed && event && event.target === event.currentTarget) onCollapse() },
+    },
+    h('div', {
+      id: 'kp-ai-run-drawer', className: cx('kp-ai-drawer', `kp-ai-drawer-${(run && run.status) || 'loading'}`, !collapsed && entered ? 'kp-ai-drawer-open' : ''),
+      role: 'dialog', 'aria-modal': collapsed ? undefined : 'true', 'aria-hidden': collapsed ? 'true' : undefined,
+      'aria-label': run ? run.title : 'AI 排版运行',
+    },
+    h('div', { className: 'kp-ai-drawer-head' },
+      h('div', { className: 'kp-ai-drawer-head-top' },
+        h('div', { className: 'kp-ai-drawer-head-left' },
+          h('button', { type: 'button', className: 'kp-ai-back-list', onClick: onOpenHub, title: '返回 Agent 交互记录' }, h(Icon, { name: 'arrowLeft', size: 12 }), 'Agent'),
+          h('span', { className: 'kp-ai-drawer-eyebrow' }, h(Icon, { name: run && run.feature === 'exam-typeset' ? 'exam' : 'agent', size: 13 }), (run && run.featureTitle) || 'AI 任务')),
+        h('button', {
+          type: 'button', className: 'kp-icon-btn kp-ai-collapse-btn', onClick: onCollapse,
+          title: '收起到右上角（后台继续运行）', 'aria-label': '收起到右上角',
+        }, h(Icon, { name: 'chevronsRight', size: 20 }))),
+      h('div', { className: 'kp-ai-drawer-title-row' },
+        h('h2', { className: 'kp-ai-drawer-title' }, run ? run.title : 'AI 排版运行'),
+        h('span', { className: `kp-badge kp-badge-${statusMeta.tone}` }, statusMeta.label)),
+      h('p', { className: 'kp-ai-drawer-sub' }, active
+        ? 'AI 正在处理中 · 关键节点实时更新，收起后后台继续运行'
+        : succeeded ? '任务已完成 · 可直接下载交付文件，也可展开查看运行过程' : '本次任务已结束 · 查看原因后可重新发起')),
+    h('div', { className: 'kp-ai-drawer-body' },
+      error ? h('div', { className: 'kp-inline-error', role: 'alert' }, h(Icon, { name: 'alert', size: 16 }), h('span', null, humanError(error))) : null,
+      loading && !run ? h('div', { className: 'kp-loading' }, '正在读取这次 AI 运行…') : !run ? h('div', { className: 'kp-hint' }, '没有找到这次运行记录。') : active ? h(React.Fragment, null,
+        h('div', { className: 'kp-ai-live-hero' },
+          h('div', { className: 'kp-ai-live-top' },
+            h('span', { className: 'kp-ai-live-badge' }, h('span', { className: 'kp-ai-spinner', 'aria-hidden': 'true' }), '正在排版'),
+            modelText ? h('span', { className: 'kp-ai-model-chip', title: `模型来源：${AI_MODEL_SOURCE_LABELS[run.modelSource] || run.modelSource || '默认'}` }, modelText) : null,
+            progress.total > 0 ? h('span', { className: 'kp-ai-live-pct' }, `${pct}%`) : null),
+          h('div', { className: 'kp-ai-live-current', 'aria-live': 'polite' },
+            h('span', { className: 'kp-ai-now-label' }, '当前正在执行'),
+            h('strong', null, latest ? latest.title : '正在准备任务…'),
+            latest && latest.detail ? h('p', null, latest.detail) : null),
+          progress.total > 0 ? h('div', { className: 'kp-ai-progress-block' },
+            h('div', { className: 'kp-ai-progress-track' }, h('span', { style: { width: `${Math.max(4, pct)}%` } })),
+            h('div', { className: 'kp-ai-progress-foot' },
+              h('span', null, `已完成 ${progress.doneCount} / ${progress.total} 个节点`),
+              h('span', { className: 'kp-ai-overview-time' }, `开始于 ${formatDate(run.createdAt, true)}`))) : null),
+        stageSection,
+        timelineSection,
+        h('div', { className: 'kp-ai-pending-note' },
+          h(Icon, { name: 'file', size: 15 }),
+          h('span', null, run.feature === 'exam-typeset' ? '学生卷、含答案卷与核对说明生成后会出现在这里；可随时收起，任务在后台继续。' : '交付文件生成后会出现在这里；可随时收起，任务在后台继续。')))
+      : h(React.Fragment, null,
+        succeeded ? h('div', { className: 'kp-ai-done-hero' },
+          h('span', { className: 'kp-ai-done-icon', 'aria-hidden': 'true' }, h(Icon, { name: 'check', size: 22 })),
+          h('div', { className: 'kp-ai-done-copy' },
+            h('strong', null, run.feature === 'exam-typeset' ? '试卷已排版完成' : '任务已完成'),
+            h('p', null, run.result && run.result.summary ? String(run.result.summary) : '交付文件已生成并通过校验，可直接下载打印。')),
+          h('span', { className: 'kp-ai-done-time' }, formatDate(run.completedAt || run.updatedAt || run.createdAt, true))) : null,
+        run.error ? h('div', { className: 'kp-ai-run-error', role: 'alert' },
+          h(Icon, { name: run.status === 'cancelled' ? 'clock' : 'alert', size: 17 }),
+          h('div', null,
+            h('strong', null, run.status === 'cancelled' ? '本次运行已取消' : '本次运行未完成'),
+            h('div', null, run.status === 'cancelled' ? '已经写入工作区的文件会保留；你可以重新发起一次排版。' : humanError(run.error)))) : null,
+        h('section', { className: 'kp-ai-section kp-ai-result' },
+          h('div', { className: 'kp-ai-section-head kp-ai-result-head' },
+            h('h3', { className: 'kp-ai-section-title' }, '交付产物'),
+            docs.length > 0 ? h('span', { className: 'kp-badge kp-badge-green' }, `${docs.length} 个文件已校验`) : null),
+          docs.length > 0 ? h(ArtifactGallery, { artifacts: run.artifacts }) : h('p', { className: 'kp-hint' }, '这次运行没有生成可下载的交付文件。')),
+        succeeded ? h('section', { className: 'kp-ai-section kp-ai-process-fold' },
+          h('button', {
+            type: 'button', className: 'kp-ai-fold-trigger', 'aria-expanded': showProcess ? 'true' : 'false',
+            onClick: () => setShowProcess((value) => !value),
+          },
+          h(Icon, { name: 'clock', size: 15 }),
+          h('strong', null, '查看运行过程'),
+          h('span', { className: 'kp-ai-fold-meta' }, `${progress.doneCount}/${progress.total} 节点 · ${(run.yields || []).length} 条记录`),
+          h('span', { className: cx('kp-ai-fold-chevron', showProcess ? 'kp-ai-fold-chevron-open' : '') }, h(Icon, { name: 'chevronRight', size: 15 }))),
+          showProcessBody ? h('div', { className: 'kp-ai-fold-body' },
+            run.sessionId ? h('div', { className: 'kp-ai-audit-hint', title: `审计会话：${run.sessionId}` }, h(Icon, { name: 'shield', size: 12 }), h('span', null, `审计会话：${run.sessionId}`)) : null,
+            stageSection,
+            timelineSection) : null)
+          : h(React.Fragment, null,
+            h('div', { className: 'kp-ai-finished-meta' },
+              h('span', { className: 'kp-ai-overview-time' }, h(Icon, { name: 'clock', size: 13 }), `开始于 ${formatDate(run.createdAt, true)}`),
+              modelText ? h('span', { className: 'kp-ai-model-chip' }, modelText) : null),
+            stageSection,
+            timelineSection))),
+    h('div', { className: 'kp-ai-drawer-footer' },
+      h('span', { className: 'kp-ai-footer-hint' }, active
+        ? '收起后后台继续，完成时自动弹出提醒'
+        : succeeded ? `${docs.length} 份交付文件已保存在工作区，可随时下载` : '交互记录可随时点击右上角 Agent 图标查看'),
+      h('div', { className: 'kp-ai-footer-actions' },
+        active ? h('button', { type: 'button', className: 'kp-btn kp-btn-sm kp-btn-danger-ghost kp-ai-stop-btn', disabled: cancelling, onClick: () => void cancel() }, cancelling ? '正在停止…' : '停止本次运行') : null,
+        h('button', { type: 'button', className: cx('kp-btn', 'kp-btn-sm', active ? 'kp-btn-primary' : ''), onClick: onCollapse }, h(Icon, { name: 'chevronsRight', size: 14 }), active ? '收起后台继续' : '收起'),
+        terminal ? h('button', { type: 'button', className: 'kp-btn kp-btn-primary kp-btn-sm', onClick: () => { if (typeof onDismiss === 'function') onDismiss(run) } }, '完成') : null)))))
+}
+
+// Permanent, fixed-shape Agent icon button right after the 家长/学生视角 switch.
+// The icon glyph, button size and icon colors never change with task status; a
+// running task only adds an outer spinner ring + status dot and updates the tooltip.
+// Clicking it always opens the cross-feature Agent interaction hub. A non-blocking
+// notice pops only when a background task reaches a terminal state (8s auto-dismiss).
+function AgentTopbarEntry({ task, drawerOpen, onOpenHub, onOpenCurrent }) {
+  const run = task ? task.initialRun : null
+  const status = run ? run.status : 'idle'
+  const active = Boolean(run && aiRunIsActive(status))
+  const terminal = Boolean(run && AI_RUN_TERMINAL_STATUSES.includes(status))
+  const latest = latestAiYield(run)
+  const progress = aiStageProgress(run)
+  const fileCount = deliverableArtifacts(run && run.artifacts).length
+  const noticeKey = run ? `${run.id}:${status}` : ''
+  const [hiddenNoticeKey, setHiddenNoticeKey] = useState(noticeKey)
+  const noticeVisible = Boolean(terminal && !drawerOpen && hiddenNoticeKey !== noticeKey)
+  useEffect(() => {
+    if (drawerOpen) {
+      setHiddenNoticeKey((prev) => (prev === noticeKey ? prev : noticeKey))
+      return undefined
+    }
+    if (!noticeVisible) return undefined
+    const timer = setTimeout(() => setHiddenNoticeKey(noticeKey), 8000)
+    return () => clearTimeout(timer)
+  }, [noticeKey, noticeVisible, drawerOpen])
+  const latestText = latest ? latest.title : '正在准备任务…'
+  const tooltip = active
+    ? `Agent 正在处理：${latestText}`
+    : status === 'succeeded' ? 'Agent（上次任务已完成，点击查看交互记录）'
+      : status === 'failed' ? 'Agent（有任务未完成，点击查看原因）' : 'Agent（查看交互记录）'
+  return h('div', { className: 'kp-agent-top-entry' },
+    h('span', { className: 'kp-sr-only', 'aria-live': 'polite' }, active && latest ? `Agent 最新进展：${latest.title}` : ''),
+    h('button', {
+      type: 'button', className: cx('kp-icon-btn', 'kp-agent-top-btn', drawerOpen ? 'kp-agent-top-btn-open' : ''),
+      onClick: onOpenHub,
+      title: tooltip,
+      'aria-label': 'Agent',
+      'aria-expanded': drawerOpen ? 'true' : 'false',
+      'aria-controls': 'kp-agent-hub-drawer',
+    },
+    h('span', { className: 'kp-agent-top-iconbox', 'aria-hidden': 'true' },
+      h(Icon, { name: 'agent', size: 19 }),
+      active ? h('span', { className: 'kp-agent-top-ring' }) : null,
+      active ? h('span', { className: 'kp-agent-top-dot' }) : null)),
+    noticeVisible ? h('div', { className: cx('kp-ai-notice', `kp-ai-notice-${status}`), role: 'status', 'aria-live': 'polite' },
+      h('div', { className: 'kp-ai-notice-head' },
+        h('span', { className: 'kp-ai-notice-label' },
+          h(Icon, { name: status === 'succeeded' ? 'check' : 'alert', size: 12 }),
+          status === 'succeeded' ? 'Agent 任务已完成' : (status === 'cancelled' ? '任务已取消' : 'Agent 任务未完成')),
+        progress.total > 0 ? h('span', { className: 'kp-ai-notice-count' }, `${progress.doneCount}/${progress.total} 节点`) : null,
+        h('button', {
+          type: 'button', className: 'kp-ai-notice-close', title: '关闭提醒（8 秒后也会自动消失）', 'aria-label': '关闭完成提醒',
+          onClick: () => setHiddenNoticeKey(noticeKey),
+        }, h(Icon, { name: 'close', size: 13 }))),
+      h('div', { className: 'kp-ai-notice-title' }, status === 'succeeded' ? `排版完成，${fileCount} 份文件可下载` : latestText),
+      h('div', { className: 'kp-ai-notice-detail' }, status === 'succeeded'
+        ? 'Word 试卷与核对说明已保存到工作区（不含验收预览图），点击即可下载'
+        : (run && run.error ? humanError(run.error) : '点击查看本次运行的详细记录')),
+      progress.total > 0 ? h('div', { className: 'kp-ai-notice-track' }, h('span', { style: { width: '100%' } })) : null,
+      h('button', { type: 'button', className: 'kp-ai-notice-open', onClick: onOpenCurrent }, '查看详情与操作', h(Icon, { name: 'chevronRight', size: 13 }))) : null)
+}
+
+function agentRunUserRequest(run) {
+  if (!run) return ''
+  const input = run.input || {}
+  if (typeof input.prompt === 'string' && input.prompt.trim()) return input.prompt.trim()
+  if (run.feature === 'exam-typeset') {
+    const count = Array.isArray(input.mistakeIds) ? input.mistakeIds.length : null
+    const custom = typeof input.title === 'string' && input.title.trim() ? `「${input.title.trim()}」` : ''
+    return count ? `把 ${count} 道错题排成 A4 试卷${custom}` : (run.title || '错题试卷排版')
+  }
+  return run.title || 'AI 任务'
+}
+
+function agentRunAgentReply(run) {
+  if (!run) return ''
+  if (run.status === 'failed' && run.error) return humanError(run.error)
+  if (run.status === 'cancelled') return '本次任务已取消'
+  if (run.status === 'succeeded' && run.result && run.result.summary) return String(run.result.summary)
+  const latest = latestAiYield(run)
+  return latest ? latest.title : 'Agent 正在准备处理…'
+}
+
+// Cross-feature Agent interaction hub: lists every user↔Agent run (not just exam
+// typesetting) fetched from /ai/runs without a feature filter. Clicking a record
+// opens its detail drawer; the detail drawer's "Agent" back button returns here.
+function AgentHubDrawer({ onClose, onOpenRun, currentRun }) {
+  const [runs, setRuns] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
+  const [tab, setTab] = useState('all')
+  const [closing, setClosing] = useState(false)
+  const closeTimerRef = useRef(null)
+  const entered = useSlideTransition(!closing)
+
+  const requestClose = useCallback(() => {
+    if (closing) return
+    if (typeof window === 'undefined') { onClose(); return }
+    setClosing(true)
+    // Match the .4s drawer slide-out duration so unmount never clips the exit motion.
+    closeTimerRef.current = setTimeout(() => { closeTimerRef.current = null; onClose() }, 420)
+  }, [closing, onClose])
+
+  useEffect(() => () => { if (closeTimerRef.current) clearTimeout(closeTimerRef.current) }, [])
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return undefined
+    const previousOverflow = document.body ? document.body.style.overflow : ''
+    if (document.body) document.body.style.overflow = 'hidden'
+    const onKeyDown = (event) => { if (event.key === 'Escape') requestClose() }
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown)
+      if (document.body) document.body.style.overflow = previousOverflow
+    }
+  }, [requestClose])
+
+  const load = useCallback(async () => {
+    try {
+      const data = await api('GET', '/ai/runs?limit=50')
+      setRuns(data.items || [])
+      setError(null)
+    } catch (err) { setError(err) } finally { setLoading(false) }
+  }, [])
+
+  useEffect(() => { void load() }, [load])
+
+  // Merge the currently tracked run so its latest long-polled progress shows up
+  // in the interaction list immediately, and sort all features newest first.
+  const merged = new Map()
+  runs.forEach((run) => { if (run && run.id) merged.set(run.id, run) })
+  if (currentRun && currentRun.id) merged.set(currentRun.id, currentRun)
+  const allRuns = Array.from(merged.values()).sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
+  const activeCount = allRuns.filter((run) => aiRunIsActive(run.status)).length
+  const visibleRuns = tab === 'active' ? allRuns.filter((run) => aiRunIsActive(run.status)) : allRuns
+
+  useEffect(() => {
+    if (activeCount === 0) return undefined
+    const timer = setInterval(() => { void load() }, 4000)
+    return () => clearInterval(timer)
+  }, [activeCount, load])
+
+  return h(DrawerPortal, null,
+    h('div', {
+      className: cx('kp-ai-drawer-backdrop', !closing && entered ? 'kp-ai-drawer-backdrop-open' : ''), role: 'presentation',
+      onMouseDown: (event) => { if (event && event.target === event.currentTarget) requestClose() },
+    },
+    h('div', {
+      id: 'kp-agent-hub-drawer', className: cx('kp-ai-drawer', 'kp-ai-hub-drawer', 'kp-agent-hub-drawer', !closing && entered ? 'kp-ai-drawer-open' : ''),
+      role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Agent 交互记录',
+    },
+    h('div', { className: 'kp-ai-drawer-head' },
+      h('div', { className: 'kp-ai-drawer-head-top kp-agent-hub-head-top' },
+        h('span', { className: 'kp-agent-hub-heading' }, h(Icon, { name: 'agent', size: 21 }), 'Agent'),
+        h('button', {
+          type: 'button', className: 'kp-icon-btn kp-ai-collapse-btn', onClick: requestClose,
+          title: '收起 Agent 面板', 'aria-label': '收起 Agent 面板',
+        }, h(Icon, { name: 'chevronsRight', size: 20 }))),
+      h('div', { className: 'kp-agent-tabs', role: 'tablist', 'aria-label': '交互记录筛选' },
+        h('button', { type: 'button', role: 'tab', 'aria-selected': tab === 'all' ? 'true' : 'false', className: cx('kp-agent-tab', tab === 'all' ? 'kp-agent-tab-active' : ''), onClick: () => setTab('all') }, `全部记录${allRuns.length > 0 ? ` ${allRuns.length}` : ''}`),
+        h('button', { type: 'button', role: 'tab', 'aria-selected': tab === 'active' ? 'true' : 'false', className: cx('kp-agent-tab', tab === 'active' ? 'kp-agent-tab-active' : ''), onClick: () => setTab('active') }, `进行中${activeCount > 0 ? ` ${activeCount}` : ''}`))),
+    h('div', { className: 'kp-ai-drawer-body' },
+      error ? h('div', { className: 'kp-inline-error', role: 'alert' }, h(Icon, { name: 'alert', size: 15 }), h('span', null, humanError(error))) : null,
+      h('section', { className: 'kp-ai-section kp-ai-hub-history' },
+        h('div', { className: 'kp-ai-section-head' },
+          h('h3', { className: 'kp-ai-section-title' }, '交互记录'),
+          h('button', { type: 'button', className: 'kp-ai-hub-refresh', onClick: () => void load(), title: '刷新交互记录' }, h(Icon, { name: 'refresh', size: 13 }), '刷新')),
+        loading && allRuns.length === 0 ? h('div', { className: 'kp-hint' }, '正在读取交互记录…')
+          : visibleRuns.length === 0 ? h('div', { className: 'kp-ai-hub-empty' }, tab === 'active' ? '当前没有正在进行的 Agent 任务。' : '还没有 Agent 交互记录。')
+            : h('div', { className: 'kp-ai-hub-list' }, visibleRuns.map((run) => {
+              const statusMeta = aiRunStatusMeta(run.status)
+              const count = deliverableArtifacts(run.artifacts).length
+              const featureTitle = run.featureTitle || (run.feature === 'exam-typeset' ? 'AI 试卷排版' : run.feature)
+              return h('button', { key: run.id, type: 'button', className: 'kp-agent-record', onClick: () => onOpenRun(run) },
+                h('span', { className: 'kp-agent-record-top' },
+                  h('span', { className: 'kp-agent-record-feature' }, h(Icon, { name: run.feature === 'exam-typeset' ? 'exam' : 'agent', size: 12 }), featureTitle),
+                  h('span', { className: 'kp-agent-record-meta' },
+                    h('span', { className: `kp-badge kp-badge-${statusMeta.tone}` }, statusMeta.label),
+                    h('span', { className: 'kp-ai-hub-run-time' }, formatDate(run.createdAt, true)))),
+                h('span', { className: 'kp-agent-msg' },
+                  h('span', { className: 'kp-agent-msg-who kp-agent-msg-user' }, '你'),
+                  h('span', { className: 'kp-agent-msg-text' }, agentRunUserRequest(run))),
+                h('span', { className: 'kp-agent-msg' },
+                  h('span', { className: 'kp-agent-msg-who kp-agent-msg-bot' }, 'Agent'),
+                  h('span', { className: cx('kp-agent-msg-text', aiRunIsActive(run.status) ? 'kp-agent-msg-live' : '') }, agentRunAgentReply(run))),
+                h('span', { className: 'kp-ai-hub-run-foot' },
+                  h('span', null, count > 0 ? `${count} 份交付文件` : ''),
+                  h('span', { className: 'kp-ai-hub-run-open' }, aiRunIsActive(run.status) ? '查看实时进度' : '查看交互详情', h(Icon, { name: 'chevronRight', size: 12 }))))
+            })))),
+    h('div', { className: 'kp-ai-drawer-footer' },
+      h('span', { className: 'kp-ai-footer-hint' }, '所有 AI 功能共用此 Agent 记录入口'),
+      h('button', { type: 'button', className: 'kp-btn kp-btn-sm kp-btn-primary', onClick: requestClose }, '收起')))));
+}
+
+function AiTypesetPanel({ ctx }) {
+  const [runs, setRuns] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
+
+  const load = useCallback(async () => {
+    try {
+      const data = await api('GET', '/ai/runs?feature=exam-typeset&limit=20')
+      setRuns(data.items || [])
+      setError(null)
+    } catch (err) { setError(err) } finally { setLoading(false) }
+  }, [])
+
+  useEffect(() => { void load() }, [load, ctx.dataVersion])
+
+  const activeCount = runs.filter((run) => run.status === 'queued' || run.status === 'running').length
+  useEffect(() => {
+    if (activeCount === 0) return undefined
+    const timer = setInterval(() => { void load() }, 5000)
+    return () => clearInterval(timer)
+  }, [activeCount, load])
+
+  return h('div', { className: 'kp-ai-workspace' },
+    h('div', { className: 'kp-card-head' },
+      h('div', null,
+        h('h2', { className: 'kp-card-title' }, 'AI 排版工作区'),
+        h('p', { className: 'kp-hint' }, '在这里把错题排成可打印的 A4 Word 试卷：全程不离开 KidPilot，关键节点实时可见，完成后直接下载产物。')),
+      h('button', { type: 'button', className: 'kp-btn kp-btn-sm', onClick: () => void load() }, h(Icon, { name: 'refresh', size: 14 }), '刷新')),
+    error ? h('div', { className: 'kp-inline-error' }, h(Icon, { name: 'alert', size: 15 }), h('span', null, humanError(error))) : null,
+    loading && runs.length === 0 ? h('div', { className: 'kp-hint kp-ai-workspace-loading' }, '正在整理排版记录…')
+      : runs.length === 0 ? h('div', { className: 'kp-ai-workspace-empty' },
+        h('span', null, '还没有 AI 排版记录。到错题本里选中错题，点「AI 排版试卷」就能在这里看到进度和产物。'),
+        h('button', { type: 'button', className: 'kp-btn kp-btn-primary kp-btn-sm', onClick: () => ctx.navigate('notebook') }, h(Icon, { name: 'book', size: 14 }), '去错题本选错题'))
+        : h('div', { className: 'kp-ai-run-list' }, runs.map((run) => {
+          const statusMeta = aiRunStatusMeta(run.status)
+          const latest = latestAiYield(run)
+          const progressLine = run.status === 'succeeded' && run.result && run.result.summary
+            ? String(run.result.summary)
+            : latest ? latest.title : '等待开始'
+          return h('article', { key: run.id, className: 'kp-ai-run-card' },
+        h('div', { className: 'kp-ai-run-card-main' },
+          h('div', { className: 'kp-row kp-row-wrap' },
+            h('span', { className: `kp-badge kp-badge-${statusMeta.tone}` }, statusMeta.label),
+            h('span', { className: 'kp-hint' }, formatDate(run.createdAt, true)),
+            run.model ? h('span', { className: 'kp-hint' }, aiModelLabel(run)) : null),
+          h('h3', { className: 'kp-ai-run-card-title' }, run.title),
+          h('div', { className: 'kp-ai-run-card-progress' }, progressLine),
+          deliverableArtifacts(run.artifacts).length > 0 ? h('div', { className: 'kp-row kp-row-wrap kp-ai-artifact-chips' },
+            deliverableArtifacts(run.artifacts).slice(0, 5).map((artifact) => h('span', { key: artifact.id, className: 'kp-ai-artifact-chip' },
+              h(Icon, { name: artifact.kind === 'docx' ? 'file' : 'clipboard', size: 12 }), artifact.title)),
+            deliverableArtifacts(run.artifacts).length > 5 ? h('span', { className: 'kp-ai-artifact-chip' }, `+${deliverableArtifacts(run.artifacts).length - 5}`) : null) : null),
+            h('div', { className: 'kp-ai-run-card-actions' },
+              h('button', {
+                type: 'button', className: 'kp-btn kp-btn-primary kp-btn-sm',
+                onClick: () => {
+                  ctx.ai.openRun(run)
+                  if (ctx.ai && typeof ctx.refreshDshSessions === 'function') ctx.refreshDshSessions()
+                },
+              }, run.status === 'succeeded' ? '查看产物' : run.status === 'failed' || run.status === 'cancelled' ? '查看记录' : '查看进度')))
+        })))
+}
+
 /* -------------------------------- Settings -------------------------------- */
 
 const SETTINGS_SECTIONS = [
-  { id: 'learning', label: '学习偏好', title: '学习与视角', sub: '控制录入确认方式与可视化讲解能力', icon: 'sparkles', tone: 'indigo' },
+  { id: 'learning', label: '学习偏好', title: '学习与视角', sub: 'AI 模型、录入确认方式与可视化讲解能力', icon: 'sparkles', tone: 'indigo' },
   { id: 'notebooks', label: '错题本', title: '错题本管理', sub: '按学科整理孩子的错题空间', icon: 'notebook', tone: 'violet' },
   { id: 'rules', label: '判重规则', title: '判重与掌握', sub: '微调相似题合并与掌握判定的手感', icon: 'sliders', tone: 'amber' },
   { id: 'data', label: '数据备份', title: '数据与隐私', sub: '本地记录、外部服务边界与完整备份', icon: 'shield', tone: 'green' },
@@ -4304,6 +4944,31 @@ function ThresholdControl({ label, value, min, max, presets, lowLabel, highLabel
     h('p', { className: 'kp-threshold-hint' }, h(Icon, { name: 'sparkles', size: 13 }), h('span', null, hint)))
 }
 
+// Two-phase CSS transition (off-screen transform -> resting transform) instead of a
+// mount keyframe so right drawers reliably slide in/out without jumping on first paint.
+function useSlideTransition(active) {
+  const [entered, setEntered] = useState(false)
+  useEffect(() => {
+    if (!active) { setEntered(false); return undefined }
+    const handles = { raf1: 0, raf2: 0, timer: null }
+    if (typeof requestAnimationFrame === 'function') {
+      handles.raf1 = requestAnimationFrame(() => {
+        handles.raf2 = requestAnimationFrame(() => setEntered(true))
+      })
+    } else {
+      handles.timer = setTimeout(() => setEntered(true), 20)
+    }
+    return () => {
+      if (typeof cancelAnimationFrame === 'function') {
+        if (handles.raf1) cancelAnimationFrame(handles.raf1)
+        if (handles.raf2) cancelAnimationFrame(handles.raf2)
+      }
+      if (handles.timer) clearTimeout(handles.timer)
+    }
+  }, [active])
+  return active && entered
+}
+
 // Mount into document.body so host panel padding, transforms, and overflow clipping cannot inset the fixed drawer.
 function DrawerPortal({ children }) {
   const target = typeof document !== 'undefined' && document.body ? document.body : null
@@ -4321,9 +4986,13 @@ function SettingsDrawer({ ctx, prefs, onClose, onSaved }) {
   const [newNotebookSubject, setNewNotebookSubject] = useState('math')
   const [notebookBusy, setNotebookBusy] = useState(false)
   const [closing, setClosing] = useState(false)
+  const entered = useSlideTransition(!closing)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [activeSection, setActiveSection] = useState(SETTINGS_SECTIONS[0].id)
   const [tierInput, setTierInput] = useState('')
+  const [aiModelState, setAiModelState] = useState(null)
+  const [aiModelBusy, setAiModelBusy] = useState(false)
+  const [aiModelError, setAiModelError] = useState(null)
   const closeTimerRef = useRef(null)
   const drawerRef = useRef(null)
   const bodyRef = useRef(null)
@@ -4331,6 +5000,11 @@ function SettingsDrawer({ ctx, prefs, onClose, onSaved }) {
   const scrollLockRef = useRef(0)
 
   const set = (patch) => setDraft((prev) => Object.assign({}, prev, patch))
+  useEffect(() => {
+    let alive = true
+    api('GET', '/ai/model').then((state) => { if (alive) { setAiModelState(state); setAiModelError(null) } }).catch((error) => { if (alive) setAiModelError(error) })
+    return () => { alive = false }
+  }, [])
   const notebooks = (ctx.overview && ctx.overview.notebooks) || []
   const basePrefs = Object.assign({}, DEFAULT_PREFS, prefs || {})
   const dirtyFlags = [
@@ -4344,13 +5018,20 @@ function SettingsDrawer({ ctx, prefs, onClose, onSaved }) {
   const dirtyCount = dirtyFlags.filter(Boolean).length
   const hasUnsaved = dirtyCount > 0 || Boolean(tierInput.trim()) || Boolean(newNotebookName.trim())
 
-  const requestClose = (force) => {
-    if (busy || importing || closing) return
-    if (!force && hasUnsaved) { setConfirmDiscard(true); return }
+  const beginClose = () => {
     setConfirmDiscard(false)
     if (typeof window === 'undefined') { onClose(); return }
     setClosing(true)
-    closeTimerRef.current = setTimeout(() => { closeTimerRef.current = null; onClose() }, 260)
+    closeTimerRef.current = setTimeout(() => { closeTimerRef.current = null; onClose() }, 440)
+  }
+
+  const requestClose = (force) => {
+    if (importing || closing) return
+    if (!force && (busy || hasUnsaved)) {
+      if (!busy && hasUnsaved) setConfirmDiscard(true)
+      return
+    }
+    beginClose()
   }
 
   useEffect(() => {
@@ -4361,13 +5042,15 @@ function SettingsDrawer({ ctx, prefs, onClose, onSaved }) {
     const drawerEl = drawerRef.current
     if (drawerEl && typeof drawerEl.querySelector === 'function') {
       const focusTarget = drawerEl.querySelector('.kp-settings-close') || drawerEl
-      if (focusTarget && typeof focusTarget.focus === 'function') focusTarget.focus()
+      // preventScroll is critical: without it the browser scrolls the off-screen
+      // drawer into view via backdrop.scrollLeft, cancelling out the slide-in.
+      if (focusTarget && typeof focusTarget.focus === 'function') focusTarget.focus({ preventScroll: true })
     }
     return () => {
       document.body.style.overflow = previousOverflow
       if (closeTimerRef.current) { clearTimeout(closeTimerRef.current); closeTimerRef.current = null }
       if (previousActive && typeof previousActive.focus === 'function') {
-        try { previousActive.focus() } catch (_) { /* element may have unmounted */ }
+        try { previousActive.focus({ preventScroll: true }) } catch (_) { /* element may have unmounted */ }
       }
     }
   }, [])
@@ -4437,8 +5120,9 @@ function SettingsDrawer({ ctx, prefs, onClose, onSaved }) {
       const saved = await api('PUT', '/preferences', draft)
       onSaved(saved)
       ctx.showToast('设置已保存。')
-      onClose()
-    } catch (error) { setLocalError(error) } finally { setBusy(false) }
+      setBusy(false)
+      beginClose()
+    } catch (error) { setBusy(false); setLocalError(error) }
   }
 
   const resetDefaults = () => {
@@ -4507,6 +5191,41 @@ function SettingsDrawer({ ctx, prefs, onClose, onSaved }) {
     } catch (error) { setLocalError(error) } finally { setImporting(false) }
   }
 
+  const aiModels = (aiModelState && aiModelState.models) || []
+  const aiPref = aiModelState && aiModelState.preference
+  const aiSelectedValue = aiPref ? `${aiPref.provider}::${aiPref.model}` : ''
+  const aiDefaultSelection = aiModelState && aiModelState.defaultSelection
+  const aiDefaultLabel = aiDefaultSelection
+    ? `跟随 DSH 默认模型（${aiDefaultSelection.provider} / ${aiDefaultSelection.model}）`
+    : '跟随 DSH 默认模型'
+  const aiOptions = [{ value: '', label: aiDefaultLabel }].concat(aiModels.map((entry) => ({
+    value: `${entry.provider}::${entry.model}`,
+    label: `${entry.providerName || entry.provider} / ${entry.model}`,
+  })))
+  if (aiPref && !aiOptions.some((option) => option.value === aiSelectedValue)) {
+    aiOptions.push({ value: aiSelectedValue, label: `${aiPref.provider} / ${aiPref.model}（已保存）` })
+  }
+  const aiEffective = aiModelState && aiModelState.effective
+  const saveAiModel = async (value) => {
+    if (aiModelBusy) return
+    setAiModelBusy(true)
+    setAiModelError(null)
+    try {
+      let model = null
+      if (value) {
+        const index = value.indexOf('::')
+        model = { provider: value.slice(0, index), model: value.slice(index + 2) }
+      }
+      const next = await api('PUT', '/ai/model', { model })
+      setAiModelState(next)
+      ctx.showToast(model ? '已为 KidPilot 保存专用 AI 模型。' : 'KidPilot 已改为跟随 DSH 默认模型。')
+    } catch (error) {
+      setAiModelError(error)
+    } finally {
+      setAiModelBusy(false)
+    }
+  }
+
   const dedupPct = Math.round(draft.dedupThreshold * 100)
   const masteryPct = Number(draft.masteryThreshold)
   const dedupHint = dedupPct >= 94
@@ -4523,13 +5242,13 @@ function SettingsDrawer({ ctx, prefs, onClose, onSaved }) {
   const tierLabels = draft.paperTierLabels || []
 
   return h('div', {
-    className: cx('kp-settings-backdrop', closing ? 'kp-settings-backdrop-closing' : ''),
+    className: cx('kp-settings-backdrop', entered ? 'kp-settings-backdrop-open' : ''),
     role: 'presentation',
     // Like other dialogs here, backdrop clicks never discard unsaved edits.
   },
   h('div', {
     id: 'kp-settings-drawer', ref: drawerRef, tabIndex: -1,
-    className: cx('kp-settings-drawer', closing ? 'kp-settings-drawer-closing' : ''),
+    className: cx('kp-settings-drawer', entered ? 'kp-settings-drawer-open' : ''),
     role: 'dialog', 'aria-modal': 'true', 'aria-label': '设置',
     onKeyDown: handleDrawerKeyDown,
   },
@@ -4553,10 +5272,31 @@ function SettingsDrawer({ ctx, prefs, onClose, onSaved }) {
       }, section.label)))),
   h('div', { ref: bodyRef, className: 'kp-settings-body', onScroll: handleBodyScroll },
     localError ? h('div', { className: 'kp-inline-error', role: 'alert' }, h(Icon, { name: 'alert', size: 16 }), h('span', null, humanError(localError))) : null,
-    h(SettingsSectionCard, { id: 'learning', meta: SETTINGS_SECTIONS[0], delay: 60, badge: '3 项开关', onRef: (node) => { sectionRefs.current.learning = node } },
+    h(SettingsSectionCard, { id: 'learning', meta: SETTINGS_SECTIONS[0], delay: 0, badge: '3 项开关', onRef: (node) => { sectionRefs.current.learning = node } },
       h('div', { className: 'kp-settings-locale-strip' },
         h('span', { className: 'kp-settings-locale-left' }, h(Icon, { name: 'clock', size: 14 }), '语言 / 时区'),
         h('span', { className: 'kp-settings-locale-value' }, '简体中文 · 跟随本机时区')),
+      h('div', { className: 'kp-model-setting' },
+        h('div', { className: 'kp-setting-row kp-model-row' },
+          h('div', { className: 'kp-setting-row-icon' }, h(Icon, { name: 'sparkles', size: 17 })),
+          h('div', { className: 'kp-setting-copy', title: '默认跟随 DSH 默认模型（agentDefaultModel）；在这里修改只作用于 KidPilot 自己发起的 AI 任务，不会改动 DSH 或其他插件' },
+            h('div', { className: 'kp-setting-label-line' },
+              h('strong', null, 'AI 模型'),
+              h('span', { className: 'kp-setting-tag' }, 'KidPilot 专用'),
+              aiModelBusy ? h('span', { className: 'kp-model-saving' }, '正在保存…') : null),
+            h('span', null, aiModelState
+              ? (aiEffective
+                ? `生效：${aiEffective.selection.model} · ${AI_MODEL_SOURCE_LABELS[aiEffective.source] || aiEffective.source}`
+                : '当前无可用模型，请先在 DSH 配置')
+              : '默认跟随 DSH 默认模型，选择后立即生效')),
+          h('div', { className: 'kp-model-row-control' },
+            h(Select, {
+              className: 'kp-model-select', ariaLabel: 'KidPilot AI 模型', disabled: aiModelBusy || !aiModelState,
+              value: aiSelectedValue, options: aiOptions,
+              onChange: (value) => { if (value !== aiSelectedValue) void saveAiModel(value) },
+            }))),
+        aiModelError ? h('div', { className: 'kp-inline-error', role: 'alert' }, h(Icon, { name: 'alert', size: 15 }), h('span', null, humanError(aiModelError))) : null,
+        h('p', { className: 'kp-model-tip', title: '修改不会写入 cordis.patch.yml，也不会影响其他插件。纯文字模型可生成 Word，但会跳过看图验收并在核对说明中提醒家长人工复核。' }, '仅作用于 KidPilot 的 AI 任务；试卷看图验收建议选择支持图像输入的模型。')),
       h('div', { className: 'kp-toggle-stack' },
         h(Toggle, { icon: 'check', tag: '录入流程', checked: draft.confirmBeforeImport, onChange: (value) => set({ confirmBeforeImport: value }), label: '导入前人工确认', desc: '关闭后「手动输入」可直接保存；「直接录入」始终直接保存；AI 识别的图片结果始终需要确认。' }),
         h(Toggle, { icon: 'sparkles', tag: 'AI 增强', checked: draft.enableSvgAnimation, onChange: (value) => set({ enableSvgAnimation: value }), label: 'SVG 分步动画讲解（可选增强）', desc: '默认关闭，避免 AI 演示误导；开启后也请结合原题核对。' }),
@@ -4646,7 +5386,7 @@ function getWorkbenchStore(store) {
 function KidPilotApp(props) {
   const openConversation = props.openConversation
   const workbenchStore = getWorkbenchStore(props.workbenchStore)
-  const { view, examId, detailId, detailBack, notebookJump } = useStoreState(workbenchStore)
+  const { view, examId, detailId, detailBack, notebookJump, aiTask, aiHubOpen } = useStoreState(workbenchStore)
   const [role, setRole] = useState(readStoredRole)
   const [prefs, setPrefs] = useState(DEFAULT_PREFS)
   const [overview, setOverview] = useState(null)
@@ -4689,6 +5429,23 @@ function KidPilotApp(props) {
     void reloadPrefs()
     void refreshOverview()
   }, [reloadPrefs, refreshOverview])
+
+  // Returning to KidPilot after a full page reload: bring an in-flight AI run back
+  // as the collapsed top-right progress indicator instead of silently losing sight of it.
+  useEffect(() => {
+    if (workbenchStore.getState().aiTask) return undefined
+    let alive = true
+    api('GET', '/ai/runs?limit=10')
+      .then((data) => {
+        if (!alive || workbenchStore.getState().aiTask) return
+        const active = (data.items || []).find((run) => run && (run.status === 'queued' || run.status === 'running'))
+        if (!active) return
+        workbenchStore.openAiTask(active)
+        workbenchStore.collapseAiTask()
+      })
+      .catch(() => { /* restoring the dock is best-effort */ })
+    return () => { alive = false }
+  }, [workbenchStore])
 
   const scrollTop = () => {
     if (typeof document !== 'undefined') {
@@ -4736,10 +5493,24 @@ function KidPilotApp(props) {
     refreshAll()
   }
 
+  const ai = {
+    openRun: workbenchStore.openAiTask,
+    collapse: workbenchStore.collapseAiTask,
+    expand: workbenchStore.expandAiTask,
+    updateRun: workbenchStore.updateAiTaskRun,
+    dismiss: workbenchStore.dismissAiTask,
+  }
+  const finishAiTask = useCallback((run) => {
+    workbenchStore.dismissAiTask(run)
+    refreshAll()
+  }, [workbenchStore, refreshAll])
+  const aiDrawerOpen = Boolean(aiHubOpen || (aiTask && !aiTask.collapsed))
+
   const ctx = {
     role, prefs, overview, dataVersion, openConversation,
     showToast, reportError, refreshAll, refreshOverview, reloadPrefs,
     navigate, openDetail, openExam, goNotebookWith, openTutor, openVariant,
+    ai, refreshDshSessions: props.refreshDshSessions || null,
   }
 
   let body
@@ -4752,7 +5523,7 @@ function KidPilotApp(props) {
   else body = null
 
   return h('div', { className: 'kp-root' },
-    h(Topbar, { view, overview, role, onNavigate: navigate, onToggleRole: toggleRole, onOpenSettings: () => setSettingsOpen(true), settingsOpen }),
+    h(Topbar, { view, overview, role, onNavigate: navigate, onToggleRole: toggleRole, onOpenSettings: () => setSettingsOpen(true), settingsOpen, aiTask, aiDrawerOpen, onOpenAiHub: workbenchStore.openAiHub, onExpandAiTask: workbenchStore.expandAiTask }),
     h('main', { className: 'kp-shell' },
       h('div', { className: 'kp-shell-inner' },
         h(Banner, { error, notice: null, onDismiss: () => setError(null) }),
@@ -4764,7 +5535,18 @@ function KidPilotApp(props) {
     toast ? h('div', { className: 'kp-toast', role: 'status' }, h(Icon, { name: 'check', size: 16 }), h('span', null, toast)) : null,
     settingsOpen ? h(DrawerPortal, null, h(SettingsDrawer, { ctx, prefs, onClose: () => setSettingsOpen(false), onSaved: (saved) => { setPrefs(saved); refreshAll() } })) : null,
     modal && modal.type === 'tutor' ? h(TutorModal, { ctx, item: modal.item, onClose: closeActionModal }) : null,
-    modal && modal.type === 'variant' ? h(VariantModal, { ctx, item: modal.item, onClose: closeActionModal }) : null)
+    modal && modal.type === 'variant' ? h(VariantModal, { ctx, item: modal.item, onClose: closeActionModal }) : null,
+    aiHubOpen ? h(AgentHubDrawer, {
+      onClose: workbenchStore.closeAiHub, onOpenRun: workbenchStore.openAiTask,
+      currentRun: aiTask ? aiTask.initialRun : null,
+    }) : null,
+    aiTask ? h(AiRunDrawer, {
+      key: aiTask.runId, ctx, runId: aiTask.runId, initialRun: aiTask.initialRun, collapsed: aiTask.collapsed,
+      onCollapse: workbenchStore.collapseAiTask,
+      onDismiss: finishAiTask,
+      onRunChange: workbenchStore.updateAiTaskRun,
+      onOpenHub: workbenchStore.openAiHub,
+    }) : null)
 }
 
 const STYLES = `
@@ -4774,7 +5556,7 @@ const STYLES = `
   --kp-green: #16A34A; --kp-green-soft: #F0FDF4; --kp-amber: #D97706; --kp-amber-soft: #FFFBEB;
   --kp-indigo: #4F46E5; --kp-indigo-soft: #EEF2FF; --kp-red: #E11D48; --kp-red-soft: #FEF2F2;
   --kp-shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 8px 24px rgba(15, 23, 42, .04);
-  height: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden;
+  position: relative; height: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden;
   background: var(--kp-bg); color: var(--kp-ink);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   font-size: 14px; line-height: 1.55; color-scheme: light;
@@ -4830,12 +5612,15 @@ const STYLES = `
 .kp-label { font-size: 12px; font-weight: 600; color: #475569; }
 .kp-label-hint { margin-left: 6px; font-size: 11px; font-weight: 500; color: var(--kp-muted); }
 .kp-label-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
-.kp-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid #D7DEE9; background: #fff; color: #334155; border-radius: 10px; padding: 8px 14px; font-size: 13px; font-weight: 600; cursor: pointer; transition: background .15s, border-color .15s, box-shadow .15s, transform .1s; white-space: nowrap; }
+.kp-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid #D7DEE9; background: #fff; color: #334155; border-radius: 10px; padding: 8px 14px; font-size: 13px; font-weight: 600; line-height: 1.3; cursor: pointer; transition: background .15s, border-color .15s, box-shadow .15s, transform .1s; white-space: nowrap; text-decoration: none; }
+.kp-root a.kp-btn, .kp-settings-drawer a.kp-btn, .kp-ai-drawer a.kp-btn, .kp-root a.kp-btn:visited, .kp-ai-drawer a.kp-btn:visited { color: #334155 !important; text-decoration: none !important; }
+.kp-root a.kp-btn:hover, .kp-ai-drawer a.kp-btn:hover { color: #1F2937 !important; text-decoration: none !important; }
 .kp-btn:hover:not(:disabled) { background: #F8FAFC; border-color: #C7D2E3; }
 .kp-btn:active:not(:disabled) { transform: translateY(1px); }
 .kp-btn:disabled, .kp-btn-disabled { opacity: .55; cursor: not-allowed; pointer-events: none; }
 .kp-btn-primary { background: var(--kp-primary); border-color: var(--kp-primary); color: #fff; box-shadow: 0 5px 14px rgba(59, 91, 219, .2); }
-.kp-btn-primary:hover:not(:disabled) { background: var(--kp-primary-hover); border-color: var(--kp-primary-hover); color: #fff; }
+.kp-root a.kp-btn-primary, .kp-root a.kp-btn-primary:visited, .kp-ai-drawer a.kp-btn-primary, .kp-ai-drawer a.kp-btn-primary:visited, .kp-btn-primary, .kp-btn-primary:hover:not(:disabled), .kp-root a.kp-btn-primary:hover, .kp-ai-drawer a.kp-btn-primary:hover { color: #fff !important; text-decoration: none; }
+.kp-btn-primary:hover:not(:disabled) { background: var(--kp-primary-hover); border-color: var(--kp-primary-hover); }
 .kp-btn-primary:active:not(:disabled) { background: #2740A8; border-color: #2740A8; color: #fff; }
 .kp-btn-soft { background: var(--kp-primary-soft); border-color: #D8E0FF; color: var(--kp-primary); }
 .kp-btn-soft:hover:not(:disabled) { background: #E3E9FF; }
@@ -5484,8 +6269,9 @@ const STYLES = `
   position: fixed; inset: 0 !important; width: 100% !important; max-width: 100vw !important; height: 100% !important; max-height: none !important;
   z-index: 1200; overflow: hidden; display: flex; align-items: stretch; justify-content: flex-end; padding: 0 !important; margin: 0 !important;
   background: rgba(15, 23, 42, .28); backdrop-filter: blur(6px) saturate(115%); -webkit-backdrop-filter: blur(6px) saturate(115%);
-  animation: kp-drawer-fade-in .28s ease-out both;
+  opacity: 0; transition: opacity .32s ease;
 }
+.kp-settings-backdrop-open { opacity: 1; }
 .kp-settings-drawer {
   --kp-bg: #F4F6FA; --kp-card: #FFFFFF; --kp-ink: #1F2937; --kp-muted: #64748B; --kp-faint: #94A3B8;
   --kp-border: #E5E9F0; --kp-primary: #3B5BDB; --kp-primary-hover: #2F4BC0; --kp-primary-soft: #EEF2FF;
@@ -5495,16 +6281,15 @@ const STYLES = `
   display: flex; flex-direction: column; background: linear-gradient(180deg, #F5F7FD 0%, #F4F6FA 100%);
   border-left: 1px solid rgba(255, 255, 255, .85); border-radius: 26px 0 0 26px;
   box-shadow: -28px 0 80px rgba(15, 23, 42, .22), -4px 0 18px rgba(15, 23, 42, .06);
-  outline: none; animation: kp-drawer-slide-in .44s cubic-bezier(.22, 1, .36, 1) both;
+  outline: none; transform: translate3d(104%, 0, 0) !important; transition: transform .42s cubic-bezier(.22, 1, .36, 1); will-change: transform;
   color: var(--kp-ink); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   font-size: 14px; line-height: 1.55; text-align: left; color-scheme: light;
 }
+.kp-settings-drawer-open { transform: translate3d(0, 0, 0) !important; }
 .kp-settings-drawer *, .kp-settings-drawer *::before, .kp-settings-drawer *::after { box-sizing: border-box; }
 .kp-settings-drawer button, .kp-settings-drawer input { font-family: inherit; }
 :where(.kp-settings-drawer button) { color: inherit; }
 .kp-settings-drawer button:focus-visible, .kp-settings-drawer input:focus-visible { outline: 2px solid #93A7F5; outline-offset: 2px; }
-.kp-settings-backdrop-closing { animation: kp-drawer-fade-out .24s ease-in both; }
-.kp-settings-drawer-closing { animation: kp-drawer-slide-out .26s cubic-bezier(.4, 0, 1, 1) both; }
 .kp-settings-orb {
   position: absolute; top: -90px; right: -56px; width: 260px; height: 260px; border-radius: 50%; pointer-events: none; z-index: 0;
   background: radial-gradient(circle, rgba(99, 102, 241, .16) 0%, rgba(168, 85, 247, .08) 38%, rgba(255, 255, 255, 0) 70%);
@@ -5533,7 +6318,7 @@ const STYLES = `
   background: rgba(255, 255, 255, .94); border: 1px solid rgba(226, 232, 244, .95);
   box-shadow: 0 1px 2px rgba(15, 23, 42, .03), 0 10px 26px rgba(30, 42, 86, .045);
   transition: border-color .25s, box-shadow .25s, transform .25s;
-  opacity: 0; animation: kp-settings-card-rise .48s cubic-bezier(.22, 1, .36, 1) forwards;
+  opacity: 1;
 }
 .kp-settings-card:hover { border-color: #D4DDF2; box-shadow: 0 4px 12px rgba(15, 23, 42, .04), 0 16px 34px rgba(30, 42, 86, .065); }
 .kp-settings-card-head { display: flex; align-items: center; gap: 11px; margin-bottom: 13px; }
@@ -5591,6 +6376,15 @@ const STYLES = `
 .kp-notebook-tile-copy strong { font-size: 12.5px; font-weight: 700; color: #334155; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kp-notebook-tile-copy small { font-size: 10.5px; color: var(--kp-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kp-settings-soft-note { margin: 0; padding: 12px; border-radius: 11px; border: 1px dashed #DCE3EF; background: #FAFBFD; font-size: 12px; color: var(--kp-muted); text-align: center; }
+.kp-model-setting { display: flex; flex-direction: column; gap: 7px; }
+.kp-model-row { cursor: default; }
+.kp-model-row:hover { transform: none; }
+.kp-model-row-control { flex: none; width: min(218px, 46%); min-width: 156px; }
+.kp-model-select { display: flex; width: 100%; }
+.kp-model-select .kp-dd-trigger { font-size: 12px; padding: 6px 7px 6px 10px; font-weight: 600; }
+.kp-model-select .kp-dd-menu { left: auto; right: 0; max-width: min(320px, 84vw); z-index: 20; }
+.kp-model-saving { font-size: 11px; color: var(--kp-primary); font-weight: 600; }
+.kp-model-tip { margin: 0; padding: 0 2px; font-size: 11px; line-height: 1.6; color: #64748B; }
 .kp-notebook-create { padding: 12px; border-radius: 14px; background: linear-gradient(135deg, #F8FAFF, #FBF9FF); border: 1px solid #E6EAF7; display: flex; flex-direction: column; gap: 9px; }
 .kp-notebook-create-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .kp-notebook-preview-pill { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 8px; border-radius: 999px; background: #EEF2FF; color: var(--kp-primary); font-size: 11px; font-weight: 600; animation: kp-settings-pop .22s ease-out; }
@@ -5755,16 +6549,275 @@ const STYLES = `
 }
 @media (max-width: 560px) {
   .kp-settings-drawer { width: 100vw; flex-basis: 100vw; border-radius: 0; border-left: 0; }
+  .kp-model-row { flex-wrap: wrap; }
+  .kp-model-row-control { flex: 1 0 calc(100% - 43px); width: calc(100% - 43px); max-width: calc(100% - 43px); margin-left: 43px; }
   .kp-settings-card-badge { display: none; }
   .kp-notebook-grid { grid-template-columns: 1fr; }
   .kp-discard-bar { left: 12px; right: 12px; bottom: 74px; }
 }
+/* ---- AI workspace: runs, key-node timeline, artifacts, model setting ---- */
+.kp-ai-workspace { background: var(--kp-card); border: 1px solid var(--kp-border); border-radius: 16px; padding: 18px 20px; box-shadow: var(--kp-shadow); display: flex; flex-direction: column; gap: 12px; }
+.kp-ai-workspace-empty { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 14px 16px; border: 1px dashed #CBD5E1; border-radius: 12px; background: #F8FAFC; color: #475569; font-size: 13px; }
+.kp-ai-run-list { display: flex; flex-direction: column; gap: 10px; }
+.kp-ai-run-card { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 14px; border: 1px solid var(--kp-border); border-radius: 12px; background: #FCFDFF; }
+.kp-ai-run-card-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.kp-ai-run-card-title { margin: 0; font-size: 14px; font-weight: 700; color: var(--kp-ink); }
+.kp-ai-run-card-progress { font-size: 12.5px; color: #475569; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.kp-ai-run-card-actions { flex: none; display: flex; gap: 8px; }
+.kp-ai-artifact-chips { gap: 6px; }
+.kp-ai-artifact-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: #F1F5F9; border: 1px solid #E2E8F0; font-size: 11px; color: #475569; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kp-ai-subhead { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+.kp-sr-only { position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; margin: -1px !important; overflow: hidden !important; clip: rect(0, 0, 0, 0) !important; white-space: nowrap !important; border: 0 !important; }
+.kp-ai-drawer-backdrop {
+  position: fixed; inset: 0 !important; top: 0 !important; right: 0 !important; bottom: 0 !important; left: 0 !important;
+  width: auto !important; max-width: 100vw !important; height: 100% !important; max-height: none !important;
+  margin: 0 !important; padding: 0 !important; border-radius: 0 !important; transform: none !important;
+  z-index: 1180; overflow: hidden !important; display: flex; justify-content: flex-end; align-items: stretch;
+  background: rgba(15, 23, 42, .28); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity .28s ease, visibility 0s linear .4s;
+}
+.kp-ai-drawer-backdrop-open { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity .3s ease, visibility 0s; }
+.kp-ai-drawer {
+  --kp-bg: #F4F6FA; --kp-card: #FFFFFF; --kp-ink: #1F2937; --kp-muted: #64748B; --kp-faint: #94A3B8;
+  --kp-border: #E5E9F0; --kp-primary: #3B5BDB; --kp-primary-hover: #2F4BC0; --kp-primary-soft: #EEF2FF;
+  --kp-green: #16A34A; --kp-green-soft: #F0FDF4; --kp-amber: #D97706; --kp-amber-soft: #FFFBEB;
+  --kp-indigo: #4F46E5; --kp-indigo-soft: #EEF2FF; --kp-red: #E11D48; --kp-red-soft: #FEF2F2;
+  position: relative; flex: 0 0 min(540px, 100vw) !important; width: min(540px, 100vw) !important; min-width: 0 !important; max-width: 100vw !important;
+  height: 100% !important; max-height: none !important; margin: 0 !important; margin-top: 0 !important; margin-bottom: 0 !important; padding: 0 !important;
+  align-self: stretch !important; justify-content: flex-start !important; display: flex; flex-direction: column; overflow: hidden !important;
+  background: #F6F8FC; border-left: 1px solid #E5EAF4; border-radius: 20px 0 0 20px !important;
+  box-shadow: -24px 0 64px rgba(15, 23, 42, .18), -4px 0 16px rgba(15, 23, 42, .05);
+  transform: translate3d(104%, 0, 0) !important; transition: transform .4s cubic-bezier(.22, 1, .36, 1); will-change: transform;
+  color: var(--kp-ink); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  font-size: 14px; line-height: 1.55; text-align: left; color-scheme: light; outline: none;
+}
+.kp-ai-drawer-open { transform: translate3d(0, 0, 0) !important; }
+.kp-ai-drawer *, .kp-ai-drawer *::before, .kp-ai-drawer *::after { box-sizing: border-box; }
+.kp-ai-drawer button, .kp-ai-drawer input, .kp-ai-drawer select { font-family: inherit; }
+:where(.kp-ai-drawer button) { color: inherit; }
+.kp-ai-drawer button:focus-visible, .kp-ai-drawer a:focus-visible { outline: 2px solid #93A7F5; outline-offset: 2px; }
+.kp-ai-drawer-head { flex: none; padding: 18px 22px 14px; background: #fff; border-bottom: 1px solid #E9EEF6; }
+.kp-ai-drawer-head-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.kp-ai-drawer-eyebrow { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 700; color: var(--kp-primary); letter-spacing: .02em; }
+.kp-ai-drawer-head-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.kp-ai-back-list { display: inline-flex; align-items: center; gap: 3px; height: 26px; padding: 0 8px; border-radius: 8px; border: 1px solid #E2E8F0; background: #F8FAFC; color: #475569; font-size: 11.5px; font-weight: 700; cursor: pointer; font-family: inherit; }
+.kp-ai-back-list:hover { background: #EEF2FF; border-color: #C7D4FF; color: var(--kp-primary); }
+.kp-ai-collapse-btn { width: 34px; height: 34px; border-radius: 10px; border-color: #E6EBF4; background: #F8FAFD; color: #475569; transition: background .16s, color .16s, border-color .16s; }
+.kp-ai-collapse-btn:hover { background: var(--kp-primary-soft); border-color: #D6DFFF; color: var(--kp-primary); }
+.kp-ai-drawer-title-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.kp-ai-drawer-title { margin: 0; font-size: 19px !important; font-family: inherit !important; font-weight: 800; letter-spacing: -.015em; color: #162033; line-height: 1.3; }
+.kp-ai-drawer-sub { margin: 6px 0 0; font-size: 12px; color: var(--kp-muted); }
+.kp-ai-drawer-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px 20px 20px; display: flex; flex-direction: column; gap: 14px; scrollbar-width: thin; scrollbar-color: #CBD5E1 transparent; }
+.kp-ai-drawer-body > * { flex: none; }
+.kp-ai-overview { display: flex; flex-direction: column; gap: 11px; padding: 13px 14px; border-radius: 14px; background: #fff; border: 1px solid #E6ECF5; box-shadow: 0 2px 8px rgba(15, 23, 42, .025); }
+.kp-ai-overview-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.kp-ai-overview-time { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: #64748B; }
+.kp-ai-model-chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 8px; border-radius: 999px; background: #F4F6FA; border: 1px solid #E8EDF5; font-size: 11px; color: #475569; }
+.kp-ai-progress-block { display: flex; flex-direction: column; gap: 6px; }
+.kp-ai-progress-label { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; color: #475569; font-weight: 600; }
+.kp-ai-progress-num { color: var(--kp-primary); font-variant-numeric: tabular-nums; }
+.kp-ai-progress-track { height: 5px; border-radius: 999px; background: #EDF1F8; overflow: hidden; }
+.kp-ai-progress-track > span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #6366F1, #3B5BDB); transition: width .4s ease; }
+.kp-ai-now { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: 11px; background: linear-gradient(135deg, #F5F7FF, #F8FAFF); border: 1px solid #DFE7FF; }
+.kp-ai-now-icon { flex: none; width: 24px; height: 24px; border-radius: 8px; background: #fff; border: 1px solid #E1E8FF; display: grid; place-items: center; margin-top: 1px; }
+.kp-ai-now-copy { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.kp-ai-now-label { font-size: 10.5px; font-weight: 700; color: var(--kp-primary); }
+.kp-ai-now-copy strong { font-size: 13px; font-weight: 700; color: #1E293B; line-height: 1.45; }
+.kp-ai-now-copy p { margin: 1px 0 0; font-size: 11.5px; color: #64748B; line-height: 1.5; }
+.kp-ai-audit-hint { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 11px; color: #94A3B8; }
+.kp-ai-audit-hint svg { flex: none; }
+.kp-ai-audit-hint span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kp-ai-live-hero { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 16px; background: linear-gradient(145deg, #EEF2FF 0%, #F8FAFF 62%, #fff 100%); border: 1px solid #D6DFFF; box-shadow: 0 4px 16px rgba(59, 91, 219, .06); }
+.kp-ai-live-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.kp-ai-live-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: #fff; border: 1px solid #CFD9FC; color: #2F4BC0; font-size: 11.5px; font-weight: 700; flex: none; }
+.kp-ai-live-top .kp-ai-model-chip { background: rgba(255, 255, 255, .85); }
+.kp-ai-live-pct { margin-left: auto; font-size: 18px; font-weight: 800; color: #2F4BC0; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.kp-ai-live-current { display: flex; flex-direction: column; gap: 3px; }
+.kp-ai-live-current strong { font-size: 16px; font-weight: 800; color: #172554; line-height: 1.4; letter-spacing: -.01em; }
+.kp-ai-live-current p { margin: 2px 0 0; font-size: 12.5px; color: #475569; line-height: 1.6; }
+.kp-ai-progress-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; color: #64748B; }
+.kp-ai-pending-note { display: flex; align-items: flex-start; gap: 8px; padding: 12px 14px; border-radius: 12px; border: 1px dashed #D5DDEB; background: rgba(255, 255, 255, .7); color: #64748B; font-size: 12px; line-height: 1.55; }
+.kp-ai-pending-note svg { flex: none; margin-top: 1px; color: #94A3B8; }
+.kp-ai-done-hero { display: flex; align-items: flex-start; gap: 12px; padding: 16px; border-radius: 16px; background: linear-gradient(135deg, #F0FDF4 0%, #FFFFFF 100%); border: 1px solid #BBF7D0; box-shadow: 0 4px 16px rgba(22, 163, 74, .05); }
+.kp-ai-done-icon { flex: none; width: 40px; height: 40px; border-radius: 12px; background: #16A34A; color: #fff; display: grid; place-items: center; box-shadow: 0 6px 14px rgba(22, 163, 74, .22); }
+.kp-ai-done-copy { flex: 1; min-width: 0; }
+.kp-ai-done-copy strong { display: block; font-size: 16px; font-weight: 800; color: #14532D; letter-spacing: -.01em; }
+.kp-ai-done-copy p { margin: 4px 0 0; font-size: 12.5px; color: #3F5D4D; line-height: 1.6; word-break: break-word; }
+.kp-ai-done-time { flex: none; font-size: 11px; color: #5B7C6B; margin-top: 3px; font-variant-numeric: tabular-nums; }
+.kp-ai-process-fold { padding: 0; overflow: hidden; }
+.kp-ai-fold-trigger { width: 100%; display: flex; align-items: center; gap: 8px; padding: 13px 14px; border: 0; background: transparent; color: #334155; cursor: pointer; text-align: left; font-family: inherit; font-size: 13px; transition: background .15s; }
+.kp-ai-fold-trigger:hover { background: #F8FAFC; }
+.kp-ai-fold-trigger strong { font-weight: 700; color: #1F2937; }
+.kp-ai-fold-trigger > svg { color: #64748B; flex: none; }
+.kp-ai-fold-meta { font-size: 11.5px; color: #94A3B8; margin-left: auto; font-variant-numeric: tabular-nums; }
+.kp-ai-fold-chevron { display: inline-flex; color: #94A3B8; transition: transform .2s ease; }
+.kp-ai-fold-chevron-open { transform: rotate(90deg); }
+.kp-ai-fold-body { display: flex; flex-direction: column; gap: 12px; padding: 0 14px 14px; border-top: 1px solid #F1F5F9; }
+.kp-ai-fold-body .kp-ai-section { border: 0; padding: 10px 0 0; box-shadow: none; background: transparent; }
+.kp-ai-fold-body .kp-ai-audit-hint { margin-top: 10px; }
+.kp-ai-finished-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 0 2px; }
+.kp-ai-hub-launch { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 16px; border-radius: 16px; background: linear-gradient(140deg, #EEF2FF 0%, #FFFFFF 90%); border: 1px solid #D6DFFF; }
+.kp-ai-hub-launch-copy strong { font-size: 15px; font-weight: 800; color: #1E293B; }
+.kp-ai-hub-launch-copy p { margin: 5px 0 0; font-size: 12.5px; color: #64748B; line-height: 1.6; }
+.kp-ai-hub-history { gap: 12px; }
+.kp-ai-hub-refresh { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 8px; border: 1px solid #E2E8F0; background: #F8FAFC; color: #64748B; font-size: 11.5px; font-weight: 600; cursor: pointer; }
+.kp-ai-hub-refresh:hover { color: var(--kp-primary); border-color: #C7D4FF; background: #EEF2FF; }
+.kp-ai-hub-empty { padding: 14px 4px; font-size: 12.5px; color: #64748B; text-align: center; }
+.kp-ai-hub-list { display: flex; flex-direction: column; gap: 8px; }
+.kp-ai-hub-run { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 12px 13px; border-radius: 12px; border: 1px solid #E6ECF5; background: #FAFBFD; text-align: left; cursor: pointer; font-family: inherit; transition: background .15s, border-color .15s, box-shadow .15s; }
+.kp-ai-hub-run:hover { background: #fff; border-color: #C7D4FF; box-shadow: 0 4px 12px rgba(59, 91, 219, .07); }
+.kp-ai-hub-run-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.kp-ai-hub-run-time { font-size: 11px; color: #94A3B8; font-variant-numeric: tabular-nums; }
+.kp-ai-hub-run-title { font-size: 13.5px; font-weight: 700; color: #1F2937; }
+.kp-ai-hub-run-sub { font-size: 12px; color: #64748B; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.kp-ai-hub-run-foot { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: #94A3B8; padding-top: 2px; }
+.kp-ai-hub-run-open { display: inline-flex; align-items: center; gap: 2px; color: var(--kp-primary); font-weight: 700; }
+
+/* Cross-feature Agent interaction records */
+.kp-agent-hub-head-top { margin-bottom: 10px; }
+.kp-agent-hub-heading { display: inline-flex; align-items: center; gap: 8px; font-size: 20px !important; font-weight: 800; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif !important; color: #162033; letter-spacing: -.01em; line-height: 1.25; }
+.kp-agent-hub-heading svg { color: var(--kp-primary); }
+.kp-agent-tabs { display: flex; align-items: center; gap: 4px; margin-top: 10px; padding: 3px; border-radius: 10px; background: #F1F5F9; width: fit-content; }
+.kp-agent-tab { border: 0; background: transparent; padding: 5px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; color: #64748B; cursor: pointer; font-family: inherit; }
+.kp-agent-tab:hover { color: #1F2937; }
+.kp-agent-tab-active, .kp-agent-tab-active:hover { background: #fff; color: var(--kp-primary); box-shadow: 0 1px 3px rgba(15, 23, 42, .08); }
+.kp-agent-record { display: flex; flex-direction: column; gap: 8px; width: 100%; padding: 12px 13px; border-radius: 13px; border: 1px solid #E6ECF5; background: #FAFBFD; text-align: left; cursor: pointer; font-family: inherit; transition: background .15s, border-color .15s, box-shadow .15s; }
+.kp-agent-record:hover { background: #fff; border-color: #C7D4FF; box-shadow: 0 4px 12px rgba(59, 91, 219, .07); }
+.kp-agent-record-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.kp-agent-record-feature { display: inline-flex; align-items: center; gap: 5px; min-width: 0; padding: 2px 8px; border-radius: 999px; background: #EEF2FF; color: #3730A3; font-size: 11px; font-weight: 700; }
+.kp-agent-record-meta { display: inline-flex; align-items: center; gap: 7px; flex: none; }
+.kp-agent-msg { display: flex; align-items: flex-start; gap: 8px; width: 100%; }
+.kp-agent-msg-who { width: 40px; flex: none; margin-top: 1px; padding: 1px 0; border-radius: 6px; text-align: center; font-size: 10.5px; font-weight: 700; line-height: 1.5; }
+.kp-agent-msg-user { background: #F1F5F9; color: #475569; }
+.kp-agent-msg-bot { background: #EEF2FF; color: var(--kp-primary); }
+.kp-agent-msg-text { flex: 1; min-width: 0; font-size: 12.5px; color: #334155; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+.kp-agent-msg-live { color: #1D4ED8; }
+.kp-ai-run-error { display: flex; align-items: flex-start; gap: 8px; padding: 11px 12px; border-radius: 11px; background: #FEF2F2; border: 1px solid #FECACA; color: #991B1B; font-size: 12.5px; }
+.kp-ai-run-error svg { flex: none; margin-top: 2px; }
+.kp-ai-run-error strong { display: block; margin-bottom: 2px; }
+.kp-ai-section { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 14px; background: #fff; border: 1px solid #E6ECF5; box-shadow: 0 2px 8px rgba(15, 23, 42, .02); }
+.kp-ai-section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.kp-ai-section-title { margin: 0; font-size: 14px; font-weight: 700; color: #1E293B; }
+.kp-ai-section-meta { font-size: 11px; color: #94A3B8; font-variant-numeric: tabular-nums; }
+.kp-ai-stages { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.kp-ai-stage { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 7px 8px; border-radius: 10px; border: 1px solid #E8EDF5; background: #FAFBFD; font-size: 11.5px; font-weight: 600; color: #64748B; line-height: 1.3; }
+.kp-ai-stage-num { width: 19px; height: 19px; border-radius: 50%; display: inline-grid; place-items: center; background: #EDF1F7; color: #64748B; font-size: 10.5px; font-weight: 700; flex: none; }
+.kp-ai-stage-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kp-ai-stage-done { border-color: #D7F2E1; background: #F5FCF8; color: #15803D; }
+.kp-ai-stage-done .kp-ai-stage-num { background: #DCFCE7; color: #15803D; }
+.kp-ai-stage-running { border-color: #C7D6FE; background: #F1F5FF; color: #1D4ED8; box-shadow: 0 0 0 3px rgba(59, 91, 219, .05); }
+.kp-ai-stage-running .kp-ai-stage-num { background: #fff; border: 1px solid #DBEAFE; }
+.kp-ai-stage-running .kp-ai-spinner { width: 10px; height: 10px; border-width: 1.8px; }
+.kp-ai-stage-warning { border-color: #FDE68A; background: #FFFBEB; color: #92400E; }
+.kp-ai-stage-warning .kp-ai-stage-num { background: #FEF3C7; color: #92400E; }
+.kp-ai-stage-error { border-color: #FECACA; background: #FEF2F2; color: #991B1B; }
+.kp-ai-stage-error .kp-ai-stage-num { background: #FEE2E2; color: #DC2626; }
+.kp-ai-stage-skipped { opacity: .55; }
+.kp-ai-timeline { display: flex; flex-direction: column; }
+.kp-ai-timeline-empty { font-size: 12px; color: #64748B; padding: 10px 12px; border-radius: 10px; background: #FAFBFD; border: 1px dashed #E2E8F0; }
+.kp-ai-timeline-row { position: relative; display: flex; gap: 10px; padding: 5px 0 9px; }
+.kp-ai-timeline-row:last-child { padding-bottom: 2px; }
+.kp-ai-timeline-row:not(:last-child)::before { content: ""; position: absolute; left: 9.5px; top: 27px; bottom: 0; width: 1px; background: #E5EAF3; }
+.kp-ai-timeline-rail { position: relative; z-index: 1; flex: none; width: 20px; display: flex; justify-content: center; padding-top: 2px; }
+.kp-ai-timeline-body { min-width: 0; flex: 1; }
+.kp-ai-timeline-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.kp-ai-timeline-head strong { font-size: 12.5px; font-weight: 600; color: #334155; line-height: 1.45; }
+.kp-ai-timeline-latest .kp-ai-timeline-head strong { color: #1E293B; font-weight: 700; }
+.kp-ai-timeline-time { flex: none; font-size: 10.5px; color: #94A3B8; font-variant-numeric: tabular-nums; }
+.kp-ai-timeline-detail { font-size: 11.5px; color: #64748B; margin-top: 2px; line-height: 1.55; word-break: break-word; }
+.kp-ai-timeline-warning .kp-ai-timeline-head strong { color: #92400E; }
+.kp-ai-timeline-error .kp-ai-timeline-head strong { color: #991B1B; }
+.kp-ai-node-icon { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; flex: none; }
+.kp-ai-node-done { background: #DCFCE7; color: #15803D; }
+.kp-ai-node-running { background: #DBEAFE; color: #1D4ED8; }
+.kp-ai-node-warning { background: #FEF3C7; color: #B45309; }
+.kp-ai-node-error { background: #FEE2E2; color: #DC2626; }
+.kp-ai-node-pending { background: #F1F5F9; }
+.kp-ai-dot { width: 6px; height: 6px; border-radius: 50%; background: #94A3B8; }
+.kp-ai-spinner { width: 12px; height: 12px; border-radius: 50%; border: 2px solid #BFDBFE; border-top-color: #2563EB; animation: kp-ai-spin .8s linear infinite; display: inline-block; }
+@keyframes kp-ai-spin { to { transform: rotate(360deg); } }
+.kp-ai-result-summary { margin: 0; font-size: 12px; color: #475569; line-height: 1.6; }
+.kp-ai-artifacts { display: flex; flex-direction: column; gap: 8px; }
+.kp-ai-artifact-item { display: flex; flex-direction: column; gap: 6px; }
+.kp-ai-artifact-card { display: flex; align-items: center; gap: 11px; padding: 11px 12px; border: 1px solid #E6ECF5; border-radius: 12px; background: #FBFCFE; transition: border-color .16s, background .16s, box-shadow .16s; }
+.kp-ai-artifact-card:hover { border-color: #D4DEF3; background: #fff; }
+.kp-ai-artifact-card-open { border-color: #C7D4FF; background: #fff; border-bottom-left-radius: 0; border-bottom-right-radius: 0; margin-bottom: -6px; }
+.kp-ai-artifact-icon { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; flex: none; }
+.kp-ai-artifact-icon-doc { background: #EEF2FF; color: var(--kp-primary); border: 1px solid #E0E7FF; }
+.kp-ai-artifact-icon-note { background: #F5F3FF; color: #6D28D9; border: 1px solid #EDE9FE; }
+.kp-ai-artifact-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.kp-ai-artifact-title-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.kp-ai-artifact-title-row strong { font-size: 12.5px; font-weight: 700; color: #1F2937; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kp-ai-artifact-kind { font-size: 10px; padding: 1px 6px; border-radius: 5px; background: #F1F5F9; color: #64748B; line-height: 1.4; }
+.kp-ai-artifact-size { font-size: 10.5px; color: #94A3B8; font-variant-numeric: tabular-nums; }
+.kp-ai-artifact-desc { font-size: 11.5px; color: #64748B; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.kp-ai-artifact-actions { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin-left: auto; }
+.kp-ai-artifact-actions .kp-btn { height: 32px; min-height: 32px; padding: 0 11px; font-size: 12px; line-height: 1; border-radius: 8px; box-shadow: none; }
+.kp-ai-artifact-actions .kp-btn-primary { box-shadow: 0 3px 10px rgba(59, 91, 219, .18); }
+.kp-ai-artifact-actions a.kp-btn, .kp-ai-artifact-actions a.kp-btn:hover { text-decoration: none; }
+.kp-ai-md-panel { margin-top: 0; padding: 12px 14px; border: 1px solid #C7D4FF; border-top: 0; border-radius: 0 0 12px 12px; background: #fff; max-height: 320px; overflow-y: auto; font-size: 12px; color: #334155; line-height: 1.65; }
+.kp-ai-drawer-footer { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 20px; border-top: 1px solid #E7ECF4; background: rgba(255, 255, 255, .95); backdrop-filter: blur(10px); }
+.kp-ai-footer-hint { font-size: 11px; color: #64748B; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kp-ai-footer-actions { flex: none; display: flex; align-items: center; gap: 8px; }
+.kp-ai-footer-actions .kp-btn { min-height: 34px; padding: 6px 12px; }
+.kp-ai-stop-btn { border-color: transparent; }
+
+/* Permanent topbar Agent icon button: fixed 36x36 footprint, glyph and icon colors never change by status */
+.kp-agent-top-entry { position: relative; display: inline-flex; align-items: center; flex: none; width: 36px; height: 36px; }
+.kp-agent-top-btn { width: 36px !important; height: 36px; min-width: 36px; flex: none; padding: 0 !important; border-radius: 10px !important; border-color: transparent !important; background: transparent !important; color: #475569 !important; box-shadow: none !important; }
+.kp-agent-top-btn:hover { background: #F1F5F9 !important; color: #1F2937 !important; }
+.kp-agent-top-btn-open, .kp-agent-top-btn-open:hover { background: var(--kp-primary-soft) !important; color: var(--kp-primary) !important; }
+.kp-agent-top-btn svg { width: 19px !important; height: 19px !important; transform: none !important; transition: none !important; }
+.kp-agent-top-iconbox { position: relative; width: 20px; height: 20px; display: grid; place-items: center; flex: none; }
+.kp-agent-top-ring { position: absolute; inset: -5px; border-radius: 50%; border: 2px solid transparent; border-top-color: #3B5BDB; border-right-color: #818CF8; animation: kp-ai-spin .85s linear infinite; pointer-events: none; }
+.kp-agent-top-dot { position: absolute; top: -2px; right: -5px; width: 7px; height: 7px; border-radius: 50%; background: #3B5BDB; border: 1.5px solid #fff; box-shadow: 0 0 0 2px rgba(59, 91, 219, .12); pointer-events: none; }
+.kp-ai-notice { position: absolute; top: calc(100% + 10px); right: 0; width: 304px; max-width: calc(100vw - 24px); padding: 12px 13px 10px; border-radius: 14px; background: rgba(255, 255, 255, .98); backdrop-filter: blur(14px); border: 1px solid #DCE4FF; box-shadow: 0 16px 40px rgba(15, 23, 42, .16), 0 3px 10px rgba(15, 23, 42, .06); z-index: 80; animation: kp-ai-notice-in .22s cubic-bezier(.22, 1, .36, 1) both; color: #1F2937; font-size: 12px; line-height: 1.5; }
+@keyframes kp-ai-notice-in { from { opacity: 0; transform: translateY(-6px) scale(.98); } to { opacity: 1; transform: none; } }
+.kp-ai-notice-succeeded { border-color: #BBF7D0; }
+.kp-ai-notice-succeeded .kp-ai-notice-track > span { background: linear-gradient(90deg, #4ADE80, #16A34A); }
+.kp-ai-notice-failed { border-color: #FECACA; }
+.kp-ai-notice-failed .kp-ai-notice-track > span { background: #EF4444; }
+.kp-ai-notice-head { display: flex; align-items: center; gap: 7px; margin-bottom: 6px; }
+.kp-ai-notice-label { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; color: var(--kp-primary); }
+.kp-ai-notice-succeeded .kp-ai-notice-label { color: #15803D; }
+.kp-ai-notice-failed .kp-ai-notice-label { color: #DC2626; }
+.kp-ai-live-dot { width: 6px; height: 6px; border-radius: 50%; background: #3B5BDB; box-shadow: 0 0 0 3px rgba(59, 91, 219, .14); }
+.kp-ai-notice-count { font-size: 10.5px; color: #64748B; font-variant-numeric: tabular-nums; }
+.kp-ai-notice-close { margin-left: auto; width: 22px; height: 22px; border: 0; border-radius: 7px; background: transparent; color: #94A3B8; display: grid; place-items: center; cursor: pointer; }
+.kp-ai-notice-close:hover { background: #F1F5F9; color: #475569; }
+.kp-ai-notice-title { font-size: 12.5px; font-weight: 700; color: #1E293B; line-height: 1.45; word-break: break-word; }
+.kp-ai-notice-detail { margin-top: 3px; font-size: 11.5px; color: #64748B; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.kp-ai-notice-track { margin-top: 9px; height: 4px; border-radius: 999px; background: #EEF2F8; overflow: hidden; }
+.kp-ai-notice-track > span { display: block; height: 100%; background: linear-gradient(90deg, #6366F1, #3B5BDB); border-radius: inherit; transition: width .4s ease; }
+.kp-ai-notice-open { margin-top: 8px; padding: 0; border: 0; background: transparent; display: inline-flex; align-items: center; gap: 2px; font-size: 11.5px; font-weight: 700; color: var(--kp-primary); cursor: pointer; }
+.kp-ai-notice-open:hover { color: var(--kp-primary-hover); }
+
+@media (max-width: 760px) {
+  .kp-ai-run-card { flex-direction: column; align-items: stretch; }
+  .kp-ai-run-card-actions { justify-content: flex-end; }
+}
+@media (max-width: 560px) {
+  .kp-ai-drawer { border-radius: 0 !important; border-left: 0 !important; }
+  .kp-ai-drawer-head { padding: 14px 16px 12px; }
+  .kp-ai-drawer-body { padding: 12px 14px 16px; }
+  .kp-ai-stages { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kp-ai-artifact-card { flex-wrap: wrap; }
+  .kp-ai-artifact-actions { width: calc(100% - 47px); margin-left: 47px; justify-content: flex-end; }
+  .kp-ai-drawer-footer { padding: 11px 14px; }
+  .kp-ai-footer-hint { display: none; }
+  .kp-ai-footer-actions { width: 100%; justify-content: flex-end; flex-wrap: wrap; }
+}
 @media (prefers-reduced-motion: reduce) {
-  .kp-settings-backdrop, .kp-settings-drawer, .kp-settings-card, .kp-discard-bar, .kp-settings-spinner, .kp-settings-save-status-dirty .kp-settings-status-dot { animation: none !important; opacity: 1 !important; }
+  .kp-settings-backdrop, .kp-settings-drawer, .kp-ai-drawer-backdrop, .kp-ai-drawer { transition-duration: .01ms !important; }
+  .kp-settings-card, .kp-discard-bar, .kp-settings-spinner, .kp-settings-save-status-dirty .kp-settings-status-dot { animation: none !important; opacity: 1 !important; }
   .kp-settings-drawer *, .kp-settings-reset { transition-duration: 0s !important; }
+  .kp-ai-drawer * { transition-duration: 0s !important; }
+  .kp-ai-notice { animation: none !important; }
+  .kp-agent-top-ring { animation: none !important; }
 }
 @media print {
-  .kp-topbar, .kp-bottomnav, .kp-toast, .kp-modal-backdrop, .kp-settings-backdrop, .kp-lightbox-backdrop { display: none !important; }
+  .kp-topbar, .kp-bottomnav, .kp-toast, .kp-modal-backdrop, .kp-settings-backdrop, .kp-ai-drawer-backdrop, .kp-lightbox-backdrop { display: none !important; }
   .kp-root, .kp-shell { overflow: visible !important; height: auto !important; background: #fff !important; }
   .kp-shell-inner { max-width: none; padding: 0 !important; }
 }
@@ -5830,10 +6883,21 @@ function apply(ctx) {
       if (navigator.clipboard) navigator.clipboard.writeText(prompt)
     }
   }
+  // DSH's sidebar only re-reads its Session list on reconnect; ask it to refresh so
+  // KidPilot audit sessions (kp-airun_…) appear under the feature workspace promptly.
+  const refreshDshSessions = () => {
+    try {
+      const sessions = ctx.get('sessions')
+      if (sessions && typeof sessions.refresh === 'function') {
+        const pending = sessions.refresh()
+        if (pending && typeof pending.catch === 'function') pending.catch(() => { /* best-effort sidebar refresh */ })
+      }
+    } catch (_) { /* sidebar refresh is best-effort */ }
+  }
   ctx.slots.inject('main', () => ctx.slots.register({
     name: 'main',
     key: PANEL_ID,
-    inject: () => ({ openConversation, workbenchStore }),
+    inject: () => ({ openConversation, workbenchStore, refreshDshSessions }),
   }, KidPilotApp))
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
     name: 'sidebar.panellist',

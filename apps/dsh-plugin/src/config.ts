@@ -40,6 +40,16 @@ export const DEFAULT_EXAM_SKILL_ENABLED = true
 export const MIN_LLM_TIMEOUT_MS = 10_000
 /** Largest configurable LLM timeout (10 minutes). */
 export const MAX_LLM_TIMEOUT_MS = 600_000
+/** Default wall-clock timeout for one KidPilot AI run (15 minutes). */
+export const DEFAULT_AI_RUN_TIMEOUT_MS = 900_000
+/** Smallest configurable AI run timeout (1 minute). */
+export const MIN_AI_RUN_TIMEOUT_MS = 60_000
+/** Largest configurable AI run timeout (1 hour). */
+export const MAX_AI_RUN_TIMEOUT_MS = 3_600_000
+/** Default cap on concurrently active KidPilot AI runs. */
+export const DEFAULT_AI_MAX_CONCURRENT_RUNS = 2
+/** Largest configurable cap on concurrently active KidPilot AI runs. */
+export const MAX_AI_MAX_CONCURRENT_RUNS = 8
 
 /**
  * Resolve the default state directory under the DSH home.
@@ -159,6 +169,26 @@ export function resolveKidPilotConfig(
       `KidPilot llmTimeoutMs must be an integer between ${MIN_LLM_TIMEOUT_MS} and ${MAX_LLM_TIMEOUT_MS}; got ${JSON.stringify(llmTimeoutMs)}.`,
     )
   }
+  const aiRunTimeoutMs = config?.aiRunTimeoutMs ?? DEFAULT_AI_RUN_TIMEOUT_MS
+  if (
+    !Number.isSafeInteger(aiRunTimeoutMs)
+    || aiRunTimeoutMs < MIN_AI_RUN_TIMEOUT_MS
+    || aiRunTimeoutMs > MAX_AI_RUN_TIMEOUT_MS
+  ) {
+    throw new Error(
+      `KidPilot aiRunTimeoutMs must be an integer between ${MIN_AI_RUN_TIMEOUT_MS} and ${MAX_AI_RUN_TIMEOUT_MS}; got ${JSON.stringify(aiRunTimeoutMs)}.`,
+    )
+  }
+  const aiMaxConcurrentRuns = config?.aiMaxConcurrentRuns ?? DEFAULT_AI_MAX_CONCURRENT_RUNS
+  if (
+    !Number.isSafeInteger(aiMaxConcurrentRuns)
+    || aiMaxConcurrentRuns < 1
+    || aiMaxConcurrentRuns > MAX_AI_MAX_CONCURRENT_RUNS
+  ) {
+    throw new Error(
+      `KidPilot aiMaxConcurrentRuns must be an integer between 1 and ${MAX_AI_MAX_CONCURRENT_RUNS}; got ${JSON.stringify(aiMaxConcurrentRuns)}.`,
+    )
+  }
   return {
     greeting: config?.greeting ?? DEFAULT_GREETING,
     storageBackend,
@@ -173,6 +203,8 @@ export function resolveKidPilotConfig(
     ocrInputDir,
     ocrTimeoutMs,
     llmTimeoutMs,
+    aiRunTimeoutMs,
+    aiMaxConcurrentRuns,
     examSkillEnabled,
   }
 }

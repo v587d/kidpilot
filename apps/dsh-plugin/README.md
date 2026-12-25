@@ -32,10 +32,76 @@ dsh web --patch ./apps/dsh-plugin/cordis.patch.yml
 - Curriculum topics and prerequisite chains through the curriculum MCP
 - Error and practice statistics
 - Printable A4 exams with result backfill
+- KidPilot AI workspace: in-KidPilot AI typesetting with key-node progress, schema-validated
+  deliverables, downloadable artifacts, and DSH-session audit trails
 - Local JSON or SQLite state, plus JSON backup and restore
 
 Reference answers remain gated during tutoring until the reveal phase. Student
 requests omit answers and solutions unless the saved preference allows them.
+
+## KidPilot AI workspace
+
+AI features that need an agent run inside KidPilot instead of opening a DSH
+conversation. The runtime lives in `src/ai/`.
+
+- **Workspace per feature**: each feature owns `<state>/ai/workspaces/<feature>/`
+  (for example `exam-typeset`), registered with DSH as a workspace such as
+  `KP · 试卷排版`. Run records are stored under `<state>/ai/runs/`.
+- **Run = DSH session**: every run is a real DSH agent session (`kp-<runId>`)
+  whose `cwd` is the feature workspace. The session log is the audit trail and
+  is grouped under the workspace; the normal flow never navigates there. The
+  runner names it with the run title and asks the DSH client to re-read its
+  session list when the session appears and when the run ends, so it shows up
+  in the sidebar without a manual reload.
+- **Scoped tools only**: agent setup calls `tools.restrict({ allow: [] })` to
+  hide every inherited tool and registers KidPilot's own scoped tools:
+  `kidpilot_list_files`, `kidpilot_read_file`, `kidpilot_write_file`,
+  `kidpilot_build_exam`, `kidpilot_view_image`, and
+  `kidpilot_report_progress`. No shell, network, approval, or user-question
+  surface is exposed. The bundled skill text is injected as a per-agent prompt
+  section.
+- **Key-node yields**: runtime stages, tool activity, and agent-reported
+  milestones are appended to the run and streamed to the panel through the
+  long-poll endpoint `GET /kidpilot/api/ai/runs/:id/events`. Token streaming is
+  not the contract; persisted yields survive collapsing the panel.
+- **Deliverables and artifacts**: a feature declares a `result.json` contract.
+  Files must live under `<runDir>/artifacts/`; `docx`/`png`/`markdown` are
+  signature-checked and indexed, then downloadable from KidPilot. PNG previews
+  are internal QA artifacts: the delivery UI and all file counts use
+  `deliverableArtifacts` (everything except `png`).
+- **Agent entry and interaction history**: the KP top bar has a permanent,
+  fixed-shape **Agent** icon next to the role switch. It only shows a spinner
+  ring while a run is active; clicking it opens the cross-feature **Agent**
+  history drawer (`GET /ai/runs?limit=50`, no feature filter). Each record
+  shows the user request, the agent's reply/latest progress and the deliverable
+  count. Opening a record shows the run detail drawer (`kp-ai-run-drawer`).
+- **Run drawer**: live runs show the blue "in progress" hero with the current
+  node, progress bar, stage checklist and full timeline. Successful runs switch
+  to a delivery-first layout: deliverables on top, with the full run process
+  folded behind **查看运行过程** (data is retained, never cleared). **收起** or
+  the header double-chevron hides the drawer while keeping it mounted and
+  polling; the top-bar Agent icon keeps its loading ring. A completion notice
+  pops under the icon only when a background run finishes while the drawer is
+  closed (8 s auto-dismiss, manual close, not repeated after the result was
+  viewed). **完成** clears the current task; history stays in the Agent hub.
+- **Model**: new runs follow DSH's `agentDefaultModel`. A KP-only override can
+  be set in **设置 → 学习与视角 → AI 模型**; it is stored in `<state>/ai/settings.json` and
+  never edits `cordis.patch.yml` or the DSH default. It also applies to the
+  existing in-KidPilot solve and grade endpoints.
+
+Current feature: `exam-typeset` (A4 Word exam typesetting). Other AI entry
+points (knowledge-point judgement, explanations, variant generation, tutoring)
+still use the older prompt-injection flow until they are migrated onto this
+runtime. Agent runs require the host `agents` service and a configured model;
+without them the run endpoints return `KIDPILOT_AI_UNAVAILABLE` while model
+settings stay readable.
+
+The product principles and interaction baseline for every AI feature (including
+what not to regress) live in
+[ADR 0004: AI product conventions and Agent interaction baseline](../../docs/dev/0004-ai-product-decisions.md).
+
+AI runs and artifacts under `<state>/ai/` are currently outside the JSON
+backup/restore payload.
 
 ## Tools
 
@@ -72,6 +138,8 @@ Plugin settings are supplied in the `kidpilot` DSH patch row.
     ocrServerName: kidpilot_ocr
     ocrTimeoutMs: 360000
     llmTimeoutMs: 60000
+    aiRunTimeoutMs: 900000       # wall-clock limit per AI run (1–60 min)
+    aiMaxConcurrentRuns: 2       # concurrent AI runs (1–8)
     examSkillEnabled: true
 ```
 
@@ -91,9 +159,11 @@ in [`../mcp-server/OCR_README.md`](../mcp-server/OCR_README.md).
 
 The package includes the `exam-paper-typesetter` skill and registers it in
 memory when `examSkillEnabled` is enabled. It generates pure-black A4 `.docx`
-papers through the DSH session. The Node launcher discovers a Python runtime
-with `docx`, `PIL`, and `lxml`, then uses DSH's LibreOffice Kit for rendering.
-See [`skills/exam-paper-typesetter/`](skills/exam-paper-typesetter/) for the
+papers. In the AI workspace the agent runs the skill through
+`kidpilot_build_exam`; the Node launcher discovers a Python runtime with
+`docx`, `PIL`, and `lxml`, then uses DSH's LibreOffice Kit for rendering.
+The skill remains available to ordinary DSH conversations as well. See
+[`skills/exam-paper-typesetter/`](skills/exam-paper-typesetter/) for the
 runtime requirements.
 
 ## API
@@ -109,6 +179,12 @@ The authenticated workbench route is `/kidpilot/api`. Main endpoints include:
 - `GET|PUT /preferences`
 - `GET /backup/export` and `POST /backup/import`
 - `POST /intake/recognize`, `POST /intake/recognize-region`, `POST /intake/solve`
+- `GET|PUT /ai/model` — model catalog, DSH default, KP preference, effective route
+- `POST /ai/exam-typeset/runs` — start an in-KidPilot exam typesetting run
+- `GET /ai/runs?feature=exam-typeset&limit=30`, `GET /ai/runs/:id`
+- `GET /ai/runs/:id/events?after=<seq>&waitMs=<ms>` — long-poll key nodes and status
+- `POST /ai/runs/:id/cancel`
+- `GET /ai/artifacts/:id/content[?download=1]`
 - `POST /uploads` and `GET /uploads/:ref`
 
 Responses use `{ ok: true, data }` or

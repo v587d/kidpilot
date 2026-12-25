@@ -4,6 +4,9 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { join, resolve } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
+import type { AiModelService } from './ai/model-service.js'
+import type { AiRuntime } from './ai/runtime.js'
+import { AI_FEATURE_IDS, isTerminalRunStatus, type AiFeatureId } from './ai/types.js'
 import { validateCanonicalIds } from './canonical.js'
 import { defaultPaperTier, findDuplicateMistake, wrongAnswersDiffer } from './dedup.js'
 import {
@@ -16,6 +19,11 @@ import {
 } from './domain.js'
 import {
   KidPilotError,
+  KIDPILOT_AI_ARTIFACT_NOT_FOUND,
+  KIDPILOT_AI_BUSY,
+  KIDPILOT_AI_RESULT_INVALID,
+  KIDPILOT_AI_RUN_NOT_FOUND,
+  KIDPILOT_AI_UNAVAILABLE,
   KIDPILOT_CURRICULUM_FAILED,
   KIDPILOT_CURRICULUM_UNAVAILABLE,
   KIDPILOT_EXAM_NOT_FOUND,
@@ -81,6 +89,11 @@ export interface KidPilotRouteDeps {
   getTool?: (name: string) => ToolDefinition | undefined
   /** Resolve the host LLM service for optional solution generation. */
   getLlm?: () => LlmServiceLike | undefined
+  /** Optional KidPilot AI runtime and KP-only model preference service. */
+  ai?: {
+    runtime: AiRuntime
+    models: AiModelService
+  }
   /** Optional sanitized host-log sink used for OCR failures. */
   log?: (level: 'warn' | 'error', message: string) => void
 }
@@ -114,6 +127,8 @@ function statusForCode(code: string | undefined): number {
     case 'KIDPILOT_MISTAKE_NOT_FOUND':
     case 'KIDPILOT_EXAM_NOT_FOUND':
     case 'KIDPILOT_NOTEBOOK_NOT_FOUND':
+    case 'KIDPILOT_AI_RUN_NOT_FOUND':
+    case 'KIDPILOT_AI_ARTIFACT_NOT_FOUND':
       return 404
     case 'KIDPILOT_INVALID_CANONICAL_ID':
     case 'KIDPILOT_INVALID_INPUT':
@@ -122,6 +137,10 @@ function statusForCode(code: string | undefined): number {
     case 'KIDPILOT_DUPLICATE_DETECTED':
     case 'KIDPILOT_INVALID_STATE_TRANSITION':
       return 409
+    case 'KIDPILOT_AI_RESULT_INVALID':
+      return 422
+    case 'KIDPILOT_AI_BUSY':
+      return 429
     case 'KIDPILOT_STORAGE_ERROR':
     case 'KIDPILOT_OCR_UNAVAILABLE':
     case 'KIDPILOT_OCR_FAILED':
@@ -129,6 +148,7 @@ function statusForCode(code: string | undefined): number {
     case 'KIDPILOT_LLM_FAILED':
     case 'KIDPILOT_CURRICULUM_UNAVAILABLE':
     case 'KIDPILOT_CURRICULUM_FAILED':
+    case 'KIDPILOT_AI_UNAVAILABLE':
       return 503
     default:
       return 500
@@ -772,6 +792,21 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
     return result
   }
 
+  const oneShotModelOptions = async (): Promise<{ provider?: string; model?: string; reasoningEffort?: string }> => {
+    if (!deps.ai) return {}
+    try {
+      const resolved = await deps.ai.models.resolve()
+      if (!resolved) return {}
+      return {
+        provider: resolved.selection.provider,
+        model: resolved.selection.model,
+        ...(resolved.selection.reasoningEffort ? { reasoningEffort: resolved.selection.reasoningEffort } : {}),
+      }
+    } catch {
+      return {}
+    }
+  }
+
   return async (req, res) => {
     const method = String(req.method ?? 'GET').toUpperCase()
     if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
@@ -951,12 +986,20 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
             health = null
           }
         }
+        let llmAvailable = Boolean(deps.getLlm?.()?.stream)
+        if (deps.ai) {
+          try {
+            llmAvailable = Boolean(await deps.ai.models.resolve())
+          } catch {
+            llmAvailable = false
+          }
+        }
         ok({
           maxImages: deps.config.maxIntakeImages,
           maxImageBytes: deps.config.maxUploadImageBytes,
           ocrServerName: deps.config.ocrServerName,
           ocrAvailable: Boolean(parseTool),
-          llmAvailable: Boolean(deps.getLlm?.()?.stream),
+          llmAvailable,
           health,
         })
         return
@@ -1089,7 +1132,7 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
             'No DSH LLM service is available for solution generation.',
           )
         }
-        const generated = await generateSolution(llm, stem, { timeoutMs: deps.config.llmTimeoutMs })
+        const generated = await generateSolution(llm, stem, { timeoutMs: deps.config.llmTimeoutMs, ...(await oneShotModelOptions()) })
         ok(generated)
         return
       }
@@ -1125,10 +1168,96 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
         const graded = await gradeAnswer(
           llm,
           { stem, studentAnswer, ...(referenceAnswer ? { referenceAnswer } : {}) },
-          { timeoutMs: deps.config.llmTimeoutMs },
+          { timeoutMs: deps.config.llmTimeoutMs, ...(await oneShotModelOptions()) },
         )
         ok(graded)
         return
+      }
+
+      /* ------------------------------ AI workspace ---------------------------- */
+      {
+        const requireAi = () => {
+          if (!deps.ai) {
+            throw kidpilotError(KIDPILOT_AI_UNAVAILABLE, 'KidPilot AI runtime is not available in this composition.')
+          }
+          return deps.ai
+        }
+        if (method === 'GET' && suffix === '/ai/model') {
+          ok(await requireAi().models.state())
+          return
+        }
+        if (method === 'PUT' && suffix === '/ai/model') {
+          if (!('model' in input)) throw kidpilotError(KIDPILOT_INVALID_INPUT, 'model is required (an object or null).')
+          ok(await requireAi().models.setPreference(input.model))
+          return
+        }
+        if (method === 'POST' && suffix === '/ai/exam-typeset/runs') {
+          const run = await requireAi().runtime.createRun('exam-typeset', input)
+          ok({ run }, 201)
+          return
+        }
+        if (method === 'GET' && suffix === '/ai/runs') {
+          const featureRaw = (queryString(url, 'feature') ?? '').trim()
+          if (featureRaw && !(AI_FEATURE_IDS as readonly string[]).includes(featureRaw)) {
+            throw kidpilotError(KIDPILOT_INVALID_INPUT, `Unknown AI feature "${featureRaw}".`)
+          }
+          const limitRaw = Number(queryString(url, 'limit') ?? '30')
+          ok(requireAi().runtime.listRunViews(featureRaw ? featureRaw as AiFeatureId : undefined, Number.isFinite(limitRaw) ? limitRaw : 30))
+          return
+        }
+        const runEventsMatch = /^\/ai\/runs\/([^/]+)\/events$/.exec(suffix)
+        if (runEventsMatch && method === 'GET') {
+          const runId = decodeId(runEventsMatch[1])
+          if (!runId) throw kidpilotError(KIDPILOT_INVALID_INPUT, 'Invalid AI run id.')
+          const { runtime } = requireAi()
+          const existing = runtime.getRunView(runId)
+          const afterRaw = Number(queryString(url, 'after') ?? '0')
+          const after = Number.isFinite(afterRaw) ? Math.max(0, Math.trunc(afterRaw)) : 0
+          const waitRaw = queryString(url, 'waitMs')
+          const waitMs = waitRaw === undefined || waitRaw === '' ? 20_000 : Number(waitRaw)
+          const run = (await runtime.waitForRunChange(runId, after, Number.isFinite(waitMs) ? waitMs : 20_000)) ?? existing
+          ok({
+            run,
+            events: run.yields.filter((entry) => entry.seq > after),
+            nextAfter: run.yields.length > 0 ? run.yields[run.yields.length - 1]!.seq : after,
+            terminal: isTerminalRunStatus(run.status),
+          })
+          return
+        }
+        const runCancelMatch = /^\/ai\/runs\/([^/]+)\/cancel$/.exec(suffix)
+        if (runCancelMatch && method === 'POST') {
+          const runId = decodeId(runCancelMatch[1])
+          if (!runId) throw kidpilotError(KIDPILOT_INVALID_INPUT, 'Invalid AI run id.')
+          ok({ run: await requireAi().runtime.cancelRun(runId) })
+          return
+        }
+        const runDetailMatch = /^\/ai\/runs\/([^/]+)$/.exec(suffix)
+        if (runDetailMatch && method === 'GET') {
+          const runId = decodeId(runDetailMatch[1])
+          if (!runId) throw kidpilotError(KIDPILOT_INVALID_INPUT, 'Invalid AI run id.')
+          ok({ run: requireAi().runtime.getRunView(runId) })
+          return
+        }
+        const artifactMatch = /^\/ai\/artifacts\/([^/]+)\/content$/.exec(suffix)
+        if (artifactMatch && method === 'GET') {
+          const artifactId = decodeId(artifactMatch[1])
+          if (!artifactId) throw kidpilotError(KIDPILOT_INVALID_INPUT, 'Invalid AI artifact id.')
+          const { artifact, data } = requireAi().runtime.readArtifact(artifactId)
+          const download = queryBoolean(url, 'download')
+          const baseName = artifact.path.split('/').pop() || 'artifact'
+          const asciiName = baseName.replace(/[^\x20-\x7E]/g, '_').replace(/["\\]/g, '_')
+          res.statusCode = 200
+          res.setHeader('content-type', artifact.mime)
+          res.setHeader('content-length', String(data.length))
+          res.setHeader('cache-control', 'private, max-age=60')
+          res.setHeader('x-content-type-options', 'nosniff')
+          res.setHeader(
+            'content-disposition',
+            `${download ? 'attachment' : 'inline'}; filename="${asciiName}"; filename*=UTF-8''${encodeURIComponent(baseName)}`,
+          )
+          res.end(data)
+          return
+        }
       }
 
       /* ------------------------------ Curriculum ------------------------------ */

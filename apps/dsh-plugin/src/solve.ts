@@ -20,6 +20,11 @@ export interface LlmServiceLike {
 export interface LlmCallOptions {
   timeoutMs: number
   signal?: AbortSignal
+  /** Provider/model override (for example the KidPilot AI model setting); defaults to the first advertised text model. */
+  provider?: string
+  model?: string
+  /** Optional adapter-owned reasoning effort for the override route. */
+  reasoningEffort?: string
 }
 
 interface LlmCallConfig extends LlmCallOptions {
@@ -42,7 +47,9 @@ async function collectLlmText(
   userText: string,
   config: LlmCallConfig,
 ): Promise<{ raw: string; provider: string; model: string }> {
-  const picked = await pickLlmModel(llm)
+  const picked = config.provider && config.model
+    ? { provider: config.provider, model: config.model }
+    : await pickLlmModel(llm)
   if (!picked) {
     throw kidpilotError(
       KIDPILOT_LLM_UNAVAILABLE,
@@ -59,6 +66,7 @@ async function collectLlmText(
     for await (const chunk of llm.stream({
       provider: picked.provider,
       model: picked.model,
+      ...(config.reasoningEffort ? { reasoningEffort: config.reasoningEffort } : {}),
       system,
       messages: [{ role: 'user', content: [{ type: 'text', text: userText }] }],
       temperature: config.temperature,
