@@ -27,6 +27,7 @@ Import only from `@deepseek-ai/*`; bare `cordis`/`schemastery` do not resolve in
 - Tools use `defineTool()`: `execute` returns canonical JSON, not content blocks; check constraints beyond schema; expected failures throw `HarnessError` with a stable `code`; honor `exec.signal`; policy lives in `tools/*` seams.
 - Events: declaration merging with `@mode`/`@param` JSDoc; waterfall listeners must call `next()`; durable facts use session events. Model-visible means logged.
 - ESM (`"type": "module"`), `strict` + `noImplicitAny`; NodeNext relative imports end in `.js`. Document every export; state contracts, not reasoning.
+- UI tooltip: show only essential labels, values, and actions. Put optional field explanations in that field's `?` help tooltip. Do not add generic helper paragraphs or empty-state explanations unless strictly necessary.
 
 ## Verify
 
@@ -42,4 +43,6 @@ Update README and JSDoc. Never commit secrets; keys come from env or `.env`.
 
 ## Editing
 
-Keep rules self-contained; link details instead of restating them. Relocate or condense to stay within budget.
+- Follow the [README writing rules](docs/refs/readme-writing.md) when creating
+  or updating README files.
+- Keep rules self-contained; link details instead of restating them. Relocate or condense to stay within budget.

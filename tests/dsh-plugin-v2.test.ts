@@ -5,7 +5,10 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { validateJsonSchemaValue, type ToolDefinition } from '@deepseek-ai/dsh-tools'
+import { resolveKidPilotConfig } from '../apps/dsh-plugin/src/config.js'
 import * as plugin from '../apps/dsh-plugin/src/index.js'
+import { createKidPilotRouteHandler } from '../apps/dsh-plugin/src/route.js'
+import { JsonHomeworkStore } from '../apps/dsh-plugin/src/store.js'
 
 interface CapturedRoute {
   kind: string
@@ -405,6 +408,14 @@ describe('KidPilot v2 workbench routes', () => {
     expect(image.status).toBe(200)
     expect(image.contentType).toBe('image/png')
     expect(image.buffer[0]).toBe(0x89)
+    const imageRef = uploaded.json.data.ref as string
+    const withImage = await invoke(handler, 'PATCH', `/kidpilot/api/mistakes/${mistakeId}`, { originalImageRef: imageRef })
+    expect(withImage.status).toBe(200)
+    expect(withImage.json.data.originalImageRef).toBe(imageRef)
+    expect(withImage.json.data.originalImagePath).toBeTruthy()
+    expect(withImage.json.data.originalImagePath).toMatch(/uploads[\\/]+img_.*\.png$/)
+    const withImageDetail = await invoke(handler, 'GET', `/kidpilot/api/mistakes/${mistakeId}?role=parent`)
+    expect(withImageDetail.json.data.originalImagePath).toBe(withImage.json.data.originalImagePath)
 
     const traversal = await invoke(handler, 'GET', '/kidpilot/api/mistakes/..%2F..%2Fetc')
     expect(traversal.status).toBe(400)
@@ -993,6 +1004,59 @@ describe('KidPilot v2 workbench routes', () => {
     await fiber.dispose()
   })
 
+  it('pages through every curriculum topic match when no limit is requested', async () => {
+    const { ctx, routes, tools } = createHarness()
+    const calls: Array<Record<string, unknown>> = []
+    const all = Array.from({ length: 83 }, (_, index) => ({
+      id: `@author/project:raw_${index}`,
+      name: `知识点${index}`,
+      subject: 'math',
+      grade: 2,
+    }))
+    tools.set('mcp__kidpilot__search_topics', {
+      name: 'mcp__kidpilot__search_topics',
+      description: 'mock curriculum search',
+      parameters: {},
+      output: { schema: {}, render: () => [] },
+      async execute(args: Record<string, unknown>) {
+        calls.push(args)
+        const limit = Number(args.limit)
+        const offset = Number(args.offset || 0)
+        const items = all.slice(offset, offset + limit)
+        return {
+          content: [{
+            type: 'text',
+            text: JSON.stringify({
+              total: all.length,
+              offset,
+              returned: items.length,
+              items,
+              ...(offset + limit < all.length ? { next_offset: offset + limit } : {}),
+            }),
+          }],
+        }
+      },
+    } as never)
+    const fiber = await ctx.plugin(plugin, { storageDir: makeTempDir() })
+    const handler = routes[0]!.handler
+
+    const topics = await invoke(handler, 'GET', '/kidpilot/api/curriculum/topics?subject=math&grade=2')
+    expect(topics.status).toBe(200)
+    expect(topics.json.data.total).toBe(83)
+    expect(topics.json.data.returned).toBe(83)
+    expect(topics.json.data.items).toHaveLength(83)
+    expect(calls.map((call) => call.offset)).toEqual([0, 50])
+    expect(calls.map((call) => call.limit)).toEqual([50, 50])
+
+    calls.length = 0
+    const limited = await invoke(handler, 'GET', '/kidpilot/api/curriculum/topics?subject=math&grade=2&limit=10')
+    expect(limited.status).toBe(200)
+    expect(limited.json.data.items).toHaveLength(10)
+    expect(calls).toHaveLength(1)
+    expect(calls[0]).toMatchObject({ limit: 10, offset: 0 })
+    await fiber.dispose()
+  })
+
   it('reports curriculum unavailability when the curriculum MCP server is not mounted', async () => {
     const { ctx, routes } = createHarness()
     const fiber = await ctx.plugin(plugin, { storageDir: makeTempDir() })
@@ -1004,5 +1068,50 @@ describe('KidPilot v2 workbench routes', () => {
     expect(resolve.status).toBe(503)
     expect(resolve.json.error.code).toBe('KIDPILOT_CURRICULUM_UNAVAILABLE')
     await fiber.dispose()
+  })
+
+  it('sorts mistakes by createdAt descending by default and filters by created/updated date windows', async () => {
+    const dir = makeTempDir()
+    const store = new JsonHomeworkStore(dir)
+    const base = {
+      notebookId: 'nb_default_math', answer: null, solution: null, wrongAnswer: null,
+      mistakeType: null, difficulty: 3, paperTier: '基础', gradeTerm: '七年级上', topicTags: [],
+      canonicalTopicIds: [], prerequisiteIds: [], gradingSource: null, originalImageRef: null,
+      sourceSessionId: null, masteryProb: null, masterySource: null, masteryNote: null,
+      reviewRound: 0, nextReviewAt: null, cachedVariant: null,
+    }
+    store.createMistake({
+      ...base, id: 'mis_old_created', shortId: 'Old001', stem: '旧创建、新修改',
+      mistakeType: 'careless', mistakeTypes: ['careless'],
+      customKnowledgePoints: ['连乘应用题'],
+      createdAt: '2026-12-01T08:00:00.000Z', updatedAt: '2026-12-25T08:00:00.000Z',
+    })
+    store.createMistake({
+      ...base, id: 'mis_new_created', shortId: 'New001', stem: '新创建、旧修改',
+      mistakeType: 'calculation', mistakeTypes: ['calculation'],
+      createdAt: '2026-12-20T08:00:00.000Z', updatedAt: '2026-12-02T08:00:00.000Z',
+    })
+    const handler = createKidPilotRouteHandler({
+      store, config: resolveKidPilotConfig({ storageDir: dir }), tools: {},
+    })
+
+    const list = await invoke(handler, 'GET', '/kidpilot/api/mistakes')
+    expect(list.json.data.items.map((item: any) => item.id)).toEqual(['mis_new_created', 'mis_old_created'])
+
+    const byUpdated = await invoke(handler, 'GET', '/kidpilot/api/mistakes?sortBy=updatedAt')
+    expect(byUpdated.json.data.items.map((item: any) => item.id)).toEqual(['mis_old_created', 'mis_new_created'])
+
+    const createdWindow = await invoke(handler, 'GET', '/kidpilot/api/mistakes?createdFrom=2026-12-10&createdTo=2026-12-31')
+    expect(createdWindow.json.data.items.map((item: any) => item.id)).toEqual(['mis_new_created'])
+
+    const updatedWindow = await invoke(handler, 'GET', '/kidpilot/api/mistakes?updatedFrom=2026-12-24')
+    expect(updatedWindow.json.data.items.map((item: any) => item.id)).toEqual(['mis_old_created'])
+
+    const byMistakeType = await invoke(handler, 'GET', '/kidpilot/api/mistakes?mistakeType=careless')
+    expect(byMistakeType.json.data.items.map((item: any) => item.id)).toEqual(['mis_old_created'])
+
+    const byKnowledgePoint = await invoke(handler, 'GET', `/kidpilot/api/mistakes?knowledgePoint=${encodeURIComponent('连乘应用题')}`)
+    expect(byKnowledgePoint.json.data.items.map((item: any) => item.id)).toEqual(['mis_old_created'])
+    store.close()
   })
 })

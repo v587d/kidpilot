@@ -206,6 +206,22 @@ function queryBoolean(url: URL, name: string): boolean {
   return value === '1' || value === 'true' || value === 'yes'
 }
 
+/** Check whether an ISO timestamp falls inside an inclusive local date window (YYYY-MM-DD). */
+function inDateWindow(iso: string, from?: string, to?: string): boolean {
+  if (!from && !to) return true
+  const ts = Date.parse(iso)
+  if (!Number.isFinite(ts)) return false
+  if (from) {
+    const start = new Date(`${from.slice(0, 10)}T00:00:00`)
+    if (Number.isFinite(start.getTime()) && ts < start.getTime()) return false
+  }
+  if (to) {
+    const end = new Date(`${to.slice(0, 10)}T23:59:59.999`)
+    if (Number.isFinite(end.getTime()) && ts > end.getTime()) return false
+  }
+  return true
+}
+
 function sessionMetadata(data: StoredHomeworkSession): JsonRecord {
   return {
     sessionId: data.session.sessionId,
@@ -634,6 +650,13 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
     const tag = queryString(url, 'tag')
     const paperTier = queryString(url, 'paperTier')
     const notebookId = queryString(url, 'notebookId')
+    const mistakeType = queryString(url, 'mistakeType')
+    const knowledgePoint = queryString(url, 'knowledgePoint')
+    const sortBy = queryString(url, 'sortBy') === 'updatedAt' ? 'updatedAt' : 'createdAt'
+    const createdFrom = queryString(url, 'createdFrom')
+    const createdTo = queryString(url, 'createdTo')
+    const updatedFrom = queryString(url, 'updatedFrom')
+    const updatedTo = queryString(url, 'updatedTo')
     const allPractices = deps.store.listPractices()
     const practicesByMistake = groupPractices(allPractices)
     const filtered = deps.store.listMistakes().filter((item) => {
@@ -641,6 +664,10 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
       if (tag && !item.topicTags.includes(tag)) return false
       if (paperTier && item.paperTier !== paperTier) return false
       if (notebookId && item.notebookId !== notebookId) return false
+      if (mistakeType && !(item.mistakeTypes ?? []).includes(mistakeType) && item.mistakeType !== mistakeType) return false
+      if (knowledgePoint && !(item.customKnowledgePoints ?? []).includes(knowledgePoint) && !(item.canonicalTopicIds ?? []).includes(knowledgePoint)) return false
+      if (!inDateWindow(item.createdAt, createdFrom, createdTo)) return false
+      if (!inDateWindow(item.updatedAt, updatedFrom, updatedTo)) return false
       if (q) {
         const haystack = [item.stem, item.shortId, ...item.topicTags].join('\n').toLowerCase()
         if (!haystack.includes(q)) return false
@@ -650,7 +677,9 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
         if (state !== status) return false
       }
       return true
-    }).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.createdAt.localeCompare(a.createdAt))
+    }).sort((a, b) => sortBy === 'updatedAt'
+      ? b.updatedAt.localeCompare(a.updatedAt) || b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id)
+      : b.createdAt.localeCompare(a.createdAt) || b.updatedAt.localeCompare(a.updatedAt) || b.id.localeCompare(a.id))
     return {
       items: filtered.map((item) => mistakeView(item, practicesByMistake.get(item.id) ?? [], preferences)),
       total: filtered.length,
@@ -674,6 +703,9 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
       notebook: deps.store.getNotebook(item.notebookId) ?? null,
       prerequisiteChain: buildPrerequisiteChain(item, allMistakes),
       masteryThreshold: preferences.masteryThreshold,
+      originalImagePath: item.originalImageRef
+        ? join(deps.config.storageDir, 'uploads', item.originalImageRef)
+        : null,
     }
   }
 
@@ -1104,15 +1136,17 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
         const query = (queryString(url, 'query') ?? '').trim()
         const subject = (queryString(url, 'subject') ?? '').trim()
         const gradeRaw = (queryString(url, 'grade') ?? '').trim()
-        const limitRaw = Number(queryString(url, 'limit') ?? '30')
+        const limitParam = queryString(url, 'limit')
+        const explicitLimit = limitParam !== undefined && limitParam !== ''
+        const limitRaw = Number(limitParam ?? '50')
         const offsetRaw = Number(queryString(url, 'offset') ?? '0')
-        const limit = Number.isFinite(limitRaw) ? Math.max(1, Math.min(50, Math.trunc(limitRaw))) : 30
+        const limit = Number.isFinite(limitRaw) ? Math.max(1, Math.min(50, Math.trunc(limitRaw))) : 50
         const offset = Number.isFinite(offsetRaw) ? Math.max(0, Math.trunc(offsetRaw)) : 0
         const args: JsonRecord = { limit, offset, response_format: 'json' }
         if (query) args.query = query
         if (subject) args.subject = subject
         if (gradeRaw) args.grade = /^\d+$/.test(gradeRaw) ? Number(gradeRaw) : gradeRaw
-        const readSearchResult = async (searchArgs: JsonRecord): Promise<{ items: JsonRecord[]; total: number; offset: number }> => {
+        const readSearchResult = async (searchArgs: JsonRecord): Promise<{ items: JsonRecord[]; total: number; offset: number; nextOffset?: number }> => {
           const value = await executeCurriculumTool('search_topics', searchArgs)
           const parsed = readCurriculumToolJson(value)
           if (!isRecord(parsed) || !Array.isArray(parsed.items)) {
@@ -1136,9 +1170,35 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
             items,
             total: typeof parsed.total === 'number' ? parsed.total : items.length,
             offset: typeof parsed.offset === 'number' ? parsed.offset : offset,
+            ...(typeof parsed.next_offset === 'number' ? { nextOffset: parsed.next_offset } : {}),
           }
         }
-        let result = await readSearchResult(args)
+        // Without an explicit limit the picker needs every match, so page through
+        // search_topics (which caps one page at 50) until all results are fetched.
+        const readSearchResultAll = async (searchArgs: JsonRecord): Promise<{ items: JsonRecord[]; total: number; offset: number }> => {
+          const first = await readSearchResult(searchArgs)
+          if (explicitLimit) return first
+          const items = first.items.slice()
+          const seen = new Set(items.map((item) => item.id))
+          let total = first.total
+          let page = first
+          let guard = 0
+          while (items.length < total && page.items.length > 0 && guard < 1000) {
+            guard += 1
+            const nextOffset = typeof page.nextOffset === 'number' ? page.nextOffset : page.offset + page.items.length
+            if (nextOffset <= page.offset) break
+            page = await readSearchResult({ ...searchArgs, offset: nextOffset })
+            if (page.total > total) total = page.total
+            for (const item of page.items) {
+              if (seen.has(item.id)) continue
+              seen.add(item.id)
+              items.push(item)
+            }
+            if (page.items.length === 0) break
+          }
+          return { items, total, offset: first.offset }
+        }
+        let result = await readSearchResultAll(args)
         let loosenedQuery: string | null = null
         // Long Chinese phrases (e.g. 乘法应用题) rarely match a single topic field verbatim:
         // when an exact query finds nothing, retry with 2-character chunks from the phrase.
@@ -1149,7 +1209,7 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
             if (chunk.length === 2 && chunk !== query && !chunks.includes(chunk)) chunks.push(chunk)
           }
           for (const chunk of chunks) {
-            const loosened = await readSearchResult({ ...args, query: chunk })
+            const loosened = await readSearchResultAll({ ...args, query: chunk })
             if (loosened.items.length > 0) {
               result = loosened
               loosenedQuery = chunk

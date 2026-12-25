@@ -296,6 +296,107 @@ describe('KidPilot v2 client render smoke', () => {
     expect(sessionOptions.prompt).not.toContain('@page { size: A4')
   })
 
+  it('toggles notebook sort on the search row, filters by created date and mistake type, and omits the empty tag placeholder', () => {
+    const app = loadClient()
+    const root = app.rootStore()
+    root.states[3] = {
+      notebookCount: 1, mistakeCount: 2, dueCount: 0, masteredCount: 1, reviewingCount: 0, newCount: 0,
+      notebooks: [{ id: 'nb_default_math', name: '数学', subject: 'math', stage: '上海五四制' }],
+    }
+    root.states[2] = { confirmBeforeImport: true, dedupThreshold: 0.9, masteryThreshold: 50, enableSvgAnimation: false, enableGeoGebra: false, paperTierLabels: ['基础', '提高', '其他'] }
+    const older = {
+      ...item, id: 'mis_old', shortId: 'Old001', stem: '旧创建新修改这道题', topicTags: [],
+      mistakeTypes: ['careless'], mistakeType: 'careless',
+      canonicalTopicIds: ['@author/project:raw_1'], customKnowledgePoints: ['连乘应用题'],
+      createdAt: '2026-12-01T08:00:00.000Z', updatedAt: '2026-12-25T08:00:00.000Z',
+    }
+    const newer = {
+      ...item, id: 'mis_new', shortId: 'New001', stem: '新创建旧修改这道题', topicTags: [],
+      mistakeTypes: ['calculation'], mistakeType: 'calculation',
+      canonicalTopicIds: [], customKnowledgePoints: ['移项'],
+      createdAt: '2026-12-20T08:00:00.000Z', updatedAt: '2026-12-02T08:00:00.000Z',
+    }
+    const todayItem = {
+      ...newer, id: 'mis_today', shortId: 'Tod001', stem: '今天新建的这道题',
+      createdAt: new Date().toISOString(), updatedAt: '2026-12-01T08:00:00.000Z',
+    }
+    app.store.navigate('notebook')
+    app.rerender()
+    const notebook = app.storeOf('NotebookView')
+    notebook.states[0] = [older, newer]
+    notebook.states[1] = false
+    notebook.states[6] = { '@author/project:raw_1': '乘法应用题' }
+    let html = app.rerender()
+
+    expect(html.indexOf('新创建旧修改这道题')).toBeLessThan(html.indexOf('旧创建新修改这道题'))
+    expect(html).not.toContain('待添加标签')
+    expect(html).toContain('创建日期')
+    expect(html).toContain('错因')
+    expect(html).toContain('知识点')
+    expect(html).not.toContain('自定义')
+    const triggerLabel = (ariaLabel: string) => {
+      const trigger = app.hostElementsOf('button').find((element) => element.props['aria-label'] === ariaLabel)
+      expect(trigger).toBeTruthy()
+      const value = (trigger!.children as FakeElement[]).find((child) => child.props && child.props.className === 'kp-dd-value')
+      return value ? value.children.join('') : ''
+    }
+    expect(triggerLabel('错因')).toBe('全部')
+    expect(triggerLabel('知识点')).toBe('全部')
+    expect(triggerLabel('标签筛选')).toBe('全部')
+    expect(triggerLabel('创建日期')).toBe('全部')
+    expect(app.hostElementsOf('input').filter((element) => element.props.type === 'date')).toHaveLength(0)
+    const sortButton = () => app.hostElementsOf('button').find((element) => element.props.className === 'kp-sort-toggle')
+    expect(sortButton()).toBeTruthy()
+    expect(sortButton()!.children).toHaveLength(1)
+    expect(sortButton()!.children).toContain('创建时间 ↓')
+    ;(sortButton()!.props.onClick as () => void)()
+    html = app.rerender()
+    expect(sortButton()!.children).toContain('修改时间 ↓')
+    expect(html.indexOf('旧创建新修改这道题')).toBeLessThan(html.indexOf('新创建旧修改这道题'))
+    ;(sortButton()!.props.onClick as () => void)()
+    html = app.rerender()
+    expect(sortButton()!.children).toContain('创建时间 ↓')
+    expect(html.indexOf('新创建旧修改这道题')).toBeLessThan(html.indexOf('旧创建新修改这道题'))
+
+    notebook.states[2] = {
+      q: '', gradeTerm: '', status: '', tag: '', paperTier: '', mistakeType: '',
+      sortBy: 'createdAt', createdRange: 'today',
+    }
+    notebook.states[0] = [older, newer, todayItem]
+    html = app.rerender()
+    expect(html).toContain('今天新建的这道题')
+    expect(html).not.toContain('旧创建新修改这道题')
+    expect(html).not.toContain('新创建旧修改这道题')
+
+    notebook.states[2] = {
+      q: '', gradeTerm: '', status: '', tag: '', paperTier: '', mistakeType: 'careless', knowledgePoint: '',
+      sortBy: 'createdAt', createdRange: '',
+    }
+    html = app.rerender()
+    expect(html).toContain('旧创建新修改这道题')
+    expect(html).not.toContain('新创建旧修改这道题')
+    expect(html).not.toContain('今天新建的这道题')
+
+    notebook.states[0] = [older, newer]
+    notebook.states[2] = {
+      q: '', gradeTerm: '', status: '', tag: '', paperTier: '', mistakeType: '', knowledgePoint: '乘法应用题',
+      sortBy: 'createdAt', createdRange: '',
+    }
+    html = app.rerender()
+    expect(html).toContain('旧创建新修改这道题')
+    expect(html).not.toContain('新创建旧修改这道题')
+    expect(html).not.toContain('今天新建的这道题')
+
+    notebook.states[2] = {
+      q: '', gradeTerm: '', status: '', tag: '', paperTier: '', mistakeType: '', knowledgePoint: '移项',
+      sortBy: 'createdAt', createdRange: '',
+    }
+    html = app.rerender()
+    expect(html).toContain('新创建旧修改这道题')
+    expect(html).not.toContain('旧创建新修改这道题')
+    expect(html).not.toContain('今天新建的这道题')
+  })
+
   it('renders all six views and key modals with realistic data and friendly labels', () => {
     const app = loadClient()
     const root = app.rootStore()
@@ -318,7 +419,8 @@ describe('KidPilot v2 client render smoke', () => {
     expect(app.hostElementsOf('input').some((element) => String(element.props.placeholder || '') === '搜索题目或 6 位短 ID…')).toBe(true)
     expect(app.hostElementsOf('input').some((element) => String(element.props.placeholder || '').includes('知识点'))).toBe(false)
     expect(html).toContain('标签筛选')
-    expect(html).toContain('全部标签')
+    expect(html).not.toContain('全部标签')
+    expect(html).not.toContain('暂无标签')
     expect(html).toContain('难度分组')
     expect(html).not.toContain('全部知识点')
     expect(html).not.toContain('搜索题目、知识点')
@@ -352,7 +454,7 @@ describe('KidPilot v2 client render smoke', () => {
     expect(html).not.toContain('还没有录入完整解析')
     expect(html).toContain('手动关联')
     expect(html).toContain('AI 判断')
-    // Upload original-image button lives in the top-right card header next to Edit.
+    // Upload/replace original image lives inside the edit form together with Edit.
     const treeHasText = (node: unknown, text: string): boolean => {
       if (typeof node === 'string') return node === text
       if (!node || typeof node !== 'object') return false
@@ -361,8 +463,9 @@ describe('KidPilot v2 client render smoke', () => {
     }
     const stemCardHead = app.hostElementsOf('div').find((el) => el.props.className === 'kp-card-head' && treeHasText(el.children, '题目'))
     expect(stemCardHead).toBeTruthy()
-    expect(treeHasText(stemCardHead, '上传原题图') || treeHasText(stemCardHead, '更换原题图')).toBe(true)
-    expect(app.hostElementsOf('button').filter((btn) => btn.children.includes('上传原题图') || btn.children.includes('更换原题图'))).toHaveLength(1)
+    expect(treeHasText(stemCardHead, '编辑')).toBe(true)
+    expect(treeHasText(stemCardHead, '上传原题图') || treeHasText(stemCardHead, '更换原题图')).toBe(false)
+    expect(app.hostElementsOf('button').filter((btn) => btn.children.includes('上传原题图') || btn.children.includes('更换原题图'))).toHaveLength(0)
     expect(html).toContain('手动关联知识点')
     expect(html).toContain('AI 判断知识点')
     expect(html).not.toContain('手动关联先修知识点')
@@ -370,9 +473,12 @@ describe('KidPilot v2 client render smoke', () => {
     expect(html).toContain('直接关联知识点（1）')
     expect(html).toContain('先修知识点（1）')
     expect(html).toContain('自定义知识点（0）')
+    expect(html).not.toContain('没有自定义知识点，课标里查不到')
     expect(html).not.toContain('移除知识点')
     expect(html).not.toContain('移除先修知识点')
     expect(html).toContain('筛选标签')
+    expect(html).not.toContain('还没有筛选标签')
+    expect(html).toContain('方便在错题本中筛选本题。')
     expect(html).not.toContain('（# 话题）')
     expect(html).toContain('#一元一次方程')
     expect(html).toContain('raw_1')
@@ -388,6 +494,7 @@ describe('KidPilot v2 client render smoke', () => {
       { id: '@xiaoyang111222/cn-math-taxonomy:cnm_p038', name: '乘法的初步认识', subject: 'math', grade: '2', semester: '上', domain: '数与代数' },
       { id: '@xiaoyang111222/cn-math-taxonomy:cnm_p039', name: '乘法口诀', subject: 'math', grade: '2', semester: '上', domain: '数与代数' },
     ]
+    detailView.states[14] = 83
     detailView.states[17] = ['@xiaoyang111222/cn-math-taxonomy:cnm_p038', '@xiaoyang111222/cn-math-taxonomy:cnm_p039']
     detailView.states[20] = ['自编口诀']
     detailView.states[22] = ['@author/project:raw_0']
@@ -400,7 +507,12 @@ describe('KidPilot v2 client render smoke', () => {
     expect(html).not.toContain('已选知识点')
     expect(html).not.toContain('已选先修知识点')
     expect(html).toContain('保存知识点（已选 4）')
-    expect(html).toContain('取消不会保存这次的勾选；保存后会替换这道题当前的三类知识点。')
+    expect(html).not.toContain('取消不会保存这次的勾选')
+    expect(html).not.toContain('还没有自定义知识点')
+    expect(html).toContain('共 83 个匹配。')
+    expect(html).not.toContain('显示前')
+    expect(html).not.toContain('勾选或设为先修后会实时反映')
+    expect(html).not.toContain('kp-dd-full')
     detailView.states[9] = false
     detailView.states[13] = []
     detailView.states[17] = []
@@ -410,11 +522,17 @@ describe('KidPilot v2 client render smoke', () => {
     detailView.states[4] = {
       stem: detail.stem, wrongAnswer: detail.wrongAnswer, answer: detail.answer,
       mistakeTypes: ['calculation'], subject: '数学', difficulty: 3, gradeTerm: '七年级上', paperTier: '基础', topicTags: '#一元一次方程',
+      originalImageRef: 'img_old.png',
     }
     html = app.rerender()
     expect(html).toContain('保存修改')
     expect(html).toContain('错因（可多选）')
     expect(html).toContain('筛选标签')
+    expect(html).toContain('原题图')
+    expect(html).toContain('更换原题图')
+    expect(html).not.toContain('保存修改后更新原题图')
+    expect(html).not.toContain('可选：上传题目原图')
+    expect(app.hostElementsOf('button').filter((btn) => btn.children.includes('上传原题图') || btn.children.includes('更换原题图'))).toHaveLength(1)
     expect(app.hostElementsOf('button').some((element) => element.props['aria-haspopup'] === 'listbox')).toBe(true)
     const gradeTrigger = app.hostElementsOf('button').find((element) => element.props['aria-label'] === '年级/学期')
     expect(gradeTrigger).toBeTruthy()
@@ -689,6 +807,67 @@ describe('KidPilot v2 client render smoke', () => {
     html = app.rerender()
     expect(html).toContain('错题本管理')
     expect(html).toContain('导出完整 JSON 备份')
+  })
+
+  it('renders the detail original image with the intake viewer, loupe, zoom and controlled-directory path', () => {
+    const app = loadClient()
+    const root = app.rootStore()
+    root.states[3] = {
+      notebookCount: 1, mistakeCount: 1, dueCount: 0, masteredCount: 0, reviewingCount: 0, newCount: 0,
+      notebooks: [{ id: 'nb_default_math', name: '数学', subject: 'math', stage: '上海五四制' }],
+    }
+    root.states[2] = { confirmBeforeImport: true, dedupThreshold: 0.9, masteryThreshold: 50, enableSvgAnimation: false, enableGeoGebra: false, paperTierLabels: ['基础', '提高', '其他'] }
+    root.states[1] = 'parent'
+    app.store.openDetail('mis_1', 'notebook')
+    app.rerender()
+    const detailView = app.storeOf('DetailView')
+    const imagePath = 'C:\\Users\\kid\\.dsh\\kidpilot\\uploads\\img_abc.png'
+    detailView.states[0] = {
+      ...detail,
+      originalImageRef: 'img_abc.png',
+      originalImagePath: imagePath,
+    }
+    detailView.states[1] = false
+    let html = app.rerender()
+    expect(html).toContain('原题图片')
+    expect(html).toContain('悬停局部放大')
+    expect(html).toContain(imagePath)
+    expect(app.hostElementsOf('div').some((element) => element.props.className === 'kp-detail-viewer')).toBe(true)
+    expect(app.hostElementsOf('div').some((element) => element.props.className === 'kp-import-viewer')).toBe(true)
+    expect(app.hostElementsOf('img').some((element) => element.props.className === 'kp-import-viewer-img'
+      && String(element.props.src).includes('img_abc.png'))).toBe(true)
+    expect(app.hostElementsOf('button').some((element) => element.props['aria-label'] === '缩小原图')).toBe(true)
+    expect(app.hostElementsOf('button').some((element) => element.props['aria-label'] === '放大原图')).toBe(true)
+    expect(app.hostElementsOf('button').some((element) => element.props['aria-label'] === '还原原图')).toBe(true)
+    expect(app.hostElementsOf('button').some((element) => element.props['aria-label'] === '全屏查看原图')).toBe(true)
+
+    const stage = app.hostElementsOf('div').find((element) => String(element.props.className || '').startsWith('kp-import-viewer-stage'))
+    expect(stage).toBeTruthy()
+    const stageRect = { left: 0, top: 0, width: 520, height: 640 }
+    ;(stage!.props.onMouseMove as (event: unknown) => void)({
+      clientX: 180, clientY: 240,
+      currentTarget: { getBoundingClientRect: () => stageRect },
+    })
+    html = app.rerender()
+    const loupe = app.hostElementsOf('div').find((element) => element.props.className === 'kp-import-loupe')
+    expect(loupe).toBeTruthy()
+    expect(String((loupe!.props.style as Record<string, string>).backgroundImage)).toContain('img_abc.png')
+    const stageAfterHover = app.hostElementsOf('div').find((element) => String(element.props.className || '').startsWith('kp-import-viewer-stage'))
+    ;(stageAfterHover!.props.onMouseLeave as () => void)()
+    app.rerender()
+
+    const zoomIn = app.hostElementsOf('button').find((element) => element.props['aria-label'] === '放大原图')
+    ;(zoomIn!.props.onClick as () => void)()
+    html = app.rerender()
+    expect(html).toContain('125%')
+    const fullscreen = app.hostElementsOf('button').find((element) => element.props['aria-label'] === '全屏查看原图')
+    ;(fullscreen!.props.onClick as () => void)()
+    html = app.rerender()
+    expect(app.hostElementsOf('div').some((element) => element.props.className === 'kp-lightbox-backdrop')).toBe(true)
+    const closePreview = app.hostElementsOf('button').find((element) => element.props['aria-label'] === '关闭预览')
+    ;(closePreview!.props.onClick as () => void)()
+    html = app.rerender()
+    expect(app.hostElementsOf('div').some((element) => element.props.className === 'kp-lightbox-backdrop')).toBe(false)
   })
 
   it('renders markdown figure images in the stem preview and lets the lightbox zoom below 100%', () => {
