@@ -5,6 +5,7 @@ import { join, resolve, sep } from 'node:path'
 import {
   KIDPILOT_AI_ARTIFACT_NOT_FOUND,
   KIDPILOT_AI_BUSY,
+  KIDPILOT_AI_COMMIT_FAILED,
   KIDPILOT_AI_RESULT_INVALID,
   KIDPILOT_AI_RUN_NOT_FOUND,
   KIDPILOT_AI_UNAVAILABLE,
@@ -376,19 +377,65 @@ export class AiRuntime {
         sha256: artifact.sha256,
         createdAt: now,
       }))
+      const result: Record<string, unknown> = {
+        summary: validation.summary,
+        checks: validation.checks,
+        artifactCount: artifacts.length,
+        ...(validation.data ?? {}),
+      }
+      if (feature.applyResult) {
+        try {
+          const outcome = await feature.applyResult({
+            runId,
+            featureId: feature.id,
+            input: initial.input,
+            result,
+            artifacts: artifacts.map((artifact) => ({ path: artifact.path, kind: artifact.kind, title: artifact.title })),
+            deps: { store: this.deps.store, config: this.deps.config },
+          })
+          if (outcome && typeof outcome.warning === 'string' && outcome.warning.trim()) {
+            this.appendYield(runId, {
+              stage: 'deliver',
+              title: '结果已保存，但有提醒',
+              detail: clip(outcome.warning.trim(), 300),
+              status: 'warning',
+            })
+          }
+        } catch (error) {
+          const message = error instanceof Error && error.message ? error.message : 'AI 结果写回 KidPilot 数据失败。'
+          this.failRun(runId, KIDPILOT_AI_COMMIT_FAILED, message)
+          return
+        }
+      }
       this.patchRun(runId, {
         status: 'succeeded',
         completedAt: now,
         artifacts,
-        result: { summary: validation.summary, checks: validation.checks, artifactCount: artifacts.length },
+        result,
         error: null,
       })
-      this.appendYield(runId, {
-        stage: 'deliver',
-        title: '排版完成，产物已就绪',
-        detail: `${artifacts.length} 个产物已保存，可在本次运行中查看和下载`,
-        status: 'done',
-      })
+      if (feature.successYield) {
+        this.appendYield(runId, {
+          stage: 'deliver',
+          title: feature.successYield.title,
+          detail: feature.successYield.detail ?? null,
+          status: 'done',
+        })
+      } else if (artifacts.length > 0) {
+        this.appendYield(runId, {
+          stage: 'deliver',
+          title: '排版完成，产物已就绪',
+          detail: `${artifacts.length} 个产物已保存，可在本次运行中查看和下载`,
+          status: 'done',
+        })
+      } else {
+        this.appendYield(runId, {
+          stage: 'deliver',
+          title: '任务完成，结果已就绪',
+          detail: '结果已保存，可在本次运行中查看',
+          status: 'done',
+        })
+      }
     } catch (error) {
       if (entry.cancelRequested) {
         this.finalizeCancelled(runId)

@@ -50,7 +50,7 @@ Restart `dsh web`, then open **KidPilot** in the sidebar. The plugin provides:
 - spaced review and practice history
 - curriculum and prerequisite lookup
 - statistics and printable exams
-- in-KidPilot AI exam typesetting with a permanent Agent entry, cross-feature interaction history, key-node progress and downloadable Word deliverables ([AI workspace runtime](docs/dev/0003-ai-workspace-runtime.md), [AI product and Agent UX baseline](docs/dev/0004-ai-product-decisions.md))
+- in-KidPilot AI exam typesetting and AI variant generation (举一反三) with a permanent Agent entry, cross-feature interaction history, key-node progress, downloadable Word deliverables or structured result cards, and optional variants added to exam papers ([AI workspace runtime](docs/dev/0003-ai-workspace-runtime.md), [AI product and Agent UX baseline](docs/dev/0004-ai-product-decisions.md))
 - local JSON or SQLite state with backup and restore
 
 The curriculum MCP is mounted by the plugin bundle. To enable OCR, add the OCR MCP row described in the [plugin guide](apps/dsh-plugin/README.md).

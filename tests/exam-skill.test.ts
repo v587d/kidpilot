@@ -9,11 +9,15 @@ import { Context } from '@deepseek-ai/cordis'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import {
   bundledExamSkillDir,
+  bundledVariantSkillDir,
   EXAM_SKILL_NAME,
   EXAM_SKILL_PROVIDER,
   EXAM_SKILL_RANK,
   parseExamSkillMarkdown,
   registerExamTypesetSkill,
+  registerVariantSkill,
+  VARIANT_SKILL_NAME,
+  VARIANT_SKILL_PROVIDER,
 } from '../apps/dsh-plugin/src/exam-skill.js'
 import * as plugin from '../apps/dsh-plugin/src/index.js'
 
@@ -258,12 +262,56 @@ describe('bundled exam-paper-typesetter skill registration', () => {
     const storageDir = makeTempDir()
 
     const fiber = await ctx.plugin(plugin, { storageDir, examSkillEnabled: true })
-    expect(mock.providers.size).toBe(1)
+    expect(mock.providers.size).toBe(2)
+    expect(mock.providers.has(EXAM_SKILL_PROVIDER)).toBe(true)
+    expect(mock.providers.has(VARIANT_SKILL_PROVIDER)).toBe(true)
     await fiber.dispose()
     expect(mock.providers.size).toBe(0)
 
     const second = await ctx.plugin(plugin, { storageDir, examSkillEnabled: false })
-    expect(mock.providers.size).toBe(0)
+    expect(mock.providers.size).toBe(1)
+    expect(mock.providers.has(VARIANT_SKILL_PROVIDER)).toBe(true)
     await second.dispose()
+
+    const third = await ctx.plugin(plugin, { storageDir, examSkillEnabled: false, variantSkillEnabled: false })
+    expect(mock.providers.size).toBe(0)
+    await third.dispose()
+
+    const fourth = await ctx.plugin(plugin, { storageDir, examSkillEnabled: false, variantSkillEnabled: true })
+    expect(mock.providers.size).toBe(1)
+    expect(mock.providers.has(VARIANT_SKILL_PROVIDER)).toBe(true)
+    await fourth.dispose()
+    expect(mock.providers.size).toBe(0)
+  })
+
+  it('registers the bundled variant-designer skill in memory and reads it from disk', async () => {
+    const skillDir = bundledVariantSkillDir()
+    const raw = readFileSync(join(skillDir, 'SKILL.md'), 'utf8')
+    const parsed = parseExamSkillMarkdown(raw, { name: VARIANT_SKILL_NAME, description: 'variant' })
+    expect(parsed.name).toBe(VARIANT_SKILL_NAME)
+    expect(parsed.description).not.toContain('<')
+    expect(parsed.description).not.toContain('>')
+    expect(parsed.body).toContain('result.json')
+    expect(parsed.body).toContain('同知识点')
+
+    const ctx = new Context()
+    const mock = createMockRegistry()
+    ctx.provide('skills', mock as never)
+    registerVariantSkill(ctx, { enabled: true })
+    expect(mock.providers.size).toBe(1)
+    const provider = mock.providers.get(VARIANT_SKILL_PROVIDER)!
+    expect(provider).toBeDefined()
+    const candidates = await provider.list()
+    expect(candidates).toHaveLength(1)
+    expect(candidates[0]).toMatchObject({
+      name: VARIANT_SKILL_NAME,
+      provider: VARIANT_SKILL_PROVIDER,
+      invocation: { modelInvocable: true, userInvocable: true },
+    })
+    const def = await provider.get(candidates[0]!)
+    expect(String(def!.content)).toContain('举一反三')
+    expect(def!.resourceBase).toEqual({ kind: 'directory', path: skillDir })
+    await ctx.fiber.dispose()
+    expect(mock.providers.size).toBe(0)
   })
 })

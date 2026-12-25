@@ -2841,6 +2841,35 @@ function knowledgePointNames(item, kpMeta) {
   return names
 }
 
+function variantsOfItem(item) {
+  if (!item) return []
+  if (Array.isArray(item.variants) && item.variants.length > 0) return item.variants
+  return item.cachedVariant ? [item.cachedVariant] : []
+}
+
+function variantPointsOf(variant) {
+  const raw = variant && Array.isArray(variant.knowledgePoints) ? variant.knowledgePoints : []
+  const points = []
+  for (const entry of raw) {
+    if (typeof entry === 'string') {
+      const name = entry.trim()
+      if (name) points.push({ name, canonicalId: '' })
+      continue
+    }
+    if (entry && typeof entry === 'object' && typeof entry.name === 'string' && entry.name.trim()) {
+      points.push({ name: entry.name.trim(), canonicalId: typeof entry.canonicalId === 'string' ? entry.canonicalId.trim() : '' })
+    }
+  }
+  return points
+}
+
+function variantPointChip(point, key) {
+  if (point.canonicalId) {
+    return h('span', { key, className: 'kp-tag kp-tag-canonical', title: `课标知识点 · ${point.canonicalId}` }, h(Icon, { name: 'layers', size: 11 }), point.name)
+  }
+  return h('span', { key, className: 'kp-tag kp-tag-custom', title: '自定义知识点（课标数据中未找到匹配）' }, point.name)
+}
+
 function NotebookView({ ctx, jumpFilter }) {
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(true)
@@ -2850,6 +2879,7 @@ function NotebookView({ ctx, jumpFilter }) {
   const [localError, setLocalError] = useState(null)
   const [kpMeta, setKpMeta] = useState({})
   const [aiStarting, setAiStarting] = useState(false)
+  const [variantSelected, setVariantSelected] = useState([])
 
   useEffect(() => {
     if (jumpFilter && jumpFilter.filter) {
@@ -2930,32 +2960,49 @@ function NotebookView({ ctx, jumpFilter }) {
   })
 
   const toggleSelect = (id) => {
-    setSelected((list) => list.includes(id) ? list.filter((entry) => entry !== id) : list.concat([id]))
+    if (selected.includes(id)) {
+      setSelected(selected.filter((entry) => entry !== id))
+      setVariantSelected(variantSelected.filter((entry) => entry !== id))
+      return
+    }
+    setSelected(selected.concat([id]))
+  }
+
+  const toggleVariantSelect = (id) => {
+    setVariantSelected((list) => list.includes(id) ? list.filter((entry) => entry !== id) : list.concat([id]))
   }
 
   const startExportSelection = () => {
     if (filtered.length === 0) { ctx.showToast('当前筛选结果为空，没有可导出的错题。'); return }
     setSelectMode(true)
     setSelected(filtered.map((item) => item.id))
+    setVariantSelected([])
   }
 
   const cancelExportSelection = () => {
     setSelectMode(false)
     setSelected([])
+    setVariantSelected([])
   }
+
+  const chosenVariantIds = items.filter((item) => variantSelected.includes(item.id) && item.cachedVariant).map((item) => item.id)
 
   const startAiTypeset = async () => {
     if (aiStarting) return
     const chosen = items.filter((item) => selected.includes(item.id))
-    if (chosen.length === 0) { ctx.showToast('请先勾选需要排版的错题。'); return }
+    const chosenVariants = items.filter((item) => variantSelected.includes(item.id) && item.cachedVariant)
+    if (chosen.length === 0 && chosenVariants.length === 0) { ctx.showToast('请先勾选需要排版的错题。'); return }
     setAiStarting(true)
     setLocalError(null)
     try {
-      const data = await api('POST', '/ai/exam-typeset/runs', { mistakeIds: chosen.map((item) => item.id) })
+      const body = { mistakeIds: chosen.map((item) => item.id) }
+      if (chosenVariants.length > 0) body.variantMistakeIds = chosenVariants.map((item) => item.id)
+      const data = await api('POST', '/ai/exam-typeset/runs', body)
       ctx.ai.openRun(data.run)
       if (typeof ctx.refreshDshSessions === 'function') ctx.refreshDshSessions()
       setSelectMode(false)
       setSelected([])
+      setVariantSelected([])
       ctx.showToast('AI 排版已开始，可以在运行面板里看到关键节点。')
       ctx.refreshAll()
     } catch (error) {
@@ -2973,7 +3020,7 @@ function NotebookView({ ctx, jumpFilter }) {
       h('div', { className: 'kp-head-actions' },
         selectMode
           ? h(React.Fragment, null,
-            h('button', { type: 'button', className: 'kp-btn kp-btn-primary kp-btn-sm', disabled: aiStarting, onClick: () => void startAiTypeset() }, h(Icon, { name: 'sparkles', size: 15 }), aiStarting ? '正在启动 AI 排版…' : `AI 排版试卷（${selected.length} 道）`),
+            h('button', { type: 'button', className: 'kp-btn kp-btn-primary kp-btn-sm', disabled: aiStarting, onClick: () => void startAiTypeset() }, h(Icon, { name: 'sparkles', size: 15 }), aiStarting ? '正在启动 AI 排版…' : `AI 排版试卷（${selected.length + chosenVariantIds.length} 道）`),
             h('button', { type: 'button', className: 'kp-btn kp-btn-sm', onClick: cancelExportSelection }, '取消'))
           : h(React.Fragment, null,
             h('button', { type: 'button', className: 'kp-btn kp-btn-primary kp-btn-sm', onClick: () => ctx.navigate('intake') }, h(Icon, { name: 'plus', size: 15 }), '录入错题'),
@@ -3045,12 +3092,20 @@ function NotebookView({ ctx, jumpFilter }) {
           : null,
         h('span', { className: 'kp-badge kp-badge-gray' }, item.gradeTerm || '未指定')),
       h('div', { className: 'kp-mistake-bottom' },
+        selectMode && item.cachedVariant ? h('button', {
+          type: 'button',
+          className: cx('kp-variant-add-btn', variantSelected.includes(item.id) ? 'kp-variant-add-btn-active' : ''),
+          'aria-pressed': variantSelected.includes(item.id) ? 'true' : 'false',
+          onClick: (event) => { event.stopPropagation(); toggleVariantSelect(item.id) },
+        }, variantSelected.includes(item.id) ? '已加入变式题' : '加入变式题') : null,
         tagsList.length > 0 ? h('div', { className: 'kp-tag-row kp-mistake-tags' },
           shownTags.map((tag) => h('span', { key: tag, className: 'kp-tag' }, `#${tag}`)),
           tagsList.length > shownTags.length ? h('span', { className: 'kp-tag kp-tag-more' }, `+${tagsList.length - shownTags.length}`) : null) : null,
         h('div', { className: 'kp-mistake-foot' },
           h(Stars, { value: item.difficulty, size: 'sm' }),
-          h('span', { className: 'kp-hint' }, `${item.practiceCount || 0} 次练习`))))
+          h('div', { className: 'kp-mistake-foot-right' },
+            variantsOfItem(item).length > 0 ? h('span', { className: 'kp-hint kp-variant-count' }, `${variantsOfItem(item).length} 道变式题`) : null,
+            h('span', { className: 'kp-hint' }, `${item.practiceCount || 0} 次练习`)))))
     }))))
 }
 
@@ -3375,6 +3430,7 @@ function DetailView({ ctx, mistakeId, backTarget }) {
   const state = detail.reviewState
   const stateMeta = STATUS_META[state] || STATUS_META.new
   const practices = (detail.practices || []).slice().sort((a, b) => b.ts.localeCompare(a.ts))
+  const variantsList = variantsOfItem(detail)
   const primaryWrongAnswer = String(detail.wrongAnswer || '').trim()
   const wrongAnswerHistory = []
   const seenWrongAnswers = new Set(primaryWrongAnswer ? [primaryWrongAnswer.replace(/\s+/g, ' ')] : [])
@@ -3552,6 +3608,23 @@ function DetailView({ ctx, mistakeId, backTarget }) {
           h('div', { className: 'kp-answer-content' },
             h('div', { className: 'kp-answer-block' }, h('div', { className: 'kp-mini-label' }, '答案'), h('div', { className: 'kp-answer-text' }, detail.answer ? h(RichText, { text: detail.answer }) : '还没有录入参考答案。'))))),
       h('div', { className: 'kp-detail-side' },
+        h('div', { className: 'kp-card kp-detail-card kp-variants-card' },
+          h('div', { className: 'kp-card-head' },
+            h('h2', { className: 'kp-card-title' }, `变式题（${variantsList.length}）`),
+            variantsList.length > 0 ? h('span', { className: 'kp-hint' }, '举一反三AI生成') : null),
+          variantsList.length === 0
+            ? h('div', { className: 'kp-soft-empty' }, '还没有变式题，点右上角「举一反三」生成一道。')
+            : h('div', { className: 'kp-variant-list' },
+              variantsList.map((variant, index) => h('div', { key: variant.runId || `${variant.stem}-${index}`, className: 'kp-variant-list-item' },
+                h('div', { className: 'kp-variant-list-head' },
+                  h(Stars, { value: variant.difficulty || detail.difficulty, size: 'sm' }),
+                  variant.createdAt ? h('span', { className: 'kp-hint' }, formatDate(variant.createdAt)) : null),
+                (variant.knowledgePoints || []).length > 0 ? h('div', { className: 'kp-variant-list-points' },
+                  h('span', { className: 'kp-mini-label' }, '知识点'),
+                  variantPointsOf(variant).slice(0, 3).map((point, pointIndex) => variantPointChip(point, `${point.canonicalId || 'custom'}-${point.name}-${pointIndex}`))) : null,
+                h('div', { className: 'kp-variant-list-stem' }, h(RichText, { text: variant.stem })),
+                h('div', { className: 'kp-variant-list-actions' },
+                  h('button', { type: 'button', className: 'kp-btn kp-btn-sm kp-btn-soft', onClick: () => ctx.openVariant(Object.assign({}, detail, { selectedVariant: variant })) }, h(Icon, { name: 'sparkles', size: 13 }), '做这道题')))))),
         h('div', { className: 'kp-card kp-mastery-card' },
           h('div', { className: 'kp-card-head' }, h('h2', { className: 'kp-card-title' }, '已掌握概率'),
             detail.masterySource === 'rule'
@@ -3711,23 +3784,29 @@ function TutorModal({ ctx, item, onClose }) {
       phase === 'done' ? h('button', { type: 'button', className: 'kp-btn kp-btn-primary', onClick: onClose }, '完成本次辅导') : null)))
 }
 
-/* ------------------------------- Variant modal ----------------------------- */
+/* ------------------------------ Variant drawer ----------------------------- */
 
-function VariantModal({ ctx, item, onClose }) {
-  const savedDraft = readVariantDraft(item.id)
+function VariantDrawer({ ctx, item, onClose }) {
+  const selectedVariant = item.selectedVariant || null
+  const savedDraft = selectedVariant ? null : readVariantDraft(item.id)
+  const initialCached = selectedVariant || item.cachedVariant || null
   const [fullItem, setFullItem] = useState(item)
-  const [difficulty, setDifficulty] = useState(savedDraft && savedDraft.difficulty ? savedDraft.difficulty : 3)
-  const [variantStem, setVariantStem] = useState(savedDraft && savedDraft.variantStem ? savedDraft.variantStem : (item.cachedVariant ? item.cachedVariant.stem || '' : ''))
-  const [variantAnswer, setVariantAnswer] = useState(savedDraft && savedDraft.variantAnswer ? savedDraft.variantAnswer : (item.cachedVariant ? item.cachedVariant.answer || '' : ''))
-  const [variantSolution, setVariantSolution] = useState(savedDraft && savedDraft.variantSolution ? savedDraft.variantSolution : (item.cachedVariant && item.cachedVariant.solution ? item.cachedVariant.solution : ''))
+  const [loading, setLoading] = useState(true)
+  const [difficulty, setDifficulty] = useState(savedDraft && savedDraft.difficulty ? savedDraft.difficulty : (initialCached && initialCached.difficulty ? initialCached.difficulty : (item.difficulty || 3)))
+  const [variantStem, setVariantStem] = useState(savedDraft && savedDraft.variantStem ? savedDraft.variantStem : (initialCached ? initialCached.stem || '' : ''))
+  const [variantAnswer, setVariantAnswer] = useState(savedDraft && savedDraft.variantAnswer ? savedDraft.variantAnswer : (initialCached ? initialCached.answer || '' : ''))
+  const [variantSolution, setVariantSolution] = useState(savedDraft && savedDraft.variantSolution ? savedDraft.variantSolution : (initialCached && initialCached.solution ? initialCached.solution : ''))
   const [myAnswer, setMyAnswer] = useState('')
   const [result, setResult] = useState('')
   const [gradingSource, setGradingSource] = useState('')
   const [busy, setBusy] = useState(false)
   const [localError, setLocalError] = useState(null)
-  const [loading, setLoading] = useState(true)
   const [gradeReason, setGradeReason] = useState('')
   const [judging, setJudging] = useState(false)
+  const [mode, setMode] = useState(initialCached ? 'practice' : 'setup')
+  const [startBusy, setStartBusy] = useState(false)
+  const [parentVerdict, setParentVerdict] = useState('')
+  const [aiVerdict, setAiVerdict] = useState('')
 
   useEffect(() => {
     let cancelled = false
@@ -3736,16 +3815,17 @@ function VariantModal({ ctx, item, onClose }) {
         const detail = await api('GET', `/mistakes/${encodeURIComponent(item.id)}?role=parent`)
         if (cancelled) return
         setFullItem(detail)
-        if (detail.cachedVariant && !savedDraft) {
-          setVariantStem(detail.cachedVariant.stem || '')
-          setVariantAnswer(detail.cachedVariant.answer || '')
-          setVariantSolution(detail.cachedVariant.solution || '')
+        const activeVariant = selectedVariant || detail.cachedVariant
+        if (activeVariant && !savedDraft) {
+          setVariantStem(activeVariant.stem || '')
+          setVariantAnswer(activeVariant.answer || '')
+          setVariantSolution(activeVariant.solution || '')
         }
       } catch (error) { if (!cancelled) setLocalError(error) } finally { if (!cancelled) setLoading(false) }
     }
     void load()
     return () => { cancelled = true }
-  }, [item.id])
+  }, [item.id, selectedVariant && selectedVariant.runId])
 
   useEffect(() => {
     if (!loading) {
@@ -3753,13 +3833,28 @@ function VariantModal({ ctx, item, onClose }) {
     }
   }, [item.id, difficulty, variantStem, variantAnswer, variantSolution, loading])
 
-  const askAiVariant = () => {
-    const prompt = `请根据下面这道错题，用同一知识点生成 1 道 ${difficulty} 星难度的变式题（只给题目，先不要给答案）：\n${fullItem.stem}\n知识点：${(fullItem.topicTags || []).join('、') || '由你判断'}\n生成后请让我先独立完成，再核对答案。`
-    if (ctx.openConversation) ctx.openConversation(prompt)
-    else copyText(prompt, () => ctx.showToast('已复制变式题生成引导语。'))
-  }
+  useEffect(() => {
+    if (typeof document === 'undefined') return undefined
+    const onKeyDown = (event) => { if (event.key === 'Escape') onClose() }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [onClose])
 
-  const resetJudgement = () => { setResult(''); setGradingSource(''); setGradeReason('') }
+  const resetJudgement = () => { setResult(''); setGradingSource(''); setGradeReason(''); setParentVerdict(''); setAiVerdict('') }
+
+  const startAi = async () => {
+    if (startBusy) return
+    setStartBusy(true)
+    setLocalError(null)
+    try {
+      await startVariantRun(ctx, item.id, difficulty)
+      if (typeof ctx.refreshAll === 'function') ctx.refreshAll()
+      onClose()
+    } catch (error) {
+      setLocalError(error)
+      ctx.showToast(humanError(error))
+    } finally { setStartBusy(false) }
+  }
 
   const aiJudge = async () => {
     if (judging || busy) return
@@ -3775,6 +3870,7 @@ function VariantModal({ ctx, item, onClose }) {
         referenceAnswer: variantAnswer.trim() || undefined,
       })
       const verdict = graded && graded.verdict
+      setAiVerdict(verdict === 'correct' ? 'correct' : verdict === 'partial' ? 'partial' : 'wrong')
       setResult(verdict === 'correct' ? 'correct' : 'wrong')
       setGradingSource('llm_inferred')
       setGradeReason(graded && graded.reason ? String(graded.reason) : '')
@@ -3783,7 +3879,9 @@ function VariantModal({ ctx, item, onClose }) {
   }
 
   const markByParent = (value) => {
-    setResult(value)
+    setParentVerdict(value)
+    setAiVerdict('')
+    setResult(value === 'correct' ? 'correct' : 'wrong')
     setGradingSource('manual')
     setGradeReason('')
     setLocalError(null)
@@ -3809,43 +3907,92 @@ function VariantModal({ ctx, item, onClose }) {
     } catch (error) { setLocalError(error) } finally { setBusy(false) }
   }
 
-  return h(Modal, {
-    title: '举一反三',
-    subtitle: '用同一知识点换一道题，确认自己真的会了。',
-    onClose: busy ? null : onClose,
-    wide: true,
-  },
-  localError ? h('div', { className: 'kp-inline-error' }, h(Icon, { name: 'alert', size: 16 }), humanError(localError)) : null,
-  loading ? h('div', { className: 'kp-loading' }, '正在读取题目信息…') : h(React.Fragment, null,
-    h('div', { className: 'kp-variant-origin' },
-      h('div', { className: 'kp-mini-label' }, '原题'),
-      h('div', { className: 'kp-variant-origin-stem' }, h(RichText, { text: fullItem.stem })),
-      h('div', { className: 'kp-tag-row' }, (fullItem.topicTags || []).map((tag) => h('span', { key: tag, className: 'kp-tag' }, tag)))),
-    h('div', { className: 'kp-variant-ai' },
-      h('div', null, h('strong', null, '让 AI 出 1 道同知识点变式题'), h('p', null, '支持选择难度；生成结果可以粘贴到下方，确认后再练习。')),
-      h('div', { className: 'kp-row kp-row-wrap' },
-        h(Select, { className: 'kp-dd-sm', value: String(difficulty), ariaLabel: '变式题难度', onChange: (value) => setDifficulty(Number(value)), options: [1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: `${n} 星难度` })) }),
-        h('button', { type: 'button', className: 'kp-btn kp-btn-primary kp-btn-sm', onClick: askAiVariant }, h(Icon, { name: 'sparkles', size: 14 }), '在对话中生成变式题'))),
-    h('div', { className: 'kp-form-grid' },
-      h('label', { className: 'kp-field kp-field-full' }, h('span', { className: 'kp-label' }, '变式题题干'), h('textarea', { className: 'kp-input kp-textarea', rows: 3, value: variantStem, onChange: (e) => { setVariantStem(e.target.value); resetJudgement() }, placeholder: '把 AI 生成的变式题粘贴到这里，或自己输入…' })),
-      h('label', { className: 'kp-field' }, h('span', { className: 'kp-label' }, '变式题参考答案（选填）'), h('input', { className: 'kp-input', value: variantAnswer, onChange: (e) => { setVariantAnswer(e.target.value); resetJudgement() }, placeholder: '只交给 AI 作辅助参考' })),
-      h('label', { className: 'kp-field' }, h('span', { className: 'kp-label' }, '解析（可选）'), h('input', { className: 'kp-input', value: variantSolution, onChange: (e) => setVariantSolution(e.target.value), placeholder: '保存后可在解锁时查看' }))),
-    variantStem.trim() ? h('div', { className: 'kp-variant-practice' },
-      h('div', { className: 'kp-card-head' }, h('h3', { className: 'kp-card-title' }, '独立做一遍'), result ? h('span', { className: `kp-badge ${result === 'correct' ? 'kp-badge-green' : 'kp-badge-red'}` }, RESULT_LABELS[result]) : null),
-      h('div', { className: 'kp-variant-stem-box' }, h(RichText, { text: variantStem })),
-      h('div', { className: 'kp-tutor-input-row' },
-        h('input', { className: 'kp-input', value: myAnswer, onChange: (e) => { setMyAnswer(e.target.value); resetJudgement() }, placeholder: '写下你的答案…', onKeyDown: (e) => { if (e.key === 'Enter') void aiJudge() } }),
-        h('button', { type: 'button', className: 'kp-btn kp-btn-primary', disabled: busy || judging, onClick: () => void aiJudge() }, judging ? 'AI 判定中…' : 'AI 判定')),
-      h('div', { className: 'kp-row kp-row-wrap kp-variant-ai-actions' },
-        h('span', { className: 'kp-hint' }, 'AI 不可用时，可由家长人工判定：'),
-        h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: judging, onClick: () => markByParent('correct') }, '家长判定：做对'),
-        h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: judging, onClick: () => markByParent('wrong') }, '家长判定：做错')),
-      result ? h('div', { className: 'kp-variant-result-line' },
-        h('span', { className: `kp-badge ${gradingSource === 'llm_inferred' ? 'kp-badge-blue' : 'kp-badge-amber'}` }, gradingSource === 'llm_inferred' ? 'AI 判定' : '家长判定'),
-        h('span', null, gradeReason ? `理由：${gradeReason}` : (gradingSource === 'llm_inferred' ? 'AI 结合题目判断，参考答案仅作辅助参考。' : '由家长人工判定，请留意复核。'))) : null) : null,
-    h('div', { className: 'kp-modal-actions-right' },
-      h('button', { type: 'button', className: 'kp-btn', disabled: busy, onClick: onClose }, '稍后再练'),
-      h('button', { type: 'button', className: 'kp-btn kp-btn-primary', disabled: busy || judging || !result, onClick: () => void save() }, busy ? '保存中…' : '保存这次变式练习'))))
+  const cached = selectedVariant || (fullItem && fullItem.cachedVariant) || initialCached || null
+  const sourceItem = fullItem || item
+  const shortId = sourceItem.shortId || item.shortId || ''
+  const practiceCount = Array.isArray(sourceItem.practices) ? sourceItem.practices.length : 0
+  const points = variantPointsOf(cached)
+  const partial = parentVerdict === 'partial' || aiVerdict === 'partial'
+
+  return h(DrawerPortal, null,
+    h('div', {
+      className: 'kp-ai-drawer-backdrop kp-ai-drawer-backdrop-open kp-variant-backdrop', role: 'presentation',
+      onMouseDown: (event) => { if (event && event.target === event.currentTarget) onClose() },
+    },
+    h('div', {
+      id: 'kp-variant-drawer', className: 'kp-ai-drawer kp-ai-drawer-open kp-variant-drawer',
+      role: 'dialog', 'aria-modal': 'true', 'aria-label': '举一反三',
+    },
+    h('div', { className: 'kp-ai-drawer-head' },
+      h('div', { className: 'kp-ai-drawer-head-top' },
+        h('div', { className: 'kp-ai-drawer-head-left' },
+          h('span', { className: 'kp-ai-drawer-eyebrow' }, h(Icon, { name: 'sparkles', size: 13 }), '举一反三')),
+        h('button', { type: 'button', className: 'kp-icon-btn kp-ai-collapse-btn', onClick: onClose, title: '收起举一反三', 'aria-label': '收起举一反三' }, h(Icon, { name: 'close', size: 18 }))),
+      h('div', { className: 'kp-ai-drawer-title-row' },
+        h('h2', { className: 'kp-ai-drawer-title' }, mode === 'setup' ? '举一反三' : '做这道变式题')),
+      h('p', { className: 'kp-ai-drawer-sub' }, mode === 'setup'
+        ? `${shortId} · 换个数、换个情境，看看是不是真的会了`
+        : `来源：${shortId} · 第 ${practiceCount + 1} 次练习`)),
+    h('div', { className: 'kp-ai-drawer-body kp-variant-body' },
+      localError ? h('div', { className: 'kp-inline-error', role: 'alert' }, h(Icon, { name: 'alert', size: 16 }), h('span', null, humanError(localError))) : null,
+      loading ? h('div', { className: 'kp-loading' }, '正在读取题目信息…') : mode === 'setup' ? h(React.Fragment, null,
+        h('div', { className: 'kp-variant-origin' },
+          h('div', { className: 'kp-mini-label' }, '原题'),
+          h('div', { className: 'kp-variant-origin-stem' }, h(RichText, { text: sourceItem.stem || '' })),
+          h('div', { className: 'kp-tag-row' }, (sourceItem.topicTags || []).map((tag) => h('span', { key: tag, className: 'kp-tag' }, tag)))),
+        h('div', { className: 'kp-variant-setup' },
+          h('div', { className: 'kp-mini-label' }, '变式难度'),
+          h('div', { className: 'kp-variant-stars-row', role: 'group', 'aria-label': '变式题难度' },
+            [1, 2, 3, 4, 5].map((n) => h('button', {
+              key: n, type: 'button',
+              className: cx('kp-variant-star-btn', Number(difficulty) === n ? 'kp-variant-star-btn-active' : ''),
+              'aria-label': `变式题难度 ${n} 星`, 'aria-pressed': Number(difficulty) === n ? 'true' : 'false',
+              onClick: () => setDifficulty(n),
+            }, variantStarsText(n)))),
+          h('p', { className: 'kp-hint' }, '与原题同一知识点，难度越接近越稳'),
+          h('div', { className: 'kp-variant-setup-actions' },
+            h('button', { type: 'button', className: 'kp-btn kp-btn-primary', disabled: startBusy, onClick: () => void startAi() }, h(Icon, { name: 'sparkles', size: 15 }), startBusy ? '正在启动出题…' : '让 AI 出题'),
+            h('button', { type: 'button', className: 'kp-btn', disabled: startBusy, onClick: () => { setVariantStem(''); setVariantAnswer(''); setVariantSolution(''); resetJudgement(); setMode('manual') } }, '自己输入变式题'),
+            cached ? h('button', { type: 'button', className: 'kp-btn kp-btn-soft', onClick: () => setMode('practice') }, '返回做这道题') : null))) : h(React.Fragment, null,
+        cached ? h('div', { className: 'kp-variant-practice-head' },
+          h('button', { type: 'button', className: 'kp-btn kp-btn-sm', onClick: () => setMode('setup') }, '换一道')) : null,
+        mode === 'manual' ? h('div', { className: 'kp-form-grid' },
+          h('label', { className: 'kp-field kp-field-full' }, h('span', { className: 'kp-label' }, '变式题题干'), h('textarea', { className: 'kp-input kp-textarea', rows: 3, 'aria-label': '变式题题干', value: variantStem, onChange: (e) => { setVariantStem(e.target.value); resetJudgement() }, placeholder: '自己输入变式题题干…' })),
+          h('label', { className: 'kp-field' }, h('span', { className: 'kp-label' }, '参考答案（选填）'), h('input', { className: 'kp-input', 'aria-label': '变式题参考答案', value: variantAnswer, onChange: (e) => { setVariantAnswer(e.target.value); resetJudgement() } })),
+          h('label', { className: 'kp-field' }, h('span', { className: 'kp-label' }, '解析（可选）'), h('input', { className: 'kp-input', 'aria-label': '解析', value: variantSolution, onChange: (e) => setVariantSolution(e.target.value) })))
+          : h('div', { className: 'kp-variant-stem-box' },
+            h('div', { className: 'kp-variant-meta-row' },
+              cached && cached.difficulty ? h('span', { className: 'kp-ai-variant-stars', 'aria-label': `${cached.difficulty} 星难度` }, variantStarsText(cached.difficulty)) : null,
+              points.map((point, pointIndex) => variantPointChip(point, `${point.canonicalId || 'custom'}-${point.name}-${pointIndex}`))),
+            h(RichText, { text: variantStem })),
+        mode === 'manual' ? null : h('label', { className: 'kp-field kp-field-full' }, h('span', { className: 'kp-label' }, '参考答案（选填，只交给 AI 作辅助参考）'), h('input', { className: 'kp-input', 'aria-label': '参考答案（选填）', value: variantAnswer, onChange: (e) => { setVariantAnswer(e.target.value); resetJudgement() }, placeholder: '只交给 AI 作辅助参考' })),
+        h('label', { className: 'kp-field kp-field-full' }, h('span', { className: 'kp-label' }, '我的答案'), h('textarea', { className: 'kp-input kp-textarea', rows: 3, 'aria-label': '我的答案', value: myAnswer, onChange: (e) => { setMyAnswer(e.target.value); resetJudgement() }, placeholder: '写下你的答案或关键步骤…' })),
+        h('div', { className: 'kp-variant-judge-row' },
+          h('button', { type: 'button', className: 'kp-btn kp-btn-primary', disabled: busy || judging, onClick: () => void aiJudge() }, judging ? 'AI 判定中…' : 'AI 判定')),
+        h('div', { className: 'kp-variant-parent-row' },
+          h('span', { className: 'kp-hint' }, 'AI 不可用时，可由家长人工判定：'),
+          h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: judging, onClick: () => markByParent('correct') }, '做对'),
+          h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: judging, onClick: () => markByParent('partial') }, '部分正确'),
+          h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: judging, onClick: () => markByParent('wrong') }, '做错')),
+        result ? h('div', { className: cx('kp-variant-result-bar', result === 'correct' ? 'kp-variant-result-correct' : partial ? 'kp-variant-result-partial' : 'kp-variant-result-wrong'), role: 'status' },
+          h('div', { className: 'kp-variant-result-head' },
+            h('span', { className: `kp-badge ${gradingSource === 'llm_inferred' ? 'kp-badge-blue' : 'kp-badge-amber'}` }, gradingSource === 'llm_inferred' ? 'AI 判定' : '家长判定'),
+            h('strong', null, result === 'correct'
+              ? (gradingSource === 'llm_inferred' ? 'AI 判定：答案正确' : '家长判定：做对')
+              : partial
+                ? (gradingSource === 'llm_inferred' ? 'AI 判定：部分正确，按做错记录' : '家长判定：部分正确，按做错记录')
+                : (gradingSource === 'llm_inferred' ? 'AI 判定：答案有误' : '家长判定：做错'))),
+          h('div', { className: 'kp-variant-result-reason' }, gradingSource === 'llm_inferred'
+            ? (gradeReason ? `理由：${gradeReason}` : 'AI 结合题目判断，参考答案仅作辅助参考。')
+            : '由家长人工判定，请留意复核。')) : null)),
+    h('div', { className: 'kp-ai-drawer-footer' },
+      h('span', { className: 'kp-ai-footer-hint' }, mode === 'setup' ? '生成过程可收起，任务在后台继续' : (result ? '保存后会更新掌握度与复习计划' : '先完成判定，再保存这次练习')),
+      h('div', { className: 'kp-ai-footer-actions' },
+        mode === 'setup'
+          ? h('button', { type: 'button', className: 'kp-btn kp-btn-sm', onClick: onClose }, '取消')
+          : h(React.Fragment, null,
+            h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: busy, onClick: onClose }, '取消'),
+            h('button', { type: 'button', className: 'kp-btn kp-btn-primary kp-btn-sm', disabled: busy || judging || !result, onClick: () => void save() }, busy ? '保存中…' : '保存这次练习')))))))
 }
 
 /* --------------------------------- Review view ----------------------------- */
@@ -4195,12 +4342,12 @@ function ExamsView({ ctx, examId, setExamId }) {
 
   const submitResults = async () => {
     if (!exam) return
-    const missing = exam.items.filter((item) => !results[item.mistakeId])
+    const missing = exam.items.filter((item, index) => !results[String(index)])
     if (missing.length > 0) { ctx.showToast(`还有 ${missing.length} 道题没有录入结果。`); return }
     setBusy(true)
     try {
       await api('POST', `/exams/${encodeURIComponent(exam.id)}/results`, {
-        results: exam.items.map((item) => ({ mistakeId: item.mistakeId, result: results[item.mistakeId] })),
+        results: exam.items.map((item, index) => ({ mistakeId: item.mistakeId, order: index, result: results[String(index)] })),
       })
       ctx.showToast('试卷结果已回填，掌握度和复习计划已更新。')
       ctx.refreshAll()
@@ -4256,17 +4403,22 @@ function ExamsView({ ctx, examId, setExamId }) {
           h('h2', { className: 'kp-card-title' }, '纸笔结果回填'),
           h('span', { className: `kp-badge ${status === 'completed' ? 'kp-badge-green' : 'kp-badge-amber'}` }, status === 'completed' ? '已回填' : '等待回填')),
         h('p', { className: 'kp-hint' }, '按来源短 ID 核对题目，做完后录入结果，会自动回写到来源错题的时间线、掌握度和复习周期。'),
-        h('div', { className: 'kp-result-list' }, exam.items.map((item, index) => h('div', { key: item.mistakeId, className: 'kp-result-item' },
-          h('div', { className: 'kp-result-item-head' },
-            h('span', { className: 'kp-result-num' }, `${index + 1}.`),
-            h('button', { type: 'button', className: 'kp-linkbtn', onClick: () => ctx.openDetail(item.mistakeId, 'exams') }, `来源 ${item.shortId}`),
-            h('span', { className: 'kp-badge kp-badge-gray' }, QUESTION_TYPE_LABELS[item.questionType] || '题目'),
-            item.attempts.map((attempt, i) => h('span', { key: i, className: `kp-badge ${attempt.result === 'correct' ? 'kp-badge-green' : 'kp-badge-red'}` }, `第 ${i + 1} 次 ${formatShortDate(attempt.ts)} ${RESULT_LABELS[attempt.result]}`))),
-          h('div', { className: 'kp-result-stem' }, h(RichText, { text: item.stem })),
-          h('div', { className: 'kp-result-buttons' },
-            h('button', { type: 'button', className: cx('kp-result-btn', results[item.mistakeId] === 'correct' ? 'kp-result-btn-correct' : ''), onClick: () => setResults(Object.assign({}, results, { [item.mistakeId]: 'correct' })) }, '做对'),
-            h('button', { type: 'button', className: cx('kp-result-btn', results[item.mistakeId] === 'wrong' ? 'kp-result-btn-wrong' : ''), onClick: () => setResults(Object.assign({}, results, { [item.mistakeId]: 'wrong' })) }, '做错'),
-            h('button', { type: 'button', className: cx('kp-result-btn', results[item.mistakeId] === 'wrong' ? 'kp-result-btn-wrong' : ''), onClick: () => setResults(Object.assign({}, results, { [item.mistakeId]: 'wrong' })) }, '不会做'))))),
+        h('div', { className: 'kp-result-list' }, exam.items.map((item, index) => {
+          const key = String(index)
+          const isVariant = item.kind === 'variant'
+          return h('div', { key: `${item.mistakeId}:${index}`, className: 'kp-result-item' },
+            h('div', { className: 'kp-result-item-head' },
+              h('span', { className: 'kp-result-num' }, `${index + 1}.`),
+              h('button', { type: 'button', className: 'kp-linkbtn', onClick: () => ctx.openDetail(item.mistakeId, 'exams') }, isVariant ? `变式来源 ${item.shortId}` : `来源 ${item.shortId}`),
+              isVariant ? h('span', { className: 'kp-badge kp-badge-blue' }, '变式题') : null,
+              h('span', { className: 'kp-badge kp-badge-gray' }, QUESTION_TYPE_LABELS[item.questionType] || '题目'),
+              item.attempts.map((attempt, i) => h('span', { key: i, className: `kp-badge ${attempt.result === 'correct' ? 'kp-badge-green' : 'kp-badge-red'}` }, `第 ${i + 1} 次 ${formatShortDate(attempt.ts)} ${RESULT_LABELS[attempt.result]}`))),
+            h('div', { className: 'kp-result-stem' }, h(RichText, { text: item.stem })),
+            h('div', { className: 'kp-result-buttons' },
+              h('button', { type: 'button', className: cx('kp-result-btn', results[key] === 'correct' ? 'kp-result-btn-correct' : ''), onClick: () => setResults(Object.assign({}, results, { [key]: 'correct' })) }, '做对'),
+              h('button', { type: 'button', className: cx('kp-result-btn', results[key] === 'wrong' ? 'kp-result-btn-wrong' : ''), onClick: () => setResults(Object.assign({}, results, { [key]: 'wrong' })) }, '做错'),
+              h('button', { type: 'button', className: cx('kp-result-btn', results[key] === 'wrong' ? 'kp-result-btn-wrong' : ''), onClick: () => setResults(Object.assign({}, results, { [key]: 'wrong' })) }, '不会做')))
+        })),
         h('div', { className: 'kp-result-footer' },
           h('span', { className: 'kp-hint' }, `已选择 ${Object.keys(results).length} / ${exam.items.length} 题`),
           h('button', { type: 'button', className: 'kp-btn kp-btn-primary', disabled: busy || Object.keys(results).length !== exam.items.length, onClick: () => void submitResults() }, busy ? '正在回填…' : '保存回填结果')))))
@@ -4283,6 +4435,70 @@ const AI_RUN_STATUS_META = {
 }
 const AI_MODEL_SOURCE_LABELS = { preference: 'KidPilot 设置', agentDefault: 'DSH 默认', fallback: '自动选择' }
 const AI_ARTIFACT_KIND_LABELS = { docx: 'Word 文档', png: '预览图片', markdown: '说明文档', html: '网页', pdf: 'PDF', json: 'JSON' }
+
+// Per-feature copy and result mode for the shared Agent drawer, completion
+// notice and Hub. Any unregistered feature falls back to generic wording so
+// exam-specific copy can never leak into another feature.
+const AI_FEATURE_UI = {
+  'exam-typeset': {
+    displayName: 'AI 试卷排版',
+    icon: 'exam',
+    runningVerb: '正在排版',
+    doneTitle: '试卷已排版完成',
+    doneFallback: '交付文件已生成并通过校验，可直接下载打印。',
+    doneSub: '任务已完成 · 可直接下载交付文件，也可展开查看运行过程',
+    pendingNote: '学生卷、含答案卷与核对说明生成后会出现在这里；可随时收起，任务在后台继续。',
+    failedHint: '已经写入工作区的文件会保留；你可以重新发起一次排版。',
+    cancelledHint: '已经写入工作区的文件会保留；你可以重新发起一次排版。',
+    footerDone: (docs) => `${docs.length} 份交付文件已保存在工作区，可随时下载`,
+    noticeTitle: (count) => `排版完成，${count} 份文件可下载`,
+    noticeDetail: 'Word 试卷与核对说明已保存到工作区（不含验收预览图），点击即可下载',
+    resultMode: 'artifacts',
+    resultTitle: '交付产物',
+    resultEmpty: '这次运行没有生成可下载的交付文件。',
+  },
+  variant: {
+    displayName: '举一反三',
+    icon: 'agent',
+    runningVerb: '正在出题',
+    doneTitle: '变式题已生成',
+    doneFallback: '变式题已生成并通过校验，可以开始练习了。',
+    doneSub: '任务已完成 · 可开始做这道题，也可展开查看运行过程',
+    pendingNote: '变式题生成后会出现在这里；可随时收起，任务在后台继续。',
+    failedHint: '变式题没有保存成功；你可以重新发起一次出题。',
+    cancelledHint: '已取消本次出题，可以重新发起。',
+    footerDone: () => '变式题已保存在这道错题上，可随时开始练习',
+    noticeTitle: () => '变式题已生成',
+    noticeDetail: '点击开始练习；变式题已保存在这道错题上',
+    resultMode: 'structured',
+    resultTitle: '生成的变式题',
+    resultEmpty: '这次运行没有返回变式题。',
+  },
+}
+const DEFAULT_AI_FEATURE_UI = {
+  displayName: 'AI 任务',
+  icon: 'agent',
+  runningVerb: '正在处理',
+  doneTitle: '任务已完成',
+  doneFallback: '结果已保存在工作区，点击查看详情。',
+  doneSub: '任务已完成 · 可查看结果，也可展开查看运行过程',
+  pendingNote: '结果生成后会出现在这里；可随时收起，任务在后台继续。',
+  failedHint: '任务没有完成；你可以重新发起一次。',
+  cancelledHint: '已取消本次任务，可以重新发起。',
+  footerDone: () => '结果已保存在工作区，点击查看详情',
+  noticeTitle: () => '任务已完成',
+  noticeDetail: '点击查看本次运行的结果与记录',
+  resultMode: 'artifacts',
+  resultTitle: '交付产物',
+  resultEmpty: '这次运行没有生成可下载的交付文件。',
+}
+function aiFeatureUi(run) {
+  const id = run && run.feature
+  return (id && AI_FEATURE_UI[id]) || DEFAULT_AI_FEATURE_UI
+}
+function aiFeatureUiText(value, ...args) {
+  return typeof value === 'function' ? value(...args) : value
+}
 
 function aiRunStatusMeta(status) {
   return AI_RUN_STATUS_META[status] || AI_RUN_STATUS_META.queued
@@ -4412,6 +4628,75 @@ function aiRunIsActive(status) {
   return status === 'queued' || status === 'running'
 }
 
+async function startVariantRun(ctx, mistakeId, difficulty) {
+  const body = { mistakeId, difficulty }
+  const data = await api('POST', '/ai/variant/runs', body)
+  if (ctx && ctx.ai && typeof ctx.ai.openRun === 'function') ctx.ai.openRun(data.run)
+  if (ctx && typeof ctx.refreshDshSessions === 'function') ctx.refreshDshSessions()
+  return data.run
+}
+
+function variantStarsText(value) {
+  const count = Math.max(1, Math.min(5, Math.round(Number(value) || 3)))
+  return '★'.repeat(count) + '☆'.repeat(5 - count)
+}
+
+// Structured result card for the variant feature: stem, meta, answer folded by
+// default (so students try first), rationale, and the two follow-up actions.
+function VariantResultCard({ ctx, run, onStartPractice }) {
+  const [showAnswer, setShowAnswer] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [localError, setLocalError] = useState(null)
+  const variant = (run && run.result && run.result.variant) || null
+  if (!variant) {
+    return h('div', { className: 'kp-ai-variant-empty' },
+      h('p', { className: 'kp-hint' }, (run && run.result && run.result.summary) ? String(run.result.summary) : '这次运行没有返回变式题。'),
+      h('details', { className: 'kp-ai-variant-raw' },
+        h('summary', null, '查看结果详情'),
+        h('pre', { className: 'kp-ai-variant-json' }, JSON.stringify((run && run.result) || {}, null, 2).slice(0, 4000))))
+  }
+  const difficulty = Number(variant.difficulty) || 3
+  const points = variantPointsOf(variant)
+  const regenerate = async () => {
+    if (busy) return
+    const mistakeId = run && run.input ? run.input.mistakeId : null
+    if (!mistakeId) return
+    setBusy(true)
+    setLocalError(null)
+    try { await startVariantRun(ctx, mistakeId, difficulty) } catch (error) { setLocalError(error) } finally { setBusy(false) }
+  }
+  return h('div', { className: 'kp-ai-variant-card', 'data-variant-run': run.id },
+    h('div', { className: 'kp-ai-variant-meta' },
+      h('span', { className: 'kp-ai-variant-stars', 'aria-label': `${difficulty} 星难度` }, variantStarsText(difficulty)),
+      points.map((point, pointIndex) => variantPointChip(point, `${point.canonicalId || 'custom'}-${point.name}-${pointIndex}`)),
+      h('span', { className: 'kp-badge kp-badge-blue' }, 'AI 生成')),
+    h('div', { className: 'kp-ai-variant-stem' }, h(RichText, { text: variant.stem })),
+    h('button', {
+      type: 'button', className: 'kp-ai-variant-reveal', 'aria-expanded': showAnswer ? 'true' : 'false',
+      onClick: () => setShowAnswer((value) => !value),
+    }, h(Icon, { name: showAnswer ? 'eye' : 'lock', size: 14 }), showAnswer ? '收起答案与解析' : '查看答案与解析'),
+    showAnswer ? h('div', { className: 'kp-ai-variant-answer' },
+      h('div', null, h('strong', null, '参考答案'), h(RichText, { text: variant.answer })),
+      h('div', null, h('strong', null, '分步解析'), h(RichText, { text: variant.solution }))) : null,
+    variant.rationale ? h('div', { className: 'kp-ai-variant-rationale' }, `出题思路：${variant.rationale}`) : null,
+    localError ? h('div', { className: 'kp-inline-error', role: 'alert' }, h(Icon, { name: 'alert', size: 14 }), h('span', null, humanError(localError))) : null,
+    h('div', { className: 'kp-ai-variant-actions' },
+      h('button', { type: 'button', className: 'kp-btn kp-btn-primary', onClick: () => onStartPractice(variant) }, '开始做这道题'),
+      h('button', { type: 'button', className: 'kp-btn', disabled: busy, onClick: () => void regenerate() }, busy ? '正在重新出题…' : '重新生成')))
+}
+
+function AiFeatureResult({ ctx, run, ui, onStartPractice }) {
+  if (run && run.feature === 'variant') {
+    return h(VariantResultCard, { ctx, run, onStartPractice })
+  }
+  // Unregistered structured features: show the summary and a truncated raw result.
+  return h('div', { className: 'kp-ai-structured-fallback' },
+    h('p', { className: 'kp-hint' }, (run && run.result && run.result.summary) ? String(run.result.summary) : (ui.resultEmpty || '这次运行没有返回结果。')),
+    run && run.result ? h('details', { className: 'kp-ai-variant-raw' },
+      h('summary', null, '查看结果详情'),
+      h('pre', { className: 'kp-ai-variant-json' }, JSON.stringify(run.result, null, 2).slice(0, 4000))) : null)
+}
+
 function AiRunDrawer({ ctx, runId, initialRun, collapsed, onCollapse, onDismiss, onRunChange, onOpenHub }) {
   const [run, setRun] = useState(initialRun && initialRun.id === runId ? initialRun : null)
   const [loading, setLoading] = useState(!(initialRun && initialRun.id === runId))
@@ -4517,6 +4802,14 @@ function AiRunDrawer({ ctx, runId, initialRun, collapsed, onCollapse, onDismiss,
   const pct = progress.total > 0 ? Math.round((progress.doneCount / progress.total) * 100) : 0
   const latest = latestAiYield(run)
   const docs = deliverableArtifacts(run && run.artifacts)
+  const ui = aiFeatureUi(run)
+  const startVariantPractice = (variant) => {
+    if (!run || !run.input) return
+    if (typeof ctx.openVariant === 'function') {
+      ctx.openVariant({ id: String(run.input.mistakeId || ''), shortId: String(run.input.shortId || ''), stem: '', cachedVariant: variant })
+    }
+    if (ctx.ai && typeof ctx.ai.dismiss === 'function') ctx.ai.dismiss(run)
+  }
   const showProcessBody = !succeeded || showProcess
   const modelText = run && run.model ? `${aiModelLabel(run)} · ${AI_MODEL_SOURCE_LABELS[run.modelSource] || '默认'}` : null
   const stageSection = progress.total > 0 ? h('section', { className: 'kp-ai-section' },
@@ -4537,29 +4830,29 @@ function AiRunDrawer({ ctx, runId, initialRun, collapsed, onCollapse, onDismiss,
     h('div', {
       id: 'kp-ai-run-drawer', className: cx('kp-ai-drawer', `kp-ai-drawer-${(run && run.status) || 'loading'}`, !collapsed && entered ? 'kp-ai-drawer-open' : ''),
       role: 'dialog', 'aria-modal': collapsed ? undefined : 'true', 'aria-hidden': collapsed ? 'true' : undefined,
-      'aria-label': run ? run.title : 'AI 排版运行',
+      'aria-label': run ? run.title : 'AI 运行',
     },
     h('div', { className: 'kp-ai-drawer-head' },
       h('div', { className: 'kp-ai-drawer-head-top' },
         h('div', { className: 'kp-ai-drawer-head-left' },
           h('button', { type: 'button', className: 'kp-ai-back-list', onClick: onOpenHub, title: '返回 Agent 交互记录' }, h(Icon, { name: 'arrowLeft', size: 12 }), 'Agent'),
-          h('span', { className: 'kp-ai-drawer-eyebrow' }, h(Icon, { name: run && run.feature === 'exam-typeset' ? 'exam' : 'agent', size: 13 }), (run && run.featureTitle) || 'AI 任务')),
+          h('span', { className: 'kp-ai-drawer-eyebrow' }, h(Icon, { name: ui.icon, size: 13 }), (run && run.featureTitle) || ui.displayName)),
         h('button', {
           type: 'button', className: 'kp-icon-btn kp-ai-collapse-btn', onClick: onCollapse,
           title: '收起到右上角（后台继续运行）', 'aria-label': '收起到右上角',
         }, h(Icon, { name: 'chevronsRight', size: 20 }))),
       h('div', { className: 'kp-ai-drawer-title-row' },
-        h('h2', { className: 'kp-ai-drawer-title' }, run ? run.title : 'AI 排版运行'),
+        h('h2', { className: 'kp-ai-drawer-title' }, run ? run.title : 'AI 运行'),
         h('span', { className: `kp-badge kp-badge-${statusMeta.tone}` }, statusMeta.label)),
       h('p', { className: 'kp-ai-drawer-sub' }, active
         ? 'AI 正在处理中 · 关键节点实时更新，收起后后台继续运行'
-        : succeeded ? '任务已完成 · 可直接下载交付文件，也可展开查看运行过程' : '本次任务已结束 · 查看原因后可重新发起')),
+        : succeeded ? ui.doneSub : '本次任务已结束 · 查看原因后可重新发起')),
     h('div', { className: 'kp-ai-drawer-body' },
       error ? h('div', { className: 'kp-inline-error', role: 'alert' }, h(Icon, { name: 'alert', size: 16 }), h('span', null, humanError(error))) : null,
       loading && !run ? h('div', { className: 'kp-loading' }, '正在读取这次 AI 运行…') : !run ? h('div', { className: 'kp-hint' }, '没有找到这次运行记录。') : active ? h(React.Fragment, null,
         h('div', { className: 'kp-ai-live-hero' },
           h('div', { className: 'kp-ai-live-top' },
-            h('span', { className: 'kp-ai-live-badge' }, h('span', { className: 'kp-ai-spinner', 'aria-hidden': 'true' }), '正在排版'),
+            h('span', { className: 'kp-ai-live-badge' }, h('span', { className: 'kp-ai-spinner', 'aria-hidden': 'true' }), ui.runningVerb),
             modelText ? h('span', { className: 'kp-ai-model-chip', title: `模型来源：${AI_MODEL_SOURCE_LABELS[run.modelSource] || run.modelSource || '默认'}` }, modelText) : null,
             progress.total > 0 ? h('span', { className: 'kp-ai-live-pct' }, `${pct}%`) : null),
           h('div', { className: 'kp-ai-live-current', 'aria-live': 'polite' },
@@ -4574,25 +4867,32 @@ function AiRunDrawer({ ctx, runId, initialRun, collapsed, onCollapse, onDismiss,
         stageSection,
         timelineSection,
         h('div', { className: 'kp-ai-pending-note' },
-          h(Icon, { name: 'file', size: 15 }),
-          h('span', null, run.feature === 'exam-typeset' ? '学生卷、含答案卷与核对说明生成后会出现在这里；可随时收起，任务在后台继续。' : '交付文件生成后会出现在这里；可随时收起，任务在后台继续。')))
+          h(Icon, { name: ui.icon === 'exam' ? 'file' : 'sparkles', size: 15 }),
+          h('span', null, ui.pendingNote)))
       : h(React.Fragment, null,
         succeeded ? h('div', { className: 'kp-ai-done-hero' },
           h('span', { className: 'kp-ai-done-icon', 'aria-hidden': 'true' }, h(Icon, { name: 'check', size: 22 })),
           h('div', { className: 'kp-ai-done-copy' },
-            h('strong', null, run.feature === 'exam-typeset' ? '试卷已排版完成' : '任务已完成'),
-            h('p', null, run.result && run.result.summary ? String(run.result.summary) : '交付文件已生成并通过校验，可直接下载打印。')),
+            h('strong', null, ui.doneTitle),
+            h('p', null, run.result && run.result.summary ? String(run.result.summary) : ui.doneFallback)),
           h('span', { className: 'kp-ai-done-time' }, formatDate(run.completedAt || run.updatedAt || run.createdAt, true))) : null,
         run.error ? h('div', { className: 'kp-ai-run-error', role: 'alert' },
           h(Icon, { name: run.status === 'cancelled' ? 'clock' : 'alert', size: 17 }),
           h('div', null,
             h('strong', null, run.status === 'cancelled' ? '本次运行已取消' : '本次运行未完成'),
-            h('div', null, run.status === 'cancelled' ? '已经写入工作区的文件会保留；你可以重新发起一次排版。' : humanError(run.error)))) : null,
-        h('section', { className: 'kp-ai-section kp-ai-result' },
-          h('div', { className: 'kp-ai-section-head kp-ai-result-head' },
-            h('h3', { className: 'kp-ai-section-title' }, '交付产物'),
-            docs.length > 0 ? h('span', { className: 'kp-badge kp-badge-green' }, `${docs.length} 个文件已校验`) : null),
-          docs.length > 0 ? h(ArtifactGallery, { artifacts: run.artifacts }) : h('p', { className: 'kp-hint' }, '这次运行没有生成可下载的交付文件。')),
+            h('div', null, run.status === 'cancelled' ? ui.cancelledHint : humanError(run.error)),
+            run.status === 'failed' && ui.failedHint && String(humanError(run.error)) !== ui.failedHint
+              ? h('div', { className: 'kp-hint' }, ui.failedHint) : null)) : null,
+        ui.resultMode === 'structured'
+          ? (succeeded ? h('section', { className: 'kp-ai-section kp-ai-result kp-ai-result-structured' },
+            h('div', { className: 'kp-ai-section-head kp-ai-result-head' },
+              h('h3', { className: 'kp-ai-section-title' }, ui.resultTitle)),
+            h(AiFeatureResult, { ctx, run, ui, onStartPractice: startVariantPractice })) : null)
+          : h('section', { className: 'kp-ai-section kp-ai-result' },
+            h('div', { className: 'kp-ai-section-head kp-ai-result-head' },
+              h('h3', { className: 'kp-ai-section-title' }, ui.resultTitle),
+              docs.length > 0 ? h('span', { className: 'kp-badge kp-badge-green' }, `${docs.length} 个文件已校验`) : null),
+            docs.length > 0 ? h(ArtifactGallery, { artifacts: run.artifacts }) : h('p', { className: 'kp-hint' }, ui.resultEmpty)),
         succeeded ? h('section', { className: 'kp-ai-section kp-ai-process-fold' },
           h('button', {
             type: 'button', className: 'kp-ai-fold-trigger', 'aria-expanded': showProcess ? 'true' : 'false',
@@ -4615,7 +4915,7 @@ function AiRunDrawer({ ctx, runId, initialRun, collapsed, onCollapse, onDismiss,
     h('div', { className: 'kp-ai-drawer-footer' },
       h('span', { className: 'kp-ai-footer-hint' }, active
         ? '收起后后台继续，完成时自动弹出提醒'
-        : succeeded ? `${docs.length} 份交付文件已保存在工作区，可随时下载` : '交互记录可随时点击右上角 Agent 图标查看'),
+        : succeeded ? aiFeatureUiText(ui.footerDone, docs) : '交互记录可随时点击右上角 Agent 图标查看'),
       h('div', { className: 'kp-ai-footer-actions' },
         active ? h('button', { type: 'button', className: 'kp-btn kp-btn-sm kp-btn-danger-ghost kp-ai-stop-btn', disabled: cancelling, onClick: () => void cancel() }, cancelling ? '正在停止…' : '停止本次运行') : null,
         h('button', { type: 'button', className: cx('kp-btn', 'kp-btn-sm', active ? 'kp-btn-primary' : ''), onClick: onCollapse }, h(Icon, { name: 'chevronsRight', size: 14 }), active ? '收起后台继续' : '收起'),
@@ -4624,9 +4924,12 @@ function AiRunDrawer({ ctx, runId, initialRun, collapsed, onCollapse, onDismiss,
 
 // Permanent, fixed-shape Agent icon button right after the 家长/学生视角 switch.
 // The icon glyph, button size and icon colors never change with task status; a
-// running task only adds an outer spinner ring + status dot and updates the tooltip.
-// Clicking it always opens the cross-feature Agent interaction hub. A non-blocking
-// notice pops only when a background task reaches a terminal state (8s auto-dismiss).
+// running task only adds a block-matrix loader (perimeter pixel blocks lighting
+// up clockwise around the fixed icon) and updates the tooltip. Clicking it always
+// opens the cross-feature Agent interaction hub. A non-blocking notice pops only
+// when a background task reaches a terminal state (8s auto-dismiss).
+// Perimeter cell indices of a 5x5 block grid, clockwise from the top-left corner.
+const AGENT_LOADER_BLOCKS = [0, 1, 2, 3, 4, 9, 14, 19, 24, 23, 22, 21, 20, 15, 10, 5]
 function AgentTopbarEntry({ task, drawerOpen, onOpenHub, onOpenCurrent }) {
   const run = task ? task.initialRun : null
   const status = run ? run.status : 'idle'
@@ -4635,6 +4938,7 @@ function AgentTopbarEntry({ task, drawerOpen, onOpenHub, onOpenCurrent }) {
   const latest = latestAiYield(run)
   const progress = aiStageProgress(run)
   const fileCount = deliverableArtifacts(run && run.artifacts).length
+  const ui = aiFeatureUi(run)
   const noticeKey = run ? `${run.id}:${status}` : ''
   const [hiddenNoticeKey, setHiddenNoticeKey] = useState(noticeKey)
   const noticeVisible = Boolean(terminal && !drawerOpen && hiddenNoticeKey !== noticeKey)
@@ -4664,8 +4968,11 @@ function AgentTopbarEntry({ task, drawerOpen, onOpenHub, onOpenCurrent }) {
     },
     h('span', { className: 'kp-agent-top-iconbox', 'aria-hidden': 'true' },
       h(Icon, { name: 'agent', size: 19 }),
-      active ? h('span', { className: 'kp-agent-top-ring' }) : null,
-      active ? h('span', { className: 'kp-agent-top-dot' }) : null)),
+      active ? h('span', { className: 'kp-agent-blocks' },
+        AGENT_LOADER_BLOCKS.map((cell, order) => h('span', {
+          key: cell, className: 'kp-agent-block',
+          style: { gridArea: `${Math.floor(cell / 5) + 1} / ${(cell % 5) + 1}`, animationDelay: `${(order * 0.075).toFixed(3)}s` },
+        }))) : null)),
     noticeVisible ? h('div', { className: cx('kp-ai-notice', `kp-ai-notice-${status}`), role: 'status', 'aria-live': 'polite' },
       h('div', { className: 'kp-ai-notice-head' },
         h('span', { className: 'kp-ai-notice-label' },
@@ -4676,9 +4983,9 @@ function AgentTopbarEntry({ task, drawerOpen, onOpenHub, onOpenCurrent }) {
           type: 'button', className: 'kp-ai-notice-close', title: '关闭提醒（8 秒后也会自动消失）', 'aria-label': '关闭完成提醒',
           onClick: () => setHiddenNoticeKey(noticeKey),
         }, h(Icon, { name: 'close', size: 13 }))),
-      h('div', { className: 'kp-ai-notice-title' }, status === 'succeeded' ? `排版完成，${fileCount} 份文件可下载` : latestText),
+      h('div', { className: 'kp-ai-notice-title' }, status === 'succeeded' ? aiFeatureUiText(ui.noticeTitle, fileCount) : latestText),
       h('div', { className: 'kp-ai-notice-detail' }, status === 'succeeded'
-        ? 'Word 试卷与核对说明已保存到工作区（不含验收预览图），点击即可下载'
+        ? ui.noticeDetail
         : (run && run.error ? humanError(run.error) : '点击查看本次运行的详细记录')),
       progress.total > 0 ? h('div', { className: 'kp-ai-notice-track' }, h('span', { style: { width: '100%' } })) : null,
       h('button', { type: 'button', className: 'kp-ai-notice-open', onClick: onOpenCurrent }, '查看详情与操作', h(Icon, { name: 'chevronRight', size: 13 }))) : null)
@@ -4689,7 +4996,9 @@ function agentRunUserRequest(run) {
   const input = run.input || {}
   if (typeof input.prompt === 'string' && input.prompt.trim()) return input.prompt.trim()
   if (run.feature === 'exam-typeset') {
-    const count = Array.isArray(input.mistakeIds) ? input.mistakeIds.length : null
+    const mistakes = Array.isArray(input.mistakeIds) ? input.mistakeIds.length : 0
+    const variants = Array.isArray(input.variantMistakeIds) ? input.variantMistakeIds.length : 0
+    const count = mistakes + variants > 0 ? mistakes + variants : null
     const custom = typeof input.title === 'string' && input.title.trim() ? `「${input.title.trim()}」` : ''
     return count ? `把 ${count} 道错题排成 A4 试卷${custom}` : (run.title || '错题试卷排版')
   }
@@ -4794,10 +5103,11 @@ function AgentHubDrawer({ onClose, onOpenRun, currentRun }) {
             : h('div', { className: 'kp-ai-hub-list' }, visibleRuns.map((run) => {
               const statusMeta = aiRunStatusMeta(run.status)
               const count = deliverableArtifacts(run.artifacts).length
-              const featureTitle = run.featureTitle || (run.feature === 'exam-typeset' ? 'AI 试卷排版' : run.feature)
+              const featureUi = aiFeatureUi(run)
+              const featureTitle = run.featureTitle || featureUi.displayName
               return h('button', { key: run.id, type: 'button', className: 'kp-agent-record', onClick: () => onOpenRun(run) },
                 h('span', { className: 'kp-agent-record-top' },
-                  h('span', { className: 'kp-agent-record-feature' }, h(Icon, { name: run.feature === 'exam-typeset' ? 'exam' : 'agent', size: 12 }), featureTitle),
+                  h('span', { className: 'kp-agent-record-feature' }, h(Icon, { name: featureUi.icon, size: 12 }), featureTitle),
                   h('span', { className: 'kp-agent-record-meta' },
                     h('span', { className: `kp-badge kp-badge-${statusMeta.tone}` }, statusMeta.label),
                     h('span', { className: 'kp-ai-hub-run-time' }, formatDate(run.createdAt, true)))),
@@ -5535,7 +5845,7 @@ function KidPilotApp(props) {
     toast ? h('div', { className: 'kp-toast', role: 'status' }, h(Icon, { name: 'check', size: 16 }), h('span', null, toast)) : null,
     settingsOpen ? h(DrawerPortal, null, h(SettingsDrawer, { ctx, prefs, onClose: () => setSettingsOpen(false), onSaved: (saved) => { setPrefs(saved); refreshAll() } })) : null,
     modal && modal.type === 'tutor' ? h(TutorModal, { ctx, item: modal.item, onClose: closeActionModal }) : null,
-    modal && modal.type === 'variant' ? h(VariantModal, { ctx, item: modal.item, onClose: closeActionModal }) : null,
+    modal && modal.type === 'variant' ? h(VariantDrawer, { ctx, item: modal.item, onClose: closeActionModal }) : null,
     aiHubOpen ? h(AgentHubDrawer, {
       onClose: workbenchStore.closeAiHub, onOpenRun: workbenchStore.openAiTask,
       currentRun: aiTask ? aiTask.initialRun : null,
@@ -5956,6 +6266,8 @@ const STYLES = `
 .kp-mistake-bottom { display: flex; flex-direction: column; flex: none; gap: 6px; }
 .kp-mistake-tags { flex-wrap: wrap; }
 .kp-mistake-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 7px; border-top: 1px solid #F1F5F9; }
+.kp-mistake-foot-right { display: inline-flex; align-items: center; gap: 8px; }
+.kp-variant-count { color: var(--kp-primary); font-weight: 600; }
 .kp-checkbox { width: 15px; height: 15px; accent-color: var(--kp-primary); cursor: pointer; }
 .kp-status-dot { width: 7px; height: 7px; border-radius: 50%; background: #D97706; }
 .kp-status-mastered .kp-status-dot { background: #16A34A; }
@@ -5986,6 +6298,7 @@ const STYLES = `
 .kp-tag-hash { background: #EFF6FF; color: #1D4ED8; }
 .kp-tag-topic { gap: 5px; }
 .kp-tag-custom { background: #F5F3FF; color: #5B21B6; }
+.kp-tag-canonical { background: var(--kp-primary-soft); color: #3346B5; }
 .kp-tag-prereq { background: #ECFDF5; color: #047857; }
 .kp-kp-option-body { flex: 1; cursor: pointer; }
 .kp-kp-option-prereq { border-color: #6EE7B7; }
@@ -6123,14 +6436,39 @@ const STYLES = `
 .kp-tutor-input-row .kp-input { flex: 1; }
 .kp-tutor-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding-top: 2px; }
 /* variant */
+.kp-variant-body { gap: 13px; }
 .kp-variant-origin { background: #FAFBFD; border: 1px solid #E8EDF4; border-radius: 11px; padding: 11px 13px; }
 .kp-variant-origin-stem { font-size: 13.5px; line-height: 1.65; margin: 4px 0 7px; }
-.kp-variant-ai { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: #F7F9FF; border: 1px solid #E0E7FF; border-radius: 11px; padding: 11px 13px; }
-.kp-variant-ai p { margin: 2px 0 0; font-size: 12px; color: var(--kp-muted); }
-.kp-variant-practice { border: 1px solid #E0E7FF; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px; background: #FCFDFF; }
-.kp-variant-stem-box { background: #fff; border: 1px solid #E8EDF4; border-radius: 9px; padding: 10px 12px; font-size: 14px; line-height: 1.7; }
-.kp-variant-ai-actions { gap: 7px; }
-.kp-variant-result-line { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; font-size: 12px; color: #475569; }
+.kp-variant-setup { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 14px; background: #fff; border: 1px solid #E6ECF5; box-shadow: 0 2px 8px rgba(15, 23, 42, .025); }
+.kp-variant-setup .kp-hint { margin: 0; }
+.kp-variant-stars-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.kp-variant-star-btn { border: 1px solid #E2E8F0; background: #F8FAFC; color: #B6C0CF; border-radius: 9px; padding: 6px 10px; font-size: 13px; letter-spacing: 1px; line-height: 1; cursor: pointer; font-family: inherit; transition: background .15s, border-color .15s, color .15s; }
+.kp-variant-star-btn:hover { border-color: #C7D4FF; color: #E0A100; }
+.kp-variant-star-btn-active, .kp-variant-star-btn-active:hover { background: #FFF7E0; border-color: #F5C542; color: #D98E00; font-weight: 700; }
+.kp-variant-setup-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.kp-variant-practice-head { display: flex; align-items: center; justify-content: flex-end; }
+.kp-variant-stem-box { background: #fff; border: 1px solid #E8EDF4; border-radius: 11px; padding: 12px 13px; font-size: 14px; line-height: 1.75; display: flex; flex-direction: column; gap: 8px; }
+.kp-variant-meta-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.kp-variant-judge-row { display: flex; align-items: center; gap: 8px; }
+.kp-variant-parent-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.kp-variant-parent-row .kp-hint { margin: 0; }
+.kp-variant-result-bar { display: flex; flex-direction: column; gap: 6px; padding: 11px 13px; border-radius: 11px; border: 1px solid #E8EDF4; background: #FAFBFD; }
+.kp-variant-result-correct { background: #F0FDF4; border-color: #BBF7D0; }
+.kp-variant-result-partial { background: #FFFBEB; border-color: #FDE68A; }
+.kp-variant-result-wrong { background: #FEF2F2; border-color: #FECACA; }
+.kp-variant-result-head { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.kp-variant-result-head strong { font-size: 13px; color: #1E293B; }
+.kp-variant-result-reason { font-size: 12px; color: #475569; line-height: 1.55; word-break: break-word; }
+.kp-variant-add-btn { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 9px; border-radius: 8px; border: 1px solid #D6DFFF; background: #F7F9FF; color: var(--kp-primary); font-size: 11.5px; font-weight: 700; cursor: pointer; font-family: inherit; }
+.kp-variant-add-btn:hover { background: #EEF2FF; border-color: #BFCBFF; }
+.kp-variant-add-btn-active, .kp-variant-add-btn-active:hover { background: var(--kp-primary); border-color: var(--kp-primary); color: #fff; }
+.kp-variant-list { display: flex; flex-direction: column; gap: 8px; }
+.kp-variant-list-item { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid #E8EDF4; border-radius: 11px; background: #FAFBFD; }
+.kp-variant-list-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.kp-variant-list-points { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.kp-variant-list-points .kp-mini-label { margin: 0; }
+.kp-variant-list-stem { font-size: 13.5px; line-height: 1.7; color: #263247; }
+.kp-variant-list-actions { display: flex; justify-content: flex-end; }
 /* review */
 .kp-review-count { display: inline-flex; align-items: center; gap: 7px; padding: 8px 14px; border-radius: 999px; background: #EEF2FF; border: 1px solid #D8E0FF; color: var(--kp-primary); font-size: 13px; font-weight: 700; }
 .kp-review-list { display: flex; flex-direction: column; gap: 12px; }
@@ -6738,6 +7076,21 @@ const STYLES = `
 .kp-ai-spinner { width: 12px; height: 12px; border-radius: 50%; border: 2px solid #BFDBFE; border-top-color: #2563EB; animation: kp-ai-spin .8s linear infinite; display: inline-block; }
 @keyframes kp-ai-spin { to { transform: rotate(360deg); } }
 .kp-ai-result-summary { margin: 0; font-size: 12px; color: #475569; line-height: 1.6; }
+.kp-ai-result-structured { gap: 12px; }
+.kp-ai-structured-fallback, .kp-ai-variant-empty { display: flex; flex-direction: column; gap: 8px; }
+.kp-ai-variant-card { display: flex; flex-direction: column; gap: 11px; padding: 13px 14px; border-radius: 13px; background: #FBFCFE; border: 1px solid #E6ECF5; }
+.kp-ai-variant-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.kp-ai-variant-stars { font-size: 13px; letter-spacing: 1px; color: #E0A100; line-height: 1; }
+.kp-ai-variant-stem { font-size: 14px; line-height: 1.75; color: #1E293B; }
+.kp-ai-variant-reveal { align-self: flex-start; display: inline-flex; align-items: center; gap: 5px; border: 0; background: transparent; padding: 2px 0; font-size: 12px; font-weight: 700; color: var(--kp-primary); cursor: pointer; font-family: inherit; }
+.kp-ai-variant-reveal:hover { color: var(--kp-primary-hover); }
+.kp-ai-variant-answer { display: flex; flex-direction: column; gap: 9px; padding: 11px 12px; border-radius: 11px; background: #F7F9FF; border: 1px solid #E0E7FF; font-size: 13px; line-height: 1.7; color: #334155; }
+.kp-ai-variant-answer strong { display: block; margin-bottom: 2px; font-size: 11.5px; color: #475569; letter-spacing: .02em; }
+.kp-ai-variant-rationale { font-size: 12px; color: #64748B; line-height: 1.6; background: #F8FAFC; border: 1px dashed #E2E8F0; border-radius: 9px; padding: 8px 10px; }
+.kp-ai-variant-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.kp-ai-variant-raw { font-size: 12px; color: #64748B; }
+.kp-ai-variant-raw summary { cursor: pointer; font-weight: 600; }
+.kp-ai-variant-json { margin: 8px 0 0; padding: 10px; border-radius: 9px; background: #0F172A; color: #E2E8F0; font-size: 11px; line-height: 1.55; overflow: auto; max-height: 260px; white-space: pre-wrap; word-break: break-word; }
 .kp-ai-artifacts { display: flex; flex-direction: column; gap: 8px; }
 .kp-ai-artifact-item { display: flex; flex-direction: column; gap: 6px; }
 .kp-ai-artifact-card { display: flex; align-items: center; gap: 11px; padding: 11px 12px; border: 1px solid #E6ECF5; border-radius: 12px; background: #FBFCFE; transition: border-color .16s, background .16s, box-shadow .16s; }
@@ -6770,8 +7123,14 @@ const STYLES = `
 .kp-agent-top-btn-open, .kp-agent-top-btn-open:hover { background: var(--kp-primary-soft) !important; color: var(--kp-primary) !important; }
 .kp-agent-top-btn svg { width: 19px !important; height: 19px !important; transform: none !important; transition: none !important; }
 .kp-agent-top-iconbox { position: relative; width: 20px; height: 20px; display: grid; place-items: center; flex: none; }
-.kp-agent-top-ring { position: absolute; inset: -5px; border-radius: 50%; border: 2px solid transparent; border-top-color: #3B5BDB; border-right-color: #818CF8; animation: kp-ai-spin .85s linear infinite; pointer-events: none; }
-.kp-agent-top-dot { position: absolute; top: -2px; right: -5px; width: 7px; height: 7px; border-radius: 50%; background: #3B5BDB; border: 1.5px solid #fff; box-shadow: 0 0 0 2px rgba(59, 91, 219, .12); pointer-events: none; }
+.kp-agent-blocks { position: absolute; inset: -8px; display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(5, 1fr); gap: 2px; pointer-events: none; }
+.kp-agent-block { display: block; border-radius: 1.5px; background: #BCC9FF; opacity: .22; transform: scale(.5); animation: kp-agent-block 1.45s linear infinite; will-change: transform, opacity; }
+@keyframes kp-agent-block {
+  0% { opacity: .22; transform: scale(.5); background: #BCC9FF; }
+  9% { opacity: 1; transform: scale(1); background: #3B5BDB; }
+  22% { opacity: .5; transform: scale(.78); background: #6D83F2; }
+  40%, 100% { opacity: .22; transform: scale(.5); background: #BCC9FF; }
+}
 .kp-ai-notice { position: absolute; top: calc(100% + 10px); right: 0; width: 304px; max-width: calc(100vw - 24px); padding: 12px 13px 10px; border-radius: 14px; background: rgba(255, 255, 255, .98); backdrop-filter: blur(14px); border: 1px solid #DCE4FF; box-shadow: 0 16px 40px rgba(15, 23, 42, .16), 0 3px 10px rgba(15, 23, 42, .06); z-index: 80; animation: kp-ai-notice-in .22s cubic-bezier(.22, 1, .36, 1) both; color: #1F2937; font-size: 12px; line-height: 1.5; }
 @keyframes kp-ai-notice-in { from { opacity: 0; transform: translateY(-6px) scale(.98); } to { opacity: 1; transform: none; } }
 .kp-ai-notice-succeeded { border-color: #BBF7D0; }
@@ -6814,7 +7173,7 @@ const STYLES = `
   .kp-settings-drawer *, .kp-settings-reset { transition-duration: 0s !important; }
   .kp-ai-drawer * { transition-duration: 0s !important; }
   .kp-ai-notice { animation: none !important; }
-  .kp-agent-top-ring { animation: none !important; }
+  .kp-agent-block { animation: none !important; opacity: .55 !important; transform: none !important; }
 }
 @media print {
   .kp-topbar, .kp-bottomnav, .kp-toast, .kp-modal-backdrop, .kp-settings-backdrop, .kp-ai-drawer-backdrop, .kp-lightbox-backdrop { display: none !important; }

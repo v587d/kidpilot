@@ -45,6 +45,24 @@ export interface AiFeatureStage {
   label: string
 }
 
+/** Context handed to a feature's `applyResult` hook after validation succeeds. */
+export interface AiApplyResultContext {
+  runId: string
+  featureId: AiFeatureId
+  /** Validated task input persisted on the run record. */
+  input: Record<string, unknown>
+  /** Validated result merged from the feature's `result.json` plus `summary`, `checks`, `artifactCount`. */
+  result: Record<string, unknown>
+  /** Indexed artifacts; empty for structured-result features. */
+  artifacts: ReadonlyArray<{ path: string; kind: string; title: string }>
+  deps: AiPrepareDeps
+}
+
+/** Optional outcome of `applyResult`; a warning is surfaced as a key node. */
+export interface AiApplyResultOutcome {
+  warning?: string
+}
+
 /** Declarative description of one AI feature. */
 export interface AiFeatureDefinition {
   id: AiFeatureId
@@ -69,6 +87,14 @@ export interface AiFeatureDefinition {
    * Build the follow-up message sent to the agent when validation fails.
    */
   buildRepairMessage(message: string, runDir: string): string
+  /**
+   * Persist a validated result into KidPilot domain data.
+   * Called once after `validateResult` succeeds and before the run is marked succeeded.
+   * Must be idempotent for the same `runId`; throwing fails the run with `KIDPILOT_AI_COMMIT_FAILED`.
+   */
+  applyResult?(ctx: AiApplyResultContext): void | AiApplyResultOutcome | Promise<void | AiApplyResultOutcome>
+  /** Optional success key node; defaults to an artifact or generic completion message. */
+  successYield?: { title: string; detail?: string }
   /**
    * Translate a raw tool call/result from the agent session into a user-facing key node.
    * @returns `null` when the activity is too low-level to surface.

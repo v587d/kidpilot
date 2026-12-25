@@ -1,6 +1,6 @@
 # ADR 0003: KidPilot AI 工作区与 Run 运行时（AI 功能迁入 KP）
 
-- **状态**：Accepted / Implemented（首个功能 `exam-typeset` 已落地）
+- **状态**：Accepted / Implemented（`exam-typeset` 与 `variant` 已落地）
 - **日期**：2026-12-25
 - **范围**：`@v587d/kidpilot-dsh`（`src/ai/`、`src/route.ts`、`src/index.ts`、`src/client/index.cjs`）；两个独立 MCP server 不变。
 - **配套文档**：产品原则、Agent 交互（顶栏入口、交互记录 Hub、详情抽屉、后台提醒）见 [ADR 0004](0004-ai-product-decisions.md)；UI 以那边为准。
@@ -22,7 +22,7 @@
 
 | 概念 | 含义 | 落点 |
 | --- | --- | --- |
-| Feature | 一个 AI 能力（当前 `exam-typeset`） | `src/ai/features.ts` 注册的 `AiFeatureDefinition` |
+| Feature | 一个 AI 能力（当前 `exam-typeset`、`variant`） | `src/ai/features.ts` 注册的 `AiFeatureDefinition` |
 | Workspace | 功能级工作目录 = DSH 工作区 | `<state>/ai/workspaces/<feature>/`，DSH 标题如 `KP · 试卷排版` |
 | Run | 一次执行 = 一个 DSH 会话 + 一条运行记录 | 目录 `<workspace>/runs/<runId>/`；元数据 `<state>/ai/runs/<runId>.json` |
 | Yield | 关键节点（持久化、可续看） | `run.yields[]`；`GET /ai/runs/:id/events` 长轮询 |
@@ -55,6 +55,7 @@
 - `createRun(featureId, rawInput)`：校验输入 → 解析有效模型 → 建工作区/运行目录 → 写上下文与任务提示 → 登记 DSH 工作区 → 落库并入队 → 启动执行。
 - 执行：功能 runner 创建 DSH agent 会话（`cwd` = 工作区，`sessionId = kp-<runId>`），发送任务提示并等待本轮结束；依据最后一条 `turn/end.reason.kind === 'completed'` 判定成功，而不是仅信 `whenIdle()`。
 - 校验：运行 `feature.validateResult(runDir, artifactsDir)`；若失败且会话支持 `repair`，把错误发回同一会话修正一次；再失败则 `failed` + `KIDPILOT_AI_RESULT_INVALID`。
+- 写回：校验通过后、状态置为 `succeeded` 之前调用可选的 `feature.applyResult({ runId, featureId, input, result, artifacts, deps })`，把结果持久化到业务数据（如 `cachedVariant`）。`applyResult` 必须对同一 `runId` 幂等；抛错则 run 置为 `failed`，错误码 `KIDPILOT_AI_COMMIT_FAILED`，不覆盖旧数据；返回 `{ warning }` 时成功但在 `deliver` 阶段追加一条 warning yield。校验器可在成功返回中带 `data`，运行时把它并入 `run.result`（`result = { summary, checks, artifactCount, ...data }`）。成功后 `appendYield` 优先使用 `feature.successYield`，其次有产物用「排版完成，产物已就绪」，否则「任务完成，结果已就绪」。
 - 并发与超时：`aiMaxConcurrentRuns`（默认 2）满则 `KIDPILOT_AI_BUSY`；`aiRunTimeoutMs`（默认 15 分钟）到点取消并以 `KIDPILOT_AI_TIMEOUT` 失败；取消/卸载时保留已写文件并记录 `cancelled`。
 
 ### 2.3 模型解析
@@ -81,21 +82,33 @@
 - **关键节点**：`prepare`（整理题目）、`study`（研读题目与原图）、`compose`（编排试卷）、`build`（生成 Word）、`verify`（逐页验收）、`deliver`（交付产物）。节点来自运行时阶段、工具内部动作与 agent 显式上报。
 - **UI**（交互基线见 [ADR 0004](0004-ai-product-decisions.md)）：错题本多选 → 「AI 排版试卷」→ 右侧运行详情抽屉（`kp-ai-run-drawer`）。顶栏常驻固定形态的 Agent 图标：运行中只加 loading 环，点击打开跨功能 Agent 交互记录 Hub（`GET /ai/runs?limit=50`）。运行中显示 live 视图与实时节点；收起后抽屉保持挂载、后台继续轮询，完成时若未在看详情则自动弹出可关闭的提醒（不计预览图，只计交付文件）；成功后默认「交付优先」——交付文件在上，运行过程折叠在「查看运行过程」中，展开仍保留全部节点。完成后可查看/下载 docx、内联查看核对说明；PNG 预览是内部验收产物，不在交付区展示或计数。`aiTask`/`aiHubOpen` 由工作台 store 持有，切换 KP 视图/收起/整页刷新（恢复后台任务）都不丢进度。试卷页保留「AI 排版工作区」作为该功能的历史快捷入口。设置「学习与视角 → AI 模型」可设 KP 专用模型。
 - **已知限制**：视觉验收依赖图像模型与附件服务；不支持时会跳过看图并提醒家长对照预览页复核。AI 运行与产物目录当前不在 JSON 备份载荷内。单页多题高精度分页仍依赖 Skill 的渲染验收与 `page_break_before`。
+- **变式题支持**：`exam-typeset` 输入新增可选 `variantMistakeIds`（可只给变式题；合计上限仍为 30）。变式题追加在原错题之后，`context.json` 增加 `variants[]`（`order` 从 `mistakes.length` 起、`kind: 'variant'`）与 `summary.mistakeCount / variantCount`，prompt 增加变式题规则与「本批变式题」段落；纯错题排版的输入、提示与文案不变。详见 [PRD §14](../prd/ai-variant-prd.md)。
+
+## 4.1 第二个功能：`variant`（AI 举一反三 · 生成）
+
+- **输入**：`{ mistakeId, difficulty? }`；`difficulty` 缺省取原题难度（夹在 1–5），必须为 1–5 整数。`prepare` 输出 `input = { mistakeId, shortId, difficulty, prompt: '给「<题干摘要 ≤18 字>」出 1 道 N 星变式题' }`、`title = '举一反三 · <摘要>'`；`context.json` 含 `mistake`、`requestedDifficulty`、`recentPractices`（最近 5 条）与 `constraints`。
+- **Skill**：`skills/variant-designer/SKILL.md`，经 `exam-skill.ts` 的通用注册器在内存注册（provider `kidpilot-bundled-variant`，rank 600），由 `variantSkillEnabled`（默认 `true`）控制；不复制到 `~/.dsh`。
+- **作用域工具**：按 `featureId` 收敛（`AgentToolScope.featureId`）：`variant` 注册 `kidpilot_list_files`、`kidpilot_read_file`、`kidpilot_write_file`、`kidpilot_report_progress` 以及只读课标检索工具 `kidpilot_search_curriculum`（内部调用 `mcp__kidpilot__search_topics`，返回规范 ID 与名称并把候选 ID 记入 `work/curriculum-topics.json`；MCP 不可用时返回 `available: false` 而不抛错），不提供 `kidpilot_build_exam` 与 `kidpilot_view_image`；系统提示改走「把结果写到运行目录下的 `result.json`」分支。阶段清单 `prepare / analyze / compose / verify / deliver`。
+- **结果契约**：`result.json` 顶层只允许 `summary`（≤120 字）、`variant`（`stem` 4–2000、`answer` 1–2000、`solution` 1–4000、`difficulty` 等于 `requestedDifficulty`、`knowledgePoints` 1–6 项 `{ name, canonicalId? }` 对象、`rationale` ≤300）与 `checks`（`sameKnowledgePoint / answerVerified / notCopied / withinGradeScope`）；`answerVerified: false` 判失败。无文件产物（`artifacts` 为空）。`knowledgePoints` 优先使用课标知识点：`canonicalId` 必须是 `@<author>/<project>:<raw_id>` 且出现在本次运行 `kidpilot_search_curriculum` 记录的候选清单或原错题已有 `canonicalTopicIds` 中；课标中找不到合适知识点时才省略 `canonicalId`（自定义知识点）。旧版字符串条目按自定义知识点兼容接受并归一化为 `{ name }`。
+- **写回**：`applyResult` 把 `variant` 写入 `mistake.cachedVariant`（最新）并追加到 `mistake.variants[]`（最新在前，按 `runId` 幂等）；错题已删除时抛 `KIDPILOT_MISTAKE_NOT_FOUND` → run `failed`（`KIDPILOT_AI_COMMIT_FAILED`）。`successYield` 为「变式题已生成」。
+- **判定不迁入运行时**：`POST /grade-answer` 仍是交互内同步微调用（不产生 run、不进 Hub），见 PRD §6.6。
+- **UI**：`AI_FEATURE_UI` 按 feature 取文案；`resultMode: 'structured'` 不渲染「交付产物」，改渲染 `VariantResultCard`（答案默认折叠）；练习抽屉 `VariantDrawer` 取代旧 `VariantModal`。错题本卡片右下角显示 `N 道变式题`（不出现徽章/「做变式题」按钮）；错题详情「变式题（N）」卡片（副标题「举一反三AI生成」）列出全部关联变式并可逐道练习（`selectedVariant`）；知识点胶囊区分课标知识点（`kp-tag-canonical` + `layers` 图标 + 规范 ID 悬停）与自定义知识点（`kp-tag-custom` 紫色胶囊 + 说明悬停），`VariantResultCard` 与 `VariantDrawer` 一致。错题本选择模式可把已有变式题的错题加入试卷排版（`variantMistakeIds`，取最新变式）；`PaperExamItem` 增加 `kind / sourceRunId`，试卷回填按 `order` 定位并记录变式练习（不覆盖 `cachedVariant`）。
 
 ## 5. 后续功能接入清单（六个问题）
 
 | 功能 | 形态 | 结果契约 | 产物 |
 | --- | --- | --- | --- |
 | 启发辅导 | 多轮（按错题持久化会话） | 每轮 `{reply, assessment, nextPhase, revealRequested?}`，防剧透门控在服务端 | 无 |
-| 举一反三·生成/判定 | one-shot | `{stem, answer, solution, difficulty, knowledgePoints[], rationale?}` / `{verdict, reason, feedback}` | 无（可选配图） |
+| 举一反三·生成（`variant`，已落地） | one-shot | `{summary, variant:{stem, answer, solution, difficulty, knowledgePoints[], rationale?}, checks}`，写回 `cachedVariant` | 无 |
+| 举一反三·判定 | 同步微调用（`POST /grade-answer`，不进运行时） | `{verdict, reason}` | 无 |
 | 知识点/先修判断 | 单次任务（可多步检索） | `{canonicalTopicIds[], customKnowledgePoints[], prerequisiteIds[], rationale}`，服务端校验 ID 后写回 | 无 |
 | 知识点/先修讲解 | one-shot | `{markdown, citedTopicIds[], followUps[]}` | 无 |
 | 重新生成解答 | one-shot | `{answer, solution}` | 无 |
 | 掌握度 AI 评估 | one-shot | `{masteryProb, confidence, reason}`；排期仍由规则算法负责 | 无 |
 
-新功能只需实现 `AiFeatureDefinition`（`prepare` / `validateResult` / `buildRepairMessage` / 可选 `describeToolActivity`）并注册到 `AI_FEATURES`；必要时扩展 `src/ai/agent-tools.ts` 的通用工具。
+新功能只需实现 `AiFeatureDefinition`（`prepare` / `validateResult` / `buildRepairMessage` / 可选 `describeToolActivity` / 可选 `applyResult` / 可选 `successYield`）并注册到 `AI_FEATURES`；需要写回业务数据的功能实现 `applyResult` 并保证按 `runId` 幂等；`validateResult` 成功时可返回 `data` 并入 `run.result`。必要时扩展 `src/ai/agent-tools.ts` 的通用工具（按 `featureId` 收敛）。
 
 ## 6. 验证
 
-- 单元/路由/客户端测试：`tests/ai-runtime.test.ts`（含真实 runner 的标题命名、工作区归组、作用域工具与单轮执行）、`tests/ai-route.test.ts`，以及 `tests/client-v2.test.ts` 中的 AI 排版入口、实时/完成两套布局、折叠运行过程、顶栏 Agent 图标与后台提醒、跨功能 Agent Hub、交付物计数与主题兼容 CSS 守卫。
+- 单元/路由/客户端测试：`tests/ai-runtime.test.ts`（含真实 runner 的标题命名、工作区归组、作用域工具与单轮执行）、`tests/ai-variant.test.ts`（变式校验、prepare/applyResult、作用域工具、运行时、带变式的试卷排版）、`tests/variant-exam.test.ts`（试卷条目与回填、备份往返）、`tests/ai-route.test.ts`、`tests/exam-skill.test.ts`，以及 `tests/client-v2.test.ts` 中的 AI 排版入口、实时/完成两套布局、折叠运行过程、顶栏 Agent 图标与后台提醒、跨功能 Agent Hub、交付物计数、变式结果卡与练习抽屉、变式加入排版与主题兼容 CSS 守卫。
 - 真实 DSH 探测（独立临时进程、脚本化假 LLM，不随仓库提交）：创建运行 → DSH agent 多步工具调用 → 真实 `exam.mjs` 构建与 LibreOffice 渲染 → `result.json` 校验 → 4 个产物索引 → 运行 `succeeded`；会话日志落盘于对应工作区编码目录。探测还确认 `whenIdle` 不抛错、`restrict({allow:[]})` 仅保留自注册工具、`attachSession` 归组等行为。真实模型下的提示词表现与真实附件/视觉链路仍需在运行中的 DSH 里试跑确认。

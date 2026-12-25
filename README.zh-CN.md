@@ -50,7 +50,7 @@ dsh plugin --profile web add @v587d/kidpilot-dsh
 - 间隔复习和练习记录
 - 课程与先修知识点查询
 - 统计和可打印试卷
-- 在 KidPilot 内完成的 AI 试卷排版：常驻 Agent 入口、跨功能交互记录、关键节点进度与可下载的 Word 交付文件（[AI 工作区运行时](docs/dev/0003-ai-workspace-runtime.md)、[AI 产品与 Agent 交互基线](docs/dev/0004-ai-product-decisions.md)）
+- 在 KidPilot 内完成的 AI 试卷排版与 AI 举一反三（变式生成与练习）：常驻 Agent 入口、跨功能交互记录、关键节点进度、可下载的 Word 交付文件或结构化结果卡，变式题可加入试卷排版（[AI 工作区运行时](docs/dev/0003-ai-workspace-runtime.md)、[AI 产品与 Agent 交互基线](docs/dev/0004-ai-product-decisions.md)）
 - 本地 JSON 或 SQLite 状态，以及备份和恢复
 
 插件包会自动挂载课程 MCP。启用 OCR 的配置方式见[插件文档](apps/dsh-plugin/README.md)。

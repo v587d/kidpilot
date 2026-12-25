@@ -42,6 +42,8 @@ export const KIDPILOT_AI_ARTIFACT_NOT_FOUND = 'KIDPILOT_AI_ARTIFACT_NOT_FOUND' a
 export const KIDPILOT_AI_RESULT_INVALID = 'KIDPILOT_AI_RESULT_INVALID' as const
 /** Error code: too many KidPilot AI runs are active; retry after one finishes. */
 export const KIDPILOT_AI_BUSY = 'KIDPILOT_AI_BUSY' as const
+/** Error code: a validated AI result could not be committed back into KidPilot domain data. */
+export const KIDPILOT_AI_COMMIT_FAILED = 'KIDPILOT_AI_COMMIT_FAILED' as const
 
 /** Stable KidPilot error codes documented in the ADR and README. */
 export type KidPilotErrorCode =
@@ -66,6 +68,7 @@ export type KidPilotErrorCode =
   | typeof KIDPILOT_AI_ARTIFACT_NOT_FOUND
   | typeof KIDPILOT_AI_RESULT_INVALID
   | typeof KIDPILOT_AI_BUSY
+  | typeof KIDPILOT_AI_COMMIT_FAILED
 
 /** Domain error carrying a stable machine-routable `HarnessError.code`. */
 export class KidPilotError extends HarnessError {

@@ -6,7 +6,13 @@ import { registerKidPilotAgentTools, type AgentToolContextLike, type AgentToolSc
 import { AiRunnerUnavailableError, type AiAgentRunner, type AiAgentSession, type AiRunnerRequest } from './runner.js'
 import { EXAM_TYPESET_PROGRESS_TOOL } from './exam-typeset.js'
 import type { AiProgressEvent } from './types.js'
-import { EXAM_SKILL_NAME, bundledExamSkillDir, parseExamSkillMarkdown } from '../exam-skill.js'
+import {
+  EXAM_SKILL_NAME,
+  VARIANT_SKILL_NAME,
+  bundledExamSkillDir,
+  bundledVariantSkillDir,
+  parseExamSkillMarkdown,
+} from '../exam-skill.js'
 
 interface AgentSessionLike {
   readEvents(): Promise<Array<{ type: string; seq?: number; data?: Record<string, unknown> }>>
@@ -61,6 +67,19 @@ interface SessionTitleLike {
 
 /** Build the per-agent system prompt section: KidPilot rules, tool guide, and bundled skill text. */
 function buildSystemPrompt(skillName: string | null, skillBody: string): string {
+  const isVariant = skillName === VARIANT_SKILL_NAME
+  const toolLines = isVariant
+    ? [
+        '- `kidpilot_list_files` / `kidpilot_read_file` / `kidpilot_write_file`：查看、读取、写入本次运行目录里的文本文件；技能目录（含 SKILL.md 与 references）只读可读。',
+        '- `kidpilot_search_curriculum`：检索 KidPilot 课程数据（MCP）中的课标知识点，返回规范 ID（@author/project:raw_id）与名称；变式题的知识点优先使用检索到的课标知识点，确实找不到时再标为自定义知识点（不填 canonicalId）。',
+        '- `kidpilot_report_progress`：上报关键节点（prepare / analyze / compose / verify / deliver）。',
+      ]
+    : [
+        '- `kidpilot_list_files` / `kidpilot_read_file` / `kidpilot_write_file`：查看、读取、写入本次运行目录里的文本文件；技能目录（含 SKILL.md 与 references）只读可读。',
+        '- `kidpilot_build_exam`：按 exam-paper-typesetter 技能的脚本生成 Word 试卷、做静态校验并渲染真实分页 PNG 预览；返回 build_report 摘要与预览图路径。',
+        '- `kidpilot_view_image`：查看一张图片（渲染预览页、原题上传图或重绘示意图）。需要当前模型支持图像输入；如果不支持，请跳过实际看图并在核对说明里提醒家长人工核对。',
+        '- `kidpilot_report_progress`：上报关键节点（study / compose / build / verify / deliver）。',
+      ]
   const lines = [
     '你是 KidPilot 的 AI 老师，正在 KidPilot 的 AI 工作区里独立完成一次有审计记录的任务。',
     '',
@@ -69,18 +88,21 @@ function buildSystemPrompt(skillName: string | null, skillBody: string): string 
     '- 只能使用本次会话提供给你的 KidPilot 工具；不要去调用或假装调用其他工具。',
     '- 所有文件读写都被限制在本次运行目录内（技能目录只读）；不要尝试访问网络或安装软件。',
     '- 关键里程碑用 `kidpilot_report_progress` 上报，措辞让家长和孩子都能看懂；不要每一步都上报。',
-    '- 最终必须把结果清单写到运行目录下的 `result.json`，并确保清单里登记的产物真实存在。',
+    isVariant
+      ? '- 最终必须把结果写到运行目录下的 `result.json`，并严格符合任务给出的字段约定。'
+      : '- 最终必须把结果清单写到运行目录下的 `result.json`，并确保清单里登记的产物真实存在。',
     '',
     '## 本次可用工具',
-    '- `kidpilot_list_files` / `kidpilot_read_file` / `kidpilot_write_file`：查看、读取、写入本次运行目录里的文本文件；技能目录（含 SKILL.md 与 references）只读可读。',
-    '- `kidpilot_build_exam`：按 exam-paper-typesetter 技能的脚本生成 Word 试卷、做静态校验并渲染真实分页 PNG 预览；返回 build_report 摘要与预览图路径。',
-    '- `kidpilot_view_image`：查看一张图片（渲染预览页、原题上传图或重绘示意图）。需要当前模型支持图像输入；如果不支持，请跳过实际看图并在核对说明里提醒家长人工核对。',
-    '- `kidpilot_report_progress`：上报关键节点（study / compose / build / verify / deliver）。',
+    ...toolLines,
     '',
   ]
   if (skillName && skillBody) {
     lines.push(`## 内置技能：${skillName}（SKILL.md 正文）`)
-    lines.push('说明：原 SKILL.md 中提到的 shell 命令请改用 `kidpilot_build_exam`；读写文件请改用 `kidpilot_list_files` / `kidpilot_read_file` / `kidpilot_write_file`；读图请改用 `kidpilot_view_image`。除此之外，严格遵循下面的技能流程与红线。')
+    if (isVariant) {
+      lines.push('说明：原 SKILL.md 中提到的读写文件请改用 `kidpilot_list_files` / `kidpilot_read_file` / `kidpilot_write_file`；除此之外，严格遵循下面的技能流程与红线。')
+    } else {
+      lines.push('说明：原 SKILL.md 中提到的 shell 命令请改用 `kidpilot_build_exam`；读写文件请改用 `kidpilot_list_files` / `kidpilot_read_file` / `kidpilot_write_file`；读图请改用 `kidpilot_view_image`。除此之外，严格遵循下面的技能流程与红线。')
+    }
     lines.push('')
     lines.push(skillBody)
   }
@@ -88,13 +110,19 @@ function buildSystemPrompt(skillName: string | null, skillBody: string): string 
 }
 
 function loadBundledSkill(skillName: string | null): { dir: string | null; body: string } {
-  if (!skillName || skillName !== EXAM_SKILL_NAME) return { dir: null, body: '' }
-  const raw = process.env.KIDPILOT_EXAM_SKILL_DIR?.trim()
-  const dir = raw ? raw : bundledExamSkillDir()
+  if (!skillName) return { dir: null, body: '' }
+  let dir: string
+  if (skillName === EXAM_SKILL_NAME) {
+    dir = process.env.KIDPILOT_EXAM_SKILL_DIR?.trim() || bundledExamSkillDir()
+  } else if (skillName === VARIANT_SKILL_NAME) {
+    dir = process.env.KIDPILOT_VARIANT_SKILL_DIR?.trim() || bundledVariantSkillDir()
+  } else {
+    return { dir: null, body: '' }
+  }
   try {
     const file = join(dir, 'SKILL.md')
     if (!existsSync(file)) return { dir, body: '' }
-    return { dir, body: parseExamSkillMarkdown(readFileSync(file, 'utf8')).body }
+    return { dir, body: parseExamSkillMarkdown(readFileSync(file, 'utf8'), { name: skillName }).body }
   } catch {
     return { dir, body: '' }
   }
@@ -138,6 +166,8 @@ function describeTurnFailure(reason: Record<string, unknown> | null | undefined,
 export interface DshAgentRunnerOptions {
   /** Resolve a Cordis service by name from the KidPilot plugin context (never throws when absent). */
   getService: (name: string) => unknown
+  /** Look up another registered tool (e.g. curriculum MCP tools) by public name. */
+  getTool?: (name: string) => unknown
   log?: (level: 'info' | 'warn' | 'error', message: string) => void
 }
 
@@ -162,12 +192,14 @@ export function createDshAgentRunner(options: DshAgentRunnerOptions): AiAgentRun
       const uploadsDir = resolveUploadsDir(request)
       const scope: AgentToolScope = {
         runId: request.runId,
+        featureId: request.featureId,
         workspaceDir: canonicalWorkspace,
         runDir: request.runDir,
         artifactsDir: request.artifactsDir,
         uploadsDir,
         skillDir: skill.dir,
         getService,
+        ...(options.getTool ? { getTool: options.getTool } : {}),
         emit: (event: AiProgressEvent) => request.onYield(event),
         log: (message: string) => log?.('info', `kidpilot ai tool: ${message}`),
       }

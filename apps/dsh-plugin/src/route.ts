@@ -7,7 +7,7 @@ import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { AiModelService } from './ai/model-service.js'
 import type { AiRuntime } from './ai/runtime.js'
 import { AI_FEATURE_IDS, isTerminalRunStatus, type AiFeatureId } from './ai/types.js'
-import { validateCanonicalIds } from './canonical.js'
+import { isCanonicalId, validateCanonicalIds } from './canonical.js'
 import { defaultPaperTier, findDuplicateMistake, wrongAnswersDiffer } from './dedup.js'
 import {
   createExam,
@@ -1196,6 +1196,11 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
           ok({ run }, 201)
           return
         }
+        if (method === 'POST' && suffix === '/ai/variant/runs') {
+          const run = await requireAi().runtime.createRun('variant', input)
+          ok({ run }, 201)
+          return
+        }
         if (method === 'GET' && suffix === '/ai/runs') {
           const featureRaw = (queryString(url, 'feature') ?? '').trim()
           if (featureRaw && !(AI_FEATURE_IDS as readonly string[]).includes(featureRaw)) {
@@ -1588,11 +1593,75 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
                 if (!isRecord(input.cachedVariant) || typeof input.cachedVariant.stem !== 'string' || typeof input.cachedVariant.answer !== 'string') {
                   throw kidpilotError(KIDPILOT_INVALID_INPUT, 'cachedVariant must contain stem and answer strings.')
                 }
-                patch.cachedVariant = {
-                  stem: input.cachedVariant.stem,
-                  answer: input.cachedVariant.answer,
-                  ...(typeof input.cachedVariant.solution === 'string' ? { solution: input.cachedVariant.solution } : {}),
+                const variant = input.cachedVariant
+                const patchVariant: Record<string, unknown> = {
+                  stem: variant.stem,
+                  answer: variant.answer,
                 }
+                if (typeof variant.solution === 'string') patchVariant.solution = variant.solution
+                if (variant.difficulty !== undefined && variant.difficulty !== null) {
+                  if (typeof variant.difficulty !== 'number' || !Number.isInteger(variant.difficulty) || variant.difficulty < 1 || variant.difficulty > 5) {
+                    throw kidpilotError(KIDPILOT_INVALID_INPUT, 'cachedVariant.difficulty must be an integer from 1 to 5.')
+                  }
+                  patchVariant.difficulty = variant.difficulty
+                }
+                if (variant.knowledgePoints !== undefined && variant.knowledgePoints !== null) {
+                  if (!Array.isArray(variant.knowledgePoints) || variant.knowledgePoints.length > 6) {
+                    throw kidpilotError(KIDPILOT_INVALID_INPUT, 'cachedVariant.knowledgePoints must be up to 6 knowledge points.')
+                  }
+                  const points: Array<{ name: string; canonicalId?: string }> = []
+                  for (const [pointIndex, entry] of variant.knowledgePoints.entries()) {
+                    if (typeof entry === 'string') {
+                      const name = entry.trim()
+                      if (!name || name.length > 40) {
+                        throw kidpilotError(KIDPILOT_INVALID_INPUT, `cachedVariant.knowledgePoints[${pointIndex}] must be a non-empty string of at most 40 characters.`)
+                      }
+                      points.push({ name })
+                      continue
+                    }
+                    if (!isRecord(entry)) {
+                      throw kidpilotError(KIDPILOT_INVALID_INPUT, `cachedVariant.knowledgePoints[${pointIndex}] must be a string or a knowledge point object.`)
+                    }
+                    for (const key of Object.keys(entry)) {
+                      if (!['name', 'canonicalId'].includes(key)) {
+                        throw kidpilotError(KIDPILOT_INVALID_INPUT, `cachedVariant.knowledgePoints[${pointIndex}] has unsupported field "${key}".`)
+                      }
+                    }
+                    const name = typeof entry.name === 'string' ? entry.name.trim() : ''
+                    if (!name || name.length > 40) {
+                      throw kidpilotError(KIDPILOT_INVALID_INPUT, `cachedVariant.knowledgePoints[${pointIndex}].name must be a non-empty string of at most 40 characters.`)
+                    }
+                    if (entry.canonicalId !== undefined && entry.canonicalId !== null) {
+                      const canonicalId = typeof entry.canonicalId === 'string' ? entry.canonicalId.trim() : ''
+                      if (!isCanonicalId(canonicalId)) {
+                        throw kidpilotError(KIDPILOT_INVALID_INPUT, `cachedVariant.knowledgePoints[${pointIndex}].canonicalId must be a canonical curriculum ID.`)
+                      }
+                      points.push({ name, canonicalId })
+                    } else {
+                      points.push({ name })
+                    }
+                  }
+                  patchVariant.knowledgePoints = points
+                }
+                if (variant.rationale !== undefined && variant.rationale !== null) {
+                  if (typeof variant.rationale !== 'string' || variant.rationale.length > 300) {
+                    throw kidpilotError(KIDPILOT_INVALID_INPUT, 'cachedVariant.rationale must be a string of at most 300 characters.')
+                  }
+                  patchVariant.rationale = variant.rationale
+                }
+                if (variant.runId !== undefined && variant.runId !== null) {
+                  if (typeof variant.runId !== 'string' || variant.runId.length > 120) {
+                    throw kidpilotError(KIDPILOT_INVALID_INPUT, 'cachedVariant.runId must be a short string.')
+                  }
+                  patchVariant.runId = variant.runId
+                }
+                if (variant.createdAt !== undefined && variant.createdAt !== null) {
+                  if (typeof variant.createdAt !== 'string' || variant.createdAt.length > 40) {
+                    throw kidpilotError(KIDPILOT_INVALID_INPUT, 'cachedVariant.createdAt must be a short string.')
+                  }
+                  patchVariant.createdAt = variant.createdAt
+                }
+                patch.cachedVariant = patchVariant as never
               } else {
                 patch.cachedVariant = null
               }
@@ -1774,8 +1843,12 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
                 if (!isRecord(raw) || typeof raw.mistakeId !== 'string') {
                   throw kidpilotError(KIDPILOT_INVALID_INPUT, `items[${index}] must include mistakeId.`)
                 }
-                const target = nextItems.find((item) => item.mistakeId === raw.mistakeId)
-                if (!target) throw kidpilotError(KIDPILOT_INVALID_INPUT, `items[${index}].mistakeId is not in this exam.`)
+                const target = typeof raw.order === 'number' && Number.isInteger(raw.order)
+                  ? nextItems[raw.order]
+                  : nextItems.find((item) => item.mistakeId === raw.mistakeId)
+                if (!target || target.mistakeId !== raw.mistakeId) {
+                  throw kidpilotError(KIDPILOT_INVALID_INPUT, `items[${index}].mistakeId is not in this exam.`)
+                }
                 if ('questionType' in raw) {
                   if (!['choice', 'fill', 'judge', 'essay'].includes(String(raw.questionType))) {
                     throw kidpilotError(KIDPILOT_INVALID_INPUT, `items[${index}].questionType is invalid.`)

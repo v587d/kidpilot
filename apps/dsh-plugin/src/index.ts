@@ -1,5 +1,5 @@
 import type { Context } from '@deepseek-ai/cordis'
-import { defineTool } from '@deepseek-ai/dsh-tools'
+import { defineTool, type ToolDefinition } from '@deepseek-ai/dsh-tools'
 import Schema from '@deepseek-ai/schemastery'
 import { createDshAgentRunner } from './ai/dsh-agent-runner.js'
 import { AI_FEATURES } from './ai/features.js'
@@ -14,6 +14,7 @@ import {
   DEFAULT_AI_RUN_TIMEOUT_MS,
   DEFAULT_CONFIRM_BEFORE_IMPORT,
   DEFAULT_EXAM_SKILL_ENABLED,
+  DEFAULT_VARIANT_SKILL_ENABLED,
   DEFAULT_DEDUP_THRESHOLD,
   DEFAULT_GREETING,
   DEFAULT_MASTERY_THRESHOLD,
@@ -37,7 +38,7 @@ import {
   resolveKidPilotConfig,
 } from './config.js'
 import { registerKidPilotRoute } from './route.js'
-import { registerExamTypesetSkill } from './exam-skill.js'
+import { registerExamTypesetSkill, registerVariantSkill } from './exam-skill.js'
 import { createHomeworkStore } from './store.js'
 import { registerKidPilotTools } from './tools.js'
 import type { KidPilotConfig } from './types.js'
@@ -90,6 +91,9 @@ export const Config = Schema.object({
   examSkillEnabled: Schema.boolean()
     .description('Register the bundled exam-paper-typesetter Word skill in DSH in memory (no local files copied).')
     .default(DEFAULT_EXAM_SKILL_ENABLED),
+  variantSkillEnabled: Schema.boolean()
+    .description('Register the bundled variant-designer skill in DSH in memory (no local files copied).')
+    .default(DEFAULT_VARIANT_SKILL_ENABLED),
 })
 
 /** Mount the plugin: register every contribution as an effect on `ctx`. */
@@ -106,6 +110,7 @@ export function apply(ctx: Context, config: KidPilotConfig): void {
   })
   ctx.effect(() => () => store.close())
   registerExamTypesetSkill(ctx, { enabled: resolved.examSkillEnabled })
+  registerVariantSkill(ctx, { enabled: resolved.variantSkillEnabled })
 
   const readService = <T>(name: string): T | undefined => {
     try {
@@ -121,6 +126,13 @@ export function apply(ctx: Context, config: KidPilotConfig): void {
       ctx.logger[level](message)
     } catch {
       // The host logger is optional in minimal test contexts.
+    }
+  }
+  const readTool = (name: string): ToolDefinition | undefined => {
+    try {
+      return typeof ctx.tools.get === 'function' ? ctx.tools.get(name) : undefined
+    } catch {
+      return undefined
     }
   }
   const aiState = new AiStateStore(resolved.storageDir)
@@ -139,7 +151,7 @@ export function apply(ctx: Context, config: KidPilotConfig): void {
     getRunner: () => {
       const agents = readService<{ create?: unknown }>('agents')
       if (!agents || typeof agents.create !== 'function') return null
-      if (!dshRunner) dshRunner = createDshAgentRunner({ getService: readService, log })
+      if (!dshRunner) dshRunner = createDshAgentRunner({ getService: readService, getTool: readTool, log })
       return dshRunner
     },
     resolveModel: async (preference) => {
@@ -179,13 +191,7 @@ export function apply(ctx: Context, config: KidPilotConfig): void {
     store,
     config: resolved,
     tools,
-    getTool: (name) => {
-      try {
-        return typeof ctx.tools.get === 'function' ? ctx.tools.get(name) : undefined
-      } catch {
-        return undefined
-      }
-    },
+    getTool: readTool,
     getLlm: () => {
       try {
         const get = (ctx as unknown as { get?: (name: string) => unknown }).get
@@ -225,4 +231,11 @@ export * from './intake.js'
 export * from './solve.js'
 export * from './ai/index.js'
 export { registerKidPilotTools } from './tools.js'
-export { registerExamTypesetSkill, bundledExamSkillDir, EXAM_SKILL_NAME } from './exam-skill.js'
+export {
+  registerExamTypesetSkill,
+  registerVariantSkill,
+  bundledExamSkillDir,
+  bundledVariantSkillDir,
+  EXAM_SKILL_NAME,
+  VARIANT_SKILL_NAME,
+} from './exam-skill.js'

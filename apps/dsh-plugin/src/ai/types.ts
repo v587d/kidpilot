@@ -1,7 +1,7 @@
 /** Shared contracts for the KidPilot AI workspace runtime. @module */
 
 /** AI features registered in this build. New features append their id here. */
-export const AI_FEATURE_IDS = ['exam-typeset'] as const
+export const AI_FEATURE_IDS = ['exam-typeset', 'variant'] as const
 
 /** Identifier of one KidPilot AI feature; each feature owns one DSH workspace. */
 export type AiFeatureId = (typeof AI_FEATURE_IDS)[number]
@@ -135,5 +135,7 @@ export type AiResultValidation =
       sha256: string
     }>
     checks: Record<string, unknown> | null
+    /** Feature-specific structured result merged into the persisted run result. */
+    data?: Record<string, unknown>
   }
   | { ok: false; message: string }

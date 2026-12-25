@@ -9,7 +9,7 @@ import {
   KIDPILOT_NOTEBOOK_NOT_FOUND,
   kidpilotError,
 } from './errors.js'
-import { buildPaperExam } from './exam-builder.js'
+import { buildPaperExamFromSources, type PaperExamSource } from './exam-builder.js'
 import {
   deriveReviewState,
   estimateMasteryFallback,
@@ -18,6 +18,7 @@ import {
 import { normalizeMistakeTypeEntry } from './state-machine.js'
 import type { HomeworkStore } from './store.js'
 import type {
+  CachedVariant,
   DifficultyLevel,
   GradingSource,
   MistakeItemRecord,
@@ -525,13 +526,28 @@ export function recordPractice(
   }
 
   const schedule = scheduleNextReview(item.reviewRound, result as PracticeResult, now, item.nextReviewAt)
-  const cachedVariant = source === 'variant' && variantStem && variantAnswer
-    ? {
-      stem: variantStem,
-      answer: variantAnswer,
-      ...(variantSolution ? { solution: variantSolution } : {}),
+  const existingVariants = Array.isArray(item.variants) && item.variants.length > 0
+    ? item.variants
+    : (item.cachedVariant ? [item.cachedVariant] : [])
+  let cachedVariant = item.cachedVariant
+  let variants = item.variants
+  if (source === 'variant' && variantStem && variantAnswer) {
+    const stem = variantStem.trim()
+    const answer = variantAnswer.trim()
+    const matched = existingVariants.find((entry) => entry.stem.trim() === stem)
+    if (matched) {
+      // Practicing an existing variant keeps its metadata (difficulty, knowledge points, run id).
+      cachedVariant = item.cachedVariant ?? matched
+    } else {
+      const manualVariant: CachedVariant = {
+        stem,
+        answer,
+        ...(variantSolution ? { solution: variantSolution } : {}),
+      }
+      cachedVariant = manualVariant
+      variants = [manualVariant, ...existingVariants]
     }
-    : item.cachedVariant
+  }
   const updated = store.updateMistake(item.id, {
     masteryProb,
     masterySource,
@@ -539,6 +555,7 @@ export function recordPractice(
     reviewRound: schedule.reviewRound,
     nextReviewAt: schedule.nextReviewAt,
     cachedVariant,
+    ...(variants !== item.variants ? { variants } : {}),
     updatedAt: timestamp,
   }) ?? item
   return {
@@ -565,9 +582,10 @@ export interface CreateExamResult {
 }
 
 /**
- * Build and persist a paper exam from selected mistake IDs.
+ * Build and persist a paper exam from selected mistake IDs, optionally appending
+ * each selected mistake's cached variant question after the original questions.
  * @param store - persistence backend.
- * @param input - title and mistake ID list.
+ * @param input - title, mistake ID list, and optional variantMistakeIds list.
  * @param now - injectable clock.
  * @returns exam metadata.
  */
@@ -577,20 +595,33 @@ export function createExam(
   now: Date = new Date(),
 ): CreateExamResult {
   const rawIds = stringArray(input.mistakeIds, 'mistakeIds')
-  if (rawIds.length === 0) invalidInput('mistakeIds must contain at least one mistake ID.')
-  const ids: string[] = []
+  const rawVariantIds = stringArray(input.variantMistakeIds, 'variantMistakeIds')
+  if (rawIds.length === 0 && rawVariantIds.length === 0) {
+    invalidInput('mistakeIds must contain at least one mistake ID.')
+  }
+  const sources: PaperExamSource[] = []
   const seen = new Set<string>()
   for (const raw of rawIds) {
     const item = requireMistake(store, raw)
     if (seen.has(item.id)) invalidInput(`Duplicate mistakeId "${raw}" in mistakeIds.`)
     seen.add(item.id)
-    ids.push(item.id)
+    sources.push({ mistake: item, kind: 'mistake' })
   }
-  const mistakes = ids.map((id) => store.getMistake(id)!).filter(Boolean)
+  const seenVariants = new Set<string>()
+  for (const raw of rawVariantIds) {
+    const item = requireMistake(store, raw)
+    if (seenVariants.has(item.id)) invalidInput(`Duplicate mistakeId "${raw}" in variantMistakeIds.`)
+    seenVariants.add(item.id)
+    const variant = item.cachedVariant
+    if (!variant || !variant.stem || !variant.answer) {
+      invalidInput(`Mistake "${raw}" has no generated variant to add to the exam.`)
+    }
+    sources.push({ mistake: item, kind: 'variant', variant })
+  }
   const title = input.title === undefined || input.title === null
     ? undefined
     : requiredString(input.title, 'title', 200)
-  const exam = buildPaperExam(mistakes, { title, now })
+  const exam = buildPaperExamFromSources(sources, { title, now })
   store.createExam(exam)
   return {
     examId: exam.id,
@@ -628,7 +659,7 @@ export function submitExamResults(
   if (!Array.isArray(input.results) || input.results.length === 0) {
     invalidInput('results must be a non-empty array.')
   }
-  const seen = new Set<string>()
+  const seenIndexes = new Set<number>()
   const timestamp = now.toISOString()
   const updatedMistakeIds: string[] = []
   const nextItems = exam.items.map((item) => ({ ...item, attempts: [...item.attempts] }))
@@ -640,17 +671,36 @@ export function submitExamResults(
     if (typeof result !== 'string' || !PRACTICE_RESULTS.includes(result as PracticeResult)) {
       invalidInput(`results[${index}].result must be correct, wrong, or unknown.`)
     }
-    const itemIndex = nextItems.findIndex((item) => item.mistakeId === mistakeId)
-    if (itemIndex < 0) invalidInput(`Mistake "${mistakeId}" is not part of exam "${examId}".`)
-    if (seen.has(mistakeId)) invalidInput(`Duplicate result for mistake "${mistakeId}".`)
-    seen.add(mistakeId)
-    nextItems[itemIndex]!.attempts.push({ ts: timestamp, result: result as PracticeResult })
+    let itemIndex: number
+    if (raw.order !== undefined && raw.order !== null) {
+      if (typeof raw.order !== 'number' || !Number.isInteger(raw.order) || raw.order < 0 || raw.order >= nextItems.length) {
+        invalidInput(`results[${index}].order must be a valid item index in exam "${examId}".`)
+      }
+      if (nextItems[raw.order]!.mistakeId !== mistakeId) {
+        invalidInput(`results[${index}].order does not match mistake "${mistakeId}" in exam "${examId}".`)
+      }
+      itemIndex = raw.order
+    } else {
+      itemIndex = nextItems.findIndex((item, itemIndexCandidate) => item.mistakeId === mistakeId && !seenIndexes.has(itemIndexCandidate))
+      if (itemIndex < 0) {
+        if (nextItems.some((item) => item.mistakeId === mistakeId)) {
+          invalidInput(`Duplicate result for mistake "${mistakeId}".`)
+        }
+        invalidInput(`Mistake "${mistakeId}" is not part of exam "${examId}".`)
+      }
+    }
+    if (seenIndexes.has(itemIndex)) invalidInput(`Duplicate result for mistake "${mistakeId}".`)
+    seenIndexes.add(itemIndex)
+    const target = nextItems[itemIndex]!
+    target.attempts.push({ ts: timestamp, result: result as PracticeResult })
+    const isVariant = target.kind === 'variant'
     recordPractice(store, config, {
       mistakeId,
       source: 'exam',
       result,
       examId,
-      note: `试卷回填：${exam.title}`,
+      note: isVariant ? `试卷回填（变式）：${exam.title}` : `试卷回填：${exam.title}`,
+      ...(isVariant ? { variantStem: target.stem, variantAnswer: target.answer } : {}),
     }, now)
     updatedMistakeIds.push(mistakeId)
   }

@@ -32,8 +32,7 @@ dsh web --patch ./apps/dsh-plugin/cordis.patch.yml
 - Curriculum topics and prerequisite chains through the curriculum MCP
 - Error and practice statistics
 - Printable A4 exams with result backfill
-- KidPilot AI workspace: in-KidPilot AI typesetting with key-node progress, schema-validated
-  deliverables, downloadable artifacts, and DSH-session audit trails
+- KidPilot AI workspace: in-KidPilot AI exam typesetting (with optional generated variants) and AI variant generation (举一反三), key-node progress, schema-validated results, downloadable artifacts or structured result cards, and DSH-session audit trails
 - Local JSON or SQLite state, plus JSON backup and restore
 
 Reference answers remain gated during tutoring until the reveal phase. Student
@@ -45,8 +44,9 @@ AI features that need an agent run inside KidPilot instead of opening a DSH
 conversation. The runtime lives in `src/ai/`.
 
 - **Workspace per feature**: each feature owns `<state>/ai/workspaces/<feature>/`
-  (for example `exam-typeset`), registered with DSH as a workspace such as
-  `KP · 试卷排版`. Run records are stored under `<state>/ai/runs/`.
+  (for example `exam-typeset` or `variant`), registered with DSH as a workspace
+  such as `KP · 试卷排版` or `KP · 举一反三`. Run records are stored under
+  `<state>/ai/runs/`.
 - **Run = DSH session**: every run is a real DSH agent session (`kp-<runId>`)
   whose `cwd` is the feature workspace. The session log is the audit trail and
   is grouped under the workspace; the normal flow never navigates there. The
@@ -57,18 +57,27 @@ conversation. The runtime lives in `src/ai/`.
   hide every inherited tool and registers KidPilot's own scoped tools:
   `kidpilot_list_files`, `kidpilot_read_file`, `kidpilot_write_file`,
   `kidpilot_build_exam`, `kidpilot_view_image`, and
-  `kidpilot_report_progress`. No shell, network, approval, or user-question
-  surface is exposed. The bundled skill text is injected as a per-agent prompt
-  section.
+  `kidpilot_report_progress`. Tools are narrowed by feature (`variant` runs do
+  not get `kidpilot_build_exam` or `kidpilot_view_image`, and additionally get
+  `kidpilot_search_curriculum`, a read-only wrapper over the curriculum MCP
+  `search_topics` tool). No shell, network,
+  approval, or user-question surface is exposed. The bundled skill text is
+  injected as a per-agent prompt section.
 - **Key-node yields**: runtime stages, tool activity, and agent-reported
   milestones are appended to the run and streamed to the panel through the
   long-poll endpoint `GET /kidpilot/api/ai/runs/:id/events`. Token streaming is
   not the contract; persisted yields survive collapsing the panel.
-- **Deliverables and artifacts**: a feature declares a `result.json` contract.
-  Files must live under `<runDir>/artifacts/`; `docx`/`png`/`markdown` are
-  signature-checked and indexed, then downloadable from KidPilot. PNG previews
-  are internal QA artifacts: the delivery UI and all file counts use
-  `deliverableArtifacts` (everything except `png`).
+- **Deliverables, structured results, and write-back**: a feature declares a
+  `result.json` contract. File deliverables must live under
+  `<runDir>/artifacts/`; `docx`/`png`/`markdown` are signature-checked and
+  indexed, then downloadable from KidPilot. PNG previews are internal QA
+  artifacts: the delivery UI and all file counts use `deliverableArtifacts`
+  (everything except `png`). Features without files (such as `variant`) return
+  a validated structured result (`resultMode: 'structured'`), rendered as a
+  feature result card instead of a deliverables section. After validation, a
+  feature may implement `applyResult` to persist the result into KidPilot data
+  (idempotent per run id; failure fails the run with
+  `KIDPILOT_AI_COMMIT_FAILED`); `variant` writes `mistake.cachedVariant`.
 - **Agent entry and interaction history**: the KP top bar has a permanent,
   fixed-shape **Agent** icon next to the role switch. It only shows a spinner
   ring while a run is active; clicking it opens the cross-feature **Agent**
@@ -78,23 +87,39 @@ conversation. The runtime lives in `src/ai/`.
 - **Run drawer**: live runs show the blue "in progress" hero with the current
   node, progress bar, stage checklist and full timeline. Successful runs switch
   to a delivery-first layout: deliverables on top, with the full run process
-  folded behind **查看运行过程** (data is retained, never cleared). **收起** or
-  the header double-chevron hides the drawer while keeping it mounted and
-  polling; the top-bar Agent icon keeps its loading ring. A completion notice
-  pops under the icon only when a background run finishes while the drawer is
-  closed (8 s auto-dismiss, manual close, not repeated after the result was
-  viewed). **完成** clears the current task; history stays in the Agent hub.
+  folded behind **查看运行过程** (data is retained, never cleared). Features
+  without deliverables show their structured result card instead. Per-feature
+  wording comes from `AI_FEATURE_UI` with generic fallbacks. **收起** or the
+  header double-chevron hides the drawer while keeping it mounted and polling;
+  the top-bar Agent icon keeps its loading ring. A completion notice pops under
+  the icon only when a background run finishes while the drawer is closed (8 s
+  auto-dismiss, manual close, not repeated after the result was viewed).
+  **完成** clears the current task; history stays in the Agent hub.
 - **Model**: new runs follow DSH's `agentDefaultModel`. A KP-only override can
   be set in **设置 → 学习与视角 → AI 模型**; it is stored in `<state>/ai/settings.json` and
   never edits `cordis.patch.yml` or the DSH default. It also applies to the
   existing in-KidPilot solve and grade endpoints.
 
-Current feature: `exam-typeset` (A4 Word exam typesetting). Other AI entry
-points (knowledge-point judgement, explanations, variant generation, tutoring)
-still use the older prompt-injection flow until they are migrated onto this
-runtime. Agent runs require the host `agents` service and a configured model;
-without them the run endpoints return `KIDPILOT_AI_UNAVAILABLE` while model
-settings stay readable.
+Current features:
+
+- `exam-typeset` — A4 Word exam typesetting. Notebook multi-select starts the
+  run; mistakes that already have a generated variant can also be added via
+  **加入变式题** (`variantMistakeIds`), which appends the variant question after
+  the original mistakes. Exam items record `kind`/`sourceRunId`, and result
+  backfill accepts an item `order` so variant rows are recorded as variant
+  practice without overwriting `cachedVariant`.
+- `variant` — AI variant generation (举一反三) for one mistake. Opens the right
+  practice drawer (`VariantDrawer`) with difficulty 1–5 (defaults to the
+  mistake difficulty), creates a run via `POST /ai/variant/runs`, writes the
+  validated variant back to `mistake.cachedVariant`, and shows a structured
+  result card with the answer folded by default. Answer judging stays a
+  synchronous `POST /grade-answer` call, with manual parent judging as fallback.
+
+Remaining AI entry points (knowledge-point judgement, explanations, tutoring,
+regenerate solution, mastery evaluation) still use the older prompt-injection
+flow until they are migrated onto this runtime. Agent runs require the host
+`agents` service and a configured model; without them the run endpoints return
+`KIDPILOT_AI_UNAVAILABLE` while model settings stay readable.
 
 The product principles and interaction baseline for every AI feature (including
 what not to regress) live in
@@ -141,6 +166,7 @@ Plugin settings are supplied in the `kidpilot` DSH patch row.
     aiRunTimeoutMs: 900000       # wall-clock limit per AI run (1–60 min)
     aiMaxConcurrentRuns: 2       # concurrent AI runs (1–8)
     examSkillEnabled: true
+    variantSkillEnabled: true  # register the bundled variant-designer skill
 ```
 
 State defaults to `<DSH_HOME or ~/.dsh>/storages/kidpilot-state`. Uploaded
@@ -166,6 +192,19 @@ The skill remains available to ordinary DSH conversations as well. See
 [`skills/exam-paper-typesetter/`](skills/exam-paper-typesetter/) for the
 runtime requirements.
 
+## Variant skill
+
+The package also includes the `variant-designer` skill and registers it in
+memory when `variantSkillEnabled` is enabled (default `true`). It guides the
+`variant` feature to produce one same-knowledge-point variant question at the
+requested difficulty, write `result.json` in the run directory, and self-check
+the answer, non-copying, and grade scope. It prefers curriculum knowledge
+points matched through `kidpilot_search_curriculum` (stored with `canonicalId`
+in `CachedVariant.knowledgePoints`, shown with a canonical chip) and falls back
+to clearly marked custom points without `canonicalId` when no suitable
+curriculum topic exists. It is not copied into `~/.dsh`. See
+[`skills/variant-designer/`](skills/variant-designer/).
+
 ## API
 
 The authenticated workbench route is `/kidpilot/api`. Main endpoints include:
@@ -175,12 +214,13 @@ The authenticated workbench route is `/kidpilot/api`. Main endpoints include:
 - `GET|POST /mistakes/:id/tutor`
 - `GET /review/today`
 - `GET /stats/errors` and `GET /stats/practices`
-- `GET|POST|PATCH|DELETE /exams`
+- `GET|POST|PATCH|DELETE /exams` — `POST` accepts optional `variantMistakeIds`; `PATCH` results accept optional `order`
 - `GET|PUT /preferences`
 - `GET /backup/export` and `POST /backup/import`
 - `POST /intake/recognize`, `POST /intake/recognize-region`, `POST /intake/solve`
 - `GET|PUT /ai/model` — model catalog, DSH default, KP preference, effective route
-- `POST /ai/exam-typeset/runs` — start an in-KidPilot exam typesetting run
+- `POST /ai/exam-typeset/runs` — start an in-KidPilot exam typesetting run (`mistakeIds`, optional `variantMistakeIds`, optional `title`)
+- `POST /ai/variant/runs` — start a variant generation run (`{ mistakeId, difficulty? }`)
 - `GET /ai/runs?feature=exam-typeset&limit=30`, `GET /ai/runs/:id`
 - `GET /ai/runs/:id/events?after=<seq>&waitMs=<ms>` — long-poll key nodes and status
 - `POST /ai/runs/:id/cancel`

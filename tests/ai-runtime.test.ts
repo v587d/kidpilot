@@ -526,4 +526,62 @@ describe('AiRuntime run lifecycle', () => {
     await session.dispose()
     expect(disposed).toBe(1)
   })
+
+  it('uses the variant skill, variant prompt, and non-exam scoped tools for variant turns', async () => {
+    const root = tempDir('kidpilot-variant-runner-')
+    const workspaceDir = join(root, 'workspace')
+    mkdirSync(workspaceDir, { recursive: true })
+    const events: Array<{ type: string; seq: number; data?: Record<string, unknown> }> = []
+    const liveSession = { id: 'kp-airun_variant_runner', readEvents: async () => events, header: { id: 'kp-airun_variant_runner', cwd: workspaceDir } }
+    const agent = {
+      session: liveSession,
+      followup() {
+        events.push({ type: 'user/message', seq: events.length, data: { message: { role: 'user', content: [{ type: 'text', text: '给「解方程」出 1 道 4 星变式题' }] } } })
+        events.push({ type: 'assistant/message', seq: events.length, data: { message: { role: 'assistant', content: [{ type: 'text', text: '完成' }] } } })
+        events.push({ type: 'turn/end', seq: events.length, data: { reason: { kind: 'completed' } } })
+      },
+      async whenIdle() {},
+      cancel() {},
+    }
+    const registered: string[] = []
+    const sections: Array<{ name: string; order: number; text: string }> = []
+    const agentCtx = {
+      tools: {
+        restrict() {},
+        register(tool: { name?: string }) { if (tool && typeof tool.name === 'string') registered.push(tool.name) },
+      },
+      systemPrompt: { section(input: { name: string; order: number; text: string }) { sections.push(input) } },
+      on() { return () => {} },
+    }
+    const services: Record<string, unknown> = {
+      agents: {
+        async create(options: Record<string, unknown>) {
+          ;(options.setup as (ctx: unknown, agent: unknown) => void)(agentCtx, agent)
+          return { agent, async dispose() {} }
+        },
+      },
+      workspaceRegistry: { async resolveByPath() { return { async attachSession() {} } } },
+      sessionTitle: { rename() { return { title: '举一反三' } } },
+      sessions: { flush() {} },
+    }
+    const runner = createDshAgentRunner({ getService: (name) => services[name] })
+    const session = await runner.start({
+      runId: 'airun_variant_runner', featureId: 'variant', title: '举一反三 · 解方程',
+      prompt: '给「解方程」出 1 道 4 星变式题', skillName: 'variant-designer',
+      workspaceDir, runDir: join(workspaceDir, 'runs', 'airun_variant_runner'), artifactsDir: join(workspaceDir, 'runs', 'airun_variant_runner', 'artifacts'),
+      model: { provider: 'prov', model: 'model-a' },
+      signal: new AbortController().signal, onYield() {}, onToolActivity() {},
+    })
+    await expect(session.done).resolves.toEqual({ finalText: '完成' })
+    expect(registered).toEqual(expect.arrayContaining(['kidpilot_list_files', 'kidpilot_read_file', 'kidpilot_write_file', 'kidpilot_report_progress']))
+    expect(registered).not.toContain('kidpilot_build_exam')
+    expect(registered).not.toContain('kidpilot_view_image')
+    const taskSection = sections.find((section) => section.name === 'kidpilot:task')
+    expect(taskSection?.text).toContain('variant-designer')
+    expect(taskSection?.text).toContain('举一反三')
+    expect(taskSection?.text).toContain('kidpilot_report_progress')
+    expect(taskSection?.text).not.toContain('kidpilot_build_exam')
+    expect(taskSection?.text).toContain('把结果写到运行目录下的 `result.json`')
+    await session.dispose()
+  })
 })

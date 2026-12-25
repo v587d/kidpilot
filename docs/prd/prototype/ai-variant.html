@@ -1,0 +1,1716 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>KidPilot — AI 举一反三（变式生成与练习）交互原型</title>
+<style>
+  :root {
+    --bg: #f4f6fa;
+    --surface: #ffffff;
+    --surface-soft: #f8fafc;
+    --surface-muted: #f1f5f9;
+    --border: #e5e9f0;
+    --border-strong: #cbd5e1;
+    --text: #111827;
+    --text-secondary: #475569;
+    --text-muted: #64748b;
+    --primary: #3b5bdb;
+    --primary-hover: #2f4ac0;
+    --primary-soft: #edf2ff;
+    --primary-border: #bac8ff;
+    --green: #16a34a;
+    --green-soft: #f0fdf4;
+    --green-border: #bbf7d0;
+    --indigo: #4f46e5;
+    --indigo-soft: #eef2ff;
+    --indigo-border: #c7d2fe;
+    --amber: #d97706;
+    --amber-soft: #fffbeb;
+    --amber-border: #fde68a;
+    --rose: #e11d48;
+    --rose-soft: #fff1f2;
+    --rose-border: #fecdd3;
+    --radius: 14px;
+    --radius-md: 10px;
+    --radius-sm: 8px;
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+    --shadow: 0 2px 8px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.03);
+    --shadow-lg: 0 16px 40px rgba(15, 23, 42, 0.14);
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    font-size: 14px; line-height: 1.5; -webkit-font-smoothing: antialiased;
+  }
+  button, input, textarea, select { font-family: inherit; font-size: inherit; }
+  button { cursor: pointer; }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+  .muted { color: var(--text-muted); }
+  .spacer { flex: 1; }
+
+  /* ---------------- Topbar ---------------- */
+  .topbar { position: sticky; top: 0; z-index: 40; background: rgba(255,255,255,.96); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); height: 60px; }
+  .topbar-inner { max-width: 1180px; margin: 0 auto; height: 100%; padding: 0 20px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; white-space: nowrap; }
+  .brand-logo { width: 32px; height: 32px; border-radius: 50%; background: linear-gradient(135deg, #3b5bdb 0%, #6366f1 100%); color: #fff; display: grid; place-items: center; font-size: 13px; font-weight: 700; box-shadow: 0 2px 6px rgba(59,91,219,.28); }
+  .nav-tabs { display: flex; align-items: center; gap: 4px; }
+  .nav-tab { border: 0; background: transparent; color: var(--text-secondary); padding: 8px 13px; border-radius: 9px; font-weight: 500; white-space: nowrap; }
+  .nav-tab:hover { background: var(--surface-muted); color: var(--text); }
+  .nav-tab.active { background: var(--primary-soft); color: var(--primary); font-weight: 600; }
+  .nav-badge { background: var(--amber); color: #fff; font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 999px; margin-left: 4px; }
+  .topbar-right { display: flex; align-items: center; gap: 10px; }
+  .role-pill { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); background: var(--surface-soft); padding: 4px 10px 4px 4px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--text-secondary); white-space: nowrap; }
+  .role-avatar { width: 24px; height: 24px; border-radius: 50%; background: var(--primary); color: #fff; display: grid; place-items: center; font-size: 12px; font-weight: 700; }
+  .icon-btn { width: 34px; height: 34px; border-radius: 9px; border: 1px solid transparent; background: transparent; color: var(--text-secondary); display: grid; place-items: center; }
+  .icon-btn:hover { background: var(--surface-muted); color: var(--text); }
+
+  /* Agent topbar entry (fixed shape) */
+  .agent-entry { position: relative; }
+  .agent-btn { width: 36px !important; min-width: 36px; height: 36px !important; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text-secondary); display: grid; place-items: center; position: relative; }
+  .agent-btn:hover { border-color: var(--primary-border); background: var(--primary-soft); color: var(--primary); }
+  .agent-iconbox { position: relative; width: 22px; height: 22px; display: grid; place-items: center; }
+  .agent-ring { position: absolute; inset: -7px; border-radius: 50%; border: 2px solid rgba(59,91,219,.18); border-top-color: var(--primary); animation: spin 1s linear infinite; }
+  .agent-dot { position: absolute; right: -3px; bottom: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--amber); border: 2px solid #fff; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .agent-notice { position: absolute; top: 46px; right: 0; width: 304px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow-lg); padding: 12px 14px; z-index: 80; animation: noticeIn .22s ease; }
+  @keyframes noticeIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
+  .agent-notice-head { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--text-muted); font-weight: 600; }
+  .agent-notice-head .label { display: inline-flex; align-items: center; gap: 4px; color: var(--green); }
+  .agent-notice-close { margin-left: auto; border: 0; background: transparent; color: var(--text-muted); width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; }
+  .agent-notice-close:hover { background: var(--surface-muted); color: var(--text); }
+  .agent-notice-title { font-weight: 700; font-size: 14.5px; margin-top: 6px; }
+  .agent-notice-detail { font-size: 12.5px; color: var(--text-secondary); margin-top: 3px; }
+  .agent-notice-track { height: 4px; border-radius: 999px; background: var(--green); margin-top: 10px; opacity: .75; }
+  .agent-notice-open { margin-top: 8px; border: 0; background: transparent; color: var(--primary); font-weight: 600; font-size: 12.5px; padding: 0; display: inline-flex; align-items: center; gap: 2px; }
+
+  /* ---------------- Main / Detail page ---------------- */
+  .main { max-width: 1120px; margin: 0 auto; padding: 22px 20px 96px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-sm); padding: 18px 20px; }
+  .link-btn { border: 0; background: transparent; color: var(--text-secondary); padding: 0; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; }
+  .link-btn:hover { color: var(--primary); }
+  .detail-top { margin-bottom: 16px; }
+  .detail-title-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+  .detail-title-row h1 { margin: 0; font-size: 23px; letter-spacing: -.01em; }
+  .short-id { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; background: var(--surface-muted); border: 1px solid var(--border); border-radius: 999px; padding: 2px 9px; color: var(--text-secondary); }
+  .stars { color: #f59e0b; letter-spacing: 1px; font-size: 13px; }
+  .detail-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+  .badge { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 700; padding: 2px 9px; border-radius: 999px; border: 1px solid transparent; white-space: nowrap; }
+  .badge-green { background: var(--green-soft); color: #15803d; border-color: var(--green-border); }
+  .badge-blue { background: var(--primary-soft); color: var(--primary); border-color: var(--primary-border); }
+  .badge-indigo { background: var(--indigo-soft); color: var(--indigo); border-color: var(--indigo-border); }
+  .badge-amber { background: var(--amber-soft); color: #b45309; border-color: var(--amber-border); }
+  .badge-rose { background: var(--rose-soft); color: #be123c; border-color: var(--rose-border); }
+  .badge-gray { background: var(--surface-muted); color: var(--text-secondary); border-color: var(--border); }
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+  .card-head h2 { margin: 0; font-size: 15px; }
+  .stem { font-size: 16px; line-height: 2; color: #1e293b; }
+  .eq { display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; margin: 0 2px; }
+  .frac { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; font-size: 13px; line-height: 1.25; margin: 0 1px; }
+  .frac .num { border-bottom: 1.5px solid currentColor; padding: 0 5px 1px; }
+  .frac .den { padding: 1px 5px 0; }
+  .chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 3px 10px; border-radius: 999px; background: var(--indigo-soft); color: var(--indigo); border: 1px solid var(--indigo-border); font-weight: 600; }
+  .chip.neutral { background: var(--surface-muted); color: var(--text-secondary); border-color: var(--border); font-weight: 500; }
+  .prereq { margin-top: 14px; padding: 10px 12px; border-radius: var(--radius-md); background: var(--surface-soft); border: 1px dashed var(--border-strong); font-size: 12.5px; color: var(--text-secondary); }
+  .detail-grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 14px; margin-top: 14px; }
+  .kv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; margin-top: 4px; }
+  .kv .k { font-size: 11.5px; color: var(--text-muted); }
+  .kv .v { font-size: 13px; font-weight: 600; margin-top: 1px; }
+  .wrong-answer { margin-top: 12px; padding: 10px 12px; border-radius: var(--radius-md); background: var(--rose-soft); border: 1px solid var(--rose-border); }
+  .wrong-answer .k { font-size: 11.5px; color: #be123c; font-weight: 700; }
+  .wrong-answer .v { font-weight: 700; color: #9f1239; margin-top: 2px; }
+  .mastery-head { display: flex; align-items: center; justify-content: space-between; }
+  .mastery-num { font-size: 38px; font-weight: 850; color: #1e2a56; line-height: 1.1; }
+  .mastery-num span { font-size: 16px; color: var(--text-muted); font-weight: 600; }
+  .progress { height: 8px; border-radius: 999px; background: var(--surface-muted); overflow: hidden; margin-top: 8px; }
+  .progress-fill { height: 100%; border-radius: 999px; background: var(--primary); transition: width .35s ease; }
+  .progress-fill.mastered { background: var(--green); }
+  .mastery-note { font-size: 12.5px; color: var(--text-secondary); margin: 10px 0 0; }
+  .mastery-meta { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border); font-size: 11.5px; color: var(--text-muted); }
+  .history-card { margin-top: 14px; }
+  .timeline { margin-top: 6px; display: flex; flex-direction: column; }
+  .timeline-item { position: relative; padding: 0 0 14px 22px; }
+  .timeline-item:last-child { padding-bottom: 0; }
+  .timeline-item::before { content: ""; position: absolute; left: 4px; top: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--border-strong); }
+  .timeline-item::after { content: ""; position: absolute; left: 7px; top: 17px; bottom: 0; width: 2px; background: var(--border); }
+  .timeline-item:last-child::after { display: none; }
+  .timeline-item.correct::before { background: var(--green); }
+  .timeline-item.wrong::before { background: var(--rose); }
+  .timeline-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; }
+  .timeline-top .time { color: var(--text-muted); font-size: 12px; }
+  .timeline-text { font-size: 12.5px; color: var(--text-secondary); margin-top: 2px; }
+  .timeline-item.new-item { animation: flashNew 1.2s ease; }
+  @keyframes flashNew { from { background: var(--green-soft); } to { background: transparent; } }
+
+  /* ---------------- Buttons ---------------- */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 9px; padding: 8px 14px; font-weight: 500; font-size: 13px; border: 1px solid var(--border); background: var(--surface); color: var(--text); white-space: nowrap; transition: all .15s; }
+  .btn:hover { background: var(--surface-muted); border-color: var(--border-strong); }
+  .btn-primary { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; box-shadow: 0 2px 6px rgba(59,91,219,.22); }
+  .btn-primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
+  .btn-soft { background: var(--primary-soft); border-color: var(--primary-border); color: var(--primary); font-weight: 600; }
+  .btn-soft:hover { background: #e2e9ff; }
+  .btn-ghost { background: transparent; border-color: transparent; color: var(--text-secondary); }
+  .btn-ghost:hover { background: var(--surface-muted); }
+  .btn-danger-ghost { background: transparent; border-color: transparent; color: var(--rose); }
+  .btn-danger-ghost:hover { background: var(--rose-soft); }
+  .btn-sm { padding: 6px 11px; font-size: 12.5px; border-radius: 8px; }
+  .btn[disabled] { opacity: .5; cursor: not-allowed; box-shadow: none; }
+
+  /* ---------------- Backdrop & drawers ---------------- */
+  .backdrop { position: fixed; inset: 0; background: rgba(15,23,42,.36); opacity: 0; pointer-events: none; transition: opacity .3s ease; z-index: 50; }
+  .backdrop.show { opacity: 1; pointer-events: auto; }
+  .drawer { position: fixed; top: 0; right: 0; height: 100%; width: min(540px, 100vw); background: var(--surface); box-shadow: -12px 0 40px rgba(15,23,42,.16); z-index: 60; display: flex; flex-direction: column; transform: translateX(104%) !important; transition: transform .38s cubic-bezier(.22,.61,.36,1); overflow: hidden !important; border-left: 1px solid var(--border); }
+  .drawer.open { transform: translateX(0) !important; }
+  .drawer-head { padding: 16px 20px 12px; border-bottom: 1px solid var(--border); flex: none; }
+  .drawer-head-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .drawer-head-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .drawer-eyebrow { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; color: var(--text-muted); }
+  .drawer-title-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-top: 8px; }
+  .drawer-title { margin: 0; font-size: 19px; line-height: 1.35; letter-spacing: -.01em; }
+  .drawer-sub { margin: 6px 0 0; font-size: 12.5px; color: var(--text-muted); }
+  .drawer-body { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 20px 18px; display: flex; flex-direction: column; gap: 16px; }
+  .drawer-body > * { flex: none; }
+  .drawer-foot { flex: none; border-top: 1px solid var(--border); padding: 12px 20px; display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--surface); flex-wrap: wrap; }
+  .footer-hint { font-size: 12px; color: var(--text-muted); flex: 1 1 160px; }
+  .footer-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .back-list { display: inline-flex; align-items: center; gap: 3px; border: 0; background: transparent; color: var(--text-secondary); font-size: 12.5px; font-weight: 600; padding: 3px 6px 3px 0; border-radius: 6px; }
+  .back-list:hover { color: var(--primary); }
+  .drawer-close { width: 32px; height: 32px; border-radius: 9px; border: 1px solid transparent; background: transparent; color: var(--text-secondary); display: grid; place-items: center; flex: none; }
+  .drawer-close:hover { background: var(--surface-muted); color: var(--text); }
+
+  /* ---------------- Run drawer: live ---------------- */
+  .live-hero { border-radius: 16px; padding: 16px; color: #fff; background: linear-gradient(135deg, #3b5bdb 0%, #6366f1 100%); box-shadow: 0 10px 24px rgba(59,91,219,.22); }
+  .live-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .live-badge { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: rgba(255,255,255,.18); }
+  .model-chip { font-size: 11.5px; padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,.14); color: rgba(255,255,255,.9); }
+  .model-chip.dark { background: var(--surface-muted); color: var(--text-secondary); border: 1px solid var(--border); }
+  .live-pct { margin-left: auto; font-size: 13px; font-weight: 700; }
+  .live-current { margin-top: 12px; }
+  .live-now { font-size: 11px; letter-spacing: .04em; color: rgba(255,255,255,.72); }
+  .live-current strong { display: block; font-size: 19px; line-height: 1.35; margin-top: 3px; }
+  .live-current p { margin: 5px 0 0; font-size: 12.5px; color: rgba(255,255,255,.85); }
+  .live-track { height: 6px; border-radius: 999px; background: rgba(255,255,255,.24); overflow: hidden; margin-top: 14px; }
+  .live-track span { display: block; height: 100%; border-radius: 999px; background: #fff; transition: width .35s ease; }
+  .live-foot { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 11.5px; color: rgba(255,255,255,.82); margin-top: 7px; }
+  .spinner { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 2px solid currentColor; border-top-color: transparent; animation: spin .8s linear infinite; vertical-align: -1px; }
+  .spinner.white { color: #fff; }
+
+  .section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  .section-title { margin: 0; font-size: 13.5px; font-weight: 700; }
+  .section-meta { font-size: 11.5px; color: var(--text-muted); }
+  .stage-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .stage-item { display: flex; align-items: center; gap: 7px; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-soft); font-size: 12px; color: var(--text-muted); min-height: 42px; }
+  .stage-item .stage-ico { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 10.5px; font-weight: 700; flex: none; background: var(--surface-muted); color: var(--text-muted); }
+  .stage-item.done { background: var(--green-soft); border-color: var(--green-border); color: #166534; }
+  .stage-item.done .stage-ico { background: var(--green); color: #fff; }
+  .stage-item.running { background: var(--primary-soft); border-color: var(--primary-border); color: var(--primary); font-weight: 600; }
+  .stage-item.running .stage-ico { background: var(--primary); color: #fff; }
+  .stage-item.error { background: var(--rose-soft); border-color: var(--rose-border); color: #be123c; }
+  .stage-item.error .stage-ico { background: var(--rose); color: #fff; }
+
+  .yield-list { position: relative; display: flex; flex-direction: column; gap: 2px; }
+  .yield-item { position: relative; padding: 0 0 12px 24px; }
+  .yield-item:last-child { padding-bottom: 0; }
+  .yield-item::before { content: ""; position: absolute; left: 3px; top: 5px; width: 10px; height: 10px; border-radius: 50%; background: var(--green); }
+  .yield-item::after { content: ""; position: absolute; left: 7px; top: 18px; bottom: 0; width: 2px; background: var(--border); }
+  .yield-item:last-child::after { display: none; }
+  .yield-item.running::before { background: var(--primary); box-shadow: 0 0 0 4px rgba(59,91,219,.16); }
+  .yield-item.error::before { background: var(--rose); }
+  .yield-item.warning::before { background: var(--amber); }
+  .yield-title { font-size: 13px; font-weight: 600; color: var(--text); }
+  .yield-item.latest .yield-title { font-weight: 750; }
+  .yield-detail { font-size: 12px; color: var(--text-secondary); margin-top: 1px; }
+  .pending-note { display: flex; align-items: flex-start; gap: 8px; font-size: 12px; color: var(--text-secondary); background: var(--surface-soft); border: 1px dashed var(--border-strong); border-radius: var(--radius-md); padding: 10px 12px; }
+
+  /* ---------------- Run drawer: done / error ---------------- */
+  .done-hero { display: flex; align-items: flex-start; gap: 12px; background: var(--green-soft); border: 1px solid var(--green-border); border-radius: 14px; padding: 14px; }
+  .done-ico { width: 38px; height: 38px; border-radius: 50%; background: var(--green); color: #fff; display: grid; place-items: center; flex: none; }
+  .done-copy { min-width: 0; flex: 1; }
+  .done-copy strong { display: block; font-size: 16px; color: #14532d; }
+  .done-copy p { margin: 3px 0 0; font-size: 12.5px; color: #166534; }
+  .done-time { font-size: 11.5px; color: #15803d; white-space: nowrap; }
+  .variant-card { border: 1px solid var(--border); border-radius: 14px; padding: 14px; background: var(--surface); }
+  .variant-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+  .variant-stem { font-size: 15px; line-height: 2; color: #1e293b; background: var(--surface-soft); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+  .variant-rationale { margin-top: 10px; font-size: 12px; color: var(--text-secondary); background: var(--surface-soft); border-radius: 8px; padding: 8px 10px; }
+  .answer-toggle { margin-top: 10px; width: 100%; display: flex; align-items: center; justify-content: center; gap: 6px; border: 1px dashed var(--border-strong); background: var(--surface); color: var(--text-secondary); border-radius: 10px; padding: 8px 10px; font-size: 12.5px; font-weight: 600; }
+  .answer-toggle:hover { border-color: var(--primary-border); color: var(--primary); background: var(--primary-soft); }
+  .answer-box { margin-top: 8px; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: var(--surface-soft); font-size: 12.5px; color: var(--text-secondary); }
+  .answer-box .k { font-size: 11px; font-weight: 700; color: var(--text-muted); margin-bottom: 2px; }
+  .answer-box .block + .block { margin-top: 8px; }
+  .answer-box .v { color: var(--text); font-weight: 600; }
+  .variant-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .fold-trigger { width: 100%; display: flex; align-items: center; gap: 7px; border: 1px solid var(--border); background: var(--surface-soft); border-radius: 10px; padding: 10px 12px; font-size: 12.5px; color: var(--text-secondary); }
+  .fold-trigger:hover { border-color: var(--border-strong); }
+  .fold-trigger strong { color: var(--text); font-size: 12.5px; }
+  .fold-meta { margin-left: auto; font-size: 11.5px; color: var(--text-muted); }
+  .fold-chevron { transition: transform .18s ease; display: inline-flex; }
+  .fold-chevron.open { transform: rotate(90deg); }
+  .fold-body { margin-top: 12px; display: flex; flex-direction: column; gap: 14px; }
+  .audit-hint { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text-muted); background: var(--surface-soft); border: 1px solid var(--border); border-radius: 999px; padding: 3px 9px; align-self: flex-start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .error-box { display: flex; align-items: flex-start; gap: 10px; background: var(--rose-soft); border: 1px solid var(--rose-border); border-radius: 14px; padding: 13px 14px; color: #9f1239; font-size: 12.5px; }
+  .error-box strong { display: block; font-size: 14px; margin-bottom: 2px; }
+  .artifact-card { display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid var(--border); border-radius: 12px; padding: 11px 12px; background: var(--surface); }
+  .artifact-card + .artifact-card { margin-top: 8px; }
+  .artifact-main { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .artifact-ico { width: 34px; height: 34px; border-radius: 9px; background: var(--primary-soft); color: var(--primary); display: grid; place-items: center; flex: none; }
+  .artifact-title { font-size: 13px; font-weight: 650; }
+  .artifact-desc { font-size: 11.5px; color: var(--text-muted); margin-top: 1px; }
+
+  /* ---------------- Variant drawer ---------------- */
+  .mini-original { border: 1px solid var(--border); border-radius: 12px; background: var(--surface-soft); padding: 11px 12px; }
+  .mini-original .label { font-size: 11px; font-weight: 700; color: var(--text-muted); margin-bottom: 4px; }
+  .mini-original .text { font-size: 13px; line-height: 1.9; color: #334155; }
+  .field-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; font-weight: 650; margin-bottom: 6px; }
+  .field-hint { font-size: 11.5px; color: var(--text-muted); font-weight: 500; }
+  .star-picker { display: flex; align-items: center; gap: 4px; }
+  .star-btn { width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: #cbd5e1; display: grid; place-items: center; transition: all .15s; }
+  .star-btn:hover { border-color: #fcd34d; }
+  .star-btn.on { color: #f59e0b; background: var(--amber-soft); border-color: var(--amber-border); }
+  .difficulty-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .difficulty-note { font-size: 12px; color: var(--text-muted); }
+  .input, .textarea { width: 100%; border: 1px solid var(--border-strong); border-radius: 10px; padding: 9px 11px; font-size: 13px; color: var(--text); background: var(--surface); outline: none; transition: border-color .15s, box-shadow .15s; }
+  .input:focus, .textarea:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(59,91,219,.12); }
+  .textarea { resize: vertical; min-height: 88px; line-height: 1.6; }
+  .field { display: flex; flex-direction: column; }
+  .field + .field { margin-top: 12px; }
+  .quick-fill { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11.5px; color: var(--text-muted); margin-top: 6px; }
+  .quick-fill button { border: 1px dashed var(--border-strong); background: transparent; color: var(--text-secondary); border-radius: 999px; padding: 2px 8px; font-size: 11.5px; }
+  .quick-fill button:hover { border-color: var(--primary-border); color: var(--primary); background: var(--primary-soft); }
+  .judge-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .parent-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 8px; font-size: 11.5px; color: var(--text-muted); }
+  .judge-banner { border-radius: 12px; padding: 11px 12px; border: 1px solid var(--border); background: var(--surface-soft); font-size: 12.5px; }
+  .judge-banner.ok { background: var(--green-soft); border-color: var(--green-border); color: #166534; }
+  .judge-banner.warn { background: var(--amber-soft); border-color: var(--amber-border); color: #92400e; }
+  .judge-banner.bad { background: var(--rose-soft); border-color: var(--rose-border); color: #9f1239; }
+  .judge-banner-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 700; }
+  .judge-reason { margin-top: 4px; font-size: 12.5px; opacity: .92; }
+  .inline-error { font-size: 12.5px; color: #b91c1c; background: var(--rose-soft); border: 1px solid var(--rose-border); border-radius: 10px; padding: 8px 10px; }
+  .edit-toggle { margin-top: 8px; border: 0; background: transparent; color: var(--primary); font-size: 12px; font-weight: 600; padding: 0; }
+  .edit-area { margin-top: 8px; border-top: 1px dashed var(--border); padding-top: 10px; }
+  .demo-fill-row { display: flex; gap: 6px; flex-wrap: wrap; }
+
+  /* ---------------- Hub ---------------- */
+  .hub-heading { margin: 0; font-size: 26px; letter-spacing: -.02em; }
+  .hub-tabs { display: flex; align-items: center; gap: 6px; }
+  .hub-tab { border: 1px solid var(--border); background: var(--surface); color: var(--text-secondary); border-radius: 999px; padding: 5px 12px; font-size: 12px; font-weight: 600; }
+  .hub-tab.active { background: var(--primary-soft); border-color: var(--primary-border); color: var(--primary); }
+  .hub-refresh { margin-left: auto; }
+  .hub-record { width: 100%; text-align: left; border: 1px solid var(--border); background: var(--surface); border-radius: 13px; padding: 12px 13px; display: flex; flex-direction: column; gap: 8px; transition: all .15s; }
+  .hub-record:hover { border-color: var(--primary-border); box-shadow: var(--shadow); }
+  .hub-record + .hub-record { margin-top: 10px; }
+  .hub-record-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11.5px; color: var(--text-muted); }
+  .hub-feature { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; color: var(--text-secondary); }
+  .hub-record-time { margin-left: auto; }
+  .hub-line { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; }
+  .hub-avatar { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; flex: none; margin-top: 1px; }
+  .hub-avatar.you { background: var(--surface-muted); color: var(--text-secondary); }
+  .hub-avatar.agent { background: var(--primary); color: #fff; }
+  .hub-line-text { min-width: 0; flex: 1; }
+  .hub-line-label { font-size: 11px; font-weight: 700; color: var(--text-muted); margin-right: 5px; }
+  .hub-reply-live { color: var(--primary); font-weight: 600; }
+  .hub-record-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--text-muted); padding-top: 7px; border-top: 1px dashed var(--border); }
+  .hub-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--text-muted); }
+
+  /* ---------------- Toast & demo panel ---------------- */
+  .toast { position: fixed; left: 50%; bottom: 26px; transform: translate(-50%, 14px); background: #111827; color: #fff; padding: 9px 16px; border-radius: 999px; font-size: 12.5px; box-shadow: var(--shadow-lg); opacity: 0; pointer-events: none; transition: all .22s ease; z-index: 120; max-width: 90vw; text-align: center; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .demo-panel { position: fixed; left: 16px; bottom: 16px; z-index: 70; background: rgba(17,24,39,.94); color: #e5e7eb; border-radius: 13px; padding: 10px 11px; max-width: 430px; box-shadow: 0 12px 30px rgba(0,0,0,.28); }
+  .demo-title { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: .04em; color: #9ca3af; margin-bottom: 7px; }
+  .demo-btns { display: flex; flex-wrap: wrap; gap: 5px; }
+  .demo-btns button { border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.07); color: #f3f4f6; border-radius: 7px; padding: 4px 8px; font-size: 11.5px; }
+  .demo-btns button:hover { background: rgba(255,255,255,.16); }
+  .demo-btns button.active { background: #3b5bdb; border-color: #3b5bdb; color: #fff; font-weight: 600; }
+
+  @media (max-width: 860px) {
+    .nav-tabs { display: none; }
+    .detail-grid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 560px) {
+    .drawer { width: 100vw; border-left: 0; }
+    .stage-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .demo-panel { left: 8px; right: 8px; bottom: 8px; max-width: none; }
+    .main { padding-bottom: 150px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand"><span class="brand-logo">KP</span><span>KidPilot</span></div>
+    <nav class="nav-tabs" aria-label="主导航">
+      <button class="nav-tab" onclick="toast('原型聚焦「举一反三」，其他视图从略')">录入</button>
+      <button class="nav-tab active" onclick="toast('原型聚焦「举一反三」，其他视图从略')">错题本</button>
+      <button class="nav-tab" onclick="toast('原型聚焦「举一反三」，其他视图从略')">今日复习<span class="nav-badge">2</span></button>
+      <button class="nav-tab" onclick="toast('原型聚焦「举一反三」，其他视图从略')">知识点</button>
+      <button class="nav-tab" onclick="toast('原型聚焦「举一反三」，其他视图从略')">统计</button>
+      <button class="nav-tab" onclick="toast('原型聚焦「举一反三」，其他视图从略')">试卷</button>
+    </nav>
+    <div class="topbar-right">
+      <button class="role-pill" onclick="toast('原型固定为学生视角')"><span class="role-avatar">学</span>学生视角</button>
+      <div class="agent-entry" id="agent-entry"></div>
+    </div>
+  </div>
+</header>
+
+<main class="main" id="detail-root"></main>
+
+<div class="demo-panel" id="demo-panel"></div>
+
+<div class="backdrop" id="backdrop" onclick="handleBackdrop()"></div>
+<aside class="drawer" id="kp-variant-drawer" role="dialog" aria-label="举一反三" aria-hidden="true"></aside>
+<aside class="drawer" id="kp-ai-run-drawer" role="dialog" aria-label="Agent 运行详情" aria-hidden="true"></aside>
+<aside class="drawer" id="kp-agent-hub-drawer" role="dialog" aria-label="Agent 交互记录" aria-hidden="true"></aside>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+/* ========================================================================== */
+/*  Icons                                                                     */
+/* ========================================================================== */
+const ICONS = {
+  agent: '<rect x="4" y="8" width="16" height="12" rx="4"/><path d="M12 8V4"/><circle cx="12" cy="3" r="1"/><circle cx="9" cy="14" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="14" r="1" fill="currentColor" stroke="none"/>',
+  sparkles: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M18.5 15.5l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/>',
+  chevronsRight: '<polyline points="6 17 11 12 6 7"/><polyline points="13 17 18 12 13 7"/>',
+  arrowLeft: '<line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/>',
+  check: '<polyline points="20 6 9 17 4 12"/>',
+  close: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/>',
+  alert: '<path d="M12 3l9.5 17h-19z"/><line x1="12" y1="9" x2="12" y2="13"/><circle cx="12" cy="17" r="1" fill="currentColor" stroke="none"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  bulb: '<path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.8.7 1.3 1.5 1.5 2.5h5c.2-1 .7-1.8 1.5-2.5A6 6 0 0 0 12 3z"/>',
+  download: '<path d="M12 4v11"/><polyline points="7 10 12 15 17 10"/><line x1="5" y1="20" x2="19" y2="20"/>',
+  file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><polyline points="14 3 14 8 19 8"/>',
+  shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
+  chevronRight: '<polyline points="9 18 15 12 9 6"/>',
+  star: '<polygon points="12 2.8 15 9 21.8 9.9 16.9 14.7 18 21.5 12 18.2 6 21.5 7.1 14.7 2.2 9.9 9 9"/>',
+  exam: '<path d="M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="16" x2="13" y2="16"/>',
+  refresh: '<path d="M20 11a8 8 0 0 0-14.5-4"/><polyline points="4 4 5.5 7 8.5 5.5"/><path d="M4 13a8 8 0 0 0 14.5 4"/><polyline points="20 20 18.5 17 15.5 18.5"/>',
+  edit: '<path d="M4 20h4l10-10-4-4L4 16z"/><line x1="13.5" y1="6.5" x2="17.5" y2="10.5"/>'
+};
+function ic(name, size) {
+  const s = size || 16;
+  return '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[name] || '') + '</svg>';
+}
+
+/* ========================================================================== */
+/*  Demo data                                                                 */
+/* ========================================================================== */
+const ORIGINAL = {
+  shortId: 'jiyU4B',
+  difficulty: 3,
+  topic: '解一元一次方程去分母',
+  stemHtml: '解方程：<span class="eq"><span class="frac"><span class="num">2x − 1</span><span class="den">3</span></span><span class="op">−</span><span class="frac"><span class="num">x + 2</span><span class="den">2</span></span><span class="op">=</span>1</span>',
+  stemText: '解方程：(2x − 1)/3 − (x + 2)/2 = 1'
+};
+const VARIANT_BASE = {
+  stemHtml: '解方程：<span class="eq"><span class="frac"><span class="num">x + 1</span><span class="den">2</span></span><span class="op">−</span><span class="frac"><span class="num">x − 2</span><span class="den">3</span></span><span class="op">=</span>2</span>',
+  stemText: '解方程：(x + 1)/2 − (x − 2)/3 = 2',
+  answer: 'x = 5',
+  solution: '方程两边同乘 6：3(x + 1) − 2(x − 2) = 12；去括号得 3x + 3 − 2x + 4 = 12；合并同类项得 x + 7 = 12；所以 x = 5。',
+  difficulty: 3,
+  knowledgePoints: ['一元一次方程去分母'],
+  rationale: '换了分母与常数项，仍考查去分母时每一项都乘最小公倍数——正是你上次漏乘常数项的地方。'
+};
+const VARIANT_STAGES = [
+  { key: 'prepare', label: '准备题目' },
+  { key: 'analyze', label: '分析知识点与难度' },
+  { key: 'compose', label: '设计变式题' },
+  { key: 'verify', label: '核对答案与难度' },
+  { key: 'deliver', label: '生成变式题' }
+];
+const YIELD_DEFS = [
+  { stage: 'prepare', title: '已整理原题与错因', detail: '读取题干、参考答案、你的错答与知识点标签' },
+  { stage: 'analyze', title: '锁定知识点与难度', detail: '一元一次方程去分母 · 3 星 · 六年级下' },
+  { stage: 'compose', title: '设计变式题', detail: '换分母与常数项，保留「去分母时每一项同乘公分母」的考点' },
+  { stage: 'verify', title: '核对答案与难度', detail: '回代验算 x = 5 成立；未照抄原题，未超出六年级范围' },
+  { stage: 'deliver', title: '变式题已生成', detail: '已写入结果并通过校验，保存到这道错题' }
+];
+const EXAM_RUN = {
+  id: 'run_exam_demo',
+  feature: 'exam-typeset',
+  featureTitle: 'AI 试卷排版',
+  title: '错题排版 · 3 道题',
+  status: 'succeeded',
+  createdAt: '12-25 16:20',
+  completedAt: '12-25 16:23',
+  sessionId: 'kp-run_exam_demo',
+  model: { provider: 'deepseek', model: 'deepseek-chat' },
+  modelSource: 'agentDefault',
+  input: { mistakeIds: ['mist_001', 'mist_002', 'mist_003'], title: '一元一次方程专项', prompt: '把 3 道错题排成 A4 试卷「一元一次方程专项」' },
+  stages: [
+    { key: 'prepare', label: '整理题目' }, { key: 'study', label: '研读题目与原图' }, { key: 'compose', label: '编排试卷' },
+    { key: 'build', label: '生成 Word 试卷' }, { key: 'verify', label: '逐页验收' }, { key: 'deliver', label: '交付产物' }
+  ],
+  yields: [
+    { stage: 'prepare', title: '已整理 3 道错题', detail: '按难度由易到难排序，保留来源短 ID', status: 'done' },
+    { stage: 'study', title: '已研读题目与原图', detail: '核对公式与题内插图，确认没有手写答案混入', status: 'done' },
+    { stage: 'compose', title: '已编排试卷结构', detail: 'A4 · 一栏 · 学生卷与含答案卷', status: 'done' },
+    { stage: 'build', title: '已生成 Word 试卷', detail: '学生卷、含答案卷与核对说明', status: 'done' },
+    { stage: 'verify', title: '逐页验收通过', detail: '4 页预览均无越界、无跨页截断', status: 'done' },
+    { stage: 'deliver', title: '交付产物已校验', detail: '2 份 Word 与 1 份核对说明，预览图不计入交付', status: 'done' }
+  ],
+  result: { summary: '已生成学生卷、含答案卷与核对说明，共 2 份 Word 文档。' },
+  artifacts: [
+    { kind: 'docx', title: '学生卷 · 一元一次方程专项', desc: 'A4 · 3 道题 · 不含答案', deliverable: true },
+    { kind: 'docx', title: '含答案卷 · 一元一次方程专项', desc: '含参考答案与分步解析', deliverable: true },
+    { kind: 'markdown', title: '核对说明', desc: '分页、留白与看图验收说明', deliverable: true },
+    { kind: 'png', title: '预览页 1', desc: '验收预览（不计入交付文件）', deliverable: false }
+  ],
+  error: null
+};
+
+/* ========================================================================== */
+/*  State                                                                     */
+/* ========================================================================== */
+let runSeq = 0;
+let toastTimer = null;
+let noticeTimer = null;
+
+const state = {
+  drawer: null,              // 'variant' | 'run' | 'hub' | null
+  viewingRunId: null,
+  variantMode: 'setup',      // 'setup' | 'practice'
+  manualMode: false,
+  difficulty: ORIGINAL.difficulty,
+  cachedVariant: null,
+  manual: { stem: '', answer: '', solution: '' },
+  myAnswer: '',
+  refAnswer: '',
+  judgement: null,
+  judging: false,
+  editOpen: false,
+  answerOpen: false,
+  foldOpen: false,
+  returnedFromRun: false,
+  variantRun: null,
+  runStep: 0,
+  runTimer: null,
+  hubTab: 'all',
+  notice: false,
+  savedOnce: false,
+  lastSavedId: null,
+  practices: [
+    { ts: '12-23 19:40', source: 'tutor', label: '启发辅导', result: 'wrong', text: '看提示后仍卡在去分母', gradingSource: null },
+    { ts: '12-20 17:05', source: 'manual', label: '录入错题', result: 'wrong', text: '作业 #03 第 2 题，错答 x = 2', gradingSource: null }
+  ],
+  mastery: { prob: 42, source: 'rule', note: '规则兜底：根据 2 次有效练习估算' },
+  reviewState: 'reviewing',
+  reviewRound: 2,
+  nextReviewAt: '12/27'
+};
+
+/* ========================================================================== */
+/*  Helpers                                                                   */
+/* ========================================================================== */
+function pad(n) { return String(n).padStart(2, '0'); }
+function fmtNow() {
+  const d = new Date();
+  return pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+}
+function esc(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function clampDifficulty(n) { const v = Number(n); return Number.isFinite(v) ? Math.min(5, Math.max(1, Math.round(v))) : 3; }
+function stars(n) {
+  const v = clampDifficulty(n);
+  let out = '';
+  for (let i = 1; i <= 5; i++) out += i <= v ? '★' : '☆';
+  return out;
+}
+function toast(msg) {
+  const el = document.getElementById('toast');
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
+}
+function copyShortId() { toast('已复制短 ID jiyU4B'); }
+
+function variantYields(completed, withError) {
+  const out = [];
+  for (let i = 0; i < Math.min(completed, YIELD_DEFS.length); i++) out.push(Object.assign({}, YIELD_DEFS[i], { status: 'done' }));
+  if (withError) {
+    out.push({ stage: 'verify', title: '核对答案与难度', detail: '变式题难度与请求的 3 星不一致，已退回修正一次', status: 'error' });
+  } else if (completed < YIELD_DEFS.length) {
+    out.push(Object.assign({}, YIELD_DEFS[completed], { status: 'running' }));
+  }
+  return out;
+}
+function stageStatus(run, index) {
+  if (run.status === 'succeeded') return 'done';
+  if (run.status === 'failed') {
+    if (index < 3) return 'done';
+    if (index === 3) return 'error';
+    return 'pending';
+  }
+  const completed = run.stageDone || 0;
+  if (index < completed) return 'done';
+  if (index === completed) return 'running';
+  return 'pending';
+}
+function deliverables(run) { return (run.artifacts || []).filter(a => a.deliverable); }
+function allRuns() {
+  const list = [EXAM_RUN];
+  if (state.variantRun) list.unshift(state.variantRun);
+  return list.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+}
+function currentRun() {
+  if (state.viewingRunId === EXAM_RUN.id) return EXAM_RUN;
+  return state.variantRun;
+}
+function runStatusMeta(status) {
+  if (status === 'succeeded') return { label: '已完成', tone: 'green' };
+  if (status === 'failed') return { label: '未完成', tone: 'rose' };
+  if (status === 'cancelled') return { label: '已取消', tone: 'gray' };
+  return { label: '进行中', tone: 'blue' };
+}
+function isActive(run) { return run && (run.status === 'running' || run.status === 'queued'); }
+function latestYield(run) {
+  const ys = (run && run.yields) || [];
+  return ys.length ? ys[ys.length - 1] : null;
+}
+function featureIcon(run) { return run && run.feature === 'exam-typeset' ? 'exam' : 'agent'; }
+function featureTitle(run) {
+  if (!run) return 'AI 任务';
+  return run.featureTitle || (run.feature === 'exam-typeset' ? 'AI 试卷排版' : 'AI 任务');
+}
+function runUserRequest(run) {
+  const input = run.input || {};
+  if (typeof input.prompt === 'string' && input.prompt.trim()) return input.prompt.trim();
+  return run.title || 'AI 任务';
+}
+function runAgentReply(run) {
+  if (run.status === 'failed' && run.error) return run.error.message;
+  if (run.status === 'cancelled') return '本次任务已取消';
+  if (run.status === 'succeeded' && run.result && run.result.summary) return String(run.result.summary);
+  const latest = latestYield(run);
+  return latest ? latest.title : 'Agent 正在准备处理…';
+}
+function humanError(err) { return err && err.message ? err.message : 'AI 运行失败，请稍后重试。'; }
+
+/* ========================================================================== */
+/*  Render: detail page                                                       */
+/* ========================================================================== */
+function renderDetail() {
+  const root = document.getElementById('detail-root');
+  if (!root) return;
+  const m = state.mastery;
+  const stateMeta = state.reviewState === 'mastered'
+    ? '<span class="badge badge-green">已掌握</span>'
+    : '<span class="badge badge-indigo">复习中</span>';
+  const practices = state.practices.map(p => {
+    const cls = p.result === 'correct' ? 'correct' : (p.result === 'wrong' ? 'wrong' : '');
+    const resLabel = p.result === 'correct' ? '做对' : (p.result === 'wrong' ? '做错' : '记录');
+    const src = p.gradingSource === 'llm_inferred' ? '<span class="badge badge-blue">AI 判定</span>' : '';
+    const fresh = state.lastSavedId === p.id ? ' new-item' : '';
+    return '<div class="timeline-item ' + cls + fresh + '">' +
+      '<div class="timeline-top"><strong>' + esc(p.label) + '</strong>' +
+      '<span class="badge ' + (p.result === 'correct' ? 'badge-green' : (p.result === 'wrong' ? 'badge-rose' : 'badge-gray')) + '">' + resLabel + '</span>' +
+      src + '<span class="time">' + esc(p.ts) + '</span></div>' +
+      '<div class="timeline-text">' + esc(p.text) + '</div></div>';
+  }).join('');
+
+  root.innerHTML =
+    '<div class="detail-top">' +
+      '<button class="link-btn" onclick="toast(\'返回错题本（原型略）\')">' + ic('arrowLeft', 14) + ' 返回错题本</button>' +
+      '<div class="detail-title-row">' +
+        '<h1>错题详情</h1>' +
+        '<span class="short-id" title="点击复制" onclick="copyShortId()">' + ORIGINAL.shortId + '</span>' +
+        '<span class="stars" aria-label="3 星难度">' + stars(ORIGINAL.difficulty) + '</span>' +
+        stateMeta +
+      '</div>' +
+      '<div class="detail-actions">' +
+        '<button class="btn" onclick="toast(\'启发辅导（原型略）：当前仍是固定提示模板\')">' + ic('bulb', 15) + ' 启发辅导</button>' +
+        '<button class="btn btn-primary" id="btn-variant" onclick="openVariantDrawer()">' + ic('sparkles', 15) + ' 举一反三</button>' +
+      '</div>' +
+    '</div>' +
+
+    '<section class="card">' +
+      '<div class="card-head"><h2>题目</h2><span class="muted" style="font-size:12px">来源：作业 #03 · 12-20 录入</span></div>' +
+      '<div class="stem">' + ORIGINAL.stemHtml + '</div>' +
+      '<div class="chip-row">' +
+        '<span class="chip">一元一次方程去分母</span>' +
+        '<span class="chip neutral">等式的基本性质</span>' +
+        '<span class="chip neutral">最小公倍数</span>' +
+      '</div>' +
+      '<div class="prereq">先修链：有理数乘除 → 等式的基本性质 → 一元一次方程去分母</div>' +
+    '</section>' +
+
+    '<div class="detail-grid">' +
+      '<section class="card">' +
+        '<div class="card-head"><h2>试题信息</h2><span class="muted" style="font-size:12px">六年级下 · 数学</span></div>' +
+        '<div class="kv-grid">' +
+          '<div class="kv"><div class="k">科目</div><div class="v">数学</div></div>' +
+          '<div class="kv"><div class="k">年级 / 学期</div><div class="v">六年级下</div></div>' +
+          '<div class="kv"><div class="k">难度</div><div class="v"><span class="stars">' + stars(ORIGINAL.difficulty) + '</span></div></div>' +
+          '<div class="kv"><div class="k">卷别</div><div class="v">A 卷</div></div>' +
+          '<div class="kv"><div class="k">错因</div><div class="v">计算失误</div></div>' +
+          '<div class="kv"><div class="k">参考答案</div><div class="v">x = 8（学生视角默认折叠）</div></div>' +
+        '</div>' +
+        '<div class="wrong-answer"><div class="k">当时的作答</div><div class="v">x = 2</div></div>' +
+      '</section>' +
+      '<section class="card mastery-card">' +
+        '<div class="mastery-head"><h2 style="margin:0;font-size:15px">已掌握概率</h2>' +
+          '<span class="badge ' + (m.source === 'ai' ? 'badge-blue' : 'badge-amber') + '">' + (m.source === 'ai' ? 'AI 评估' : '规则兜底') + '</span></div>' +
+        '<div class="mastery-num" style="margin-top:10px">' + Math.round(m.prob) + '<span>%</span></div>' +
+        '<div class="progress"><div class="progress-fill ' + (state.reviewState === 'mastered' ? 'mastered' : '') + '" style="width:' + Math.max(0, Math.min(100, m.prob)) + '%"></div></div>' +
+        '<p class="mastery-note">' + esc(m.note) + '</p>' +
+        '<div class="mastery-meta"><span>第 ' + state.reviewRound + ' / 6 轮</span><span>' + esc(state.nextReviewAt) + ' 到期</span></div>' +
+      '</section>' +
+    '</div>' +
+
+    '<section class="card history-card">' +
+      '<div class="card-head"><h2>练习与变式历史（' + state.practices.length + '）</h2><span class="muted" style="font-size:12px">完成一次变式并保存后会出现在这里</span></div>' +
+      '<div class="timeline">' + practices + '</div>' +
+    '</section>' +
+
+    '<section class="card" id="exam-link-card">' +
+      '<div class="card-head"><h2>加入 AI 试卷排版</h2><span class="badge badge-blue">已支持</span></div>' +
+      '<div class="timeline">' +
+        '<div class="timeline-item"><div class="timeline-top"><strong>1 · 错题本卡片右下角显示「N 道变式题」，详情页关联全部变式</strong></div>' +
+          '<div class="timeline-text">有变式题的错题在错题本卡片右下角「N 次练习」左侧显示「N 道变式题」（不出现「变式题」标签，也不在首页放「做变式题」按钮）；进入错题详情后，「变式题（N）」卡片列出全部变式，可逐道「做这道题」。进入「导出试卷」选择模式后，卡片底部出现「加入变式题」开关（aria-pressed），可只选变式题，也可与原错题混合选择，主按钮计数为「原错题 + 变式题」。</div></div>' +
+        '<div class="timeline-item"><div class="timeline-top"><strong>2 · 发起排版请求</strong></div>' +
+          '<div class="timeline-text">POST /ai/exam-typeset/runs 的请求体在原 mistakeIds 之外追加 variantMistakeIds；变式题追加在原错题之后，合计上限 30 道，变式题没有可用变式时返回可读错误。</div></div>' +
+        '<div class="timeline-item"><div class="timeline-top"><strong>3 · 试卷与回填</strong></div>' +
+          '<div class="timeline-text">生成的试卷条目记录 kind: variant 与 sourceRunId；回填时按条目索引提交，变式题显示蓝色「变式题」徽章与「变式来源 shortId」，并在练习时间线记为「试卷回填（变式）」，不覆盖变式题本身。</div></div>' +
+      '</div>' +
+    '</section>';
+}
+
+/* ========================================================================== */
+/*  Render: topbar agent entry + notice                                       */
+/* ========================================================================== */
+function renderTopbar() {
+  const el = document.getElementById('agent-entry');
+  if (!el) return;
+  const run = state.variantRun;
+  const active = isActive(run);
+  const status = run ? run.status : 'idle';
+  const latest = latestYield(run);
+  const tooltip = active
+    ? 'Agent 正在处理：' + (latest ? latest.title : '正在准备任务…')
+    : status === 'succeeded' ? 'Agent（上次任务已完成，点击查看交互记录）'
+      : status === 'failed' ? 'Agent（有任务未完成，点击查看原因）' : 'Agent（查看交互记录）';
+  const notice = state.notice && run ? renderNotice(run) : '';
+  el.innerHTML =
+    '<span class="sr-only" aria-live="polite">' + (active && latest ? 'Agent 最新进展：' + esc(latest.title) : '') + '</span>' +
+    '<button class="icon-btn agent-btn" id="kp-agent-top-btn" aria-label="Agent" title="' + esc(tooltip) + '" aria-expanded="' + (state.drawer === 'hub' || state.drawer === 'run' ? 'true' : 'false') + '" onclick="openHub()">' +
+      '<span class="agent-iconbox" aria-hidden="true">' + ic('agent', 19) +
+        (active ? '<span class="agent-ring"></span><span class="agent-dot"></span>' : '') +
+      '</span>' +
+    '</button>' + notice;
+}
+
+function renderNotice(run) {
+  const done = run.yields.filter(y => y.status === 'done').length;
+  const total = (run.stages || VARIANT_STAGES).length;
+  const title = run.status === 'succeeded' ? (run.feature === 'variant' ? '变式题已生成' : '排版完成，' + deliverables(run).length + ' 份文件可下载')
+    : run.status === 'cancelled' ? '任务已取消' : 'Agent 任务未完成';
+  const detail = run.status === 'succeeded'
+    ? (run.feature === 'variant' ? '点击开始练习；变式题已保存在这道错题上' : 'Word 试卷与核对说明已保存到工作区（不含验收预览图），点击即可下载')
+    : (run.error ? humanError(run.error) : '点击查看本次运行的详细记录');
+  return '<div class="agent-notice" role="status" aria-live="polite">' +
+    '<div class="agent-notice-head">' +
+      '<span class="label">' + ic('check', 12) + (run.status === 'succeeded' ? 'Agent 任务已完成' : run.status === 'cancelled' ? '任务已取消' : 'Agent 任务未完成') + '</span>' +
+      '<span>' + done + '/' + total + ' 节点</span>' +
+      '<button class="agent-notice-close" aria-label="关闭完成提醒" title="关闭提醒（8 秒后也会自动消失）" onclick="hideNotice()">' + ic('close', 13) + '</button>' +
+    '</div>' +
+    '<div class="agent-notice-title">' + esc(title) + '</div>' +
+    '<div class="agent-notice-detail">' + esc(detail) + '</div>' +
+    '<div class="agent-notice-track"></div>' +
+    '<button class="agent-notice-open" onclick="openRun(\'' + run.id + '\')">查看详情与操作 ' + ic('chevronRight', 13) + '</button>' +
+  '</div>';
+}
+
+function hideNotice() {
+  state.notice = false;
+  clearTimeout(noticeTimer);
+  renderTopbar();
+}
+function showNotice() {
+  state.notice = true;
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => { state.notice = false; renderTopbar(); }, 8000);
+}
+
+/* ========================================================================== */
+/*  Render: variant practice drawer                                           */
+/* ========================================================================== */
+function currentVariant() {
+  if (state.manualMode) {
+    return {
+      stemHtml: null,
+      stemText: state.manual.stem,
+      answer: state.manual.answer,
+      solution: state.manual.solution,
+      difficulty: state.difficulty,
+      knowledgePoints: [],
+      rationale: ''
+    };
+  }
+  return state.cachedVariant;
+}
+
+function renderVariantDrawer() {
+  const el = document.getElementById('kp-variant-drawer');
+  if (!el) return;
+  if (state.drawer !== 'variant') {
+    el.classList.remove('open');
+    el.setAttribute('aria-hidden', 'true');
+    return;
+  }
+  const setup = state.variantMode === 'setup';
+  const head = setup ? renderVariantSetupHead() : renderVariantPracticeHead();
+  const body = setup ? renderVariantSetupBody() : renderVariantPracticeBody();
+  const foot = setup ? renderVariantSetupFoot() : renderVariantPracticeFoot();
+  el.innerHTML = head + body + foot;
+  el.classList.add('open');
+  el.setAttribute('aria-hidden', 'false');
+}
+
+function renderVariantSetupHead() {
+  return '<div class="drawer-head">' +
+    '<div class="drawer-head-top">' +
+      '<div class="drawer-head-left"><span class="drawer-eyebrow">' + ic('sparkles', 13) + '举一反三</span></div>' +
+      '<button class="drawer-close" aria-label="关闭举一反三面板" onclick="closeDrawer()">' + ic('close', 18) + '</button>' +
+    '</div>' +
+    '<div class="drawer-title-row"><h2 class="drawer-title">换个数，看看是不是真的会了</h2></div>' +
+    '<p class="drawer-sub">' + ORIGINAL.shortId + ' · 同一知识点，只换数字与情境</p>' +
+  '</div>';
+}
+function renderVariantSetupBody() {
+  const d = state.difficulty;
+  const starsHtml = [1, 2, 3, 4, 5].map(n =>
+    '<button type="button" class="star-btn ' + (n <= d ? 'on' : '') + '" aria-label="' + n + ' 星难度" title="' + n + ' 星难度" onclick="setDifficulty(' + n + ')">' +
+    '<svg width="18" height="18" viewBox="0 0 24 24" fill="' + (n <= d ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2.8 15 9 21.8 9.9 16.9 14.7 18 21.5 12 18.2 6 21.5 7.1 14.7 2.2 9.9 9 9"/></svg>' +
+    '</button>').join('');
+  return '<div class="drawer-body">' +
+    '<div class="mini-original">' +
+      '<div class="label">原题 · ' + ORIGINAL.shortId + '</div>' +
+      '<div class="text">' + ORIGINAL.stemHtml + '</div>' +
+      '<div class="chip-row" style="margin-top:8px"><span class="chip">一元一次方程去分母</span><span class="badge badge-amber">3 星</span><span class="badge badge-gray">错因：计算失误</span></div>' +
+    '</div>' +
+    '<section>' +
+      '<div class="field-label"><span>变式难度</span><span class="field-hint">默认与原题一致</span></div>' +
+      '<div class="difficulty-row">' +
+        '<div class="star-picker" role="group" aria-label="变式题难度">' + starsHtml + '</div>' +
+        '<span class="badge badge-blue">' + d + ' 星</span>' +
+      '</div>' +
+      '<p class="difficulty-note" style="margin:8px 0 0">' +
+        (d === 3 ? '与原题一致：换数字与情境，不加大步骤。' : d < 3 ? '比原题简单：先稳住去分母这一步。' : '比原题难一点：会增加一步合并或移项。') +
+      '</p>' +
+    '</section>' +
+    '<div class="pending-note">' + ic('bulb', 15) + '<span>AI 会生成 <strong>1 道</strong>同知识点变式题，答案和解析先收起来；出题过程在右侧 Agent 面板实时可见，可收起后台继续。</span></div>' +
+  '</div>';
+}
+function renderVariantSetupFoot() {
+  return '<div class="drawer-foot">' +
+    '<span class="footer-hint">不想等 AI？也可以自己输入一道变式题</span>' +
+    '<div class="footer-actions">' +
+      '<button class="btn btn-sm" onclick="startManualVariant()">' + ic('edit', 14) + ' 自己输入</button>' +
+      '<button class="btn btn-primary btn-sm" onclick="startVariantRun(state.difficulty)">' + ic('sparkles', 14) + ' 让 AI 出题</button>' +
+    '</div>' +
+  '</div>';
+}
+
+function renderVariantPracticeHead() {
+  const v = currentVariant();
+  const back = state.returnedFromRun
+    ? '<button class="back-list" onclick="backToRun()">' + ic('arrowLeft', 12) + ' Agent</button>'
+    : '<span class="drawer-eyebrow">' + ic('sparkles', 13) + '举一反三</span>';
+  return '<div class="drawer-head">' +
+    '<div class="drawer-head-top">' +
+      '<div class="drawer-head-left">' + back + '</div>' +
+      '<button class="drawer-close" aria-label="关闭举一反三面板" onclick="closeDrawer()">' + ic('close', 18) + '</button>' +
+    '</div>' +
+    '<div class="drawer-title-row">' +
+      '<h2 class="drawer-title">' + (state.manualMode ? '自己输入一道变式题' : '做这道变式题') + '</h2>' +
+      (state.manualMode ? '' : '<span class="badge badge-amber">' + stars(v ? v.difficulty : state.difficulty) + '</span>') +
+    '</div>' +
+    '<p class="drawer-sub">来源 ' + ORIGINAL.shortId + ' · 第 ' + (state.practices.filter(p => p.source === 'variant').length + 1) + ' 次变式练习' + (state.manualMode ? '' : ' · 先自己做完，再看答案') + '</p>' +
+  '</div>';
+}
+function renderVariantPracticeBody() {
+  const v = currentVariant();
+  let stemBlock = '';
+  if (state.manualMode) {
+    stemBlock =
+      '<div class="field"><label class="field-label" for="manual-stem"><span>变式题题干</span><span class="field-hint">必填</span></label>' +
+        '<textarea id="manual-stem" class="textarea" rows="3" placeholder="把 AI 生成的变式题粘贴到这里，或自己输入…" oninput="state.manual.stem=this.value">' + esc(state.manual.stem) + '</textarea></div>' +
+      (state.editOpen
+        ? '<div class="edit-area">' +
+            '<div class="field"><label class="field-label" for="manual-answer"><span>参考答案</span><span class="field-hint">只交给 AI 作辅助参考</span></label>' +
+              '<input id="manual-answer" class="input" value="' + esc(state.manual.answer) + '" placeholder="例如：x = 5" oninput="state.manual.answer=this.value" /></div>' +
+            '<div class="field"><label class="field-label" for="manual-solution"><span>分步解析</span><span class="field-hint">选填</span></label>' +
+              '<textarea id="manual-solution" class="textarea" rows="2" placeholder="保存后可在历史里回看…" oninput="state.manual.solution=this.value">' + esc(state.manual.solution) + '</textarea></div>' +
+          '</div>'
+        : '<button class="edit-toggle" onclick="state.editOpen=!state.editOpen;renderAll()">' + (state.editOpen ? '收起' : '补充参考答案与解析（选填）') + '</button>');
+  } else {
+    stemBlock =
+      '<div class="variant-card" style="padding:14px">' +
+        '<div class="variant-meta">' +
+          '<span class="badge badge-blue">AI 生成</span>' +
+          '<span class="stars" aria-label="' + clampDifficulty(v.difficulty) + ' 星难度">' + stars(v.difficulty) + '</span>' +
+          (v.knowledgePoints || []).map(k => '<span class="chip">' + esc(k) + '</span>').join('') +
+        '</div>' +
+        '<div class="variant-stem">' + v.stemHtml + '</div>' +
+        (v.rationale ? '<div class="variant-rationale">' + ic('bulb', 12) + ' 出题思路：' + esc(v.rationale) + '</div>' : '') +
+      '</div>';
+  }
+
+  const j = state.judgement;
+  let banner = '';
+  if (j) {
+    const cls = j.verdict === 'correct' ? 'ok' : j.verdict === 'partial' ? 'warn' : 'bad';
+    const srcBadge = j.source === 'ai' ? '<span class="badge badge-blue">AI 判定</span>' : '<span class="badge badge-amber">家长判定</span>';
+    let title;
+    if (j.source === 'ai') {
+      title = j.verdict === 'correct' ? 'AI 判定：答案正确' : j.verdict === 'partial' ? 'AI 判定：部分正确，按做错记录' : 'AI 判定：答案有误';
+    } else {
+      title = j.verdict === 'correct' ? '家长判定：做对' : j.verdict === 'partial' ? '家长判定：部分正确，按做错记录' : '家长判定：做错';
+    }
+    const reason = j.source === 'ai'
+      ? '<div class="judge-reason">' + esc(j.reason || '') + '</div>'
+      : '<div class="judge-reason">由家长人工判定，请留意复核。</div>';
+    banner = '<div class="judge-banner ' + cls + '" role="status">' +
+      '<div class="judge-banner-top">' + title + srcBadge + '</div>' + reason + '</div>';
+  }
+
+  const editRow = state.manualMode ? '' :
+    '<button class="edit-toggle" onclick="startManualVariant(true)">' + ic('edit', 12) + ' 改为自己输入 / 修改题目</button>';
+
+  return '<div class="drawer-body">' +
+    stemBlock + editRow +
+    '<div class="field">' +
+      '<label class="field-label" for="my-answer"><span>我的答案</span><span class="field-hint">写下答案或关键步骤</span></label>' +
+      '<textarea id="my-answer" class="textarea" rows="3" placeholder="例如：x = 5，两边同乘 6 后…" oninput="state.myAnswer=this.value">' + esc(state.myAnswer) + '</textarea>' +
+      '<div class="quick-fill"><span>原型演示：</span>' +
+        '<button type="button" onclick="fillAnswer(\'x = 5\')">填入正确答案 x = 5</button>' +
+        '<button type="button" onclick="fillAnswer(\'x = 2\')">填入错误答案 x = 2</button>' +
+      '</div>' +
+    '</div>' +
+    '<div class="field">' +
+      '<label class="field-label" for="ref-answer"><span>参考答案（选填）</span><span class="field-hint">只交给 AI 作辅助参考</span></label>' +
+      '<input id="ref-answer" class="input" value="' + esc(state.refAnswer) + '" placeholder="AI 生成时已自动预填，可清空" oninput="state.refAnswer=this.value" />' +
+    '</div>' +
+    '<div>' +
+      '<div class="judge-row">' +
+        '<button class="btn btn-primary btn-sm" id="btn-ai-judge" ' + (state.judging ? 'disabled' : '') + ' onclick="judgeAI()">' +
+          (state.judging ? '<span class="spinner" aria-hidden="true"></span> AI 判定中…' : ic('sparkles', 14) + ' AI 判定') +
+        '</button>' +
+        '<span class="muted" style="font-size:11.5px">同步调用 KP 有效模型，约 3–10 秒</span>' +
+      '</div>' +
+      '<div class="parent-row"><span>AI 不可用时，可由家长人工判定：</span>' +
+        '<button class="btn btn-sm" onclick="judgeParent(\'correct\')">做对</button>' +
+        '<button class="btn btn-sm" onclick="judgeParent(\'partial\')">部分正确</button>' +
+        '<button class="btn btn-sm" onclick="judgeParent(\'wrong\')">做错</button>' +
+      '</div>' +
+    '</div>' +
+    banner +
+  '</div>';
+}
+function renderVariantPracticeFoot() {
+  const ready = Boolean(state.judgement) && !state.judging;
+  const hint = state.judgement ? '保存后会更新掌握度与复习计划' : '先完成判定，再保存这次练习';
+  return '<div class="drawer-foot">' +
+    '<span class="footer-hint">' + hint + '</span>' +
+    '<div class="footer-actions">' +
+      '<button class="btn btn-sm" onclick="closeDrawer()">取消</button>' +
+      '<button class="btn btn-primary btn-sm" id="btn-save-practice" ' + (ready ? '' : 'disabled') + ' onclick="savePractice()">保存这次练习</button>' +
+    '</div>' +
+  '</div>';
+}
+
+/* ========================================================================== */
+/*  Render: run drawer                                                        */
+/* ========================================================================== */
+function renderRunDrawer() {
+  const el = document.getElementById('kp-ai-run-drawer');
+  if (!el) return;
+  if (state.drawer !== 'run') {
+    el.classList.remove('open');
+    el.setAttribute('aria-hidden', 'true');
+    return;
+  }
+  const run = currentRun();
+  if (!run) {
+    el.innerHTML = '<div class="drawer-head"><div class="drawer-head-top"><div class="drawer-head-left"><button class="back-list" onclick="openHub()">' + ic('arrowLeft', 12) + ' Agent</button></div><button class="drawer-close" aria-label="收起运行详情" onclick="closeDrawer()">' + ic('close', 18) + '</button></div><h2 class="drawer-title">AI 任务</h2></div><div class="drawer-body"><p class="muted">没有找到这次运行记录。</p></div>';
+  } else {
+    el.innerHTML = renderRunHead(run) + renderRunBody(run) + renderRunFoot(run);
+  }
+  el.classList.add('open');
+  el.setAttribute('aria-hidden', 'false');
+}
+
+function renderRunHead(run) {
+  const sm = runStatusMeta(run.status);
+  const sub = isActive(run)
+    ? 'AI 正在处理中 · 关键节点实时更新，收起后后台继续运行'
+    : run.status === 'succeeded'
+      ? (run.feature === 'variant' ? '任务已完成 · 可开始做这道题，也可展开查看运行过程' : '任务已完成 · 可直接下载交付文件，也可展开查看运行过程')
+      : '本次任务已结束 · 查看原因后可重新发起';
+  return '<div class="drawer-head">' +
+    '<div class="drawer-head-top">' +
+      '<div class="drawer-head-left">' +
+        '<button class="back-list" onclick="openHub()">' + ic('arrowLeft', 12) + ' Agent</button>' +
+        '<span class="drawer-eyebrow">' + ic(featureIcon(run), 13) + esc(featureTitle(run)) + '</span>' +
+      '</div>' +
+      '<button class="drawer-close" aria-label="收起到右上角" title="收起到右上角（后台继续运行）" onclick="collapseRun()">' + ic('chevronsRight', 18) + '</button>' +
+    '</div>' +
+    '<div class="drawer-title-row">' +
+      '<h2 class="drawer-title">' + esc(run.title) + '</h2>' +
+      '<span class="badge badge-' + sm.tone + '">' + sm.label + '</span>' +
+    '</div>' +
+    '<p class="drawer-sub">' + sub + '</p>' +
+  '</div>';
+}
+
+function renderStageSection(run) {
+  const stages = run.stages || VARIANT_STAGES;
+  const total = stages.length;
+  const done = run.status === 'succeeded' ? total : stages.filter((s, i) => stageStatus(run, i) === 'done').length;
+  const items = stages.map((s, i) => {
+    const st = stageStatus(run, i);
+    const ico = st === 'done' ? ic('check', 11) : st === 'running' ? '<span class="spinner" style="width:10px;height:10px"></span>' : st === 'error' ? ic('close', 11) : String(i + 1);
+    return '<div class="stage-item ' + st + '"><span class="stage-ico">' + ico + '</span><span>' + esc(s.label) + '</span></div>';
+  }).join('');
+  return '<section><div class="section-head"><h3 class="section-title">关键节点</h3><span class="section-meta">' + done + '/' + total + ' 已完成</span></div>' +
+    '<div class="stage-grid">' + items + '</div></section>';
+}
+
+function renderTimelineSection(run) {
+  const ys = run.yields || [];
+  const items = ys.map((y, i) => {
+    const st = y.status || 'done';
+    const latest = i === ys.length - 1;
+    return '<div class="yield-item ' + st + (latest ? ' latest' : '') + '">' +
+      '<div class="yield-title">' + esc(y.title) + '</div>' +
+      (y.detail ? '<div class="yield-detail">' + esc(y.detail) + '</div>' : '') + '</div>';
+  }).join('');
+  return '<section><div class="section-head"><h3 class="section-title">进展记录</h3><span class="section-meta">' + ys.length + ' 条</span></div>' +
+    '<div class="yield-list">' + items + '</div></section>';
+}
+
+function renderLiveBody(run) {
+  const stages = run.stages || VARIANT_STAGES;
+  const total = stages.length;
+  const completed = run.stageDone || 0;
+  const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
+  const latest = latestYield(run);
+  const verb = run.feature === 'variant' ? '正在出题' : '正在排版';
+  const pending = run.feature === 'variant'
+    ? '变式题生成后会出现在这里；可随时收起，任务在后台继续。'
+    : '学生卷、含答案卷与核对说明生成后会出现在这里；可随时收起，任务在后台继续。';
+  const model = run.model ? run.model.provider + ' / ' + run.model.model : '';
+  return '<div class="drawer-body">' +
+    '<div class="live-hero">' +
+      '<div class="live-top">' +
+        '<span class="live-badge"><span class="spinner white" aria-hidden="true"></span>' + verb + '</span>' +
+        '<span class="model-chip">' + esc(model) + ' · 跟随 DSH 默认</span>' +
+        '<span class="live-pct">' + pct + '%</span>' +
+      '</div>' +
+      '<div class="live-current" aria-live="polite">' +
+        '<span class="live-now">当前正在执行</span>' +
+        '<strong>' + esc(latest ? latest.title : '正在准备任务…') + '</strong>' +
+        (latest && latest.detail ? '<p>' + esc(latest.detail) + '</p>' : '') +
+      '</div>' +
+      '<div class="live-track"><span style="width:' + Math.max(4, pct) + '%"></span></div>' +
+      '<div class="live-foot"><span>已完成 ' + completed + ' / ' + total + ' 个节点</span><span>开始于 ' + esc(run.createdAt) + '</span></div>' +
+    '</div>' +
+    renderStageSection(run) +
+    renderTimelineSection(run) +
+    '<div class="pending-note">' + ic('file', 15) + '<span>' + pending + '</span></div>' +
+  '</div>';
+}
+
+function renderVariantResultCard(v) {
+  const answerBlock = state.answerOpen
+    ? '<div class="answer-box">' +
+        '<div class="block"><div class="k">参考答案</div><div class="v">' + esc(v.answer) + '</div></div>' +
+        '<div class="block"><div class="k">分步解析</div><div>' + esc(v.solution) + '</div></div>' +
+      '</div>'
+    : '';
+  return '<div class="variant-card">' +
+    '<div class="variant-meta">' +
+      '<span class="badge badge-blue">AI 生成</span>' +
+      '<span class="stars" aria-label="' + clampDifficulty(v.difficulty) + ' 星难度">' + stars(v.difficulty) + '</span>' +
+      (v.knowledgePoints || []).map(k => '<span class="chip">' + esc(k) + '</span>').join('') +
+    '</div>' +
+    '<div class="variant-stem">' + v.stemHtml + '</div>' +
+    '<button class="answer-toggle" aria-expanded="' + (state.answerOpen ? 'true' : 'false') + '" onclick="toggleAnswer()">' +
+      ic('lock', 14) + (state.answerOpen ? '收起答案与解析' : '查看答案与解析') + '</button>' +
+    answerBlock +
+    (v.rationale ? '<div class="variant-rationale">' + ic('bulb', 12) + ' 出题思路：' + esc(v.rationale) + '</div>' : '') +
+    '<div class="variant-actions">' +
+      '<button class="btn btn-primary btn-sm" id="btn-start-practice" onclick="startPracticeFromRun()">' + ic('edit', 14) + ' 开始做这道题</button>' +
+      '<button class="btn btn-sm" onclick="restartVariantRun()">' + ic('refresh', 14) + ' 重新生成</button>' +
+    '</div>' +
+  '</div>';
+}
+
+function renderArtifactSection(run) {
+  const docs = deliverables(run);
+  const cards = docs.map(a =>
+    '<div class="artifact-card">' +
+      '<div class="artifact-main">' +
+        '<span class="artifact-ico">' + ic(a.kind === 'markdown' ? 'file' : 'exam', 17) + '</span>' +
+        '<div><div class="artifact-title">' + esc(a.title) + '</div><div class="artifact-desc">' + esc(a.desc || '') + '</div></div>' +
+      '</div>' +
+      '<button class="btn btn-sm ' + (a.kind === 'docx' ? 'btn-primary' : '') + '" onclick="toast(\'原型演示：文件下载已省略\')">' +
+        (a.kind === 'docx' ? ic('download', 13) + ' 下载 Word' : ic('download', 13) + ' 下载') + '</button>' +
+    '</div>').join('');
+  return '<section>' +
+    '<div class="section-head"><h3 class="section-title">交付产物</h3><span class="badge badge-green">' + docs.length + ' 个文件已校验</span></div>' +
+    cards +
+  '</section>';
+}
+
+function renderDoneBody(run) {
+  if (run.feature === 'variant') {
+    const v = (run.result && run.result.variant) || state.cachedVariant;
+    const summary = (run.result && run.result.summary) || '变式题已生成并通过校验，可以开始练习了。';
+    const body =
+      '<div class="drawer-body">' +
+        '<div class="done-hero">' +
+          '<span class="done-ico">' + ic('check', 20) + '</span>' +
+          '<div class="done-copy"><strong>变式题已生成</strong><p>' + esc(summary) + '</p></div>' +
+          '<span class="done-time">' + esc(run.completedAt || run.createdAt) + '</span>' +
+        '</div>' +
+        '<section>' +
+          '<div class="section-head"><h3 class="section-title">生成的变式题</h3><span class="section-meta">已保存到 ' + ORIGINAL.shortId + '</span></div>' +
+          renderVariantResultCard(v) +
+        '</section>' +
+        renderFold(run) +
+      '</div>';
+    return body;
+  }
+  const summary = (run.result && run.result.summary) || '交付文件已生成并通过校验，可直接下载打印。';
+  return '<div class="drawer-body">' +
+    '<div class="done-hero">' +
+      '<span class="done-ico">' + ic('check', 20) + '</span>' +
+      '<div class="done-copy"><strong>试卷已排版完成</strong><p>' + esc(summary) + '</p></div>' +
+      '<span class="done-time">' + esc(run.completedAt || run.createdAt) + '</span>' +
+    '</div>' +
+    renderArtifactSection(run) +
+    renderFold(run) +
+  '</div>';
+}
+
+function renderFold(run) {
+  const stages = run.stages || VARIANT_STAGES;
+  const total = stages.length;
+  const ys = run.yields || [];
+  const open = state.foldOpen;
+  const body = open
+    ? '<div class="fold-body">' +
+        (run.sessionId ? '<span class="audit-hint" title="审计会话：' + esc(run.sessionId) + '">' + ic('shield', 11) + ' 审计会话：' + esc(run.sessionId) + '</span>' : '') +
+        renderStageSection(run) + renderTimelineSection(run) +
+      '</div>'
+    : '';
+  return '<section>' +
+    '<button class="fold-trigger" aria-expanded="' + (open ? 'true' : 'false') + '" onclick="toggleFold()">' +
+      ic('clock', 15) + '<strong>查看运行过程</strong>' +
+      '<span class="fold-meta">' + total + '/' + total + ' 节点 · ' + ys.length + ' 条记录</span>' +
+      '<span class="fold-chevron ' + (open ? 'open' : '') + '">' + ic('chevronRight', 15) + '</span>' +
+    '</button>' + body +
+  '</section>';
+}
+
+function renderRunBody(run) {
+  if (isActive(run)) return renderLiveBody(run);
+  if (run.status === 'succeeded') return renderDoneBody(run);
+  // failed / cancelled
+  const title = run.status === 'cancelled' ? '本次运行已取消' : '本次运行未完成';
+  const detail = run.status === 'cancelled'
+    ? '已取消本次出题，可以重新发起。'
+    : humanError(run.error);
+  const errorBlock = '<div class="error-box">' + ic(run.status === 'cancelled' ? 'clock' : 'alert', 18) +
+    '<div><strong>' + title + '</strong><div>' + esc(detail) + '</div></div></div>';
+  const retry = run.feature === 'variant'
+    ? '<div class="variant-actions"><button class="btn btn-primary btn-sm" onclick="restartVariantRun()">' + ic('refresh', 14) + ' 重新发起一次出题</button>' +
+      '<button class="btn btn-sm" onclick="openVariantDrawer()">自己输入变式题</button></div>'
+    : '';
+  return '<div class="drawer-body">' + errorBlock + retry +
+    '<div class="fold-body">' +
+      (run.sessionId ? '<span class="audit-hint">' + ic('shield', 11) + ' 审计会话：' + esc(run.sessionId) + '</span>' : '') +
+      renderStageSection(run) + renderTimelineSection(run) +
+    '</div>' +
+  '</div>';
+}
+
+function renderRunFoot(run) {
+  if (isActive(run)) {
+    return '<div class="drawer-foot">' +
+      '<span class="footer-hint">收起后后台继续，完成时自动弹出提醒</span>' +
+      '<div class="footer-actions">' +
+        '<button class="btn btn-sm btn-danger-ghost" onclick="cancelRun()">停止本次运行</button>' +
+        '<button class="btn btn-primary btn-sm" onclick="collapseRun()">' + ic('chevronsRight', 14) + ' 收起后台继续</button>' +
+      '</div>' +
+    '</div>';
+  }
+  const succeeded = run.status === 'succeeded';
+  const hint = succeeded
+    ? (run.feature === 'variant' ? '变式题已保存在这道错题上，可随时开始练习' : deliverables(run).length + ' 份交付文件已保存在工作区，可随时下载')
+    : '交互记录可随时点击右上角 Agent 图标查看';
+  return '<div class="drawer-foot">' +
+    '<span class="footer-hint">' + esc(hint) + '</span>' +
+    '<div class="footer-actions">' +
+      '<button class="btn btn-sm" onclick="collapseRun()">收起</button>' +
+      '<button class="btn btn-primary btn-sm" onclick="dismissRun()">完成</button>' +
+    '</div>' +
+  '</div>';
+}
+
+/* ========================================================================== */
+/*  Render: Agent hub drawer                                                  */
+/* ========================================================================== */
+function renderHubDrawer() {
+  const el = document.getElementById('kp-agent-hub-drawer');
+  if (!el) return;
+  if (state.drawer !== 'hub') {
+    el.classList.remove('open');
+    el.setAttribute('aria-hidden', 'true');
+    return;
+  }
+  const runs = allRuns();
+  const activeCount = runs.filter(isActive).length;
+  const shown = state.hubTab === 'active' ? runs.filter(isActive) : runs;
+  const records = shown.map(run => {
+    const sm = runStatusMeta(run.status);
+    const reply = runAgentReply(run);
+    const live = isActive(run);
+    const fileCount = deliverables(run).length;
+    return '<button class="hub-record" onclick="openRun(\'' + run.id + '\')">' +
+      '<div class="hub-record-top">' +
+        '<span class="hub-feature">' + ic(featureIcon(run), 13) + esc(featureTitle(run)) + '</span>' +
+        '<span class="badge badge-' + sm.tone + '">' + sm.label + '</span>' +
+        '<span class="hub-record-time">' + esc(run.createdAt) + '</span>' +
+      '</div>' +
+      '<div class="hub-line"><span class="hub-avatar you">你</span><div class="hub-line-text"><span class="hub-line-label">你</span>' + esc(runUserRequest(run)) + '</div></div>' +
+      '<div class="hub-line"><span class="hub-avatar agent">A</span><div class="hub-line-text"><span class="hub-line-label">Agent</span><span class="' + (live ? 'hub-reply-live' : '') + '">' + esc(reply) + '</span></div></div>' +
+      '<div class="hub-record-foot"><span>' + (fileCount > 0 ? fileCount + ' 个交付文件' : '无交付文件 · 结果已写回') + '</span><span>' + (live ? '查看实时进度' : '查看交互详情') + ' ›</span></div>' +
+    '</button>';
+  }).join('');
+  const empty = '<div class="pending-note">' + ic('clock', 15) + '<span>' + (state.hubTab === 'active' ? '当前没有正在进行的 Agent 任务。' : '还没有 Agent 交互记录。') + '</span></div>';
+  el.innerHTML =
+    '<div class="drawer-head">' +
+      '<div class="drawer-head-top">' +
+        '<h2 class="hub-heading">Agent</h2>' +
+        '<button class="drawer-close" aria-label="收起 Agent 面板" onclick="closeDrawer()">' + ic('close', 18) + '</button>' +
+      '</div>' +
+      '<div class="hub-tabs" style="margin-top:10px">' +
+        '<button class="hub-tab ' + (state.hubTab === 'all' ? 'active' : '') + '" onclick="setHubTab(\'all\')">全部记录 ' + runs.length + '</button>' +
+        '<button class="hub-tab ' + (state.hubTab === 'active' ? 'active' : '') + '" onclick="setHubTab(\'active\')">进行中 ' + activeCount + '</button>' +
+        '<button class="btn btn-sm hub-refresh" onclick="toast(\'已刷新交互记录\')">' + ic('refresh', 13) + ' 刷新</button>' +
+      '</div>' +
+    '</div>' +
+    '<div class="drawer-body">' + (shown.length ? records : empty) + '</div>' +
+    '<div class="drawer-foot">' +
+      '<span class="footer-hint">所有 AI 功能共用此 Agent 记录入口</span>' +
+      '<div class="footer-actions"><button class="btn btn-sm" onclick="closeDrawer()">收起</button></div>' +
+    '</div>';
+  el.classList.add('open');
+  el.setAttribute('aria-hidden', 'false');
+}
+
+/* ========================================================================== */
+/*  Render: demo panel + backdrop                                             */
+/* ========================================================================== */
+function renderDemoPanel() {
+  const el = document.getElementById('demo-panel');
+  if (!el) return;
+  const items = [
+    ['detail', '详情页'],
+    ['running', '生成中'],
+    ['collapsed', '后台运行+提醒'],
+    ['success', '生成完成'],
+    ['practice', '练习作答'],
+    ['judged', '判定结果'],
+    ['saved', '已保存'],
+    ['failed', '失败态'],
+    ['hub', 'Hub']
+  ];
+  const activeKey = state.drawer === 'hub' ? 'hub'
+    : state.drawer === 'run' && state.variantRun ? (state.variantRun.status === 'failed' ? 'failed' : isActive(state.variantRun) ? 'running' : 'success')
+      : state.drawer === 'variant' ? (state.variantMode === 'setup' ? 'detail' : state.judgement ? 'judged' : 'practice')
+        : state.notice ? 'collapsed'
+          : (state.lastSavedId && state.savedOnce ? 'saved' : 'detail');
+  el.innerHTML = '<div class="demo-title">' + ic('sparkles', 12) + ' 原型演示状态（点击切换）</div>' +
+    '<div class="demo-btns">' + items.map(it =>
+      '<button class="' + (activeKey === it[0] ? 'active' : '') + '" onclick="demo(\'' + it[0] + '\')">' + it[1] + '</button>'
+    ).join('') + '</div>';
+}
+function renderBackdrop() {
+  const el = document.getElementById('backdrop');
+  if (el) el.classList.toggle('show', Boolean(state.drawer));
+}
+
+function renderAll() {
+  renderDetail();
+  renderTopbar();
+  renderVariantDrawer();
+  renderRunDrawer();
+  renderHubDrawer();
+  renderDemoPanel();
+  renderBackdrop();
+  document.body.style.overflow = state.drawer ? 'hidden' : '';
+}
+
+/* ========================================================================== */
+/*  Actions                                                                   */
+/* ========================================================================== */
+function setDifficulty(n) {
+  state.difficulty = clampDifficulty(n);
+  renderAll();
+}
+
+function openVariantDrawer() {
+  if (state.cachedVariant) {
+    state.variantMode = 'practice';
+    state.manualMode = false;
+    state.myAnswer = '';
+    state.refAnswer = state.cachedVariant.answer || '';
+    state.judgement = null;
+    state.editOpen = false;
+  } else {
+    state.variantMode = 'setup';
+    state.manualMode = false;
+  }
+  state.returnedFromRun = false;
+  state.drawer = 'variant';
+  renderAll();
+}
+
+function startManualVariant(keepValues) {
+  if (!keepValues) {
+    state.manual = { stem: '', answer: '', solution: '' };
+    state.myAnswer = '';
+    state.refAnswer = '';
+    state.judgement = null;
+  }
+  state.manualMode = true;
+  state.variantMode = 'practice';
+  state.editOpen = false;
+  state.returnedFromRun = false;
+  state.drawer = 'variant';
+  renderAll();
+}
+
+function closeDrawer() {
+  if (state.drawer === 'run' && state.variantRun && isActive(state.variantRun)) {
+    collapseRun();
+    return;
+  }
+  state.drawer = null;
+  renderAll();
+}
+
+function handleBackdrop() {
+  if (state.drawer === 'run' && currentRun() && isActive(currentRun())) {
+    collapseRun();
+    return;
+  }
+  state.drawer = null;
+  renderAll();
+}
+
+function clearVariantTimer() {
+  if (state.runTimer) { clearInterval(state.runTimer); state.runTimer = null; }
+}
+
+function startVariantRun(diff) {
+  clearVariantTimer();
+  const d = clampDifficulty(diff || state.difficulty);
+  state.difficulty = d;
+  runSeq += 1;
+  const id = 'run_var_' + runSeq;
+  const prompt = '给「' + ORIGINAL.topic + '」出 1 道 ' + d + ' 星变式题';
+  state.variantRun = {
+    id: id,
+    feature: 'variant',
+    featureTitle: '举一反三',
+    title: '举一反三 · ' + ORIGINAL.topic + '（' + d + ' 星）',
+    status: 'running',
+    createdAt: fmtNow(),
+    completedAt: null,
+    sessionId: 'kp-' + id,
+    model: { provider: 'deepseek', model: 'deepseek-chat' },
+    modelSource: 'agentDefault',
+    input: { mistakeId: 'mist_001', shortId: ORIGINAL.shortId, difficulty: d, prompt: prompt },
+    stages: VARIANT_STAGES,
+    yields: variantYields(0, false),
+    stageDone: 0,
+    result: null,
+    artifacts: [],
+    error: null
+  };
+  state.runStep = 0;
+  state.viewingRunId = id;
+  state.answerOpen = false;
+  state.foldOpen = false;
+  state.notice = false;
+  clearTimeout(noticeTimer);
+  state.drawer = 'run';
+  state.returnedFromRun = false;
+  renderAll();
+
+  state.runTimer = setInterval(() => {
+    const run = state.variantRun;
+    if (!run || run.status !== 'running') { clearVariantTimer(); return; }
+    state.runStep += 1;
+    if (state.runStep >= YIELD_DEFS.length) {
+      finishVariantRun();
+      return;
+    }
+    run.stageDone = state.runStep;
+    run.yields = variantYields(state.runStep, false);
+    renderAll();
+  }, 950);
+}
+
+function finishVariantRun() {
+  const run = state.variantRun;
+  if (!run) return;
+  clearVariantTimer();
+  run.status = 'succeeded';
+  run.completedAt = fmtNow();
+  run.stageDone = YIELD_DEFS.length;
+  run.yields = variantYields(YIELD_DEFS.length, false);
+  const v = Object.assign({}, VARIANT_BASE, { difficulty: run.input.difficulty });
+  run.result = {
+    summary: '已为「' + ORIGINAL.topic + '」生成 1 道 ' + run.input.difficulty + ' 星变式题',
+    variant: v,
+    checks: { sameKnowledgePoint: true, answerVerified: true, notCopied: true, withinGradeScope: true }
+  };
+  state.cachedVariant = Object.assign({}, v, { runId: run.id, createdAt: run.completedAt });
+  if (state.drawer === 'run') {
+    state.viewingRunId = run.id;
+    state.answerOpen = false;
+    state.foldOpen = false;
+  } else if (state.drawer !== 'hub') {
+    showNotice();
+  }
+  renderAll();
+}
+
+function collapseRun() {
+  if (state.drawer !== 'run') return;
+  state.drawer = null;
+  renderAll();
+}
+
+function cancelRun() {
+  const run = state.variantRun;
+  if (!run || !isActive(run)) return;
+  clearVariantTimer();
+  run.status = 'cancelled';
+  run.completedAt = fmtNow();
+  run.error = null;
+  renderAll();
+  toast('已停止本次出题');
+}
+
+function restartVariantRun() {
+  const d = (state.cachedVariant && state.cachedVariant.difficulty) || state.difficulty || ORIGINAL.difficulty;
+  startVariantRun(d);
+}
+
+function startPracticeFromRun() {
+  const run = state.variantRun;
+  if (!run || run.status !== 'succeeded') return;
+  state.variantMode = 'practice';
+  state.manualMode = false;
+  state.myAnswer = '';
+  state.refAnswer = state.cachedVariant ? state.cachedVariant.answer : '';
+  state.judgement = null;
+  state.editOpen = false;
+  state.returnedFromRun = true;
+  state.drawer = 'variant';
+  renderAll();
+}
+
+function backToRun() {
+  if (!state.variantRun) return;
+  state.viewingRunId = state.variantRun.id;
+  state.drawer = 'run';
+  renderAll();
+}
+
+function openRun(id) {
+  state.viewingRunId = id;
+  state.drawer = 'run';
+  state.answerOpen = false;
+  state.foldOpen = false;
+  state.notice = false;
+  clearTimeout(noticeTimer);
+  renderAll();
+}
+
+function openHub() {
+  state.drawer = 'hub';
+  state.notice = false;
+  clearTimeout(noticeTimer);
+  renderAll();
+}
+
+function setHubTab(tab) {
+  state.hubTab = tab;
+  renderAll();
+}
+
+function dismissRun() {
+  state.drawer = null;
+  state.viewingRunId = null;
+  renderAll();
+  toast('已完成，可在 Agent 记录里随时回看');
+}
+
+function toggleAnswer() {
+  state.answerOpen = !state.answerOpen;
+  renderRunDrawer();
+}
+function toggleFold() {
+  state.foldOpen = !state.foldOpen;
+  renderRunDrawer();
+}
+
+function fillAnswer(value) {
+  state.myAnswer = value;
+  const el = document.getElementById('my-answer');
+  if (el) el.value = value;
+}
+
+function normalizeAnswer(s) {
+  return String(s || '').trim().toLowerCase().replace(/\s+/g, '').replace(/[，。；;,.!！]/g, '');
+}
+function verdictFor(answer) {
+  const a = normalizeAnswer(answer);
+  return a === 'x=5' || a === '5' ? 'correct' : 'wrong';
+}
+
+function judgeAI() {
+  if (state.judging) return;
+  const answer = state.myAnswer.trim();
+  if (!answer) { toast('请先写下你的答案'); return; }
+  state.judging = true;
+  state.judgement = null;
+  renderAll();
+  setTimeout(() => {
+    state.judging = false;
+    const verdict = verdictFor(answer);
+    state.judgement = {
+      verdict: verdict,
+      source: 'ai',
+      reason: verdict === 'correct'
+        ? '去分母时每一项都乘 6，解得 x = 5，与参考答案一致。关键一步做对了。'
+        : '把「' + answer + '」代回原方程，左右两边不相等。检查一下去分母时常数项 2 有没有也乘 6。'
+    };
+    renderAll();
+  }, 1000);
+}
+
+function judgeParent(verdict) {
+  if (state.judging) return;
+  state.judgement = { verdict: verdict, source: 'parent', reason: '' };
+  renderAll();
+  toast(verdict === 'correct' ? '已由家长人工判定：做对' : verdict === 'partial' ? '已由家长人工判定：部分正确，按做错记录' : '已由家长人工判定：做错');
+}
+
+function savePractice() {
+  const j = state.judgement;
+  if (!j) { toast('请先完成判定，再保存这次练习'); return; }
+  const v = currentVariant();
+  const stemText = state.manualMode ? state.manual.stem.trim() : v.stemText;
+  if (!stemText) { toast('请先填入变式题题干'); return; }
+  const result = j.verdict === 'correct' ? 'correct' : 'wrong';
+  const gradingSource = j.source === 'ai' ? 'llm_inferred' : null;
+  const id = 'p_' + Date.now();
+  const now = fmtNow();
+  state.practices.unshift({
+    id: id,
+    ts: now,
+    source: 'variant',
+    label: '举一反三',
+    result: result,
+    text: '变式题：' + stemText + (j.source === 'ai' ? '' : '（家长判定）'),
+    gradingSource: gradingSource
+  });
+  if (result === 'correct') {
+    state.mastery = { prob: 58, source: j.source === 'ai' ? 'ai' : 'rule', note: j.source === 'ai' ? 'AI 评估：变式题独立做对，去分母步骤稳定' : '规则兜底：根据 3 次有效练习估算' };
+    state.reviewState = 58 >= 50 ? 'mastered' : 'reviewing';
+    state.reviewRound = 3;
+    state.nextReviewAt = '12/29';
+  } else {
+    state.mastery = { prob: 36, source: 'rule', note: '规则兜底：根据 3 次有效练习估算' };
+    state.reviewState = 'reviewing';
+    state.reviewRound = 1;
+    state.nextReviewAt = '12/26';
+  }
+  state.lastSavedId = id;
+  state.savedOnce = true;
+  state.myAnswer = '';
+  state.refAnswer = '';
+  state.judgement = null;
+  state.manualMode = false;
+  state.variantMode = 'setup';
+  state.drawer = null;
+  renderAll();
+  toast('变式练习已保存，掌握度与复习计划已更新。');
+}
+
+/* ========================================================================== */
+/*  Demo jumps                                                                */
+/* ========================================================================== */
+function ensureCachedVariant(difficulty) {
+  const d = clampDifficulty(difficulty || state.difficulty);
+  state.cachedVariant = Object.assign({}, VARIANT_BASE, { difficulty: d, runId: 'run_var_demo', createdAt: '12-25 17:45' });
+}
+
+function ensureVariantRun(status, difficulty) {
+  const d = clampDifficulty(difficulty || state.difficulty);
+  runSeq += 1;
+  const id = 'run_var_' + runSeq;
+  const prompt = '给「' + ORIGINAL.topic + '」出 1 道 ' + d + ' 星变式题';
+  const run = {
+    id: id, feature: 'variant', featureTitle: '举一反三',
+    title: '举一反三 · ' + ORIGINAL.topic + '（' + d + ' 星）',
+    status: status,
+    createdAt: '12-25 17:45', completedAt: status === 'succeeded' ? '12-25 17:46' : null,
+    sessionId: 'kp-' + id, model: { provider: 'deepseek', model: 'deepseek-chat' }, modelSource: 'agentDefault',
+    input: { mistakeId: 'mist_001', shortId: ORIGINAL.shortId, difficulty: d, prompt: prompt },
+    stages: VARIANT_STAGES, yields: [], stageDone: 0, result: null, artifacts: [], error: null
+  };
+  if (status === 'succeeded') {
+    run.stageDone = YIELD_DEFS.length;
+    run.yields = variantYields(YIELD_DEFS.length, false);
+    run.result = {
+      summary: '已为「' + ORIGINAL.topic + '」生成 1 道 ' + d + ' 星变式题',
+      variant: Object.assign({}, VARIANT_BASE, { difficulty: d }),
+      checks: { sameKnowledgePoint: true, answerVerified: true, notCopied: true, withinGradeScope: true }
+    };
+  } else if (status === 'failed') {
+    run.stageDone = 3;
+    run.yields = variantYields(3, true);
+    run.error = { code: 'KIDPILOT_AI_RESULT_INVALID', message: 'AI 交付没有通过校验：变式题难度与请求的 3 星不一致，已尝试修正一次仍未通过。' };
+  }
+  state.variantRun = run;
+  return run;
+}
+
+function demo(key) {
+  clearVariantTimer();
+  clearTimeout(noticeTimer);
+  state.notice = false;
+  state.judging = false;
+  state.returnedFromRun = false;
+  state.answerOpen = false;
+  state.foldOpen = false;
+
+  if (key === 'detail') {
+    state.drawer = null;
+    state.viewingRunId = null;
+    renderAll();
+    return;
+  }
+  if (key === 'running') {
+    state.drawer = null;
+    startVariantRun(state.difficulty || ORIGINAL.difficulty);
+    return;
+  }
+  if (key === 'collapsed') {
+    state.drawer = null;
+    startVariantRun(state.difficulty || ORIGINAL.difficulty);
+    state.drawer = null;
+    renderAll();
+    toast('已收起，任务在后台继续；完成后会弹出提醒');
+    return;
+  }
+  if (key === 'success') {
+    const run = ensureVariantRun('succeeded');
+    state.cachedVariant = Object.assign({}, run.result.variant, { runId: run.id, createdAt: run.completedAt });
+    state.viewingRunId = run.id;
+    state.drawer = 'run';
+    renderAll();
+    return;
+  }
+  if (key === 'practice') {
+    ensureCachedVariant();
+    state.variantMode = 'practice';
+    state.manualMode = false;
+    state.myAnswer = '';
+    state.refAnswer = state.cachedVariant.answer;
+    state.judgement = null;
+    state.drawer = 'variant';
+    renderAll();
+    return;
+  }
+  if (key === 'judged') {
+    ensureCachedVariant();
+    state.variantMode = 'practice';
+    state.manualMode = false;
+    state.myAnswer = 'x = 2';
+    state.refAnswer = state.cachedVariant.answer;
+    state.judgement = { verdict: 'wrong', source: 'ai', reason: '把「x = 2」代回原方程，左右两边不相等。检查一下去分母时常数项 2 有没有也乘 6。' };
+    state.drawer = 'variant';
+    renderAll();
+    return;
+  }
+  if (key === 'saved') {
+    ensureCachedVariant();
+    state.variantMode = 'practice';
+    state.manualMode = false;
+    state.myAnswer = 'x = 5';
+    state.refAnswer = state.cachedVariant.answer;
+    state.judgement = { verdict: 'correct', source: 'ai', reason: '去分母时每一项都乘 6，解得 x = 5，与参考答案一致。' };
+    savePractice();
+    state.drawer = null;
+    renderAll();
+    return;
+  }
+  if (key === 'failed') {
+    const run = ensureVariantRun('failed');
+    state.viewingRunId = run.id;
+    state.drawer = 'run';
+    renderAll();
+    return;
+  }
+  if (key === 'hub') {
+    if (!state.variantRun) {
+      const run = ensureVariantRun('succeeded');
+      state.cachedVariant = Object.assign({}, run.result.variant, { runId: run.id, createdAt: run.completedAt });
+    }
+    state.drawer = 'hub';
+    state.hubTab = 'all';
+    renderAll();
+  }
+}
+
+/* ========================================================================== */
+/*  Boot                                                                      */
+/* ========================================================================== */
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+  if (!state.drawer) return;
+  if (state.drawer === 'run' && currentRun() && isActive(currentRun())) collapseRun();
+  else { state.drawer = null; renderAll(); }
+});
+
+renderAll();
+
+// Deep-link for review: open a demo state directly, e.g. ai-variant.html#demo=success
+(function bootHash() {
+  const hash = (location.hash || '').replace(/^#/, '');
+  if (hash.indexOf('demo=') !== 0) return;
+  const key = hash.slice(5);
+  if (key === 'setup') { openVariantDrawer(); return; }
+  if (['detail', 'running', 'collapsed', 'success', 'practice', 'judged', 'saved', 'failed', 'hub'].indexOf(key) >= 0) demo(key);
+})();
+</script>
+</body>
+</html>

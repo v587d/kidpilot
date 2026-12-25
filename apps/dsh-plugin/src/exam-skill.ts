@@ -9,6 +9,39 @@ export const EXAM_SKILL_NAME = 'exam-paper-typesetter'
 export const EXAM_SKILL_PROVIDER = 'kidpilot-bundled'
 /** Bundled skill rank: project/user/custom skills can override this bundled version. */
 export const EXAM_SKILL_RANK = 600
+/** Canonical skill name of the bundled variant designer. */
+export const VARIANT_SKILL_NAME = 'variant-designer'
+/** Provider label for the bundled variant skill (distinct provider from the exam skill). */
+export const VARIANT_SKILL_PROVIDER = 'kidpilot-bundled-variant'
+/** Bundled skill rank for the variant designer. */
+export const VARIANT_SKILL_RANK = 600
+
+interface BundledSkillSpec {
+  skillName: string
+  description: string
+  envVar: string
+  bundledDir: () => string
+  providerName: string
+  rank: number
+}
+
+const EXAM_SKILL_SPEC: BundledSkillSpec = {
+  skillName: EXAM_SKILL_NAME,
+  description: '将错题排版为可打印的 A4 纵向纯黑 Word（.docx）试卷。',
+  envVar: 'KIDPILOT_EXAM_SKILL_DIR',
+  bundledDir: () => bundledExamSkillDir(),
+  providerName: EXAM_SKILL_PROVIDER,
+  rank: EXAM_SKILL_RANK,
+}
+
+const VARIANT_SKILL_SPEC: BundledSkillSpec = {
+  skillName: VARIANT_SKILL_NAME,
+  description: '为一道错题设计同知识点、不同数字或情境的变式题，并写出答案与分步解析。',
+  envVar: 'KIDPILOT_VARIANT_SKILL_DIR',
+  bundledDir: () => bundledVariantSkillDir(),
+  providerName: VARIANT_SKILL_PROVIDER,
+  rank: VARIANT_SKILL_RANK,
+}
 
 interface SkillInvocationPolicy {
   modelInvocable: boolean
@@ -75,6 +108,14 @@ export function bundledExamSkillDir(): string {
   return fileURLToPath(new URL('../skills/exam-paper-typesetter', import.meta.url))
 }
 
+/**
+ * Resolve the variant-designer Skill directory bundled with the plugin package.
+ * @returns absolute path to `<package>/skills/variant-designer`.
+ */
+export function bundledVariantSkillDir(): string {
+  return fileURLToPath(new URL('../skills/variant-designer', import.meta.url))
+}
+
 function unquote(value: string): string {
   const trimmed = value.trim()
   if (trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')) {
@@ -95,11 +136,14 @@ function unquote(value: string): string {
  * @param raw - raw file contents.
  * @returns parsed name, description, and Markdown body without frontmatter.
  */
-export function parseExamSkillMarkdown(raw: string): ParsedExamSkillDocument {
+export function parseExamSkillMarkdown(
+  raw: string,
+  defaults: { name?: string; description?: string } = {},
+): ParsedExamSkillDocument {
   const normalized = raw.replace(/^\uFEFF/, '')
   const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(normalized)
-  let name = EXAM_SKILL_NAME
-  let description = '将错题排版为可打印的 A4 纵向纯黑 Word（.docx）试卷。'
+  let name = defaults.name ?? EXAM_SKILL_NAME
+  let description = defaults.description ?? '将错题排版为可打印的 A4 纵向纯黑 Word（.docx）试卷。'
   let body = normalized.trim()
   if (match) {
     for (const line of match[1]!.split(/\r?\n/)) {
@@ -140,15 +184,16 @@ function logMessage(ctx: Context, level: 'info' | 'warn', message: string): void
  * @param ctx - plugin context.
  * @param options - optional enablement, directory, or provider-name overrides.
  */
-export function registerExamTypesetSkill(ctx: Context, options: RegisterExamSkillOptions = {}): void {
+function registerBundledSkill(ctx: Context, spec: BundledSkillSpec, options: RegisterExamSkillOptions = {}): void {
   if (options.enabled === false) return
-  const skillDir = resolve(options.skillDir ?? process.env.KIDPILOT_EXAM_SKILL_DIR ?? bundledExamSkillDir())
+  const skillDir = resolve(options.skillDir ?? process.env[spec.envVar] ?? spec.bundledDir())
   const skillFile = join(skillDir, 'SKILL.md')
   if (!existsSync(skillFile)) {
-    logMessage(ctx, 'warn', `KidPilot exam skill SKILL.md not found at ${skillFile}; exam skill registration skipped.`)
+    logMessage(ctx, 'warn', `KidPilot skill SKILL.md not found at ${skillFile}; ${spec.skillName} registration skipped.`)
     return
   }
-  const providerName = options.providerName ?? EXAM_SKILL_PROVIDER
+  const providerName = options.providerName ?? spec.providerName
+  const parseDefaults = { name: spec.skillName, description: spec.description }
 
   const mountInto = (skills: SkillsRegistryLike): void => {
     const disposeProvider = skills.registerProvider((control) => {
@@ -156,23 +201,23 @@ export function registerExamTypesetSkill(ctx: Context, options: RegisterExamSkil
         name: providerName,
         async list(lookupOptions) {
           if (lookupOptions?.signal?.aborted || control.signal.aborted || !existsSync(skillFile)) return []
-          const parsed = parseExamSkillMarkdown(readFileSync(skillFile, 'utf8'))
+          const parsed = parseExamSkillMarkdown(readFileSync(skillFile, 'utf8'), parseDefaults)
           return [{
-            name: parsed.name || EXAM_SKILL_NAME,
+            name: parsed.name || spec.skillName,
             description: parsed.description,
             invocation: { modelInvocable: true, userInvocable: true },
             source: 'bundled',
             provider: providerName,
             path: skillFile,
-            rank: EXAM_SKILL_RANK,
+            rank: spec.rank,
             locator: skillDir,
           }]
         },
         async get(candidate, lookupOptions) {
           if (lookupOptions?.signal?.aborted || control.signal.aborted || !existsSync(skillFile)) return undefined
-          const parsed = parseExamSkillMarkdown(readFileSync(skillFile, 'utf8'))
+          const parsed = parseExamSkillMarkdown(readFileSync(skillFile, 'utf8'), parseDefaults)
           return {
-            name: candidate.name || parsed.name || EXAM_SKILL_NAME,
+            name: candidate.name || parsed.name || spec.skillName,
             description: parsed.description,
             invocation: { modelInvocable: true, userInvocable: true },
             source: 'bundled',
@@ -238,6 +283,27 @@ export function registerExamTypesetSkill(ctx: Context, options: RegisterExamSkil
       if (timer) clearTimeout(timer)
     }
   })
+}
+
+/**
+ * Register the bundled `exam-paper-typesetter` skill in memory with DSH's `ctx.skills` registry.
+ * Does not copy anything into `~/.dsh` and never installs Python or packages.
+ * Project/user skills with the same name take precedence over this bundled candidate (rank 600).
+ * @param ctx - plugin context.
+ * @param options - optional enablement, directory, or provider-name overrides.
+ */
+export function registerExamTypesetSkill(ctx: Context, options: RegisterExamSkillOptions = {}): void {
+  registerBundledSkill(ctx, EXAM_SKILL_SPEC, options)
+}
+
+/**
+ * Register the bundled `variant-designer` skill in memory with DSH's `ctx.skills` registry.
+ * Uses a separate provider so exam typesetting and variant generation can be toggled independently.
+ * @param ctx - plugin context.
+ * @param options - optional enablement, directory, or provider-name overrides.
+ */
+export function registerVariantSkill(ctx: Context, options: RegisterExamSkillOptions = {}): void {
+  registerBundledSkill(ctx, VARIANT_SKILL_SPEC, options)
 }
 
 function mountIfAvailable(

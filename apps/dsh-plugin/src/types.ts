@@ -56,6 +56,8 @@ export interface KidPilotConfig {
   aiMaxConcurrentRuns?: number
   /** Register the bundled `exam-paper-typesetter` skill with DSH's skill registry; defaults to true. */
   examSkillEnabled?: boolean
+  /** Register the bundled `variant-designer` skill with DSH's skill registry; defaults to true. */
+  variantSkillEnabled?: boolean
 }
 
 /** Configuration after defaults and local paths have been resolved. */
@@ -76,6 +78,7 @@ export interface ResolvedKidPilotConfig {
   aiRunTimeoutMs: number
   aiMaxConcurrentRuns: number
   examSkillEnabled: boolean
+  variantSkillEnabled: boolean
 }
 
 /** A question registered when a homework session is created. */
@@ -175,11 +178,28 @@ export interface NotebookRecord {
   createdAt: string
 }
 
+/** One knowledge point attached to a variant; `canonicalId` is set when matched to a curriculum MCP topic. */
+export interface VariantKnowledgePoint {
+  name: string
+  /** Canonical curriculum topic ID (`@<author>/<project>:<raw_id>`); omitted for custom points. */
+  canonicalId?: string
+}
+
+/** Cached variant knowledge points: structured entries, or legacy plain names treated as custom points. */
+export type VariantKnowledgePointEntry = VariantKnowledgePoint | string
+
 /** Cached variant practice generated from a mistake item. */
 export interface CachedVariant {
   stem: string
   answer: string
   solution?: string
+  difficulty?: DifficultyLevel
+  /** Prefer curriculum-linked points (`canonicalId`); plain names / entries without `canonicalId` are custom points. */
+  knowledgePoints?: VariantKnowledgePointEntry[]
+  rationale?: string
+  /** AI run that produced this variant; used for idempotent write-back. */
+  runId?: string
+  createdAt?: string
 }
 
 /** Core mistake item record shared across notebook, review, exams, and stats. */
@@ -218,6 +238,8 @@ export interface MistakeItemRecord {
   /** ISO timestamp when next review is due; null when graduated or unscheduled. */
   nextReviewAt: string | null
   cachedVariant: CachedVariant | null
+  /** All variants linked to this mistake, newest first; `cachedVariant` mirrors the newest entry. Optional on older records. */
+  variants?: CachedVariant[]
   createdAt: string
   updatedAt: string
 }
@@ -248,6 +270,10 @@ export interface PaperExamItem {
   solution: string | null
   questionType: PaperQuestionType
   attempts: Array<{ ts: string; result: PracticeResult }>
+  /** Question origin; omitted on records saved before variants could join exams (treated as `mistake`). */
+  kind?: 'mistake' | 'variant'
+  /** AI run that generated the variant when `kind` is `variant`. */
+  sourceRunId?: string
 }
 
 /** Paper exam lifecycle record used for result backfill. */

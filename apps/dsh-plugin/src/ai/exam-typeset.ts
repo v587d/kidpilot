@@ -6,7 +6,8 @@ import { isCanonicalId } from '../canonical.js'
 import { requireMistake } from '../domain.js'
 import { KIDPILOT_INVALID_INPUT, kidpilotError } from '../errors.js'
 import { bundledExamSkillDir } from '../exam-skill.js'
-import type { MistakeItemRecord } from '../types.js'
+import type { CachedVariant, MistakeItemRecord } from '../types.js'
+import { variantKnowledgePointNames } from '../variant-knowledge.js'
 import type { AiPreparedRun, AiPrepareDeps, AiPrepareEnv, AiFeatureDefinition } from './feature.js'
 import type { AiArtifactKind, AiProgressEvent, AiResultValidation } from './types.js'
 
@@ -66,25 +67,44 @@ function badInput(message: string): never {
 /** Parsed, validated input of one exam typesetting run. */
 interface ExamTypesetInput {
   mistakeIds: string[]
+  variantMistakeIds: string[]
   title: string | null
 }
 
-function parseInput(raw: unknown, deps: AiPrepareDeps): { input: ExamTypesetInput; mistakes: MistakeItemRecord[] } {
-  if (!isRecord(raw)) badInput('请求内容必须是对象。')
-  for (const key of Object.keys(raw)) {
-    if (!['mistakeIds', 'title'].includes(key)) badInput(`不支持的字段：${key}`)
-  }
-  if (!Array.isArray(raw.mistakeIds)) badInput('mistakeIds 必须是错题 ID 列表。')
-  const mistakeIds: string[] = []
-  for (const entry of raw.mistakeIds) {
+/** One cached variant question included in an exam-typesetting run. */
+interface ExamTypesetVariant {
+  mistake: MistakeItemRecord
+  variant: CachedVariant
+}
+
+function parseIdList(raw: unknown, label: string): string[] {
+  if (!Array.isArray(raw)) badInput(`${label} 必须是错题 ID 列表。`)
+  const ids: string[] = []
+  for (const entry of raw) {
     if (typeof entry !== 'string' || entry.trim().length === 0 || entry.length > 120) {
-      badInput('mistakeIds 中包含无效的错题 ID。')
+      badInput(`${label} 中包含无效的错题 ID。`)
     }
     const id = entry.trim()
-    if (!mistakeIds.includes(id)) mistakeIds.push(id)
+    if (!ids.includes(id)) ids.push(id)
   }
-  if (mistakeIds.length === 0) badInput('请至少选择一道错题。')
-  if (mistakeIds.length > EXAM_TYPESET_MAX_MISTAKES) {
+  return ids
+}
+
+function parseInput(
+  raw: unknown,
+  deps: AiPrepareDeps,
+): { input: ExamTypesetInput; mistakes: MistakeItemRecord[]; variants: ExamTypesetVariant[] } {
+  if (!isRecord(raw)) badInput('请求内容必须是对象。')
+  for (const key of Object.keys(raw)) {
+    if (!['mistakeIds', 'variantMistakeIds', 'title'].includes(key)) badInput(`不支持的字段：${key}`)
+  }
+  if (!Array.isArray(raw.mistakeIds)) badInput('mistakeIds 必须是错题 ID 列表。')
+  const mistakeIds = parseIdList(raw.mistakeIds, 'mistakeIds')
+  const variantMistakeIds = raw.variantMistakeIds === undefined || raw.variantMistakeIds === null
+    ? []
+    : parseIdList(raw.variantMistakeIds, 'variantMistakeIds')
+  if (mistakeIds.length === 0 && variantMistakeIds.length === 0) badInput('请至少选择一道错题。')
+  if (mistakeIds.length + variantMistakeIds.length > EXAM_TYPESET_MAX_MISTAKES) {
     badInput(`一次最多排版 ${EXAM_TYPESET_MAX_MISTAKES} 道错题。`)
   }
   let title: string | null = null
@@ -95,7 +115,15 @@ function parseInput(raw: unknown, deps: AiPrepareDeps): { input: ExamTypesetInpu
     title = trimmed || null
   }
   const mistakes = mistakeIds.map((id) => requireMistake(deps.store, id))
-  return { input: { mistakeIds, title }, mistakes }
+  const variants: ExamTypesetVariant[] = variantMistakeIds.map((id) => {
+    const mistake = requireMistake(deps.store, id)
+    const variant = mistake.cachedVariant
+    if (!variant || !variant.stem || !variant.answer) {
+      badInput(`错题「${mistake.shortId}」还没有可用的变式题，请先生成变式题再加入试卷。`)
+    }
+    return { mistake, variant }
+  })
+  return { input: { mistakeIds, variantMistakeIds, title }, mistakes, variants }
 }
 
 function isoNow(): string {
@@ -136,12 +164,14 @@ function buildPrompt(options: {
   title: string
   context: Record<string, unknown>
   mistakes: MistakeItemRecord[]
+  variants: ExamTypesetVariant[]
   gradeTerms: string[]
   subjects: string[]
   skillName: string
   skillDir: string
 }): string {
-  const { env, title, context, mistakes, gradeTerms, subjects, skillName, skillDir } = options
+  const { env, title, context, mistakes, variants, gradeTerms, subjects, skillName, skillDir } = options
+  const totalCount = mistakes.length + variants.length
   const lines: string[] = []
   lines.push('# 任务：把 KidPilot 错题排版成可打印的 A4 Word 试卷')
   lines.push('')
@@ -162,12 +192,17 @@ function buildPrompt(options: {
   lines.push('   - 本环境没有通用 shell：用 `kidpilot_write_file` 把排版 spec 写到 `work/exam_spec.json`，用 `kidpilot_build_exam` 生成 Word 并渲染逐页预览（等价于运行技能的 `exam.mjs build ... --render --render-student`，会自动发现本机已有的 Python 与 LibreOffice，不会安装任何东西）；随后用 `kidpilot_read_file` 读 `artifacts/build_report.json`，用 `kidpilot_view_image` 查看预览页。')
   lines.push('   - 首轮审阅后若发现跨页断题、孤立题、图片或留白问题：修改 `work/exam_spec.json`（例如设置 `page_break_before`、调整版式参数）后再次调用 `kidpilot_build_exam`，直到验收通过。不要把过程文件写进技能目录。')
   lines.push('2. 按 Skill 的标准流程工作：整理 `exam_spec.json` → 检查题目图片（必须实际看图后再决定是否嵌入）→ 生成原生可编辑 Word（.docx）→ 静态校验 → 真实分页渲染 → 用读图工具逐页查看渲染图，确认无跨页断题、无裁切、无乱码 → 修正后交付。不要用 Markdown 或 HTML 充当最终试卷。')
-  lines.push(`3. 本批错题共 ${mistakes.length} 道：年级学期「${gradeTerms.join('、') || '见各题标注'}」，科目「${subjects.join('、') || '见各题标注'}」，标题「${title}」。`)
+  lines.push(variants.length > 0
+    ? `3. 本批共 ${totalCount} 道题（原错题 ${mistakes.length} 道，举一反三变式题 ${variants.length} 道）：年级学期「${gradeTerms.join('、') || '见各题标注'}」，科目「${subjects.join('、') || '见各题标注'}」，标题「${title}」。`
+    : `3. 本批错题共 ${mistakes.length} 道：年级学期「${gradeTerms.join('、') || '见各题标注'}」，科目「${subjects.join('、') || '见各题标注'}」，标题「${title}」。`)
   lines.push('4. 纸张与颜色：A4 纵向（210mm × 297mm），所有文字、边框、填空线一律纯黑（#000000），不使用灰色、浅灰或灰底纹。')
   lines.push('5. 版面：题目之间间隔清晰；每道题完整落在同一页内，绝不能跨页断题（宁可留白）；题号 1 到 N 连续；填空长度匹配答案长度；表格美观；emoji 图标映射成黑白打印清晰的几何图形。')
   lines.push('6. 保真与答案：保持原题内容不变，不漏题、不擅自改数字或合并不同考点的题；参考答案统一放在卷尾独立部分；学生卷不得含任何答案、解析或核对说明；发现 OCR 漏字/错字或原答案笔误时写入《核对说明》（提醒家长留存，不发给孩子）。原题没有参考答案时，按 Skill 规则标注 `answer_origin: "ai_inferred"` 并在核对说明中提醒家长复核。')
   lines.push('7. 图片防剧透：题干中的原题图片链接在嵌入前必须先用读图工具实际查看；凡含手写作答、答案或批改痕迹的图片一律不嵌入学生卷；需要示意图时优先用 Skill 的干净线段图组件重绘。整页原卷照片默认不放进卷子。')
   lines.push('8. 零安装与真分页验收：直接运行 Skill 自带脚本（会使用当前环境已有的 Python / LibreOffice 能力）；找不到运行时就把原因写清楚并停下，不要安装。生成后必须逐页查看渲染图再交付。')
+  if (variants.length > 0) {
+    lines.push('9. 变式题：清单中标注为「变式题」的题目来自 KidPilot「举一反三」，请把它们作为独立题目正常排版（题号接在原错题之后连续编号、学生卷只给题干）；变式题的题干与参考答案保持原样，不要替换回来源错题，不要改动数字或条件；来源短 ID 仍标注为来源错题短 ID；变式题若有解析/出题思路，仅供核对与答案卷参考，不得进入学生卷。')
+  }
   lines.push('')
   lines.push('## 交付物（缺一不可）')
   lines.push(`- 学生纯题目卷：.docx（不含参考答案、解析、核对说明）`)
@@ -219,16 +254,59 @@ function buildPrompt(options: {
     const imagePath = typeof entry.originalImagePath === 'string' ? entry.originalImagePath : null
     if (imagePath) lines.push(`原卷照片（仅供核对与防剧透检查，默认不嵌入）：${imagePath}`)
   })
+  if (variants.length > 0) {
+    lines.push('')
+    lines.push(`## 本批变式题（共 ${variants.length} 道，题号接在原错题之后）`)
+    variants.forEach((entry, variantIndex) => {
+      const { mistake, variant } = entry
+      const order = mistakes.length + variantIndex + 1
+      lines.push('')
+      lines.push(`### 第 ${order} 题（变式题 · 来源短 ID：${mistake.shortId}）`)
+      lines.push('题干：')
+      lines.push(variant.stem)
+      const meta = [mistake.gradeTerm, mistake.subject].filter(Boolean).join(' · ')
+      if (meta) lines.push(`年级/科目：${meta}`)
+      lines.push(`参考答案：${variant.answer}`)
+      if (variant.solution) lines.push(`解析（仅供答案卷与核对，不得进入学生卷）：${variant.solution}`)
+      if (variant.difficulty) lines.push(`变式难度：${variant.difficulty} 星`)
+      const variantPoints = variantKnowledgePointNames(variant.knowledgePoints)
+      if (variantPoints.length > 0) lines.push(`变式知识点：${variantPoints.join('、')}`)
+      if (variant.rationale) lines.push(`出题思路（仅供家长核对）：${variant.rationale}`)
+      if (variant.runId) lines.push(`来源运行：${variant.runId}`)
+    })
+  }
   lines.push('')
   lines.push('现在开始执行。完成后确保 `result.json` 已写入，且所有交付物都在交付目录中。')
   return lines.join('\n')
 }
 
+function contextVariant(entry: ExamTypesetVariant, order: number): Record<string, unknown> {
+  const { mistake, variant } = entry
+  return {
+    order,
+    kind: 'variant',
+    id: mistake.id,
+    shortId: mistake.shortId,
+    stem: variant.stem,
+    answer: variant.answer,
+    solution: variant.solution ?? null,
+    difficulty: variant.difficulty ?? mistake.difficulty,
+    knowledgePoints: variantKnowledgePointNames(variant.knowledgePoints),
+    rationale: variant.rationale ?? null,
+    sourceRunId: variant.runId ?? null,
+    subject: mistake.subject ?? null,
+    gradeTerm: mistake.gradeTerm,
+    topicTags: mistake.topicTags,
+  }
+}
+
 function prepare(rawInput: unknown, deps: AiPrepareDeps, env: AiPrepareEnv): AiPreparedRun {
-  const { input, mistakes } = parseInput(rawInput, deps)
-  const gradeTerms = Array.from(new Set(mistakes.map((item) => item.gradeTerm).filter(Boolean)))
-  const subjects = Array.from(new Set(mistakes.map((item) => item.subject || '').filter(Boolean)))
-  const title = input.title ?? `错题排版 · ${mistakes.length} 道题`
+  const { input, mistakes, variants } = parseInput(rawInput, deps)
+  const totalCount = mistakes.length + variants.length
+  const allItems: MistakeItemRecord[] = [...mistakes, ...variants.map((entry) => entry.mistake)]
+  const gradeTerms = Array.from(new Set(allItems.map((item) => item.gradeTerm).filter(Boolean)))
+  const subjects = Array.from(new Set(allItems.map((item) => item.subject || '').filter(Boolean)))
+  const title = input.title ?? `错题排版 · ${totalCount} 道题`
   const context: Record<string, unknown> = {
     feature: env.featureId,
     runId: env.runId,
@@ -236,9 +314,10 @@ function prepare(rawInput: unknown, deps: AiPrepareDeps, env: AiPrepareEnv): AiP
     createdAt: isoNow(),
     title,
     uploadsDir: join(env.storageDir, 'uploads'),
-    summary: { count: mistakes.length, gradeTerms, subjects },
+    summary: { count: totalCount, mistakeCount: mistakes.length, variantCount: variants.length, gradeTerms, subjects },
     paperTierLabels: deps.store.getPreferences().paperTierLabels,
     mistakes: mistakes.map((item, index) => contextMistake(item, index, env.storageDir)),
+    variants: variants.map((entry, index) => contextVariant(entry, mistakes.length + index)),
   }
   const rawSkillDir = process.env.KIDPILOT_EXAM_SKILL_DIR?.trim()
   const skillDir = rawSkillDir ? resolve(rawSkillDir) : bundledExamSkillDir()
@@ -247,19 +326,31 @@ function prepare(rawInput: unknown, deps: AiPrepareDeps, env: AiPrepareEnv): AiP
     title,
     context,
     mistakes,
+    variants,
     gradeTerms,
     subjects,
     skillName: examTypesetFeature.skillName ?? 'exam-paper-typesetter',
     skillDir,
   })
+  const persistedInput: Record<string, unknown> = { mistakeIds: input.mistakeIds, title: input.title }
+  if (input.variantMistakeIds.length > 0) persistedInput.variantMistakeIds = input.variantMistakeIds
   return {
-    input: { mistakeIds: input.mistakeIds, title: input.title },
+    input: persistedInput,
     title,
     promptVersion: EXAM_TYPESET_PROMPT_VERSION,
     prompt,
     context,
     initialYields: [
-      { stage: 'prepare', title: `已整理 ${mistakes.length} 道错题与完整上下文`, detail: '任务、题目、原图与交付要求已准备就绪', status: 'done' },
+      {
+        stage: 'prepare',
+        title: variants.length > 0
+          ? `已整理 ${mistakes.length} 道错题与 ${variants.length} 道变式题`
+          : `已整理 ${mistakes.length} 道错题与完整上下文`,
+        detail: variants.length > 0
+          ? `任务、题目、变式题与交付要求已准备就绪`
+          : '任务、题目、原图与交付要求已准备就绪',
+        status: 'done',
+      },
     ],
   }
 }

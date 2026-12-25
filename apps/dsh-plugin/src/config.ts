@@ -36,6 +36,8 @@ export const MAX_OCR_TIMEOUT_MS = 600_000
 export const DEFAULT_LLM_TIMEOUT_MS = 60_000
 /** Default enablement for the bundled `exam-paper-typesetter` skill provider. */
 export const DEFAULT_EXAM_SKILL_ENABLED = true
+/** Default enablement for the bundled `variant-designer` skill provider. */
+export const DEFAULT_VARIANT_SKILL_ENABLED = true
 /** Smallest configurable LLM timeout (10 seconds). */
 export const MIN_LLM_TIMEOUT_MS = 10_000
 /** Largest configurable LLM timeout (10 minutes). */
@@ -159,6 +161,10 @@ export function resolveKidPilotConfig(
   if (typeof examSkillEnabled !== 'boolean') {
     throw new Error('KidPilot examSkillEnabled must be a boolean.')
   }
+  const variantSkillEnabled = config?.variantSkillEnabled ?? DEFAULT_VARIANT_SKILL_ENABLED
+  if (typeof variantSkillEnabled !== 'boolean') {
+    throw new Error('KidPilot variantSkillEnabled must be a boolean.')
+  }
   const llmTimeoutMs = config?.llmTimeoutMs ?? DEFAULT_LLM_TIMEOUT_MS
   if (
     !Number.isSafeInteger(llmTimeoutMs)
@@ -206,5 +212,6 @@ export function resolveKidPilotConfig(
     aiRunTimeoutMs,
     aiMaxConcurrentRuns,
     examSkillEnabled,
+    variantSkillEnabled,
   }
 }

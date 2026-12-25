@@ -601,11 +601,15 @@ describe('KidPilot v2 client render smoke', () => {
 
     root.states[7] = { type: 'variant', item }
     app.rerender()
-    const variant = app.storeOf('VariantModal')
+    const variant = app.storeOf('VariantDrawer')
     variant.states[0] = detail
-    variant.states[2] = '变式题 $x+1=2$'
-    variant.states[3] = 'x=1'
-    variant.states[10] = false
+    variant.states[1] = false
+    variant.states[3] = '变式题 $x+1=2$'
+    variant.states[4] = 'x=1'
+    variant.states[7] = 'correct'
+    variant.states[8] = 'manual'
+    variant.states[13] = 'practice'
+    variant.states[15] = 'correct'
     html = app.rerender()
     expect(html).toContain('AI 判定')
     expect(html).toContain('家长判定：做对')
@@ -1420,7 +1424,7 @@ describe('KidPilot v2 client render smoke', () => {
       app.rerender()
       expect(app.store.getState().aiTask.collapsed).toBe(true)
       expect(hasClass('button', 'kp-agent-top-btn')).toBe(true)
-      expect(hasClass('span', 'kp-agent-top-ring')).toBe(true)
+      expect(hasClass('span', 'kp-agent-blocks')).toBe(true)
       expect(hasClass('div', 'kp-ai-notice')).toBe(false)
       const collapsedDrawer = app.hostElementsOf('div').find((element) => element.props.id === 'kp-ai-run-drawer')
       expect(collapsedDrawer?.props['aria-hidden']).toBe('true')
@@ -1555,7 +1559,7 @@ describe('KidPilot v2 client render smoke', () => {
       }
       expect(iconOf(topAgentButton())).toBe('agent')
       expect(hasClass('button', 'kp-agent-top-btn')).toBe(true)
-      expect(hasClass('span', 'kp-agent-top-ring')).toBe(false)
+      expect(hasClass('span', 'kp-agent-blocks')).toBe(false)
       expect(hasClass('div', 'kp-ai-notice')).toBe(false)
       const collapsedDrawer = app.hostElementsOf('div').find((element) => element.props.id === 'kp-ai-run-drawer')
       expect(collapsedDrawer?.props['aria-hidden']).toBe('true')
@@ -1646,7 +1650,7 @@ describe('KidPilot v2 client render smoke', () => {
       app.rerender()
       const topAgentBtn = app.hostElementsOf('button').find((element) => element.props['aria-label'] === 'Agent')!
       expect(String(topAgentBtn.props.title)).toContain('上次任务已完成')
-      expect(app.hostElementsOf('span').some((element) => element.props.className === 'kp-agent-top-ring')).toBe(false)
+      expect(app.hostElementsOf('span').some((element) => element.props.className === 'kp-agent-blocks')).toBe(false)
 
       // 手动关闭提醒立即消失，不影响后台任务与顶栏完成入口。
       const closeNotice = app.hostElementsOf('button').find((element) => element.props['aria-label'] === '关闭完成提醒')
@@ -1726,6 +1730,466 @@ describe('KidPilot v2 client render smoke', () => {
       expect(activeHtml).toContain('举一反三 · 一元一次方程')
       expect(activeHtml).not.toContain('把 2 道错题排成 A4 试卷')
       expect(app.store.getState().aiTask).toBeNull()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('opens the variant drawer in setup mode, defaults to the source difficulty, and starts an AI variant run', async () => {
+    const requests: Array<{ url: string; method?: string; body?: Record<string, unknown> }> = []
+    const variantRun = {
+      id: 'airun_client_variant_1', feature: 'variant', featureTitle: '举一反三', title: '举一反三 · 解方程：2x+4=10',
+      status: 'queued', createdAt: now, updatedAt: now, startedAt: null, completedAt: null, sessionId: null,
+      model: { provider: 'prov', model: 'model-a' }, modelSource: 'agentDefault',
+      input: { mistakeId: 'mis_1', shortId: 'A7k2Pq', difficulty: 5, prompt: '给「解方程：2x+4=10」出 1 道 5 星变式题' },
+      promptVersion: 'variant/test',
+      yields: [{ seq: 1, ts: now, stage: 'prepare', title: '已整理原题与错因', detail: '目标难度 5 星 · 同知识点变式', status: 'done' }],
+      artifacts: [], result: null, error: null,
+      stages: [
+        { key: 'prepare', label: '准备题目' }, { key: 'analyze', label: '分析知识点与难度' },
+        { key: 'compose', label: '设计变式题' }, { key: 'verify', label: '核对答案与难度' }, { key: 'deliver', label: '生成变式题' },
+      ],
+    }
+    vi.stubGlobal('fetch', async (url: string, init?: { method?: string; body?: string }) => {
+      const body = init?.body ? JSON.parse(init.body) as Record<string, unknown> : undefined
+      requests.push({ url, method: init?.method, body })
+      if (url.endsWith('/ai/variant/runs')) return { ok: true, status: 201, json: async () => ({ ok: true, data: { run: variantRun } }) }
+      return { ok: true, status: 200, json: async () => ({ ok: true, data: {} }) }
+    })
+    try {
+      const refreshCalls: number[] = []
+      const app = loadClient({ sessions: { refresh: () => { refreshCalls.push(Date.now()); return Promise.resolve() } } })
+      const root = app.rootStore()
+      root.states[3] = { notebookCount: 1, mistakeCount: 1, dueCount: 0, masteredCount: 0, reviewingCount: 0, newCount: 1, notebooks: [{ id: 'nb_default_math', name: '数学', subject: 'math', stage: '上海五四制' }] }
+      root.states[2] = { confirmBeforeImport: true, dedupThreshold: 0.9, masteryThreshold: 50, enableSvgAnimation: false, enableGeoGebra: false, paperTierLabels: ['基础', '提高', '其他'] }
+      app.store.navigate('notebook')
+      app.rerender()
+      root.states[7] = { type: 'variant', item }
+      app.rerender()
+      const variantDrawer = app.storeOf('VariantDrawer')
+      variantDrawer.states[1] = false
+      let html = app.rerender()
+
+      expect(html).toContain('举一反三')
+      expect(html).toContain('换个数、换个情境，看看是不是真的会了')
+      expect(html).toContain('让 AI 出题')
+      expect(html).toContain('自己输入变式题')
+      expect(html).toContain('与原题同一知识点，难度越接近越稳')
+      expect(app.hostElementsOf('div').some((element) => element.props.id === 'kp-variant-drawer')).toBe(true)
+      const star = (n: number) => app.hostElementsOf('button').find((element) => element.props['aria-label'] === `变式题难度 ${n} 星`)!
+      expect(star(3).props['aria-pressed']).toBe('true')
+      expect(star(5).props['aria-pressed']).toBe('false')
+      ;(star(5).props.onClick as () => void)()
+      html = app.rerender()
+      expect(star(5).props['aria-pressed']).toBe('true')
+      expect(star(3).props['aria-pressed']).toBe('false')
+
+      const startButton = app.hostElementsOf('button').find((element) => element.children.includes('让 AI 出题'))!
+      ;(startButton.props.onClick as () => void)()
+      await vi.waitFor(() => expect(requests.some((entry) => entry.url.endsWith('/ai/variant/runs') && entry.method === 'POST')).toBe(true))
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      const post = requests.find((entry) => entry.url.endsWith('/ai/variant/runs'))!
+      expect(post.body).toEqual({ mistakeId: 'mis_1', difficulty: 5 })
+      expect(app.store.getState().aiTask).toEqual({ runId: variantRun.id, initialRun: variantRun, collapsed: false })
+      expect(refreshCalls.length).toBeGreaterThanOrEqual(1)
+      html = app.rerender()
+      expect(html).toContain('正在出题')
+      expect(html).toContain('已整理原题与错因')
+      expect(html).toContain('变式题生成后会出现在这里；可随时收起，任务在后台继续。')
+      expect(html).toContain('AI 正在处理中')
+      expect(html).not.toContain('正在排版')
+      expect(html).not.toContain('学生卷、含答案卷与核对说明生成后会出现在这里')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('shows a structured variant result card, starts practice with the generated variant, and saves an AI-judged attempt', async () => {
+    const requests: Array<{ url: string; method?: string; body?: Record<string, unknown> }> = []
+    const variant = {
+      stem: '解方程 $3x-5=10$', answer: 'x=5', solution: '移项得 $3x=15$，所以 $x=5$。',
+      difficulty: 4, knowledgePoints: ['一元一次方程', '移项'], rationale: '换了数字与常数项',
+    }
+    const variantRun = {
+      id: 'airun_client_variant_done', feature: 'variant', featureTitle: '举一反三', title: '举一反三 · 解方程：2x+4=10',
+      status: 'succeeded', createdAt: now, updatedAt: now, startedAt: now, completedAt: now, sessionId: 'kp-airun_client_variant_done',
+      model: { provider: 'prov', model: 'model-a' }, modelSource: 'agentDefault',
+      input: { mistakeId: 'mis_1', shortId: 'A7k2Pq', difficulty: 4, prompt: '给「解方程：2x+4=10」出 1 道 4 星变式题' },
+      promptVersion: 'variant/test',
+      yields: [{ seq: 1, ts: now, stage: 'deliver', title: '变式题已生成', detail: '变式题已保存到这道错题上，可以开始练习', status: 'done' }],
+      artifacts: [], error: null,
+      stages: [
+        { key: 'prepare', label: '准备题目' }, { key: 'analyze', label: '分析知识点与难度' },
+        { key: 'compose', label: '设计变式题' }, { key: 'verify', label: '核对答案与难度' }, { key: 'deliver', label: '生成变式题' },
+      ],
+      result: { summary: '已为这道题生成 1 道 4 星变式题', checks: {}, artifactCount: 0, variant },
+    }
+    vi.stubGlobal('fetch', async (url: string, init?: { method?: string; body?: string }) => {
+      const body = init?.body ? JSON.parse(init.body) as Record<string, unknown> : undefined
+      requests.push({ url, method: init?.method, body })
+      if (url.endsWith('/grade-answer')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { verdict: 'correct', reason: '答案一致' } }) }
+      if (url.endsWith('/mistakes/mis_1/practices')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { id: 'pr_new' } }) }
+      return { ok: true, status: 200, json: async () => ({ ok: true, data: {} }) }
+    })
+    try {
+      const app = loadClient()
+      app.store.openAiTask(variantRun)
+      let html = app.rerender()
+      expect(html).toContain('变式题已生成')
+      expect(html).toContain('生成的变式题')
+      expect(html).toContain('3x-5=10')
+      expect(html).toContain('★★★★☆')
+      expect(app.hostElementsOf('span').some((element) => element.props['aria-label'] === '4 星难度')).toBe(true)
+      expect(html).toContain('一元一次方程')
+      expect(html).toContain('AI 生成')
+      expect(html).toContain('出题思路：换了数字与常数项')
+      expect(html).toContain('开始做这道题')
+      expect(html).not.toContain('交付产物')
+      expect(html).not.toContain('分步解析')
+      expect(html).not.toContain('3x=15')
+      const reveal = () => app.hostElementsOf('button').find((element) => String(element.props.className || '').includes('kp-ai-variant-reveal'))!
+      expect(reveal().props['aria-expanded']).toBe('false')
+      ;(reveal().props.onClick as () => void)()
+      html = app.rerender()
+      expect(html).toContain('收起答案与解析')
+      expect(html).toContain('参考答案')
+      expect(html).toContain('分步解析')
+      expect(html).toContain('3x=15')
+
+      const startPractice = app.hostElementsOf('button').find((element) => element.children.includes('开始做这道题'))!
+      ;(startPractice.props.onClick as () => void)()
+      app.rerender()
+      expect(app.rootStore().states[7]).toMatchObject({
+        type: 'variant',
+        item: { id: 'mis_1', shortId: 'A7k2Pq', cachedVariant: variant },
+      })
+      expect(app.store.getState().aiTask).toBeNull()
+      const drawer = app.storeOf('VariantDrawer')
+      drawer.states[1] = false
+      html = app.rerender()
+      expect(html).toContain('做这道变式题')
+      expect(html).toContain('来源：A7k2Pq · 第 1 次练习')
+      expect(html).toContain('换一道')
+      expect(html).toContain('我的答案')
+      expect(html).toContain('保存这次练习')
+      expect(drawer.states[3]).toBe('解方程 $3x-5=10$')
+      expect(drawer.states[4]).toBe('x=5')
+
+      drawer.states[6] = 'x=5'
+      app.rerender()
+      const judgeButton = app.hostElementsOf('button').find((element) => element.children.includes('AI 判定'))!
+      ;(judgeButton.props.onClick as () => void)()
+      await vi.waitFor(() => expect(requests.some((entry) => entry.url.endsWith('/grade-answer'))).toBe(true))
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      const gradeReq = requests.find((entry) => entry.url.endsWith('/grade-answer'))!
+      expect(gradeReq.body).toEqual({ stem: '解方程 $3x-5=10$', studentAnswer: 'x=5', referenceAnswer: 'x=5' })
+      html = app.rerender()
+      expect(html).toContain('AI 判定：答案正确')
+      expect(html).toContain('理由：答案一致')
+      expect(html).toContain('AI 判定')
+      const saveButton = () => app.hostElementsOf('button').find((element) => element.children.includes('保存这次练习'))!
+      expect(saveButton().props.disabled).toBe(false)
+      ;(saveButton().props.onClick as () => void)()
+      await vi.waitFor(() => expect(requests.some((entry) => entry.url.endsWith('/mistakes/mis_1/practices') && entry.method === 'POST')).toBe(true))
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      const saveReq = requests.find((entry) => entry.url.endsWith('/mistakes/mis_1/practices'))!
+      expect(saveReq.body).toEqual({
+        source: 'variant', result: 'correct', variantStem: '解方程 $3x-5=10$', variantAnswer: 'x=5',
+        variantSolution: '移项得 $3x=15$，所以 $x=5$。', gradingSource: 'llm_inferred', note: '举一反三变式练习（AI 判定）',
+      })
+      html = app.rerender()
+      expect(app.rootStore().states[7]).toBeNull()
+      expect(html).toContain('变式练习已保存，掌握度与复习计划已更新。')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('lets a parent judge a variant attempt manually and saves it as a manual result', async () => {
+    const requests: Array<{ url: string; method?: string; body?: Record<string, unknown> }> = []
+    vi.stubGlobal('fetch', async (url: string, init?: { method?: string; body?: string }) => {
+      const body = init?.body ? JSON.parse(init.body) as Record<string, unknown> : undefined
+      requests.push({ url, method: init?.method, body })
+      return { ok: true, status: 200, json: async () => ({ ok: true, data: { id: 'pr_manual' } }) }
+    })
+    try {
+      const app = loadClient()
+      app.store.navigate('notebook')
+      app.rerender()
+      app.rootStore().states[7] = { type: 'variant', item }
+      app.rerender()
+      const drawer = app.storeOf('VariantDrawer')
+      drawer.states[1] = false
+      drawer.states[13] = 'practice'
+      drawer.states[3] = '自己输入的变式题'
+      drawer.states[4] = 'x=7'
+      drawer.states[6] = 'x=8'
+      let html = app.rerender()
+      const partialButton = app.hostElementsOf('button').find((element) => element.children.includes('部分正确'))!
+      ;(partialButton.props.onClick as () => void)()
+      html = app.rerender()
+      expect(html).toContain('家长判定：部分正确，按做错记录')
+      expect(html).toContain('由家长人工判定，请留意复核。')
+      expect(html).toContain('家长判定')
+      const saveButton = app.hostElementsOf('button').find((element) => element.children.includes('保存这次练习'))!
+      expect(saveButton.props.disabled).toBe(false)
+      ;(saveButton.props.onClick as () => void)()
+      await vi.waitFor(() => expect(requests.some((entry) => entry.url.endsWith('/mistakes/mis_1/practices') && entry.method === 'POST')).toBe(true))
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      const saveReq = requests.find((entry) => entry.url.endsWith('/mistakes/mis_1/practices'))!
+      expect(saveReq.body).toMatchObject({
+        source: 'variant', result: 'wrong', variantStem: '自己输入的变式题', variantAnswer: 'x=7',
+        gradingSource: null, note: '举一反三变式练习（家长判定）',
+      })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('auto-pops a variant completion notice without exam-specific wording', () => {
+    const running = {
+      id: 'airun_variant_notice', feature: 'variant', featureTitle: '举一反三', title: '举一反三 · 解方程：2x+4=10',
+      status: 'running', createdAt: now, updatedAt: now, sessionId: 'sess_variant',
+      input: { mistakeId: 'mis_1', shortId: 'A7k2Pq', difficulty: 4 },
+      yields: [{ seq: 1, ts: now, stage: 'compose', title: '设计变式题', detail: null, status: 'running' }],
+      stages: [{ key: 'prepare', label: '准备题目' }, { key: 'compose', label: '设计变式题' }, { key: 'deliver', label: '生成变式题' }],
+      artifacts: [], result: null, error: null,
+    }
+    const done = {
+      ...running, status: 'succeeded', updatedAt: '2026-12-25T08:05:00.000Z', completedAt: '2026-12-25T08:05:00.000Z',
+      result: { summary: '已为这道题生成 1 道 4 星变式题', artifactCount: 0, variant: { stem: '解方程 $3x-5=10$', answer: 'x=5', solution: '移项', difficulty: 4, knowledgePoints: ['一元一次方程'] } },
+      yields: [...running.yields, { seq: 2, ts: '2026-12-25T08:05:00.000Z', stage: 'deliver', title: '变式题已生成', detail: '变式题已保存到这道错题上，可以开始练习', status: 'done' }],
+    }
+    const textOf = (node: unknown): string => {
+      if (node === null || node === undefined || typeof node === 'boolean') return ''
+      if (typeof node === 'string' || typeof node === 'number') return String(node)
+      if (Array.isArray(node)) return node.map(textOf).join('')
+      return (((node as { children?: unknown[] }).children) || []).map(textOf).join('')
+    }
+    const app = loadClient()
+    try {
+      app.store.openAiTask(running)
+      app.store.collapseAiTask()
+      app.rerender()
+      app.store.updateAiTaskRun(done)
+      app.rerender()
+      const notice = app.hostElementsOf('div').find((element) => String(element.props.className || '').split(/\s+/).includes('kp-ai-notice'))
+      expect(notice).toBeTruthy()
+      const noticeText = textOf(notice)
+      expect(noticeText).toContain('变式题已生成')
+      expect(noticeText).toContain('点击开始练习；变式题已保存在这道错题上')
+      expect(noticeText).not.toContain('排版')
+      expect(noticeText).not.toContain('份文件')
+      const topAgentBtn = app.hostElementsOf('button').find((element) => element.props['aria-label'] === 'Agent')!
+      expect(String(topAgentBtn.props.title)).toContain('上次任务已完成')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('lists linked variants on the mistake detail page and opens the chosen variant for practice', async () => {
+    const app = loadClient()
+    const root = app.rootStore()
+    root.states[3] = {
+      notebookCount: 1, mistakeCount: 1, dueCount: 0, masteredCount: 1, reviewingCount: 0, newCount: 0,
+      notebooks: [{ id: 'nb_default_math', name: '数学', subject: 'math', stage: '上海五四制' }],
+    }
+    root.states[2] = { confirmBeforeImport: true, dedupThreshold: 0.9, masteryThreshold: 50, enableSvgAnimation: false, enableGeoGebra: false, paperTierLabels: ['基础', '提高', '其他'] }
+    root.states[1] = 'parent'
+    app.store.openDetail('mis_1', 'notebook')
+    app.rerender()
+    const detailView = app.storeOf('DetailView')
+    const latest = { stem: '解方程 $3x-5=10$', answer: 'x=5', solution: '移项', difficulty: 4, knowledgePoints: ['一元一次方程'], rationale: '换数字', runId: 'airun_v2', createdAt: now }
+    const older = { stem: '解方程 $2x-6=8$', answer: 'x=7', solution: '移项', difficulty: 3, knowledgePoints: ['移项'], runId: 'airun_v1', createdAt: now }
+    detailView.states[0] = { ...detail, cachedVariant: latest, variants: [latest, older] }
+    detailView.states[1] = false
+    const html = app.rerender()
+    expect(html).toContain('变式题（2）')
+    expect(html).toContain('3x-5=10')
+    expect(html).toContain('2x-6=8')
+    expect(html).toContain('知识点')
+    expect(html).not.toContain('最新')
+    const sideColumn = app.hostElementsOf('div').find((element) => element.props.className === 'kp-detail-side')!
+    const containsVariantsCard = (node: unknown): boolean => {
+      if (Array.isArray(node)) return node.some(containsVariantsCard)
+      if (!node || typeof node !== 'object') return false
+      const element = node as FakeElement
+      if (element.props && String(element.props.className || '').includes('kp-variants-card')) return true
+      return containsVariantsCard(element.children)
+    }
+    expect(containsVariantsCard(sideColumn.children)).toBe(true)
+    const openButtons = app.hostElementsOf('button').filter((element) => element.children.includes('做这道题'))
+    expect(openButtons).toHaveLength(2)
+    ;(openButtons[1]!.props.onClick as () => void)()
+    expect(root.states[7]).toMatchObject({ type: 'variant', item: { id: 'mis_1', selectedVariant: { runId: 'airun_v1', stem: '解方程 $2x-6=8$' } } })
+    app.rerender()
+    const drawer = app.storeOf('VariantDrawer')
+    expect(drawer.states[3]).toBe('解方程 $2x-6=8$')
+    expect(drawer.states[4]).toBe('x=7')
+    expect(drawer.states[13]).toBe('practice')
+  })
+
+  it('distinguishes curriculum MCP knowledge points from custom ones on variant cards', async () => {
+    const app = loadClient()
+    const root = app.rootStore()
+    root.states[3] = {
+      notebookCount: 1, mistakeCount: 1, dueCount: 0, masteredCount: 1, reviewingCount: 0, newCount: 0,
+      notebooks: [{ id: 'nb_default_math', name: '数学', subject: 'math', stage: '上海五四制' }],
+    }
+    root.states[2] = { confirmBeforeImport: true, dedupThreshold: 0.9, masteryThreshold: 50, enableSvgAnimation: false, enableGeoGebra: false, paperTierLabels: ['基础', '提高', '其他'] }
+    root.states[1] = 'parent'
+    app.store.openDetail('mis_1', 'notebook')
+    app.rerender()
+    const detailView = app.storeOf('DetailView')
+    const canonicalId = '@xiaoyang111222/cn-math-taxonomy:eq-fraction'
+    const variant = {
+      stem: '解方程 $4x-3=13$', answer: 'x=4', solution: '移项', difficulty: 4,
+      knowledgePoints: [{ canonicalId, name: '一元一次方程' }, { name: '去分母漏乘' }],
+      rationale: '换数字', runId: 'airun_kp', createdAt: now,
+    }
+    detailView.states[0] = { ...detail, cachedVariant: variant, variants: [variant] }
+    detailView.states[1] = false
+    const html = app.rerender()
+    expect(html).toContain('举一反三AI生成')
+    expect(html).not.toContain('AI 根据这道错题生成的同类题')
+    const canonicalChips = app.hostElementsOf('span').filter((element) => String(element.props.className || '').includes('kp-tag-canonical'))
+    expect(canonicalChips).toHaveLength(1)
+    expect(String(canonicalChips[0]!.props.title)).toContain(canonicalId)
+    expect(canonicalChips[0]!.children).toContain('一元一次方程')
+    const customChips = app.hostElementsOf('span').filter((element) => String(element.props.className || '').includes('kp-tag-custom') && element.children.includes('去分母漏乘'))
+    expect(customChips).toHaveLength(1)
+    expect(String(customChips[0]!.props.title)).toContain('自定义知识点')
+  })
+
+  it('shows a friendly empty state when a mistake has no variants yet', async () => {
+    const app = loadClient()
+    const root = app.rootStore()
+    root.states[3] = {
+      notebookCount: 1, mistakeCount: 1, dueCount: 0, masteredCount: 1, reviewingCount: 0, newCount: 0,
+      notebooks: [{ id: 'nb_default_math', name: '数学', subject: 'math', stage: '上海五四制' }],
+    }
+    root.states[2] = { confirmBeforeImport: true, dedupThreshold: 0.9, masteryThreshold: 50, enableSvgAnimation: false, enableGeoGebra: false, paperTierLabels: ['基础', '提高', '其他'] }
+    root.states[1] = 'parent'
+    app.store.openDetail('mis_1', 'notebook')
+    app.rerender()
+    const detailView = app.storeOf('DetailView')
+    detailView.states[0] = { ...detail, cachedVariant: null, variants: [] }
+    detailView.states[1] = false
+    const html = app.rerender()
+    expect(html).toContain('变式题（0）')
+    expect(html).toContain('还没有变式题')
+  })
+
+  it('adds generated variants to the AI typesetting selection from the notebook', async () => {
+    const requests: Array<{ url: string; method?: string; body?: Record<string, unknown> }> = []
+    const variantRun = {
+      id: 'airun_typeset_variant', feature: 'exam-typeset', featureTitle: 'AI 试卷排版', title: '错题排版 · 2 道题',
+      status: 'queued', createdAt: now, updatedAt: now, startedAt: null, completedAt: null, sessionId: null,
+      model: { provider: 'prov', model: 'model-a' }, modelSource: 'agentDefault',
+      input: { mistakeIds: ['mis_1'], variantMistakeIds: ['mis_1'], title: null }, promptVersion: 'exam-typeset/test',
+      yields: [], artifacts: [], result: null, error: null,
+      stages: [{ key: 'prepare', label: '整理题目' }],
+    }
+    vi.stubGlobal('fetch', async (url: string, init?: { method?: string; body?: string }) => {
+      const body = init?.body ? JSON.parse(init.body) as Record<string, unknown> : undefined
+      requests.push({ url, method: init?.method, body })
+      if (url.endsWith('/ai/exam-typeset/runs')) return { ok: true, status: 201, json: async () => ({ ok: true, data: { run: variantRun } }) }
+      return { ok: true, status: 200, json: async () => ({ ok: true, data: {} }) }
+    })
+    try {
+      const app = loadClient()
+      const root = app.rootStore()
+      root.states[3] = { notebookCount: 1, mistakeCount: 2, dueCount: 0, masteredCount: 0, reviewingCount: 0, newCount: 2, notebooks: [{ id: 'nb_default_math', name: '数学', subject: 'math', stage: '上海五四制' }] }
+      root.states[2] = { confirmBeforeImport: true, dedupThreshold: 0.9, masteryThreshold: 50, enableSvgAnimation: false, enableGeoGebra: false, paperTierLabels: ['基础', '提高', '其他'] }
+      app.store.navigate('notebook')
+      app.rerender()
+      const notebook = app.storeOf('NotebookView')
+      const withVariant = { ...item, answer: 'x=3', cachedVariant: { stem: '解方程 $3x-5=10$', answer: 'x=5', solution: '移项', difficulty: 4, knowledgePoints: ['一元一次方程'], runId: 'airun_variant_1' } }
+      const plain = { ...item, id: 'mis_2', shortId: 'B8m3Qr', stem: '没有变式题的错题', answer: 'x=3' }
+      notebook.states[0] = [withVariant, plain]
+      notebook.states[1] = false
+      notebook.states[2] = { q: '', gradeTerm: '', status: '', tag: '', paperTier: '' }
+      notebook.states[3] = false
+      notebook.states[4] = []
+      notebook.states[8] = []
+      let html = app.rerender()
+      expect(app.hostElementsOf('span').some((element) => element.children.includes('变式题'))).toBe(false)
+      expect(app.hostElementsOf('button').some((element) => element.children.includes('做变式题'))).toBe(false)
+      const variantCounts = app.hostElementsOf('span').filter((element) => String(element.props.className || '').includes('kp-variant-count'))
+      expect(variantCounts).toHaveLength(1)
+      expect(variantCounts[0]!.children).toContain('1 道变式题')
+      notebook.states[3] = true
+      notebook.states[4] = ['mis_1']
+      html = app.rerender()
+      expect(html).toContain('AI 排版试卷（1 道）')
+      const variantButtons = () => app.hostElementsOf('button').filter((element) => String(element.props.className || '').includes('kp-variant-add-btn'))
+      expect(variantButtons()).toHaveLength(1)
+      expect(variantButtons()[0]!.children).toContain('加入变式题')
+      expect(variantButtons()[0]!.props['aria-pressed']).toBe('false')
+      ;(variantButtons()[0]!.props.onClick as (event: { stopPropagation: () => void }) => void)({ stopPropagation() {} })
+      html = app.rerender()
+      expect(notebook.states[8]).toEqual(['mis_1'])
+      expect(variantButtons()[0]!.children).toContain('已加入变式题')
+      expect(variantButtons()[0]!.props['aria-pressed']).toBe('true')
+      expect(html).toContain('AI 排版试卷（2 道）')
+      const startButton = app.hostElementsOf('button').find((element) => element.children.some((child) => typeof child === 'string' && child.includes('AI 排版试卷')))!
+      ;(startButton.props.onClick as () => void)()
+      await vi.waitFor(() => expect(requests.some((entry) => entry.url.endsWith('/ai/exam-typeset/runs') && entry.method === 'POST')).toBe(true))
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      const post = requests.find((entry) => entry.url.endsWith('/ai/exam-typeset/runs'))!
+      expect(post.body).toEqual({ mistakeIds: ['mis_1'], variantMistakeIds: ['mis_1'] })
+      app.rerender()
+      expect(notebook.states[8]).toEqual([])
+      expect(notebook.states[4]).toEqual([])
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('backfills exam results by item index and marks variant items in the exams view', async () => {
+    const requests: Array<{ url: string; method?: string; body?: Record<string, unknown> }> = []
+    const variantExam = {
+      ...exam,
+      itemCount: 2,
+      items: [
+        exam.items[0],
+        { mistakeId: 'mis_2', shortId: 'B8m3Qr', order: 1, stem: '解方程 $3x-5=10$', answer: 'x=5', solution: '移项', questionType: 'essay', kind: 'variant', sourceRunId: 'airun_variant_1', attempts: [] },
+      ],
+    }
+    vi.stubGlobal('fetch', async (url: string, init?: { method?: string; body?: string }) => {
+      const body = init?.body ? JSON.parse(init.body) as Record<string, unknown> : undefined
+      requests.push({ url, method: init?.method, body })
+      if (url.endsWith('/exams/exam_1/results')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { examId: 'exam_1', status: 'completed', updatedMistakeIds: ['mis_1', 'mis_2'] } }) }
+      if (url.endsWith('/exams/exam_1')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { ...variantExam, status: 'completed' } }) }
+      return { ok: true, status: 200, json: async () => ({ ok: true, data: {} }) }
+    })
+    try {
+      const app = loadClient()
+      app.store.navigate('exams')
+      app.rerender()
+      app.store.openExam('exam_1')
+      app.rerender()
+      const exams = app.storeOf('ExamsView')
+      exams.states[2] = variantExam
+      exams.states[3] = false
+      exams.states[5] = { '0': 'correct', '1': 'wrong' }
+      const html = app.rerender()
+      expect(html).toContain('来源 A7k2Pq')
+      expect(html).toContain('变式来源 B8m3Qr')
+      expect(html).toContain('变式题')
+      expect(html).toContain('3x-5=10')
+      const saveButton = app.hostElementsOf('button').find((element) => element.children.includes('保存回填结果'))!
+      expect(saveButton.props.disabled).toBe(false)
+      ;(saveButton.props.onClick as () => void)()
+      await vi.waitFor(() => expect(requests.some((entry) => entry.url.endsWith('/exams/exam_1/results') && entry.method === 'POST')).toBe(true))
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      const post = requests.find((entry) => entry.url.endsWith('/exams/exam_1/results'))!
+      expect(post.body).toEqual({
+        results: [
+          { mistakeId: 'mis_1', order: 0, result: 'correct' },
+          { mistakeId: 'mis_2', order: 1, result: 'wrong' },
+        ],
+      })
     } finally {
       vi.unstubAllGlobals()
     }

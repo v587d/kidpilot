@@ -3,6 +3,7 @@ import { createRequire } from 'node:module'
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
+import { isCanonicalId } from './canonical.js'
 import { migratePaperTierLabel } from './dedup.js'
 import { normalizeMistakeTypeEntry } from './state-machine.js'
 import {
@@ -255,7 +256,7 @@ const MISTAKE_KEYS = [
   'mistakeTypes', 'subject',
   'difficulty', 'paperTier', 'gradeTerm', 'topicTags', 'canonicalTopicIds', 'customKnowledgePoints', 'prerequisiteIds',
   'gradingSource', 'originalImageRef', 'sourceSessionId', 'masteryProb', 'masterySource',
-  'masteryNote', 'reviewRound', 'nextReviewAt', 'cachedVariant', 'createdAt', 'updatedAt',
+  'masteryNote', 'reviewRound', 'nextReviewAt', 'cachedVariant', 'variants', 'createdAt', 'updatedAt',
 ] as const
 const PRACTICE_KEYS = [
   'id', 'mistakeId', 'source', 'result', 'variantStem', 'variantAnswer', 'gradingSource',
@@ -263,8 +264,40 @@ const PRACTICE_KEYS = [
 ] as const
 const EXAM_KEYS = ['id', 'title', 'status', 'items', 'createdAt', 'completedAt'] as const
 const EXAM_ITEM_KEYS = [
-  'mistakeId', 'shortId', 'order', 'stem', 'answer', 'solution', 'questionType', 'attempts',
+  'mistakeId', 'shortId', 'order', 'stem', 'answer', 'solution', 'questionType', 'attempts', 'kind', 'sourceRunId',
 ] as const
+
+function validateVariantEntry(value: unknown, label: string): void {
+  if (!isRecord(value)) invalidInput(`${label} must be an object.`)
+  assertString(value.stem, `${label}.stem`)
+  assertString(value.answer, `${label}.answer`)
+  if (value.solution !== undefined) assertString(value.solution, `${label}.solution`)
+  if (value.difficulty !== undefined) {
+    if (!Number.isInteger(value.difficulty) || (value.difficulty as number) < 1 || (value.difficulty as number) > 5) {
+      invalidInput(`${label}.difficulty must be an integer from 1 to 5.`)
+    }
+  }
+  if (value.knowledgePoints !== undefined) {
+    assertArray(value.knowledgePoints, `${label}.knowledgePoints`)
+    for (const [pointIndex, point] of (value.knowledgePoints as unknown[]).entries()) {
+      if (typeof point === 'string') {
+        assertString(point, `${label}.knowledgePoints[${pointIndex}]`)
+        continue
+      }
+      if (!isRecord(point)) invalidInput(`${label}.knowledgePoints[${pointIndex}] must be a string or a knowledge point object.`)
+      assertKeys(point, ['name', 'canonicalId'], `${label}.knowledgePoints[${pointIndex}]`)
+      assertString(point.name, `${label}.knowledgePoints[${pointIndex}].name`)
+      if (point.canonicalId !== undefined) {
+        if (!isCanonicalId(point.canonicalId)) {
+          invalidInput(`${label}.knowledgePoints[${pointIndex}].canonicalId must be a canonical curriculum ID.`)
+        }
+      }
+    }
+  }
+  if (value.rationale !== undefined) assertString(value.rationale, `${label}.rationale`)
+  if (value.runId !== undefined) assertString(value.runId, `${label}.runId`)
+  if (value.createdAt !== undefined) assertString(value.createdAt, `${label}.createdAt`)
+}
 
 function validateBackupArray(
   value: unknown,
@@ -343,9 +376,16 @@ export function validateBackupPayload(payload: unknown): KidPilotBackup {
       invalidInput(`mistakes[${index}].masterySource is invalid.`)
     }
     if (item.cachedVariant !== null) {
-      if (!isRecord(item.cachedVariant)) invalidInput(`mistakes[${index}].cachedVariant must be an object or null.`)
-      assertString(item.cachedVariant.stem, `mistakes[${index}].cachedVariant.stem`)
-      assertString(item.cachedVariant.answer, `mistakes[${index}].cachedVariant.answer`)
+      validateVariantEntry(item.cachedVariant, `mistakes[${index}].cachedVariant`)
+    }
+    if (item.variants !== undefined) {
+      assertArray(item.variants, `mistakes[${index}].variants`)
+      if ((item.variants as unknown[]).length > 50) {
+        invalidInput(`mistakes[${index}].variants must contain at most 50 entries.`)
+      }
+      for (const [variantIndex, variant] of (item.variants as unknown[]).entries()) {
+        validateVariantEntry(variant, `mistakes[${index}].variants[${variantIndex}]`)
+      }
     }
   }
 
@@ -378,6 +418,10 @@ export function validateBackupPayload(payload: unknown): KidPilotBackup {
       if (!['choice', 'fill', 'judge', 'essay'].includes(String(item.questionType))) {
         invalidInput(`exams[${examIndex}].items[${itemIndex}].questionType is invalid.`)
       }
+      if (item.kind !== undefined && !['mistake', 'variant'].includes(String(item.kind))) {
+        invalidInput(`exams[${examIndex}].items[${itemIndex}].kind is invalid.`)
+      }
+      if (item.sourceRunId !== undefined) assertString(item.sourceRunId, `exams[${examIndex}].items[${itemIndex}].sourceRunId`)
       delete item.blankHeightPx
       assertArray(item.attempts, `exams[${examIndex}].items[${itemIndex}].attempts`)
       for (const [attemptIndex, attempt] of (item.attempts as unknown[]).entries()) {

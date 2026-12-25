@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import type {
+  CachedVariant,
   MistakeItemRecord,
+  PaperExamItem,
   PaperExamRecord,
   PaperQuestionType,
 } from './types.js'
@@ -32,6 +34,59 @@ export interface BuildExamOptions {
   questionTypes?: Record<string, PaperQuestionType>
 }
 
+/** One exam source: the original mistake or its cached variant question. */
+export interface PaperExamSource {
+  mistake: MistakeItemRecord
+  kind: 'mistake' | 'variant'
+  /** Cached variant used when `kind` is `variant`. */
+  variant?: CachedVariant | null
+}
+
+/**
+ * Build a generated paper exam snapshot from ordered mistake/variant sources.
+ * Original mistakes keep their own stem/answer; variant entries use the cached
+ * variant stem/answer while still pointing at the source mistake for result backfill.
+ * @param sources - ordered exam sources.
+ * @param options - optional ID, title, clock and per-item question-type overrides.
+ * @returns a persisted-shape generated exam record.
+ */
+export function buildPaperExamFromSources(
+  sources: readonly PaperExamSource[],
+  options: BuildExamOptions = {},
+): PaperExamRecord {
+  const now = options.now ?? new Date()
+  const dateLabel = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+  const items: PaperExamItem[] = sources.map((source, index) => {
+    const mistake = source.mistake
+    const variant = source.kind === 'variant' ? source.variant ?? mistake.cachedVariant : null
+    const isVariant = source.kind === 'variant' && variant !== null
+    const stem = isVariant ? variant!.stem : mistake.stem
+    const item: PaperExamItem = {
+      mistakeId: mistake.id,
+      shortId: mistake.shortId,
+      order: index,
+      stem,
+      answer: isVariant ? variant!.answer : mistake.answer,
+      solution: isVariant ? (variant!.solution ?? null) : mistake.solution,
+      questionType: options.questionTypes?.[mistake.id] ?? inferQuestionType(stem),
+      attempts: [],
+    }
+    if (isVariant) {
+      item.kind = 'variant'
+      if (variant!.runId) item.sourceRunId = variant!.runId
+    }
+    return item
+  })
+  return {
+    id: options.id ?? `exam_${randomUUID()}`,
+    title: options.title?.trim() || `错题练习 · ${dateLabel}`,
+    status: 'generated',
+    items,
+    createdAt: now.toISOString(),
+    completedAt: null,
+  }
+}
+
 /**
  * Build a generated paper exam snapshot from selected mistake items.
  * Items keep their source short ID and a snapshot of the stem/answer/solution.
@@ -43,26 +98,7 @@ export function buildPaperExam(
   mistakes: readonly MistakeItemRecord[],
   options: BuildExamOptions = {},
 ): PaperExamRecord {
-  const now = options.now ?? new Date()
-  const dateLabel = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-  const items = mistakes.map((mistake, index) => ({
-    mistakeId: mistake.id,
-    shortId: mistake.shortId,
-    order: index,
-    stem: mistake.stem,
-    answer: mistake.answer,
-    solution: mistake.solution,
-    questionType: options.questionTypes?.[mistake.id] ?? inferQuestionType(mistake.stem),
-    attempts: [],
-  }))
-  return {
-    id: options.id ?? `exam_${randomUUID()}`,
-    title: options.title?.trim() || `错题练习 · ${dateLabel}`,
-    status: 'generated',
-    items,
-    createdAt: now.toISOString(),
-    completedAt: null,
-  }
+  return buildPaperExamFromSources(mistakes.map((mistake) => ({ mistake, kind: 'mistake' as const })), options)
 }
 
 /** Alias for callers that prefer a verb matching the domain. */

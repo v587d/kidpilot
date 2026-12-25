@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -60,6 +60,26 @@ function writeValidDeliverables(request: AiRunnerRequest): void {
       { path: 'artifacts/学生卷.docx', kind: 'docx', title: '学生卷' },
       { path: 'artifacts/预览.png', kind: 'png', title: '逐页预览' },
     ],
+  }))
+}
+
+function writeVariantResult(request: AiRunnerRequest): void {
+  let difficulty = 3
+  try {
+    const raw = JSON.parse(readFileSync(join(request.runDir, 'context.json'), 'utf8')) as { requestedDifficulty?: unknown }
+    if (typeof raw.requestedDifficulty === 'number') difficulty = raw.requestedDifficulty
+  } catch { /* default */ }
+  writeFileSync(join(request.runDir, 'result.json'), JSON.stringify({
+    summary: `已为这道题生成 1 道 ${difficulty} 星变式题`,
+    variant: {
+      stem: '解方程：$3x-5=10$',
+      answer: 'x=5',
+      solution: '移项得 $3x=15$，所以 $x=5$。',
+      difficulty,
+      knowledgePoints: ['一元一次方程'],
+      rationale: '换了数字与常数项。',
+    },
+    checks: { sameKnowledgePoint: true, answerVerified: true, notCopied: true, withinGradeScope: true },
   }))
 }
 
@@ -130,8 +150,13 @@ function buildRouteHarness(options: { withFakeRunner?: boolean } = {}): {
       async start(request: AiRunnerRequest): Promise<AiAgentSession> {
         requests.push(request)
         request.onYield({ stage: 'study', title: '已研读题目', status: 'done' })
-        writeValidDeliverables(request)
-        request.onYield({ stage: 'deliver', title: '产物已就绪', status: 'done' })
+        if (request.featureId === 'variant') {
+          writeVariantResult(request)
+          request.onYield({ stage: 'deliver', title: '变式题已生成', status: 'done' })
+        } else {
+          writeValidDeliverables(request)
+          request.onYield({ stage: 'deliver', title: '产物已就绪', status: 'done' })
+        }
         return {
           sessionId: `kp-${request.runId}`,
           done: Promise.resolve({ finalText: '完成' }),
@@ -286,6 +311,77 @@ describe('KidPilot AI workbench routes', () => {
     expect(mistakeId).toBe('mis_route_1')
   })
 
+  it('runs variant generation, writes the variant back to the mistake, and lets exam typesetting include it', async () => {
+    const { handler, mistakeId } = buildRouteHarness()
+
+    const bad = await call(handler, 'POST', '/kidpilot/api/ai/variant/runs', { mistakeId, difficulty: 9 })
+    expect(bad.status).toBe(400)
+    expect(bad.json.error.code).toBe('KIDPILOT_INVALID_INPUT')
+    const missing = await call(handler, 'POST', '/kidpilot/api/ai/variant/runs', { mistakeId: 'no-such-mistake' })
+    expect(missing.status).toBe(404)
+    expect(missing.json.error.code).toBe('KIDPILOT_MISTAKE_NOT_FOUND')
+
+    const created = await call(handler, 'POST', '/kidpilot/api/ai/variant/runs', { mistakeId, difficulty: 4 })
+    expect(created.status).toBe(201)
+    const run = created.json.data.run
+    expect(run).toMatchObject({
+      feature: 'variant', featureTitle: '举一反三', status: 'queued',
+      input: { mistakeId, shortId: 'R1a2B3', difficulty: 4 },
+    })
+    expect(String(run.title).startsWith('举一反三 · ')).toBe(true)
+    expect(String(run.input.prompt).startsWith('给「')).toBe(true)
+
+    let after = 0
+    let terminal = false
+    let finalRun: any = run
+    for (let attempt = 0; attempt < 100 && !terminal; attempt += 1) {
+      const polled = await call(handler, 'GET', `/kidpilot/api/ai/runs/${run.id}/events?after=${after}&waitMs=1500`)
+      for (const event of polled.json.data.events) after = event.seq
+      finalRun = polled.json.data.run
+      terminal = polled.json.data.terminal === true
+    }
+    expect(terminal).toBe(true)
+    expect(finalRun.status).toBe('succeeded')
+    expect(finalRun.artifacts).toEqual([])
+    expect(finalRun.result).toMatchObject({
+      summary: '已为这道题生成 1 道 4 星变式题', artifactCount: 0,
+      variant: { stem: '解方程：$3x-5=10$', answer: 'x=5', difficulty: 4, knowledgePoints: [{ name: '一元一次方程' }] },
+    })
+    expect(finalRun.yields[finalRun.yields.length - 1]).toMatchObject({ stage: 'deliver', title: '变式题已生成' })
+
+    const detail = await call(handler, 'GET', `/kidpilot/api/mistakes/${mistakeId}?role=parent`)
+    expect(detail.status).toBe(200)
+    expect(detail.json.data.cachedVariant).toMatchObject({
+      stem: '解方程：$3x-5=10$', answer: 'x=5', difficulty: 4,
+      knowledgePoints: [{ name: '一元一次方程' }], rationale: '换了数字与常数项。', runId: run.id,
+    })
+    const listed = await call(handler, 'GET', '/kidpilot/api/ai/runs?feature=variant&limit=10')
+    expect(listed.json.data.total).toBe(1)
+    expect(listed.json.data.items[0]).toMatchObject({ id: run.id, featureTitle: '举一反三' })
+
+    // The generated variant can now be typeset into an exam (even on its own).
+    const examRun = await call(handler, 'POST', '/kidpilot/api/ai/exam-typeset/runs', { mistakeIds: [], variantMistakeIds: [mistakeId] })
+    expect(examRun.status).toBe(201)
+    expect(examRun.json.data.run).toMatchObject({
+      feature: 'exam-typeset', title: '错题排版 · 1 道题',
+      input: { mistakeIds: [], variantMistakeIds: [mistakeId], title: null },
+    })
+    let examTerminal = false
+    let examFinal: any = examRun.json.data.run
+    for (let attempt = 0; attempt < 100 && !examTerminal; attempt += 1) {
+      const polled = await call(handler, 'GET', `/kidpilot/api/ai/runs/${examRun.json.data.run.id}/events?after=0&waitMs=1500`)
+      examFinal = polled.json.data.run
+      examTerminal = polled.json.data.terminal === true
+    }
+    expect(examTerminal).toBe(true)
+    expect(examFinal.status).toBe('succeeded')
+    expect(examFinal.yields.some((event: { title: string }) => event.title === '已整理 0 道错题与 1 道变式题')).toBe(true)
+
+    const unknownVariant = await call(handler, 'POST', '/kidpilot/api/ai/exam-typeset/runs', { mistakeIds: [], variantMistakeIds: ['no-such-mistake'] })
+    expect(unknownVariant.status).toBe(404)
+    expect(unknownVariant.json.error.code).toBe('KIDPILOT_MISTAKE_NOT_FOUND')
+  })
+
   it('mounts the plugin without an agents service, keeps model settings readable, and reports AI runs as unavailable', async () => {
     const storageDir = tempDir()
     const mistakeId = seedMistake(storageDir)
@@ -320,6 +416,10 @@ describe('KidPilot AI workbench routes', () => {
     const created = await call(handler, 'POST', '/kidpilot/api/ai/exam-typeset/runs', { mistakeIds: [mistakeId] })
     expect(created.status).toBe(503)
     expect(created.json.error.code).toBe('KIDPILOT_AI_UNAVAILABLE')
+
+    const variant = await call(handler, 'POST', '/kidpilot/api/ai/variant/runs', { mistakeId })
+    expect(variant.status).toBe(503)
+    expect(variant.json.error.code).toBe('KIDPILOT_AI_UNAVAILABLE')
 
     const after = await call(handler, 'GET', '/kidpilot/api/ai/runs?feature=exam-typeset')
     expect(after.json.data.total).toBe(0)
