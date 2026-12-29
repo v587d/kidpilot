@@ -50,6 +50,7 @@ async function main(): Promise<void> {
       'get_questions',
       'get_study_outline',
       'get_textbook_contents',
+      'get_textbook_source',
       'get_topic',
       'list_datasets',
       'search_standards',
