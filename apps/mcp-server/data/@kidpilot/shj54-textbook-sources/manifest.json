@@ -1,0 +1,20 @@
+{
+  "id": "kidpilot/shj54-textbook-sources",
+  "version": "2026.12.28",
+  "source": "国家中小学智慧教育平台 + 上海空中课堂（仅元数据与官方入口）",
+  "license": "MIT",
+  "status": "metadata-only",
+  "kind": "textbook-sources",
+  "scope": "上海五四学制 小学二年级第一学期（二上）教材来源清单",
+  "quality": "只含教材身份、官方来源、页数与本地存放约定；不含教材正文、图片、视频或下载直链。",
+  "files": {
+    "sources": "sources.json"
+  },
+  "counts": {
+    "books": 4
+  },
+  "notes": [
+    "本数据集不注册为课程数据集，只作为本地教材库的获取说明与来源清单。",
+    "教材正文版权归各出版社所有；用户自行确认有权获取，仅限个人学习使用，不要再分发。"
+  ]
+}

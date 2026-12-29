@@ -11,7 +11,7 @@ dsh plugin --profile web add @v587d/kidpilot-dsh
 ```
 
 Restart `dsh web`, then open **KidPilot** in the sidebar. The workbench includes
-mistake intake, 错题本, 今日复习, 知识点, 统计, and 试卷.
+mistake intake, 错题集, 今日复习, 知识点, 统计, and 试卷.
 
 The bundle mounts `@v587d/kidpilot-curriculum-mcp` automatically. The first
 launch needs Node.js 22 or newer and network access for the `npx` cache.
@@ -27,12 +27,12 @@ dsh web --patch ./apps/dsh-plugin/cordis.patch.yml
 
 - Image or text intake with editable drafts and optional OCR
 - Mistake records, duplicate detection, tags, causes, and source images
-- Anti-spoiler tutoring with progressive hints
-- Practice history and 1/2/4/7/15/30-day review scheduling
+- Multi-turn AI Socratic tutoring in the shared Agent drawer with anti-spoiler answer gating and practice write-back
+- Stage-review plans and practice history: manual term progress and stages, AI-arranged or rule-fallback daily sprints, uploaded teaching materials parsed into a frozen plan context, knowledge-point state derived from answer evidence, today's task session (摸底/练习/错题回炉/复测), wrong-answer collection into the mistake notebook, parent edits/replan/report, and material library
 - Curriculum topics and prerequisite chains through the curriculum MCP
 - Error and practice statistics
 - Printable A4 exams with result backfill
-- KidPilot AI workspace: in-KidPilot AI exam typesetting (with optional generated variants) and AI variant generation (举一反三), key-node progress, schema-validated results, downloadable artifacts or structured result cards, and DSH-session audit trails
+- KidPilot AI workspace: in-KidPilot AI exam typesetting (with optional generated variants), AI variant generation (举一反三), multi-turn AI tutoring (启发辅导), knowledge-point/prerequisite judgement and explanation, mastery assessment, and reference-answer regeneration, with key-node progress, schema-validated results, downloadable artifacts, structured result cards, or multi-turn conversation, and DSH-session audit trails
 - Local JSON or SQLite state, plus JSON backup and restore
 
 Reference answers remain gated during tutoring until the reveal phase. Student
@@ -44,8 +44,8 @@ AI features that need an agent run inside KidPilot instead of opening a DSH
 conversation. The runtime lives in `src/ai/`.
 
 - **Workspace per feature**: each feature owns `<state>/ai/workspaces/<feature>/`
-  (for example `exam-typeset` or `variant`), registered with DSH as a workspace
-  such as `KP · 试卷排版` or `KP · 举一反三`. Run records are stored under
+  (for example `exam-typeset`, `variant`, `tutor`, `topics`, `topic-explain`, `mastery`, `solution`, `review-plan`, or `material-parse`), registered with DSH as a workspace
+  such as `KP · 试卷排版`, `KP · 举一反三`, `KP · 启发辅导`, `KP · 知识点判断`, `KP · 先修讲解`, `KP · 掌握度评估`, `KP · 重新生成解答`, or `KP · 今日复习计划`. Run records are stored under
   `<state>/ai/runs/`.
 - **Run = DSH session**: every run is a real DSH agent session (`kp-<runId>`)
   whose `cwd` is the feature workspace. The session log is the audit trail and
@@ -60,9 +60,16 @@ conversation. The runtime lives in `src/ai/`.
   `kidpilot_report_progress`. Tools are narrowed by feature (`variant` runs do
   not get `kidpilot_build_exam` or `kidpilot_view_image`, and additionally get
   `kidpilot_search_curriculum`, a read-only wrapper over the curriculum MCP
-  `search_topics` tool). No shell, network,
-  approval, or user-question surface is exposed. The bundled skill text is
-  injected as a per-agent prompt section.
+  `search_topics` tool). `tutor` conversation runs get only four scoped tools:
+  `kidpilot_get_tutor_state`, `kidpilot_search_curriculum`,
+  `kidpilot_write_file` (restricted to `result.json`), and
+  `kidpilot_report_progress` (`diagnose` / `guide` / `review` stages only).
+  `topics` and `topic-explain` add read-only wrappers
+  `kidpilot_get_curriculum_topic` and `kidpilot_get_curriculum_prerequisites`
+  over the curriculum MCP, and `topics` / `topic-explain` / `mastery` /
+  `solution` restrict writes to `result.json`. No shell, network, approval, or
+  user-question surface is exposed. The bundled skill text is injected as a
+  per-agent prompt section.
 - **Key-node yields**: runtime stages, tool activity, and agent-reported
   milestones are appended to the run and streamed to the panel through the
   long-poll endpoint `GET /kidpilot/api/ai/runs/:id/events`. Token streaming is
@@ -72,12 +79,16 @@ conversation. The runtime lives in `src/ai/`.
   `<runDir>/artifacts/`; `docx`/`png`/`markdown` are signature-checked and
   indexed, then downloadable from KidPilot. PNG previews are internal QA
   artifacts: the delivery UI and all file counts use `deliverableArtifacts`
-  (everything except `png`). Features without files (such as `variant`) return
-  a validated structured result (`resultMode: 'structured'`), rendered as a
-  feature result card instead of a deliverables section. After validation, a
-  feature may implement `applyResult` to persist the result into KidPilot data
-  (idempotent per run id; failure fails the run with
-  `KIDPILOT_AI_COMMIT_FAILED`); `variant` writes `mistake.cachedVariant`.
+  (everything except `png`). Features without files (`variant`, `topics`,
+  `topic-explain`, `mastery`, `solution`) return a validated structured result
+  (`resultMode: 'structured'`), rendered as a feature result card instead of a
+  deliverables section. After validation, a feature may implement `applyResult`
+  to persist the result into KidPilot data (idempotent per run id; failure fails
+  the run with `KIDPILOT_AI_COMMIT_FAILED`); `variant` writes
+  `mistake.cachedVariant`, `topics` writes knowledge points/prerequisites,
+  `mastery` writes `masteryProb`/`masterySource`/`masteryNote` without changing
+  review scheduling, `solution` rewrites `answer`/`solution`, and `review-plan`
+  writes today's plan snapshot (snapshot only; it never changes due dates).
 - **Agent entry and interaction history**: the KP top bar has a permanent,
   fixed-shape **Agent** icon next to the role switch. It only shows a spinner
   ring while a run is active; clicking it opens the cross-feature **Agent**
@@ -114,12 +125,72 @@ Current features:
   validated variant back to `mistake.cachedVariant`, and shows a structured
   result card with the answer folded by default. Answer judging stays a
   synchronous `POST /grade-answer` call, with manual parent judging as fallback.
+- `tutor` — multi-turn AI Socratic tutoring (`mode: 'conversation'`) launched
+  from mistake detail or review cards via **启发辅导** / **开始复习**. It opens
+  directly inside the shared `AiRunDrawer` (`resultMode: 'conversation'`); the
+  old centered `TutorModal` and fake `/mistakes/:id/tutor/*` routes are removed.
+  One tutoring session is one conversation run and one DSH session (reused by
+  default, resumed via `agents.resume` or a fresh session with transcript seed
+  after idle TTL or restart; `restart: true` finishes the old run and starts a
+  new one). The business truth lives in the homework session
+  (`tutorPhase`, `attemptCount`, `turns[]` with `tutorReply`/`action`/`source`).
+  After each reply the run settles in non-busy `waiting_user` (no concurrency
+  slot, no top-bar spinner, not counted as in-progress in the hub, shown as
+  `等你回复`). A background `running → waiting_user` transition pops an
+  `AI 老师回复了` notice (`查看并继续回复` reopens the drawer). Reference
+  answers and solutions never enter agent-readable context or tool results, or
+  client DOM, until `unlockedSolution` is true; model replies pass a
+  `turnToken` check and anti-spoiler gate (one repair, then a safe fallback
+  marked `安全提示兜底`). Phase transitions and `source: 'tutor'` practice
+  records are decided by server rules and idempotent by `turnToken`. Each
+  turn times out after `aiTurnTimeoutMs` or can be stopped individually via
+  `POST /ai/runs/:id/interrupt`, returning to `waiting_user` with a
+  **重试这一句** retry action; **结束辅导** completes the run without changing
+  unlock state, and unlocked/completed sessions can jump straight to
+  **去练举一反三**.
 
-Remaining AI entry points (knowledge-point judgement, explanations, tutoring,
-regenerate solution, mastery evaluation) still use the older prompt-injection
-flow until they are migrated onto this runtime. Agent runs require the host
-`agents` service and a configured model; without them the run endpoints return
-`KIDPILOT_AI_UNAVAILABLE` while model settings stay readable.
+- `review-plan` — full stage-review plan generation/replan (复习计划).
+  `POST /review/plans` snapshots the selected materials/mistakes/bank candidates
+  into the plan context and starts a one-shot `review-plan` run; when AI is
+  unavailable, fails, or produces an invalid draft after one repair, a
+  deterministic rule schedule with the same hard constraints (dates, budgets,
+  coverage, whitelist-only questions, mastered review window, no fabricated
+  questions) is used with `source: 'rule'`. `applyResult` checks `revision`
+  optimism and resolves real answers from the server-side context; the model
+  never sees answers/solutions. `POST /review/plans/:id/replan` only rebuilds
+  tomorrow-onward sprints (today and completed items stay; max 3 manual replans
+  per day), with automatic backlog replan on a new day. Legacy review plan
+  fields (`reviewRound`/`nextReviewAt`/`memory`) are read-only and no longer
+  written or shown.
+- `material-parse` — structure OCR/pasted material text into a new immutable
+  material version (title, kind, summary, knowledge points, questions with
+  optional answers). Questions are validated (canonical IDs, limits) and the
+  write-back is idempotent; failed parses can be retried or edited by hand.
+
+- `topics` — knowledge-point and prerequisite judgement from mistake detail
+  (**AI 判断知识点**). `POST /ai/topics/runs` with `{ mistakeId }`; validates
+  canonical IDs against this run's curriculum-tool candidates or the mistake's
+  existing IDs, then writes `canonicalTopicIds`, `customKnowledgePoints`, and
+  `prerequisiteIds` back to the mistake. Shown as a grouped structured card.
+- `topic-explain` — child-friendly prerequisite explanation from mistake detail
+  (**AI 讲解先修**) or the knowledge tree (**AI 讲解先修知识点**).
+  `POST /ai/topic-explain/runs` accepts `{ mistakeId }` or
+  `{ topic, canonicalTopicIds?, prerequisiteIds?, subject?, gradeTerm? }`;
+  returns a Markdown explanation, cited canonical IDs, and follow-up suggestions.
+- `mastery` — AI mastery assessment from mistake detail (**AI 评估掌握度**).
+  `POST /ai/mastery/runs` with `{ mistakeId }`; evaluates recent practice
+  history and writes `masteryProb` / `masterySource: 'ai'` / `masteryNote`
+  without changing spaced-review scheduling.
+- `solution` — regenerate a saved mistake's reference answer and solution from
+  mistake detail (**重新生成解答**, with overwrite confirmation).
+  `POST /ai/solution/runs` with `{ mistakeId }`; writes `answer`/`solution`
+  back. Unsaved intake drafts still use the synchronous `POST /intake/solve`
+  micro-call.
+
+The former browser-side `openConversation` prompt-injection entry points have
+been removed. Agent runs require the host `agents` service and a configured
+model; without them the run endpoints return `KIDPILOT_AI_UNAVAILABLE` while
+model settings stay readable.
 
 The product principles and interaction baseline for every AI feature (including
 what not to regress) live in
@@ -163,10 +234,13 @@ Plugin settings are supplied in the `kidpilot` DSH patch row.
     ocrServerName: kidpilot_ocr
     ocrTimeoutMs: 360000
     llmTimeoutMs: 60000
-    aiRunTimeoutMs: 900000       # wall-clock limit per AI run (1–60 min)
-    aiMaxConcurrentRuns: 2       # concurrent AI runs (1–8)
+    aiRunTimeoutMs: 900000       # wall-clock limit per one-shot AI run (1–60 min)
+    aiTurnTimeoutMs: 180000      # timeout per tutor turn (10 s–15 min)
+    aiSessionIdleTtlMs: 1800000  # idle conversation handle TTL before eviction (1–120 min)
+    aiMaxConcurrentRuns: 2       # concurrent busy AI runs/turns (1–8); waiting_user does not count
     examSkillEnabled: true
     variantSkillEnabled: true  # register the bundled variant-designer skill
+    tutorSkillEnabled: true    # register the bundled socratic-tutor skill
 ```
 
 State defaults to `<DSH_HOME or ~/.dsh>/storages/kidpilot-state`. Uploaded
@@ -205,14 +279,26 @@ to clearly marked custom points without `canonicalId` when no suitable
 curriculum topic exists. It is not copied into `~/.dsh`. See
 [`skills/variant-designer/`](skills/variant-designer/).
 
+## Tutor skill
+
+The package also includes the `socratic-tutor` skill and registers it in
+memory when `tutorSkillEnabled` is enabled (default `true`). It instructs the
+`tutor` agent to ask one guiding question per turn, never reveal the answer or
+full solution before the state machine unlocks them, call
+`kidpilot_get_tutor_state` for fresh business state, and write each turn's
+`result.json` echoing the current `turnToken`. It is not copied into `~/.dsh`.
+See [`skills/socratic-tutor/`](skills/socratic-tutor/).
+
 ## API
 
 The authenticated workbench route is `/kidpilot/api`. Main endpoints include:
 
 - `GET /overview`
 - `GET|POST|PATCH|DELETE /mistakes`
-- `GET|POST /mistakes/:id/tutor`
-- `GET /review/today`
+- `GET|POST /review/progress`, `PATCH|DELETE /review/progress/:id`, `POST /review/progress/:id/archive` — manual term progress and derived stages
+- `GET|POST /review/plans`, `GET|PATCH|DELETE /review/plans/:id`, `POST /review/plans/:id/replan|pause|resume|archive|sync-context` — stage-review plans, frozen context snapshots, edits and replanning
+- `GET /review/today` — merged active-plan sprints for today, with badge count and generating plans; `POST /review/items/:id/answer|skip|alternate` — task session grading/idempotency, skip and backup question swap; `POST|DELETE /review/topics/:id/override` — parent mastered override
+- `GET|POST /review/materials`, `GET|PATCH|DELETE /review/materials/:id`, `POST /review/materials/:id/parse` — material library, OCR/AI parsing and manual corrections
 - `GET /stats/errors` and `GET /stats/practices`
 - `GET|POST|PATCH|DELETE /exams` — `POST` accepts optional `variantMistakeIds`; `PATCH` results accept optional `order`
 - `GET|PUT /preferences`
@@ -221,8 +307,17 @@ The authenticated workbench route is `/kidpilot/api`. Main endpoints include:
 - `GET|PUT /ai/model` — model catalog, DSH default, KP preference, effective route
 - `POST /ai/exam-typeset/runs` — start an in-KidPilot exam typesetting run (`mistakeIds`, optional `variantMistakeIds`, optional `title`)
 - `POST /ai/variant/runs` — start a variant generation run (`{ mistakeId, difficulty? }`)
-- `GET /ai/runs?feature=exam-typeset&limit=30`, `GET /ai/runs/:id`
-- `GET /ai/runs/:id/events?after=<seq>&waitMs=<ms>` — long-poll key nodes and status
+- `POST /ai/topics/runs` — judge knowledge points and prerequisites (`{ mistakeId }`) and write them back
+- `POST /ai/topic-explain/runs` — generate a prerequisite explanation (`{ mistakeId }` or `{ topic, canonicalTopicIds?, prerequisiteIds?, subject?, gradeTerm? }`)
+- `POST /ai/mastery/runs` — assess mastery from practice history (`{ mistakeId }`) and write it back
+- `POST /ai/solution/runs` — regenerate reference answer and solution for a saved mistake (`{ mistakeId }`) and write them back
+- `POST /review/plans`, `POST /review/plans/:id/replan` and `POST /review/materials/:id/parse` start one-shot `review-plan` / `material-parse` runs automatically when AI is available (recorded under the shared Agent hub; `GET /ai/runs?feature=review-plan`)
+- `POST /ai/tutor/runs` — start or reuse a tutor conversation (`{ mistakeId, restart? }`); `restart: true` completes existing active tutor runs for the mistake and creates a new one
+- `POST /ai/tutor/runs/:id/turns` — send a turn (`{ action: 'message' | 'hint' | 'reveal', text? }`) → `202 { run, turnToken }` (`409` if busy; repeated reveal at reveal phase returns `200 { skipped: true }`)
+- `POST /ai/tutor/runs/:id/complete` — end a tutor conversation run (`succeeded`, does not unlock the solution)
+- `POST /ai/runs/:id/interrupt` — stop the current conversation turn and return to `waiting_user`
+- `GET /ai/runs?feature=exam-typeset&limit=30`, `GET /ai/runs/:id` (`feature` also accepts `variant`, `tutor`, `topics`, `topic-explain`, `mastery`, `solution`, `review-plan`, `material-parse`)
+- `GET /ai/runs/:id/events?after=<seq>&waitMs=<ms>` — long-poll key nodes and status; for conversation runs also returns `conversation` (contains `standardAnswer`/`fullSolution` only when unlocked)
 - `POST /ai/runs/:id/cancel`
 - `GET /ai/artifacts/:id/content[?download=1]`
 - `POST /uploads` and `GET /uploads/:ref`
@@ -238,8 +333,9 @@ npm run typecheck --workspace @v587d/kidpilot-dsh
 npm run check
 ```
 
-The test suite covers storage parity, review scheduling, duplicate detection,
-exam generation, routes, tools, and the client workbench.
+The test suite covers storage parity, stage-review pure functions and routes,
+AI feature validation/write-back, duplicate detection, exam generation, tools,
+and the client workbench.
 
 ## Related packages
 

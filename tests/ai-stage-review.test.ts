@@ -1,0 +1,204 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import * as plugin from '../apps/dsh-plugin/src/index.js'
+import {
+  AI_FEATURES,
+  AiModelService,
+  AiRuntime,
+  AiStateStore,
+  EXAM_TYPESET_PROGRESS_TOOL,
+  type AiAgentSession,
+  type AiRunnerRequest,
+} from '../apps/dsh-plugin/src/ai/index.js'
+import { resolveKidPilotConfig } from '../apps/dsh-plugin/src/config.js'
+import { createKidPilotRouteHandler } from '../apps/dsh-plugin/src/route.js'
+import { JsonHomeworkStore } from '../apps/dsh-plugin/src/store.js'
+import { addDaysKey, buildRuleSchedule, localDateKey } from '../apps/dsh-plugin/src/review-plan.js'
+
+const cleanups: Array<() => Promise<void> | void> = []
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
+})
+
+const TODAY = localDateKey(new Date())
+
+function tempDir(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'kidpilot-ai-stage-'))
+  cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
+  return dir
+}
+
+async function call(handler: (req: IncomingMessage, res: ServerResponse) => void | Promise<void>, method: string, url: string, body?: unknown): Promise<{ status: number; json: any }> {
+  const payload = body === undefined ? undefined : Buffer.from(JSON.stringify(body), 'utf8')
+  const req = {
+    method,
+    url,
+    headers: payload ? { 'content-length': String(payload.byteLength) } : {},
+    async *[Symbol.asyncIterator]() { if (payload) yield payload },
+  }
+  return new Promise((resolvePromise, reject) => {
+    let status = 200
+    let contentType = ''
+    let data = Buffer.alloc(0)
+    const res = {
+      set statusCode(value: number) { status = value },
+      get statusCode() { return status },
+      setHeader(name: string, value: unknown) { if (name.toLowerCase() === 'content-type') contentType = String(value) },
+      end(value?: unknown) {
+        if (Buffer.isBuffer(value)) data = value
+        else if (value instanceof Uint8Array) data = Buffer.from(value)
+        else data = Buffer.from(String(value ?? ''), 'utf8')
+        const text = data.toString('utf8')
+        let json: unknown = null
+        if (contentType.includes('application/json')) { try { json = JSON.parse(text) } catch { json = null } }
+        resolvePromise({ status, json })
+      },
+    }
+    Promise.resolve(handler(req as unknown as IncomingMessage, res as unknown as ServerResponse)).catch(reject)
+  })
+}
+
+const fakeLlm = {
+  listProviders: () => [{ id: 'prov', name: 'Prov' }],
+  listModels: async () => [{ id: 'model-a', inputModalities: ['text', 'image'] }],
+}
+const defaultModel = { currentSelection: () => ({ provider: 'prov', model: 'model-a' }) }
+
+function harness(options: { failReviewPlan?: boolean; calls?: string[] } = {}) {
+  const storageDir = tempDir()
+  const store = new JsonHomeworkStore({ storageDir, storageBackend: 'json' })
+  const config = resolveKidPilotConfig({ storageDir })
+  const state = new AiStateStore(storageDir)
+  const models = new AiModelService({ state, getLlm: () => fakeLlm, getDefaultModel: () => defaultModel })
+  const requests: AiRunnerRequest[] = []
+  const runner = {
+    progressToolName: EXAM_TYPESET_PROGRESS_TOOL,
+    async start(request: AiRunnerRequest): Promise<AiAgentSession> {
+      requests.push(request)
+      options.calls?.push(request.featureId)
+      if (request.featureId === 'material-parse') {
+        const context = JSON.parse(readFileSync(join(request.runDir, 'context.json'), 'utf8')) as { title: string }
+        writeFileSync(join(request.runDir, 'result.json'), JSON.stringify({
+          title: context.title || '分数专项练习',
+          kind: 'supplement',
+          summary: '练习同分母分数加减法。',
+          knowledgePoints: [{ name: '分数加减法' }],
+          questions: [
+            { id: 'q1', stem: '1/4 + 2/4 = ?', answer: '3/4', solution: '分母不变，分子相加。', knowledgePoints: [{ name: '分数加减法' }], required: true },
+          ],
+        }))
+      } else if (request.featureId === 'review-plan') {
+        if (options.failReviewPlan) throw new Error('forced plan failure')
+        const context = JSON.parse(readFileSync(join(request.runDir, 'context.json'), 'utf8')) as { scheduleInput: any }
+        const draft = buildRuleSchedule(context.scheduleInput)
+        writeFileSync(join(request.runDir, 'result.json'), JSON.stringify({
+          summary: '已把知识点均匀排到每天',
+          phases: draft.phases,
+          sprints: draft.sprints,
+        }))
+      } else {
+        writeFileSync(join(request.runDir, 'result.json'), JSON.stringify({ summary: 'unexpected feature' }))
+      }
+      return {
+        sessionId: `kp-${request.runId}`,
+        done: Promise.resolve({ finalText: '完成' }),
+        async dispose() {},
+      }
+    },
+  }
+  const runtime = new AiRuntime({ storageDir, store, config, state, features: AI_FEATURES, getRunner: () => runner, resolveModel: () => models.resolve() })
+  cleanups.push(() => runtime.dispose())
+  const handler = createKidPilotRouteHandler({ store, config, tools: {}, getLlm: () => fakeLlm as never, ai: { runtime, models } })
+  return { handler, requests, storageDir }
+}
+
+async function waitFor<T>(fn: () => Promise<T>, predicate: (value: T) => boolean, attempts = 60): Promise<T> {
+  let value = await fn()
+  for (let i = 0; i < attempts && !predicate(value); i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 15))
+    value = await fn()
+  }
+  return value
+}
+
+describe('AI stage review features', () => {
+  it('parses a material through material-parse and generates a review plan through review-plan with real answers kept server-side', async () => {
+    const calls: string[] = []
+    const { handler, requests } = harness({ calls })
+    const materialRes = await call(handler, 'POST', '/kidpilot/api/review/materials', {
+      title: '分数专项练习', kind: 'supplement', subject: '数学', gradeTerm: '三年级上', text: '1/4 + 2/4 = ? 答案 3/4', parse: true,
+    })
+    expect(materialRes.status).toBe(201)
+    expect(materialRes.json.data.aiStatus).toBe('running')
+    const materialId = materialRes.json.data.material.id as string
+    const material = await waitFor(
+      async () => (await call(handler, 'GET', `/kidpilot/api/review/materials/${materialId}`)).json.data.material,
+      (item) => item.parsed && item.parsed.status === 'parsed',
+    )
+    expect(material.parsed).toMatchObject({ status: 'parsed', version: 1 })
+    expect(material.parsed.questions).toHaveLength(1)
+    expect(material.parsed.questions[0].stem).toContain('1/4')
+    expect(calls).toContain('material-parse')
+
+    const planRes = await call(handler, 'POST', '/kidpilot/api/review/plans', {
+      kind: 'custom', title: '分数专项', subject: '数学', gradeTerm: '三年级上',
+      startDate: TODAY, endDate: addDaysKey(TODAY, 5), dailyMinutes: 10, dailyTasks: 3, materialIds: [materialId],
+    })
+    expect(planRes.status).toBe(201)
+    expect(planRes.json.data.aiStatus).toBe('running')
+    const planId = planRes.json.data.plan.id as string
+    const plan = await waitFor(
+      async () => (await call(handler, 'GET', `/kidpilot/api/review/plans/${planId}?role=parent`)).json.data.plan,
+      (item) => item.status === 'active',
+    )
+    expect(plan.status).toBe('active')
+    expect(plan.source).toBe('ai')
+    expect(plan.sprints.length).toBeGreaterThan(0)
+    const firstQuestion = plan.sprints.flatMap((sprint: any) => sprint.items).flatMap((item: any) => item.questions)[0]
+    expect(firstQuestion).toMatchObject({ refKind: 'material', answer: '3/4', solution: '分母不变，分子相加。' })
+    expect(calls).toContain('review-plan')
+    // Prompt/context sent to the model must not contain answers or explanations.
+    const planRequest = requests.find((request) => request.featureId === 'review-plan')!
+    const taskMd = readFileSync(join(planRequest.runDir, 'task.md'), 'utf8')
+    const contextJson = readFileSync(join(planRequest.runDir, 'context.json'), 'utf8')
+    expect(taskMd).not.toContain('分母不变，分子相加')
+    expect(contextJson).not.toContain('"answer":"3/4"')
+    expect(contextJson).not.toContain('分母不变')
+    // Student today payload never leaks answers; deterministic grading still works.
+    const todayRes = await call(handler, 'GET', '/kidpilot/api/review/today?role=student')
+    expect(JSON.stringify(todayRes.json.data)).not.toContain('"answer"')
+    const todayItem = todayRes.json.data.items[0]
+    const wrong = await call(handler, 'POST', `/kidpilot/api/review/items/${todayItem.id}/answer?role=student`, { questionIndex: 0, answer: '1/4' })
+    expect(wrong.status).toBe(200)
+    expect(wrong.json.data.result).toBe('wrong')
+    expect(wrong.json.data.answer).toBe('3/4')
+    expect(wrong.json.data.wrongCollected).toBe(true)
+  })
+
+  it('falls back to the rule schedule when the review-plan AI run fails', async () => {
+    const { handler } = harness({ failReviewPlan: true })
+    const progress = await call(handler, 'POST', '/kidpilot/api/review/progress', {
+      subject: '数学', gradeTerm: '三年级上',
+      dates: { start: addDaysKey(TODAY, -10), midterm: addDaysKey(TODAY, 20), end: addDaysKey(TODAY, 50) },
+      units: [{ chapterId: 'u1', title: '分数的意义', order: 0, stage: 1, topics: [{ id: '@author/project:frac', name: '分数的意义', questionCount: 2 }] }],
+    })
+    expect(progress.status).toBe(201)
+    const result = await call(handler, 'POST', '/kidpilot/api/review/plans', {
+      kind: 'custom', title: '分数专项', subject: '数学', gradeTerm: '三年级上',
+      startDate: TODAY, endDate: addDaysKey(TODAY, 4), dailyMinutes: 10, dailyTasks: 2,
+      range: { unitIds: ['u1'] },
+    })
+    expect(result.status).toBe(201)
+    const planId = result.json.data.plan.id as string
+    const plan = await waitFor(
+      async () => (await call(handler, 'GET', `/kidpilot/api/review/plans/${planId}`)).json.data.plan,
+      (item) => item.status === 'active',
+    )
+    expect(plan.status).toBe('active')
+    expect(plan.source).toBe('rule')
+    expect(plan.aiStatus).toBe('failed')
+  })
+})

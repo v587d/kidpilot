@@ -16,7 +16,7 @@ Import only from `@deepseek-ai/*`; bare `cordis`/`schemastery` do not resolve in
 
 ## Layout
 
-`apps/dsh-plugin/src/` is the Harness plugin source. `src/ai/` is the AI workspace runtime (per-feature workspace, DSH-session run, yields, result validation, artifacts, scoped agent tools; see `docs/dev/0003-ai-workspace-runtime.md`; product/Agent UX baseline in `docs/dev/0004-ai-product-decisions.md`). `exam-skill.ts` registers the bundled `skills/exam-paper-typesetter/` Word exam skill in memory via optional `ctx.get('skills')`, controlled by `examSkillEnabled`. `apps/mcp-server/` contains both independent MCP servers under `src/servers/<name>/` (curriculum and OCR), shared MCP code, bundled dataset subsets under `data/@author/project/`, both published manifests (`package.curriculum.json`, `package.ocr.json`), and OCR docs (`OCR_README.md`); its `package.json` is a private build workspace and `scripts/publish-npm.mjs` stages/publishes both packages without a separate `apps/` package directory. Neither MCP server may depend on Harness packages or on each other. `tests/`, `docs/`, `scripts/`, and `assets/` hold tests, documentation, release helpers, and icons. `apps/dsh-plugin/cordis.patch.yml` is the committed bundle patch (no secrets or machine paths; secrets live in `~/.dsh/.credentials.yaml`).
+`apps/dsh-plugin/src/` is the Harness plugin source. Stage review lives in `review-plan.ts` (pure scheduling/validation/evidence state), `review-materials.ts`, and AI features `review-plan` / `material-parse` (ADR 0007). `src/ai/` is the AI workspace runtime (per-feature workspace, DSH-session run, yields, result validation, artifacts, scoped agent tools; see `docs/dev/0003-ai-workspace-runtime.md`; product/Agent UX baseline in `docs/dev/0004-ai-product-decisions.md`). `exam-skill.ts` registers the bundled `skills/exam-paper-typesetter/` Word exam skill in memory via optional `ctx.get('skills')`, controlled by `examSkillEnabled`. `apps/mcp-server/` contains both independent MCP servers under `src/servers/<name>/` (curriculum and OCR), shared MCP code, bundled dataset subsets under `data/@author/project/`, both published manifests (`package.curriculum.json`, `package.ocr.json`), and OCR docs (`OCR_README.md`); its `package.json` is a private build workspace and `scripts/publish-npm.mjs` stages/publishes both packages without a separate `apps/` package directory. Neither MCP server may depend on Harness packages or on each other. `tests/`, `docs/`, `scripts/`, and `assets/` hold tests, documentation, release helpers, and icons. `apps/dsh-plugin/cordis.patch.yml` is the committed bundle patch (no secrets or machine paths; secrets live in `~/.dsh/.credentials.yaml`).
 
 ## Rules
 
@@ -31,7 +31,7 @@ Import only from `@deepseek-ai/*`; bare `cordis`/`schemastery` do not resolve in
 
 ## Verify
 
-Node ≥22. Run `npm install`, `npm run check`, and `npm run build`. Output `apps/dsh-plugin/lib/`. Locally: `dsh web --patch ./apps/dsh-plugin/cordis.patch.yml`; inspect with `dsh --profile web --dump-config`.
+Node ≥22. Run `npm install`, `npm run check`, and `npm run build`. Output `apps/dsh-plugin/lib/`. Locally: `dsh web`; inspect with `dsh --profile web --dump-config`. When server code, `lib/`, profile, or MCP changes need a restart, do it yourself instead of asking the user to Ctrl+C: stop the existing `dsh web` listener (port 3080 here) and relaunch `dsh web` in the background; client-only rebuilds just need a page refresh. Never hardcode secrets or machine paths into committed files.
 
 Product-visible changes need Cordis/plugin integration tests; `tests/index.test.ts`
 covers mount, tool execution, disposal, and HMR reload, while package tests
@@ -45,4 +45,12 @@ Update README and JSDoc. Never commit secrets; keys come from env or `.env`.
 
 - Follow the [README writing rules](docs/refs/readme-writing.md) when creating
   or updating README files.
+- Follow the [SKILL.md writing rules](docs/refs/skill-writing.md) when creating
+  or updating any bundled skill.
+- **Prototypes live only under `docs/prd/prototype/`**: never create a root
+  `prototype/` directory; keep each interactive prototype in its own subfolder
+  (e.g. `docs/prd/prototype/stage-review/`) and link it from `docs/prd/README.md`.
+- **Clean as you replace**: delete superseded, duplicate, or reference-less
+  PRDs/ADRs/prototypes/reports/screenshots in the same change that replaces
+  them and update every link. Never leave old and new versions side by side.
 - Keep rules self-contained; link details instead of restating them. Relocate or condense to stay within budget.

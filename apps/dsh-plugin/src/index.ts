@@ -12,9 +12,12 @@ import { AiStateStore } from './ai/store.js'
 import {
   DEFAULT_AI_MAX_CONCURRENT_RUNS,
   DEFAULT_AI_RUN_TIMEOUT_MS,
+  DEFAULT_AI_SESSION_IDLE_TTL_MS,
+  DEFAULT_AI_TURN_TIMEOUT_MS,
   DEFAULT_CONFIRM_BEFORE_IMPORT,
   DEFAULT_EXAM_SKILL_ENABLED,
   DEFAULT_VARIANT_SKILL_ENABLED,
+  DEFAULT_TUTOR_SKILL_ENABLED,
   DEFAULT_DEDUP_THRESHOLD,
   DEFAULT_GREETING,
   DEFAULT_MASTERY_THRESHOLD,
@@ -27,18 +30,22 @@ import {
   MAX_OCR_TIMEOUT_MS,
   MAX_AI_MAX_CONCURRENT_RUNS,
   MAX_AI_RUN_TIMEOUT_MS,
+  MAX_AI_SESSION_IDLE_TTL_MS,
+  MAX_AI_TURN_TIMEOUT_MS,
   MAX_LLM_TIMEOUT_MS,
   MAX_MAX_INTAKE_IMAGES,
   MAX_MAX_UPLOAD_IMAGE_BYTES,
   MIN_OCR_TIMEOUT_MS,
   MIN_AI_RUN_TIMEOUT_MS,
+  MIN_AI_SESSION_IDLE_TTL_MS,
+  MIN_AI_TURN_TIMEOUT_MS,
   MIN_LLM_TIMEOUT_MS,
   MIN_MAX_UPLOAD_IMAGE_BYTES,
   DEFAULT_STORAGE_BACKEND,
   resolveKidPilotConfig,
 } from './config.js'
 import { registerKidPilotRoute } from './route.js'
-import { registerExamTypesetSkill, registerVariantSkill } from './exam-skill.js'
+import { registerExamTypesetSkill, registerTutorSkill, registerVariantSkill } from './exam-skill.js'
 import { createHomeworkStore } from './store.js'
 import { registerKidPilotTools } from './tools.js'
 import type { KidPilotConfig } from './types.js'
@@ -94,6 +101,17 @@ export const Config = Schema.object({
   variantSkillEnabled: Schema.boolean()
     .description('Register the bundled variant-designer skill in DSH in memory (no local files copied).')
     .default(DEFAULT_VARIANT_SKILL_ENABLED),
+  aiTurnTimeoutMs: Schema.natural()
+    .min(MIN_AI_TURN_TIMEOUT_MS)
+    .max(MAX_AI_TURN_TIMEOUT_MS)
+    .default(DEFAULT_AI_TURN_TIMEOUT_MS),
+  aiSessionIdleTtlMs: Schema.natural()
+    .min(MIN_AI_SESSION_IDLE_TTL_MS)
+    .max(MAX_AI_SESSION_IDLE_TTL_MS)
+    .default(DEFAULT_AI_SESSION_IDLE_TTL_MS),
+  tutorSkillEnabled: Schema.boolean()
+    .description('Register the bundled socratic-tutor skill in DSH in memory (no local files copied).')
+    .default(DEFAULT_TUTOR_SKILL_ENABLED),
 })
 
 /** Mount the plugin: register every contribution as an effect on `ctx`. */
@@ -111,6 +129,7 @@ export function apply(ctx: Context, config: KidPilotConfig): void {
   ctx.effect(() => () => store.close())
   registerExamTypesetSkill(ctx, { enabled: resolved.examSkillEnabled })
   registerVariantSkill(ctx, { enabled: resolved.variantSkillEnabled })
+  registerTutorSkill(ctx, { enabled: resolved.tutorSkillEnabled })
 
   const readService = <T>(name: string): T | undefined => {
     try {
@@ -234,8 +253,11 @@ export { registerKidPilotTools } from './tools.js'
 export {
   registerExamTypesetSkill,
   registerVariantSkill,
+  registerTutorSkill,
   bundledExamSkillDir,
   bundledVariantSkillDir,
+  bundledTutorSkillDir,
   EXAM_SKILL_NAME,
   VARIANT_SKILL_NAME,
+  TUTOR_SKILL_NAME,
 } from './exam-skill.js'

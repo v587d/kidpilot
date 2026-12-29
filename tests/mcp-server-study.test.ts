@@ -45,7 +45,7 @@ describe('SH 5-4 textbook catalog and cross-source alignments', () => {
     expect(store.datasets).toHaveLength(4)
     const catalog = store.resolveDatasetRef('@kidpilot/shj54-textbook-catalog')
     const alignments = store.resolveDatasetRef('@kidpilot/shj54-alignments')
-    expect(catalog.catalogBooks).toHaveLength(4)
+    expect(catalog.catalogBooks).toHaveLength(6)
     expect(catalog.topics).toHaveLength(0)
     expect(catalog.questions).toHaveLength(0)
     expect(catalog.standards).toHaveLength(0)

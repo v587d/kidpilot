@@ -18,6 +18,7 @@ import {
 } from '../apps/dsh-plugin/src/ai/index.js'
 import { resolveKidPilotConfig } from '../apps/dsh-plugin/src/config.js'
 import { registerKidPilotAgentTools } from '../apps/dsh-plugin/src/ai/agent-tools.js'
+import { summarizeStem, VARIANT_STEM_SUMMARY_CHARS } from '../apps/dsh-plugin/src/ai/variant.js'
 import { JsonHomeworkStore } from '../apps/dsh-plugin/src/store.js'
 import type { CachedVariant, MistakeItemRecord } from '../apps/dsh-plugin/src/types.js'
 
@@ -265,6 +266,14 @@ describe('variant result validation', () => {
 })
 
 describe('variant feature preparation and result application', () => {
+  it('truncates long stem summaries with an ellipsis instead of hard-cutting the title', () => {
+    const stem = '（2）停车场里停着一些车，开走 28 辆后，还剩 17 辆，原来一共有多少辆车？请先画图整理条件，再列式计算，并在最后写出答语。'
+    const summary = summarizeStem(stem)
+    expect(summary.endsWith('…')).toBe(true)
+    expect(summary.length).toBeLessThanOrEqual(VARIANT_STEM_SUMMARY_CHARS)
+    expect(summary.startsWith('（2）停车场里停着一些车')).toBe(true)
+  })
+
   it('validates input, defaults to the source difficulty, and builds prompt/context without artifacts', () => {
     const storageDir = tempDir()
     const store = new JsonHomeworkStore({ storageDir, storageBackend: 'json' })

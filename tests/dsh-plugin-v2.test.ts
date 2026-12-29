@@ -160,8 +160,8 @@ describe('KidPilot v2 tools', () => {
     })
     expect(firstCorrect.reviewState).toBe('mastered')
     expect(firstCorrect.masteryProb).toBeGreaterThanOrEqual(50)
-    expect(firstCorrect.reviewRound).toBe(2)
-    expect(firstCorrect.nextReviewAt).toBeTruthy()
+    expect(firstCorrect.reviewRound).toBe(0)
+    expect(firstCorrect.nextReviewAt).toBeNull()
 
     const reset = await callTool(tools, 'kidpilot_record_practice', {
       mistakeId: created.mistakeId,
@@ -171,14 +171,13 @@ describe('KidPilot v2 tools', () => {
       variantAnswer: 'x = 5',
       gradingSource: 'llm_inferred',
     })
-    expect(reset.reviewRound).toBe(1)
+    expect(reset.reviewRound).toBe(0)
     expect(reset.reviewState).toBe('reviewing')
 
     const queue = await callTool(tools, 'kidpilot_get_review_queue', {})
-    expect(queue.dueCount).toBeGreaterThanOrEqual(1)
+    expect(queue.dueCount).toBe(0)
     expect(JSON.stringify(queue)).not.toContain('去分母得')
     expect(JSON.stringify(queue)).not.toContain('"answer"')
-    expect(queue.items.some((item: any) => item.id === second.mistakeId)).toBe(true)
 
     const exam = await callTool(tools, 'kidpilot_create_exam', {
       title: '周末练习',
@@ -219,7 +218,7 @@ describe('KidPilot v2 workbench routes', () => {
       ok: true,
       data: {
         mistakeCount: 0,
-        dueCount: 0,
+        reviewBadgeCount: 0,
         notebookCount: 1,
         maxUploadImageBytes: 50 * 1024 * 1024,
         maxIntakeImages: 200,
@@ -318,21 +317,17 @@ describe('KidPilot v2 workbench routes', () => {
     const review = await invoke(handler, 'GET', '/kidpilot/api/review/today')
     expect(review.status).toBe(200)
     expect(JSON.stringify(review.json.data)).not.toContain('移项得')
-    expect(review.json.data.dueCount).toBeGreaterThanOrEqual(0)
+    expect(Array.isArray(review.json.data.items)).toBe(true)
+    expect(review.json.data.badgeCount).toBe(0)
 
-    const tutorStart = await invoke(handler, 'POST', `/kidpilot/api/mistakes/${mistakeId}/tutor/start`, {})
-    expect(tutorStart.status).toBe(200)
-    expect(tutorStart.json.data.context.unlockedSolution).toBe(false)
-    expect('standardAnswer' in tutorStart.json.data.context).toBe(false)
-    expect('fullSolution' in tutorStart.json.data.context).toBe(false)
-    const sessionId = tutorStart.json.data.sessionId as string
-    const tutorAdvance = await invoke(handler, 'POST', `/kidpilot/api/mistakes/${mistakeId}/tutor/advance`, {
-      sessionId, outcome: 'request_reveal',
-    })
-    expect(tutorAdvance.status).toBe(200)
-    expect(tutorAdvance.json.data.context.unlockedSolution).toBe(true)
-    expect(tutorAdvance.json.data.context.standardAnswer).toBe('x = 3')
-    expect(tutorAdvance.json.data.practice).toBeTruthy()
+    // Legacy fake tutor routes are retired; AI tutoring runs through /ai/tutor/runs (unavailable without AI runner deps here).
+    const legacyTutorStart = await invoke(handler, 'POST', `/kidpilot/api/mistakes/${mistakeId}/tutor/start`, {})
+    expect(legacyTutorStart.status).toBe(404)
+    const legacyTutorAdvance = await invoke(handler, 'POST', `/kidpilot/api/mistakes/${mistakeId}/tutor/advance`, {})
+    expect(legacyTutorAdvance.status).toBe(404)
+    const aiTutorNoRunner = await invoke(handler, 'POST', '/kidpilot/api/ai/tutor/runs', { mistakeId })
+    expect(aiTutorNoRunner.status).toBe(503)
+    expect(aiTutorNoRunner.json.error.code).toBe('KIDPILOT_AI_UNAVAILABLE')
 
     const errorStats = await invoke(handler, 'GET', '/kidpilot/api/stats/errors?range=all')
     expect(errorStats.status).toBe(200)
@@ -386,6 +381,25 @@ describe('KidPilot v2 workbench routes', () => {
     expect(backup.status).toBe(200)
     expect(backup.json.data.schemaVersion).toBe(2)
     const backupData = backup.json.data
+    const backupNow = new Date().toISOString()
+    backupData.sessions.push({
+      session: {
+        sessionId: 'hw_backup_tutor_turns', title: '启发辅导备份', grade: null, sourceMeta: null,
+        status: 'tutoring', questionKeys: [], createdAt: backupNow, updatedAt: backupNow, completedAt: null,
+      },
+      questions: [],
+      turns: [{
+        sessionId: 'hw_backup_tutor_turns', questionKey: 'mistake', outcome: 'incorrect',
+        studentReplySummary: '我试了 5', phaseBefore: 'hint_1', phaseAfter: 'hint_2', attemptCount: 1,
+        ts: new Date().toISOString(),
+        turnToken: 'ttok_backup_1', action: 'hint', tutorReply: '再想想另一个条件。', source: 'fallback', guardApplied: true,
+      }],
+    })
+
+    const badTurnBackup = JSON.parse(JSON.stringify(backupData))
+    badTurnBackup.sessions[badTurnBackup.sessions.length - 1].turns[0].action = 'bogus_action'
+    const rejectedBackup = await invoke(handler, 'POST', '/kidpilot/api/backup/import', badTurnBackup)
+    expect(rejectedBackup.status).toBe(400)
 
     const deleted = await invoke(handler, 'DELETE', `/kidpilot/api/mistakes/${mistakeId}`)
     expect(deleted.status).toBe(200)
@@ -395,6 +409,11 @@ describe('KidPilot v2 workbench routes', () => {
     const imported = await invoke(handler, 'POST', '/kidpilot/api/backup/import', backupData)
     expect(imported.status).toBe(200)
     expect(imported.json.data.counts.mistakes).toBe(1)
+    const reExported = await invoke(handler, 'GET', '/kidpilot/api/backup/export')
+    const restoredSession = reExported.json.data.sessions.find((entry: { session: { sessionId: string } }) => entry.session.sessionId === 'hw_backup_tutor_turns')
+    expect(restoredSession?.turns[0]).toMatchObject({
+      turnToken: 'ttok_backup_1', action: 'hint', tutorReply: '再想想另一个条件。', source: 'fallback', guardApplied: true,
+    })
     const restored = await invoke(handler, 'GET', `/kidpilot/api/mistakes/${mistakeId}?role=parent`)
     expect(restored.json.data.answer).toBe('x = 3')
     expect(restored.json.data.mistakeTypes).toEqual(['concept', 'reading'])
@@ -1057,6 +1076,70 @@ describe('KidPilot v2 workbench routes', () => {
     await fiber.dispose()
   })
 
+  it('exposes local textbook source status through the curriculum route', async () => {
+    const { ctx, routes, tools } = createHarness()
+    const calls: Array<Record<string, unknown>> = []
+    tools.set('mcp__kidpilot__get_textbook_source', {
+      name: 'mcp__kidpilot__get_textbook_source',
+      description: 'mock textbook source',
+      parameters: {},
+      output: { schema: {}, render: () => [] },
+      async execute(args: Record<string, unknown>) {
+        calls.push(args)
+        if (args.textbook_id === 'official-shj54-math-g2-vol1') {
+          return {
+            content: [{
+              type: 'text',
+              text: JSON.stringify({
+                textbook_id: args.textbook_id,
+                local_status: 'pdf_only',
+                pdf_path: 'D:/textbooks/books/official-shj54-math-g2-vol1/source.pdf',
+                page_range: args.chapter_id ? [33, 66] : [1, 104],
+              }),
+            }],
+          }
+        }
+        return {
+          content: [{
+            type: 'text',
+            text: JSON.stringify({
+              textbook_id: args.textbook_id,
+              local_status: 'missing',
+              source: {
+                official_url: 'https://basic.smartedu.cn/tchMaterial/detail?contentId=demo',
+                target_pdf_path: 'D:/textbooks/books/airclassroom-shj54-english-g2-vol1/source.pdf',
+              },
+              next_actions: ['download'],
+            }),
+          }],
+        }
+      },
+    } as never)
+    const fiber = await ctx.plugin(plugin, { storageDir: makeTempDir() })
+    const handler = routes[0]!.handler
+
+    const local = await invoke(handler, 'GET', '/kidpilot/api/curriculum/textbook-source?textbookId=official-shj54-math-g2-vol1&chapterId=n03')
+    expect(local.status).toBe(200)
+    expect(calls[0]).toEqual({ textbook_id: 'official-shj54-math-g2-vol1', chapter_id: 'n03', response_format: 'json' })
+    expect(local.json.data).toMatchObject({
+      local_status: 'pdf_only',
+      page_range: [33, 66],
+      pdf_path: 'D:/textbooks/books/official-shj54-math-g2-vol1/source.pdf',
+    })
+
+    const missing = await invoke(handler, 'GET', '/kidpilot/api/curriculum/textbook-source?textbookId=airclassroom-shj54-english-g2-vol1')
+    expect(missing.status).toBe(200)
+    expect(calls[1]).toEqual({ textbook_id: 'airclassroom-shj54-english-g2-vol1', response_format: 'json' })
+    expect(missing.json.data.local_status).toBe('missing')
+    expect(missing.json.data.source.official_url).toContain('basic.smartedu.cn')
+    expect(missing.json.data.source.target_pdf_path).toContain('source.pdf')
+
+    const missingId = await invoke(handler, 'GET', '/kidpilot/api/curriculum/textbook-source')
+    expect(missingId.status).toBe(400)
+    expect(missingId.json.error.code).toBe('KIDPILOT_INVALID_INPUT')
+    await fiber.dispose()
+  })
+
   it('reports curriculum unavailability when the curriculum MCP server is not mounted', async () => {
     const { ctx, routes } = createHarness()
     const fiber = await ctx.plugin(plugin, { storageDir: makeTempDir() })
@@ -1067,6 +1150,9 @@ describe('KidPilot v2 workbench routes', () => {
     const resolve = await invoke(handler, 'GET', '/kidpilot/api/curriculum/resolve?ids=%40a%2Fb%3Ac')
     expect(resolve.status).toBe(503)
     expect(resolve.json.error.code).toBe('KIDPILOT_CURRICULUM_UNAVAILABLE')
+    const textbook = await invoke(handler, 'GET', '/kidpilot/api/curriculum/textbook-source?textbookId=official-shj54-math-g2-vol1')
+    expect(textbook.status).toBe(503)
+    expect(textbook.json.error.code).toBe('KIDPILOT_CURRICULUM_UNAVAILABLE')
     await fiber.dispose()
   })
 

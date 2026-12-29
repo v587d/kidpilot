@@ -38,6 +38,20 @@ export const DEFAULT_LLM_TIMEOUT_MS = 60_000
 export const DEFAULT_EXAM_SKILL_ENABLED = true
 /** Default enablement for the bundled `variant-designer` skill provider. */
 export const DEFAULT_VARIANT_SKILL_ENABLED = true
+/** Default enablement for the bundled `socratic-tutor` skill provider. */
+export const DEFAULT_TUTOR_SKILL_ENABLED = true
+/** Default per-turn timeout for conversation AI runs (3 minutes). */
+export const DEFAULT_AI_TURN_TIMEOUT_MS = 180_000
+/** Minimum per-turn timeout (10 seconds). */
+export const MIN_AI_TURN_TIMEOUT_MS = 10_000
+/** Maximum per-turn timeout (15 minutes). */
+export const MAX_AI_TURN_TIMEOUT_MS = 900_000
+/** Default idle TTL for pooled conversation agent handles (30 minutes). */
+export const DEFAULT_AI_SESSION_IDLE_TTL_MS = 1_800_000
+/** Minimum idle TTL (1 minute). */
+export const MIN_AI_SESSION_IDLE_TTL_MS = 60_000
+/** Maximum idle TTL (2 hours). */
+export const MAX_AI_SESSION_IDLE_TTL_MS = 7_200_000
 /** Smallest configurable LLM timeout (10 seconds). */
 export const MIN_LLM_TIMEOUT_MS = 10_000
 /** Largest configurable LLM timeout (10 minutes). */
@@ -165,6 +179,30 @@ export function resolveKidPilotConfig(
   if (typeof variantSkillEnabled !== 'boolean') {
     throw new Error('KidPilot variantSkillEnabled must be a boolean.')
   }
+  const tutorSkillEnabled = config?.tutorSkillEnabled ?? DEFAULT_TUTOR_SKILL_ENABLED
+  if (typeof tutorSkillEnabled !== 'boolean') {
+    throw new Error('KidPilot tutorSkillEnabled must be a boolean.')
+  }
+  const aiTurnTimeoutMs = config?.aiTurnTimeoutMs ?? DEFAULT_AI_TURN_TIMEOUT_MS
+  if (
+    !Number.isSafeInteger(aiTurnTimeoutMs)
+    || aiTurnTimeoutMs < MIN_AI_TURN_TIMEOUT_MS
+    || aiTurnTimeoutMs > MAX_AI_TURN_TIMEOUT_MS
+  ) {
+    throw new Error(
+      `KidPilot aiTurnTimeoutMs must be an integer between ${MIN_AI_TURN_TIMEOUT_MS} and ${MAX_AI_TURN_TIMEOUT_MS}; got ${JSON.stringify(aiTurnTimeoutMs)}.`,
+    )
+  }
+  const aiSessionIdleTtlMs = config?.aiSessionIdleTtlMs ?? DEFAULT_AI_SESSION_IDLE_TTL_MS
+  if (
+    !Number.isSafeInteger(aiSessionIdleTtlMs)
+    || aiSessionIdleTtlMs < MIN_AI_SESSION_IDLE_TTL_MS
+    || aiSessionIdleTtlMs > MAX_AI_SESSION_IDLE_TTL_MS
+  ) {
+    throw new Error(
+      `KidPilot aiSessionIdleTtlMs must be an integer between ${MIN_AI_SESSION_IDLE_TTL_MS} and ${MAX_AI_SESSION_IDLE_TTL_MS}; got ${JSON.stringify(aiSessionIdleTtlMs)}.`,
+    )
+  }
   const llmTimeoutMs = config?.llmTimeoutMs ?? DEFAULT_LLM_TIMEOUT_MS
   if (
     !Number.isSafeInteger(llmTimeoutMs)
@@ -213,5 +251,8 @@ export function resolveKidPilotConfig(
     aiMaxConcurrentRuns,
     examSkillEnabled,
     variantSkillEnabled,
+    aiTurnTimeoutMs,
+    aiSessionIdleTtlMs,
+    tutorSkillEnabled,
   }
 }

@@ -35,7 +35,7 @@ afterAll(async () => {
 })
 
 describe('MCP tools over an in-memory transport', () => {
-  it('exposes all eleven read-only tools', async () => {
+  it('exposes all thirteen read-only tools', async () => {
     const { tools } = await client.listTools()
     expect(tools.map((tool) => tool.name).sort()).toEqual([
       'check_answer',
@@ -45,6 +45,7 @@ describe('MCP tools over an in-memory transport', () => {
       'get_questions',
       'get_study_outline',
       'get_textbook_contents',
+      'get_textbook_source',
       'get_topic',
       'list_datasets',
       'search_standards',

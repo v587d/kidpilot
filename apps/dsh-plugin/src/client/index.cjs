@@ -36,6 +36,11 @@ const DEFAULT_PREFS = {
   enableSvgAnimation: false,
   enableGeoGebra: false,
   paperTierLabels: ['基础', '提高', '其他'],
+  reviewPlanSize: 3,
+  reviewPlanMinutes: 10,
+  reviewAutonomy: 'auto',
+  reviewPausedSubjects: [],
+  reviewGradeTerm: '',
 }
 
 const STATUS_META = {
@@ -80,7 +85,7 @@ const SUBJECT_LABELS = { math: '数学', mathematics: '数学', english: '英语
 const RANGE_LABELS = { '7d': '近 7 天', '30d': '近 30 天', '6m': '近 6 个月', all: '全部' }
 const NAV_ITEMS = [
   { key: 'intake', label: '录入', icon: 'plusSquare' },
-  { key: 'notebook', label: '错题本', icon: 'notebook' },
+  { key: 'notebook', label: '错题集', icon: 'notebook' },
   { key: 'review', label: '复习', icon: 'review' },
   { key: 'tags', label: '知识点', icon: 'topics' },
   { key: 'stats', label: '统计', icon: 'stats' },
@@ -132,6 +137,16 @@ const ICON_PATHS = {
   topics: ['M12 3.6a2.1 2.1 0 1 1 0 4.2 2.1 2.1 0 0 1 0-4.2Z', 'M6 16.2a2.1 2.1 0 1 1 0 4.2 2.1 2.1 0 0 1 0-4.2Z', 'M18 16.2a2.1 2.1 0 1 1 0 4.2 2.1 2.1 0 0 1 0-4.2Z', 'M11 7.6 6.9 14.4', 'M13 7.6l4.1 6.8', 'M8.4 18.3h7.2'],
   stats: ['M5 20V13', 'M12 20V4', 'M19 20v-9.5'],
   exam: ['M13.5 3.5H7.25A2.25 2.25 0 0 0 5 5.75v12.5a2.25 2.25 0 0 0 2.25 2.25h9.5A2.25 2.25 0 0 0 19 18.25V9.5l-5.5-6Z', 'M13.5 3.5V9.5H19', 'M8.5 13.5h7', 'M8.5 17h4.5'],
+  flag: ['M5 21V4', 'M5 4h12l-2 4 2 4H5'],
+  chat: ['M4 5h16v11H9l-5 4V5Z'],
+  swap: ['M7 7h10l-3-3', 'M17 17H7l3 3'],
+  users: ['M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z', 'M3 20c0-3 2.7-5 6-5s6 2 6 5', 'M17 11a2.2 2.2 0 1 0 0-4.4', 'M16.5 15.2c2.6.3 4.5 2.1 4.5 4.8'],
+  list: ['M8 6h12M8 12h12M8 18h12', 'M4 6h.01M4 12h.01M4 18h.01'],
+  calendar: ['M4 6h16v14H4V6Z', 'M8 3v5M16 3v5M4 10h16'],
+  image: ['M4 5h16v14H4V5Z', 'M8.5 10.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z', 'm4 17 5-5 4 4 3-3 4 4'],
+  pause: ['M8 5v14M16 5v14'],
+  info: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z', 'M12 11v5M12 8h.01'],
+  target: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z', 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z', 'M12 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z'],
 }
 const ICON_STROKES = { stats: 2.3, plusSquare: 1.7, notebook: 1.7, review: 1.7, topics: 1.7, exam: 1.7 }
 
@@ -197,6 +212,76 @@ function Select({ value, onChange, options, className, ariaLabel, disabled, plac
     })) : null)
 }
 
+function MultiSelect({ value, onChange, options, className, ariaLabel, disabled, placeholder, placement }) {
+  const [open, setOpen] = useState(false)
+  const rootRef = useRef(null)
+  useEffect(() => {
+    if (!open || typeof document === 'undefined') return undefined
+    const onDocDown = (event) => {
+      const el = rootRef.current
+      if (el && !el.contains(event.target)) setOpen(false)
+    }
+    document.addEventListener('mousedown', onDocDown)
+    return () => document.removeEventListener('mousedown', onDocDown)
+  }, [open])
+  const list = options || []
+  const selectedValues = Array.isArray(value)
+    ? value.map((entry) => String(entry)).filter(Boolean)
+    : (value === undefined || value === null || String(value) === '' ? [] : [String(value)])
+  const selectedOptions = selectedValues.map((entry) => list.find((option) => String(option.value) === entry)).filter(Boolean)
+  const label = selectedValues.length === 0
+    ? (placeholder || '全部')
+    : selectedValues.length === 1
+      ? ((selectedOptions[0] && selectedOptions[0].label) || selectedValues[0])
+      : `已选 ${selectedValues.length} 项`
+  const toggle = (optionValue) => {
+    if (selectedValues.includes(optionValue)) {
+      if (onChange) onChange(selectedValues.filter((entry) => entry !== optionValue))
+    } else if (onChange) {
+      onChange(selectedValues.concat([optionValue]))
+    }
+  }
+  return h('div', {
+    className: cx('kp-dd', open ? 'kp-dd-open' : '', className),
+    ref: rootRef,
+    onKeyDown: (event) => {
+      if (event.key === 'Escape') {
+        if (event.stopPropagation) event.stopPropagation()
+        setOpen(false)
+      }
+    },
+  },
+  h('button', {
+    type: 'button', className: 'kp-dd-trigger', disabled: !!disabled,
+    'aria-haspopup': 'listbox', 'aria-expanded': open ? 'true' : 'false', 'aria-label': ariaLabel, title: label || undefined,
+    onClick: (event) => { if (event) { event.preventDefault(); event.stopPropagation() } if (!disabled) setOpen(!open) },
+    onKeyDown: (event) => {
+      if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && !open) { event.preventDefault(); setOpen(true) }
+    },
+  },
+  h('span', { className: 'kp-dd-value' }, label),
+  h('span', { className: 'kp-dd-caret', 'aria-hidden': 'true' }, h(Icon, { name: 'chevronDown', size: 14 }))),
+  open ? h('div', { className: cx('kp-dd-menu', placement === 'up' ? 'kp-dd-menu-up' : ''), role: 'listbox', 'aria-label': ariaLabel, 'aria-multiselectable': 'true' },
+    h('button', {
+      type: 'button', role: 'option', 'aria-selected': selectedValues.length === 0 ? 'true' : 'false',
+      className: cx('kp-dd-option', selectedValues.length === 0 ? 'kp-dd-option-selected' : ''),
+      onClick: (event) => { if (event) { event.preventDefault(); event.stopPropagation() } if (onChange) onChange([]) },
+    },
+    h('span', { className: 'kp-dd-option-label' }, placeholder || '全部'),
+    selectedValues.length === 0 ? h(Icon, { name: 'check', size: 14 }) : null),
+    list.map((option) => {
+      const optionValue = String(option.value)
+      const selected = selectedValues.includes(optionValue)
+      return h('button', {
+        key: optionValue, type: 'button', role: 'option', 'aria-selected': selected ? 'true' : 'false',
+        className: cx('kp-dd-option', selected ? 'kp-dd-option-selected' : ''),
+        onClick: (event) => { if (event) { event.preventDefault(); event.stopPropagation() } toggle(optionValue) },
+      },
+      h('span', { className: 'kp-dd-option-label' }, option.label),
+      selected ? h(Icon, { name: 'check', size: 14 }) : null)
+    })) : null)
+}
+
 function starsText(level) {
   const n = Math.max(1, Math.min(5, Number(level) || 1))
   return '★'.repeat(n) + '☆'.repeat(5 - n)
@@ -229,21 +314,6 @@ function dayDiffFromToday(iso) {
   const target = new Date(date)
   target.setHours(0, 0, 0, 0)
   return Math.round((target.getTime() - start.getTime()) / 86400000)
-}
-
-function dueText(item) {
-  if (!item.nextReviewAt) return '已完成全部复习轮次'
-  const diff = dayDiffFromToday(item.nextReviewAt)
-  const date = formatShortDate(item.nextReviewAt)
-  if (diff === null) return '等待排期'
-  if (diff < 0) return `${date} 起已到期 · 已超过 ${Math.abs(diff)} 天`
-  if (diff === 0) return `今天到期 · ${date}`
-  return `${date} 到期 · 还有 ${diff} 天`
-}
-
-function reviewRoundText(item) {
-  if (item.reviewRound === 0) return '尚未开始复习'
-  return `第 ${item.reviewRound} / 6 轮`
 }
 
 function subjectLabel(subject, fallback) {
@@ -831,6 +901,19 @@ function optionsWithCurrent(options, current) {
   return [value].concat(options)
 }
 
+function filterValues(value) {
+  if (Array.isArray(value)) return value.map((entry) => String(entry || '').trim()).filter(Boolean)
+  const single = String(value == null ? '' : value).trim()
+  return single ? [single] : []
+}
+
+function optionsWithSelections(options, selected) {
+  const values = filterValues(selected)
+  if (values.length === 0) return options
+  const extras = values.filter((value) => options.indexOf(value) < 0)
+  return extras.length > 0 ? extras.concat(options) : options
+}
+
 function readVariantDraft(mistakeId) {
   try {
     const raw = window.localStorage.getItem(`kidpilot.variant.${mistakeId}`)
@@ -1289,12 +1372,17 @@ function createWorkbenchStore() {
     openExam: (id) => patch({ examId: id, view: 'exams' }),
     setExamId: (value) => patch((prev) => ({ examId: typeof value === 'function' ? value(prev.examId) : value })),
     goNotebookWith: (filter) => patch({ notebookJump: { filter, nonce: Date.now() }, view: 'notebook' }),
-    openAiTask: (run) => patch({ aiTask: { runId: run.id, initialRun: run, collapsed: false }, aiHubOpen: false }),
+    openAiTask: (run, conversation) => patch((prev) => {
+      const cached = conversation !== undefined ? conversation : (prev.aiTask && prev.aiTask.runId === run.id ? prev.aiTask.conversation : undefined)
+      const nextTask = { runId: run.id, initialRun: run, collapsed: false }
+      if (cached !== undefined) nextTask.conversation = cached
+      return { aiTask: nextTask, aiHubOpen: false }
+    }),
     openAiHub: () => patch((prev) => ({ aiHubOpen: true, aiTask: prev.aiTask ? { ...prev.aiTask, collapsed: true } : null })),
     closeAiHub: () => patch({ aiHubOpen: false }),
     collapseAiTask: () => patch((prev) => prev.aiTask ? { ...prev, aiTask: { ...prev.aiTask, collapsed: true } } : {}),
     expandAiTask: () => patch((prev) => prev.aiTask ? { ...prev, aiTask: { ...prev.aiTask, collapsed: false } } : {}),
-    updateAiTaskRun: (run) => {
+    updateAiTaskRun: (run, conversation) => {
       if (!run || !run.id) return
       setState((prev) => {
         const task = prev.aiTask
@@ -1303,9 +1391,14 @@ function createWorkbenchStore() {
         const same = old.updatedAt === run.updatedAt
           && old.status === run.status
           && old.sessionId === run.sessionId
+          && (old.turnCount || 0) === (run.turnCount || 0)
           && (old.yields || []).length === (run.yields || []).length
           && (old.artifacts || []).length === (run.artifacts || []).length
-        return same ? prev : { ...prev, aiTask: { ...task, initialRun: run } }
+        const convChanged = conversation !== undefined && conversation !== task.conversation
+        if (same && !convChanged) return prev
+        const nextTask = Object.assign({}, task, { initialRun: run })
+        if (conversation !== undefined) nextTask.conversation = conversation
+        return Object.assign({}, prev, { aiTask: nextTask })
       })
     },
     dismissAiTask: (run) => {
@@ -1549,7 +1642,7 @@ function KidPilotMarkSvg(edge) {
 }
 
 function Topbar({ view, overview, role, onNavigate, onToggleRole, onOpenSettings, settingsOpen, aiTask, aiDrawerOpen, onOpenAiHub, onExpandAiTask }) {
-  const due = overview ? overview.dueCount : 0
+  const due = overview ? (typeof overview.reviewBadgeCount === 'number' ? overview.reviewBadgeCount : overview.dueCount) : 0
   return h('header', { className: 'kp-topbar' },
     h('div', { className: 'kp-brand' },
       h('div', { className: 'kp-logo' }, KidPilotMarkSvg(38)),
@@ -1569,18 +1662,6 @@ function Topbar({ view, overview, role, onNavigate, onToggleRole, onOpenSettings
         h('span', { className: 'kp-role-label' }, role === 'student' ? '学生视角' : '家长视角')),
       h(AgentTopbarEntry, { task: aiTask, drawerOpen: aiDrawerOpen, onOpenHub: onOpenAiHub, onOpenCurrent: onExpandAiTask }),
       h('button', { type: 'button', className: cx('kp-icon-btn', 'kp-settings-btn', settingsOpen ? 'kp-settings-btn-open' : ''), onClick: onOpenSettings, 'aria-label': '打开设置', 'aria-expanded': settingsOpen ? 'true' : 'false', 'aria-controls': 'kp-settings-drawer', title: '设置' }, h(Icon, { name: 'settings', size: 19 }))))
-}
-
-function BottomNav({ view, overview, onNavigate }) {
-  const due = overview ? overview.dueCount : 0
-  return h('nav', { className: 'kp-bottomnav', 'aria-label': '移动端导航' },
-    NAV_ITEMS.map((item) => h('button', {
-      key: item.key, type: 'button',
-      className: cx('kp-bottomnav-btn', view === item.key || (view === 'detail' && item.key === 'notebook') ? 'kp-bottomnav-active' : ''),
-      onClick: () => onNavigate(item.key),
-    }, h('span', { className: 'kp-bottomnav-icon' }, h(Icon, { name: item.icon, size: 20 }),
-      item.key === 'review' && due > 0 ? h('span', { className: 'kp-bottomnav-badge' }, due > 99 ? '99+' : String(due)) : null),
-    h('span', null, item.label))))
 }
 
 /* ------------------------------- Intake view ------------------------------- */
@@ -2343,7 +2424,7 @@ function ImportModal({ importState, onUpdateImport, image, images, autoConfirm, 
         }
         includedIndexes.push(i)
       }
-      if (includedIndexes.length === 0) throw new Error('请至少保留一道题再加入错题本。')
+      if (includedIndexes.length === 0) throw new Error('请至少保留一道题再加入错题集。')
 
       const unresolved = []
       for (const i of includedIndexes) {
@@ -2407,7 +2488,7 @@ function ImportModal({ importState, onUpdateImport, image, images, autoConfirm, 
     setHandwriteError(null)
   }, [index])
 
-  const subtitle = `共 ${imageList.length || 0} 张图 · ${drafts.length} 道题。核对后才写入本地错题本。`
+  const subtitle = `共 ${imageList.length || 0} 张图 · ${drafts.length} 道题。核对后才写入本地错题集。`
 
   return h(React.Fragment, null,
   h(Modal, {
@@ -2538,7 +2619,7 @@ function ImportModal({ importState, onUpdateImport, image, images, autoConfirm, 
         h('label', { className: 'kp-field' }, h('span', { className: 'kp-label' }, '科目'),
           h(Select, { className: 'kp-dd-full', placement: 'up', value: current.subject, ariaLabel: '科目', onChange: (value) => { setField('subject', value); storeSubject(value) }, options: optionsWithCurrent(SUBJECT_OPTIONS, current.subject).map((subject) => ({ value: subject, label: subject })) })),
         h('label', { className: 'kp-field' }, h('span', { className: 'kp-label' }, '筛选标签'), h('input', { className: 'kp-input', value: current.topicTags, onChange: (e) => setField('topicTags', e.target.value), placeholder: '如：#一元一次方程 #去分母' })),
-        h('label', { className: 'kp-field' }, h('span', { className: 'kp-label' }, '放入错题本（当前题）'), h(Select, { className: 'kp-dd-full', placement: 'up', value: current.notebookId, ariaLabel: '放入错题本（当前题）', onChange: (value) => setField('notebookId', value), options: [{ value: '', label: '默认错题本' }].concat(notebooks.map((notebook) => ({ value: notebook.id, label: `${notebook.name} · ${notebook.stage}` }))) }))),
+        h('label', { className: 'kp-field' }, h('span', { className: 'kp-label' }, '放入错题集（当前题）'), h(Select, { className: 'kp-dd-full', placement: 'up', value: current.notebookId, ariaLabel: '放入错题集（当前题）', onChange: (value) => setField('notebookId', value), options: [{ value: '', label: '默认错题集' }].concat(notebooks.map((notebook) => ({ value: notebook.id, label: `${notebook.name} · ${notebook.stage}` }))) }))),
         h('div', { className: 'kp-privacy-mini' }, h(Icon, { name: 'lock', size: 13 }), '上传前请裁剪姓名、学校与班级。外部识别时，图片或文字会发送到你配置的服务端点。'))))),
   zoomOpen && (zoomSrc || currentImageSrc) ? h(ImageLightbox, {
     src: zoomSrc || currentImageSrc, alt: '原题图片放大预览', onClose: closeLightbox,
@@ -2637,7 +2718,7 @@ function IntakeView({ ctx, active, store }) {
       }
       const result = await api('POST', '/mistakes', draftToMistakePayload(draft))
       store.setDirect(makeDraft({}))
-      ctx.showToast(result && result.action === 'merged' ? '已合并到原题，并记录本次错答。' : '已保存到错题本。')
+      ctx.showToast(result && result.action === 'merged' ? '已合并到原题，并记录本次错答。' : '已保存到错题集。')
       ctx.refreshAll()
       ctx.navigate('notebook')
     } catch (error) {
@@ -2684,9 +2765,9 @@ function IntakeView({ ctx, active, store }) {
       h('div', { className: 'kp-hero-copy' },
         h('div', { className: 'kp-eyebrow' }, h(Icon, { name: 'sparkles', size: 15 }), '批量录入，先核对再入库'),
         h('h1', { className: 'kp-hero-title' }, `${greeting}，把今天的错题一起收进来吧`),
-        h('p', { className: 'kp-hero-text' }, '支持一次拖入或选择多张作业、试卷图片，自动识别拆题；确认后才写入错题本。手动输入和直接录入不需要 AI 识别。')),
+        h('p', { className: 'kp-hero-text' }, '支持一次拖入或选择多张作业、试卷图片，自动识别拆题；确认后才写入错题集。手动输入和直接录入不需要 AI 识别。')),
       h('div', { className: 'kp-hero-stats' },
-        h('div', { className: 'kp-hero-stat' }, h('span', { className: 'kp-hero-stat-label' }, '错题本'), h('strong', { className: 'kp-hero-stat-num' }, String(overview.notebookCount == null ? '—' : overview.notebookCount))),
+        h('div', { className: 'kp-hero-stat' }, h('span', { className: 'kp-hero-stat-label' }, '错题集'), h('strong', { className: 'kp-hero-stat-num' }, String(overview.notebookCount == null ? '—' : overview.notebookCount))),
         h('div', { className: 'kp-hero-stat' }, h('span', { className: 'kp-hero-stat-label' }, '累计错题'), h('strong', { className: 'kp-hero-stat-num' }, String(overview.mistakeCount == null ? '—' : overview.mistakeCount))),
         h('div', { className: 'kp-hero-stat kp-hero-stat-warm' }, h('span', { className: 'kp-hero-stat-label' }, '今日待复习'), h('strong', { className: 'kp-hero-stat-num' }, String(overview.dueCount == null ? '—' : overview.dueCount))))),
     h('div', { className: 'kp-intake-card kp-card' },
@@ -2725,7 +2806,7 @@ function IntakeView({ ctx, active, store }) {
           h('div', { className: 'kp-intake-batch-head' },
             h('div', null,
               h('strong', null, pendingCount > 0 ? `正在上传并识别 ${processedCount} / ${images.length} 张…` : `共 ${images.length} 张，已识别 ${doneItems.length} 张${errorCount > 0 ? `，${errorCount} 张失败` : ''}`),
-              h('span', { className: 'kp-hint' }, doneDrafts.length > 0 ? `已拆出 ${doneDrafts.length} 道题，确认前不会写入错题本。` : '图片会自动逐张上传并调用 OCR。')),
+              h('span', { className: 'kp-hint' }, doneDrafts.length > 0 ? `已拆出 ${doneDrafts.length} 道题，确认前不会写入错题集。` : '图片会自动逐张上传并调用 OCR。')),
             h('div', { className: 'kp-row kp-row-wrap' },
               (pendingCount > 0 || paused) ? h('button', { type: 'button', className: 'kp-btn kp-btn-sm', onClick: togglePause }, paused ? '继续识别' : '暂停识别') : null)),
           h('div', { className: 'kp-progress kp-progress-sm' }, h('div', { className: 'kp-progress-fill kp-progress-blue', style: { width: `${progressPercent}%` } })),
@@ -2744,7 +2825,7 @@ function IntakeView({ ctx, active, store }) {
         doneDrafts.length > 0 ? h('div', { className: 'kp-intake-next' },
           h('div', { className: 'kp-intake-next-copy' },
             h('strong', null, `已识别 ${doneDrafts.length} 道题，下一步：核对并确认入库`),
-            h('span', null, '逐题检查题干、公式和错题本；只有点击确认后才会保存。')),
+            h('span', null, '逐题检查题干、公式和错题集；只有点击确认后才会保存。')),
           h('button', { type: 'button', className: 'kp-btn kp-btn-primary', onClick: () => openConfirmFromImages() }, h(Icon, { name: 'check', size: 16 }), '核对并确认入库')) : null) : null,
       tab === 'text' ? h('div', { className: 'kp-intake-panel' },
         h('div', { className: 'kp-label-row' }, h('span', { className: 'kp-label' }, '粘贴或输入题目（支持 Markdown / LaTeX）'), h('span', { className: 'kp-hint' }, '不同题目之间空一行；这里不调用 AI 识别')),
@@ -2768,9 +2849,9 @@ function IntakeView({ ctx, active, store }) {
           h('label', { className: 'kp-field' }, h('span', { className: 'kp-label' }, '科目'),
             h(Select, { className: 'kp-dd-full', value: direct.subject, ariaLabel: '科目', onChange: (value) => { setDirect(Object.assign({}, direct, { subject: value })); storeSubject(value) }, options: optionsWithCurrent(SUBJECT_OPTIONS, direct.subject).map((subject) => ({ value: subject, label: subject })) })),
           h('label', { className: 'kp-field' }, h('span', { className: 'kp-label' }, '筛选标签'), h('input', { className: 'kp-input', value: direct.topicTags, onChange: (e) => setDirect(Object.assign({}, direct, { topicTags: e.target.value })), placeholder: '如：#一元一次方程 #移项' })),
-          h('label', { className: 'kp-field' }, h('span', { className: 'kp-label' }, '放入错题本'), h(Select, { className: 'kp-dd-full', value: direct.notebookId, ariaLabel: '放入错题本', onChange: (value) => setDirect(Object.assign({}, direct, { notebookId: value })), options: [{ value: '', label: '默认错题本' }].concat(notebooks.map((notebook) => ({ value: notebook.id, label: `${notebook.name} · ${notebook.stage}` }))) }))),
-        h('div', { className: 'kp-intake-actions' }, h('button', { type: 'button', className: 'kp-btn kp-btn-primary', disabled: directSaving, onClick: () => { void saveDirect() } }, directSaving ? '正在保存…' : '保存到错题本 →'))) : null),
-    h('div', { className: 'kp-boundary-note' }, h(Icon, { name: 'lock', size: 15 }), '数据边界：题目与学习记录保存在本地；图片添加后会自动发送到你配置的 OCR 服务端点，请先裁剪姓名、学校、班级等信息。确认前不会写入错题本。'),
+          h('label', { className: 'kp-field' }, h('span', { className: 'kp-label' }, '放入错题集'), h(Select, { className: 'kp-dd-full', value: direct.notebookId, ariaLabel: '放入错题集', onChange: (value) => setDirect(Object.assign({}, direct, { notebookId: value })), options: [{ value: '', label: '默认错题集' }].concat(notebooks.map((notebook) => ({ value: notebook.id, label: `${notebook.name} · ${notebook.stage}` }))) }))),
+        h('div', { className: 'kp-intake-actions' }, h('button', { type: 'button', className: 'kp-btn kp-btn-primary', disabled: directSaving, onClick: () => { void saveDirect() } }, directSaving ? '正在保存…' : '保存到错题集 →'))) : null),
+    h('div', { className: 'kp-boundary-note' }, h(Icon, { name: 'lock', size: 15 }), '数据边界：题目与学习记录保存在本地；图片添加后会自动发送到你配置的 OCR 服务端点，请先裁剪姓名、学校、班级等信息。确认前不会写入错题集。'),
     importState ? h(ImportModal, {
       importState, onUpdateImport: store.updateImport,
       image: importState.image || null, images: importState.images || [],
@@ -2814,7 +2895,7 @@ function cardStemPreview(stem) {
 }
 
 const NOTEBOOK_FILTER_DEFAULTS = {
-  q: '', gradeTerm: '', status: '', tag: '', paperTier: '', mistakeType: '', knowledgePoint: '',
+  q: '', gradeTerm: [], subject: [], status: [], tag: [], paperTier: [], mistakeType: [], knowledgePoint: [],
   sortBy: 'createdAt',
   createdRange: '',
 }
@@ -2917,6 +2998,12 @@ function NotebookView({ ctx, jumpFilter }) {
   }, [items])
 
   const gradeTerms = Array.from(new Set(items.map((item) => item.gradeTerm).filter(Boolean))).sort()
+  const subjects = Array.from(new Set(items.map((item) => String(item.subject || '').trim()).filter(Boolean)))
+    .sort((a, b) => {
+      const ai = SUBJECT_OPTIONS.indexOf(a)
+      const bi = SUBJECT_OPTIONS.indexOf(b)
+      return (ai < 0 ? SUBJECT_OPTIONS.length : ai) - (bi < 0 ? SUBJECT_OPTIONS.length : bi) || a.localeCompare(b)
+    })
   const tags = Array.from(new Set(items.reduce((all, item) => all.concat(item.topicTags || []), []))).sort()
   const mistakeTypes = Array.from(new Set(items.reduce((all, item) => all.concat(mistakeTypesOf(item)), [])))
     .sort((a, b) => {
@@ -2928,18 +3015,29 @@ function NotebookView({ ctx, jumpFilter }) {
   const tierLabels = (ctx.prefs && ctx.prefs.paperTierLabels) || DEFAULT_PREFS.paperTierLabels
   const sortBy = filters.sortBy === 'updatedAt' ? 'updatedAt' : 'createdAt'
   const createdStart = notebookCreatedBounds(filters.createdRange)
-  const hasActiveFilters = Boolean(filters.q || filters.gradeTerm || filters.status || filters.tag || filters.paperTier || filters.mistakeType || filters.knowledgePoint || createdStart !== null)
+  const selectedGradeTerms = filterValues(filters.gradeTerm)
+  const selectedSubjects = filterValues(filters.subject)
+  const selectedStatuses = filterValues(filters.status)
+  const selectedTags = filterValues(filters.tag)
+  const selectedTiers = filterValues(filters.paperTier)
+  const selectedMistakeTypes = filterValues(filters.mistakeType)
+  const selectedKnowledgePoints = filterValues(filters.knowledgePoint)
+  const hasActiveFilters = Boolean(filters.q || selectedGradeTerms.length > 0 || selectedSubjects.length > 0 || selectedStatuses.length > 0 || selectedTags.length > 0 || selectedTiers.length > 0 || selectedMistakeTypes.length > 0 || selectedKnowledgePoints.length > 0 || createdStart !== null)
   const clearFilters = () => setFilters(Object.assign({}, NOTEBOOK_FILTER_DEFAULTS, { sortBy }))
-  const filterField = (label, value, onChange, options) => h('div', { className: 'kp-filter-field' },
+  const multiFilterField = (label, selected, onChange, options) => h('div', { className: 'kp-filter-field' },
+    h('span', { className: 'kp-filter-label' }, label),
+    h(MultiSelect, { className: 'kp-dd-flat', value: selected, ariaLabel: label, onChange, options }))
+  const singleFilterField = (label, value, onChange, options) => h('div', { className: 'kp-filter-field' },
     h('span', { className: 'kp-filter-label' }, label),
     h(Select, { className: 'kp-dd-flat', value, ariaLabel: label, onChange, options }))
   const filtered = items.filter((item) => {
-    if (filters.gradeTerm && item.gradeTerm !== filters.gradeTerm) return false
-    if (filters.status && item.reviewState !== filters.status) return false
-    if (filters.tag && !(item.topicTags || []).includes(filters.tag)) return false
-    if (filters.paperTier && item.paperTier !== filters.paperTier) return false
-    if (filters.mistakeType && !mistakeTypesOf(item).includes(filters.mistakeType)) return false
-    if (filters.knowledgePoint && !knowledgePointNames(item, kpMeta).includes(filters.knowledgePoint)) return false
+    if (selectedGradeTerms.length > 0 && !selectedGradeTerms.includes(item.gradeTerm)) return false
+    if (selectedSubjects.length > 0 && !selectedSubjects.includes(String(item.subject || '').trim())) return false
+    if (selectedStatuses.length > 0 && !selectedStatuses.includes(item.reviewState)) return false
+    if (selectedTags.length > 0 && !(item.topicTags || []).some((tag) => selectedTags.includes(tag))) return false
+    if (selectedTiers.length > 0 && !selectedTiers.includes(item.paperTier)) return false
+    if (selectedMistakeTypes.length > 0 && !mistakeTypesOf(item).some((type) => selectedMistakeTypes.includes(type))) return false
+    if (selectedKnowledgePoints.length > 0 && !knowledgePointNames(item, kpMeta).some((name) => selectedKnowledgePoints.includes(name))) return false
     if (createdStart !== null) {
       const ts = Date.parse(String(item.createdAt))
       if (!Number.isFinite(ts) || ts < createdStart) return false
@@ -3015,7 +3113,7 @@ function NotebookView({ ctx, jumpFilter }) {
   h('section', { className: 'kp-view' },
     h('div', { className: 'kp-page-head' },
       h('div', null,
-        h('div', { className: 'kp-eyebrow' }, h(Icon, { name: 'book', size: 15 }), '错题本'),
+        h('div', { className: 'kp-eyebrow' }, h(Icon, { name: 'book', size: 15 }), '错题集'),
         h('h1', { className: 'kp-page-title' }, '把每一次卡住，变成下一次会做')),
       h('div', { className: 'kp-head-actions' },
         selectMode
@@ -3040,19 +3138,34 @@ function NotebookView({ ctx, jumpFilter }) {
           onClick: () => setFilters(Object.assign({}, filters, { sortBy: sortBy === 'createdAt' ? 'updatedAt' : 'createdAt' })),
         }, sortBy === 'createdAt' ? '创建时间 ↓' : '修改时间 ↓')),
       h('div', { className: 'kp-toolbar-filters' },
-        filterField('年级/学期', filters.gradeTerm, (value) => setFilters(Object.assign({}, filters, { gradeTerm: value })), [{ value: '', label: '全部' }].concat(optionsWithCurrent(gradeTerms, filters.gradeTerm).map((term) => ({ value: term, label: term })))),
-        filterField('状态', filters.status, (value) => setFilters(Object.assign({}, filters, { status: value })), [{ value: '', label: '全部' }].concat(Object.keys(STATUS_META).map((key) => ({ value: key, label: STATUS_META[key].label })))),
-        filterField('错因', filters.mistakeType, (value) => setFilters(Object.assign({}, filters, { mistakeType: value })), [{ value: '', label: '全部' }].concat(optionsWithCurrent(mistakeTypes, filters.mistakeType).map((type) => ({ value: type, label: mistakeTypeLabel(type) })))),
-        filterField('知识点', filters.knowledgePoint, (value) => setFilters(Object.assign({}, filters, { knowledgePoint: value })), [{ value: '', label: '全部' }].concat(optionsWithCurrent(knowledgePoints, filters.knowledgePoint).map((name) => ({ value: name, label: name })))),
-        filterField('标签筛选', filters.tag, (value) => setFilters(Object.assign({}, filters, { tag: value })), [{ value: '', label: '全部' }].concat(optionsWithCurrent(tags, filters.tag).map((tag) => ({ value: tag, label: tag })))),
-        filterField('创建日期', filters.createdRange || '', (value) => setFilters(Object.assign({}, filters, { createdRange: value })), NOTEBOOK_CREATED_RANGE_OPTIONS),
+        multiFilterField('年级/学期', selectedGradeTerms, (value) => setFilters(Object.assign({}, filters, { gradeTerm: value })), optionsWithSelections(gradeTerms, selectedGradeTerms).map((term) => ({ value: term, label: term }))),
+        multiFilterField('科目', selectedSubjects, (value) => setFilters(Object.assign({}, filters, { subject: value })), optionsWithSelections(subjects, selectedSubjects).map((subject) => ({ value: subject, label: subject }))),
+        multiFilterField('状态', selectedStatuses, (value) => setFilters(Object.assign({}, filters, { status: value })), Object.keys(STATUS_META).map((key) => ({ value: key, label: STATUS_META[key].label }))),
+        multiFilterField('错因', selectedMistakeTypes, (value) => setFilters(Object.assign({}, filters, { mistakeType: value })), optionsWithSelections(mistakeTypes, selectedMistakeTypes).map((type) => ({ value: type, label: mistakeTypeLabel(type) }))),
+        multiFilterField('知识点', selectedKnowledgePoints, (value) => setFilters(Object.assign({}, filters, { knowledgePoint: value })), optionsWithSelections(knowledgePoints, selectedKnowledgePoints).map((name) => ({ value: name, label: name }))),
+        multiFilterField('标签筛选', selectedTags, (value) => setFilters(Object.assign({}, filters, { tag: value })), optionsWithSelections(tags, selectedTags).map((tag) => ({ value: tag, label: tag }))),
+        singleFilterField('创建日期', filters.createdRange || '', (value) => setFilters(Object.assign({}, filters, { createdRange: value })), NOTEBOOK_CREATED_RANGE_OPTIONS),
         hasActiveFilters ? h('button', { type: 'button', className: 'kp-linkbtn kp-filter-clear', onClick: clearFilters }, '清空筛选') : null,
         h('div', { className: 'kp-tier-row' },
           h('span', { className: 'kp-mini-label', title: '按难度自动分组：1–3 星为「基础」，4–5 星为「提高」，可手动修改' }, '难度分组'),
           h('div', { className: 'kp-chips' },
-            ['', ...tierLabels].map((tier) => h('button', { key: tier || 'all', type: 'button', className: cx('kp-chip', filters.paperTier === tier ? 'kp-chip-active' : ''), onClick: () => setFilters(Object.assign({}, filters, { paperTier: tier })) }, tier || '全部')))))),
-    loading ? h('div', { className: 'kp-loading' }, '正在整理错题本…') : filtered.length === 0 ? h(EmptyState, {
-      title: items.length === 0 ? '错题本还是空的' : '没有符合筛选条件的错题',
+            h('button', {
+              key: 'all', type: 'button', className: cx('kp-chip', selectedTiers.length === 0 ? 'kp-chip-active' : ''),
+              'aria-pressed': selectedTiers.length === 0 ? 'true' : 'false',
+              onClick: () => setFilters(Object.assign({}, filters, { paperTier: [] })),
+            }, '全部'),
+            optionsWithSelections(tierLabels, selectedTiers).map((tier) => {
+              const active = selectedTiers.includes(tier)
+              return h('button', {
+                key: tier, type: 'button', className: cx('kp-chip', active ? 'kp-chip-active' : ''),
+                'aria-pressed': active ? 'true' : 'false',
+                onClick: () => setFilters(Object.assign({}, filters, {
+                  paperTier: active ? selectedTiers.filter((entry) => entry !== tier) : selectedTiers.concat([tier]),
+                })),
+              }, tier)
+            }))))),
+    loading ? h('div', { className: 'kp-loading' }, '正在整理错题集…') : filtered.length === 0 ? h(EmptyState, {
+      title: items.length === 0 ? '错题集还是空的' : '没有符合筛选条件的错题',
       text: items.length === 0 ? '从第一道错题开始吧。录入后可以在这里搜索、筛选、组卷和复习。' : '换一个筛选条件，或去录入一道新错题。',
       actionLabel: items.length === 0 ? '去录入第一道错题' : '录入新错题',
       onAction: () => ctx.navigate('intake'), icon: 'book',
@@ -3174,6 +3287,7 @@ function DetailView({ ctx, mistakeId, backTarget }) {
   const [kpLoosened, setKpLoosened] = useState('')
   const [kpPrereqSelected, setKpPrereqSelected] = useState([])
   const [zoomOpen, setZoomOpen] = useState(false)
+  const [aiStarting, setAiStarting] = useState('')
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -3398,34 +3512,43 @@ function DetailView({ ctx, mistakeId, backTarget }) {
     if (saved) setKpPickerOpen(false)
   }
 
+  const startDetailAiRun = async (feature, body) => {
+    if (aiStarting) return
+    setAiStarting(feature)
+    setLocalError(null)
+    try {
+      await startFeatureRun(ctx, feature, body)
+    } catch (error) {
+      setLocalError(error)
+      ctx.showToast(humanError(error))
+    } finally {
+      setAiStarting('')
+    }
+  }
+
   const judgeKnowledgePointsByAi = () => {
-    const lines = [
-      '请帮我判断这道错题涉及的知识点和先修知识点，并把结果一起写回 KidPilot（不要修改题目本身）。',
-      '',
-      `错题 ID：${detail.id}（短 ID：${detail.shortId}）`,
-      `科目：${detail.subject || '未指定'}；年级/学期：${detail.gradeTerm || '未指定'}`,
-      `题目：${detail.stem}`,
-    ]
-    if (detail.wrongAnswer) lines.push(`当时的错误作答：${detail.wrongAnswer}`)
-    lines.push(
-      `当前已关联的课标知识点 ID：${(detail.canonicalTopicIds || []).join('、') || '无'}`,
-      `当前自定义知识点：${(detail.customKnowledgePoints || []).join('、') || '无'}`,
-      `当前先修知识点 ID：${(detail.prerequisiteIds || []).join('、') || '无'}`,
-      '',
-      '要求：',
-      '1. 先调用 mcp__kidpilot__search_topics（response_format 用 json）在课标知识点数据里查找与这道题相关的知识点，可以用题目关键词、科目、年级做筛选；需要确认时用 mcp__kidpilot__get_topic 查看详情。',
-      '2. 只保留这道题真正会考到的知识点（通常 1–4 个），不要凑数，也不要把泛泛的章节名当成知识点。',
-      '3. 再判断这道题需要的先修知识点：对选中的每个知识点调用 mcp__kidpilot__get_topic（或 mcp__kidpilot__get_prerequisites，direction 用 prerequisites，depth 用 1）查看它直接的前置知识点，挑出 1–3 个最直接、最该先补稳的作为先修知识点；如果数据里没有可用的先修，就传空数组，不要编造 ID。',
-      `4. 调用 kidpilot_set_mistake_topics，mistakeId 传 "${detail.id}"，canonicalTopicIds 传匹配到的知识点规范 ID，prerequisiteIds 传选出的先修知识点规范 ID，customKnowledgePoints 传课标数据里查不到的概念（简短中文名称，最多 30 个；都有对应规范 ID 时传空数组）。所有规范 ID 都必须是 @author/project:raw_id 格式且来自 search_topics / get_topic / get_prerequisites 的返回结果。`,
-      '5. 写回后用两三句话告诉我：你选了哪些知识点、哪些先修知识点，以及为什么。',
-    )
-    const prompt = lines.join('\n')
-    if (ctx.openConversation) ctx.openConversation(prompt)
-    else copyText(prompt, () => ctx.showToast('已复制 AI 判断知识点与先修知识点的提示语。'))
+    void startDetailAiRun('topics', { mistakeId: detail.id })
+  }
+
+  const explainPrereqsByAi = () => {
+    void startDetailAiRun('topic-explain', { mistakeId: detail.id })
+  }
+
+  const assessMasteryByAi = () => {
+    void startDetailAiRun('mastery', { mistakeId: detail.id })
+  }
+
+  const regenerateSolutionByAi = () => {
+    const hasExisting = Boolean(String(detail.answer || '').trim())
+    if (hasExisting && typeof window !== 'undefined' && typeof window.confirm === 'function'
+      && !window.confirm('重新生成参考答案会覆盖当前答案，确定继续吗？')) {
+      return
+    }
+    void startDetailAiRun('solution', { mistakeId: detail.id })
   }
 
   if (loading && !detail) return h('section', { className: 'kp-view' }, h('div', { className: 'kp-loading' }, '正在打开错题详情…'))
-  if (!detail) return h('section', { className: 'kp-view' }, h(EmptyState, { title: '没有找到这道错题', text: humanError(localError), actionLabel: '返回错题本', onAction: () => ctx.navigate('notebook'), icon: 'book' }))
+  if (!detail) return h('section', { className: 'kp-view' }, h(EmptyState, { title: '没有找到这道错题', text: humanError(localError), actionLabel: '返回错题集', onAction: () => ctx.navigate('notebook'), icon: 'book' }))
 
   const state = detail.reviewState
   const stateMeta = STATUS_META[state] || STATUS_META.new
@@ -3523,9 +3646,11 @@ function DetailView({ ctx, mistakeId, backTarget }) {
                   h('span', null, '直接关联知识点：和这道题直接相关的课标知识点；'),
                   h('span', null, '先修知识点：更基础、建议先掌握的知识点；'),
                   h('span', null, '自定义知识点：课标数据里没有的补充。')))),
-            canEdit ? h('div', { className: 'kp-row kp-row-wrap' },
-              h('button', { type: 'button', className: 'kp-btn kp-btn-sm kp-btn-soft', disabled: busy, onClick: () => openKpPicker() }, h(Icon, { name: 'layers', size: 14 }), kpPickerOpen ? '收起手动关联' : '手动关联知识点'),
-              h('button', { type: 'button', className: 'kp-btn kp-btn-sm kp-btn-soft', onClick: judgeKnowledgePointsByAi }, h(Icon, { name: 'sparkles', size: 14 }), 'AI 判断知识点')) : null),
+            h('div', { className: 'kp-row kp-row-wrap' },
+              canEdit ? h(React.Fragment, null,
+                h('button', { type: 'button', className: 'kp-btn kp-btn-sm kp-btn-soft', disabled: busy, onClick: () => openKpPicker() }, h(Icon, { name: 'layers', size: 14 }), kpPickerOpen ? '收起手动关联' : '手动关联知识点'),
+                h('button', { type: 'button', className: 'kp-btn kp-btn-sm kp-btn-soft', disabled: Boolean(aiStarting), onClick: judgeKnowledgePointsByAi }, h(Icon, { name: 'sparkles', size: 14 }), aiStarting === 'topics' ? '正在判断…' : 'AI 判断知识点')) : null,
+              h('button', { type: 'button', className: 'kp-btn kp-btn-sm kp-btn-soft', disabled: Boolean(aiStarting), onClick: explainPrereqsByAi }, h(Icon, { name: 'bulb', size: 14 }), aiStarting === 'topic-explain' ? '正在讲解…' : 'AI 讲解先修'))),
           h('div', { className: 'kp-kp-section' },
             h('div', { className: 'kp-mini-label' }, `直接关联知识点（${directTopicIds.length}）`),
             directTopicIds.length > 0 ? topicTagChips(directTopicIds, 'kp-tag-topic') : null),
@@ -3585,7 +3710,7 @@ function DetailView({ ctx, mistakeId, backTarget }) {
         h('div', { className: 'kp-card kp-detail-card kp-info-card' },
           h('div', { className: 'kp-card-head' }, h('h2', { className: 'kp-card-title' }, '试题信息')),
           h('div', { className: 'kp-info-grid' },
-            h('div', null, h('div', { className: 'kp-mini-label' }, '错题本'), h('div', { className: 'kp-info-value' }, detail.notebook ? detail.notebook.name : '未分类')),
+            h('div', null, h('div', { className: 'kp-mini-label' }, '错题集'), h('div', { className: 'kp-info-value' }, detail.notebook ? detail.notebook.name : '未分类')),
             h('div', null, h('div', { className: 'kp-mini-label' }, '科目'), h('div', { className: 'kp-info-value' }, detail.subject || '未指定')),
             h('div', null, h('div', { className: 'kp-mini-label' }, '年级 / 学期'), h('div', { className: 'kp-info-value' }, detail.gradeTerm || '未指定')),
             h('div', null, h('div', { className: 'kp-mini-label' }, '难度分组'), h('div', { className: 'kp-info-value' }, detail.paperTier || '未指定')),
@@ -3596,7 +3721,7 @@ function DetailView({ ctx, mistakeId, backTarget }) {
               h('span', { className: 'kp-help-wrap kp-title-help' },
                 h('span', { className: 'kp-help-dot', tabIndex: 0, role: 'img', 'aria-label': '查看筛选标签说明' }, '?'),
                 h('span', { className: 'kp-help-tip kp-help-tip-left', role: 'tooltip' },
-                  h('span', null, '方便在错题本中筛选本题。')))),
+                  h('span', null, '方便在错题集中筛选本题。')))),
             (detail.topicTags || []).length > 0
               ? h('div', { className: 'kp-tag-row' }, detail.topicTags.map((tag) => h('span', { key: tag, className: 'kp-tag kp-tag-hash' }, `#${tag}`, canEdit ? h('button', { type: 'button', className: 'kp-tag-remove', disabled: busy, onClick: () => void removeTag(tag), 'aria-label': `移除 ${tag}` }, '×') : null)))
               : null,
@@ -3604,7 +3729,11 @@ function DetailView({ ctx, mistakeId, backTarget }) {
               h('input', { className: 'kp-input', value: tagInput, onChange: (e) => setTagInput(e.target.value), onKeyDown: (e) => { if (e.key === 'Enter') { e.preventDefault(); void addTag() } }, placeholder: '输入标签后按回车添加，例如：乘法应用题' }),
               h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: busy || !tagInput.trim(), onClick: () => void addTag() }, '添加')) : null)),
         h('div', { className: 'kp-card kp-detail-card kp-answer-card' },
-          h('div', { className: 'kp-card-head' }, h('h2', { className: 'kp-card-title' }, '参考答案'), h('span', { className: 'kp-badge kp-badge-gray' }, '仅供参考')),
+          h('div', { className: 'kp-card-head' },
+            h('h2', { className: 'kp-card-title' }, '参考答案'),
+            h('div', { className: 'kp-row kp-row-wrap' },
+              h('span', { className: 'kp-badge kp-badge-gray' }, '仅供参考'),
+              canEdit ? h('button', { type: 'button', className: 'kp-btn kp-btn-sm kp-btn-soft', disabled: Boolean(aiStarting), title: '调用当前 DSH 配置的模型重新生成参考答案与解析', onClick: regenerateSolutionByAi }, h(Icon, { name: 'bulb', size: 14 }), aiStarting === 'solution' ? '正在重新生成…' : '重新生成解答') : null)),
           h('div', { className: 'kp-answer-content' },
             h('div', { className: 'kp-answer-block' }, h('div', { className: 'kp-mini-label' }, '答案'), h('div', { className: 'kp-answer-text' }, detail.answer ? h(RichText, { text: detail.answer }) : '还没有录入参考答案。'))))),
       h('div', { className: 'kp-detail-side' },
@@ -3643,7 +3772,8 @@ function DetailView({ ctx, mistakeId, backTarget }) {
             h(StatusBadge, { state, size: 'lg' })),
           h('div', { className: 'kp-progress' }, h('div', { className: cx('kp-progress-fill', `kp-progress-${state}`), style: { width: `${Math.max(0, Math.min(100, detail.masteryProb || 0))}%` } })),
           h('p', { className: 'kp-mastery-note' }, masteryNote),
-          h('div', { className: 'kp-mastery-meta' }, h('span', null, reviewRoundText(detail)), h('span', null, dueText(detail))),
+          h('div', { className: 'kp-row kp-row-wrap kp-mt' },
+            h('button', { type: 'button', className: 'kp-btn kp-btn-sm kp-btn-soft', disabled: Boolean(aiStarting), onClick: assessMasteryByAi }, h(Icon, { name: 'chart', size: 14 }), aiStarting === 'mastery' ? '正在评估…' : 'AI 评估掌握度')),
           h('div', { className: 'kp-manual-record' },
             h('div', { className: 'kp-manual-record-label' }, '又重新做了一遍？'),
             h('div', { className: 'kp-row kp-row-wrap' },
@@ -3680,108 +3810,6 @@ function DetailView({ ctx, mistakeId, backTarget }) {
                 practice.note ? h('div', { className: 'kp-timeline-note' }, practice.note) : null,
                 practice.examId ? h('button', { type: 'button', className: 'kp-linkbtn', onClick: () => ctx.openExam(practice.examId) }, '查看来源试卷 →') : null))))))),
     zoomOpen && detail.originalImageRef ? h(ImageLightbox, { src: uploadUrl(detail.originalImageRef), alt: '原题图片放大预览', onClose: () => setZoomOpen(false) }) : null)
-}
-
-/* -------------------------------- Tutor modal ------------------------------ */
-
-function TutorModal({ ctx, item, onClose }) {
-  const [sessionId, setSessionId] = useState(null)
-  const [context, setContext] = useState(null)
-  const [loading, setLoading] = useState(true)
-  const [busy, setBusy] = useState(false)
-  const [reply, setReply] = useState('')
-  const [localError, setLocalError] = useState(null)
-  const [prereqOpen, setPrereqOpen] = useState(false)
-
-  const start = useCallback(async () => {
-    setLoading(true)
-    try {
-      const result = await api('POST', `/mistakes/${encodeURIComponent(item.id)}/tutor/start`, {})
-      setSessionId(result.sessionId)
-      setContext(result.context)
-      setLocalError(null)
-    } catch (error) { setLocalError(error) } finally { setLoading(false) }
-  }, [item.id])
-
-  useEffect(() => { void start() }, [start])
-
-  const advance = async (outcome) => {
-    if (!sessionId || busy) return
-    setBusy(true)
-    setLocalError(null)
-    try {
-      const result = await api('POST', `/mistakes/${encodeURIComponent(item.id)}/tutor/advance`, {
-        sessionId, outcome, studentReplySummary: reply.trim() || undefined,
-      })
-      setContext(result.context)
-      setReply('')
-      if (result.practice) {
-        ctx.showToast(result.practice.reviewState === 'mastered' ? '已记录这次练习，这道题跨过掌握线啦。' : '已记录这次练习，复习计划已更新。')
-        ctx.refreshAll()
-      }
-    } catch (error) { setLocalError(error) } finally { setBusy(false) }
-  }
-
-  const askPrereq = () => {
-    setPrereqOpen(true)
-  }
-
-  const openPrereqConversation = () => {
-    const prompt = `请用 curriculum 工具帮我查看这道题的先修知识点，并用孩子能听懂的话讲清前置概念：\n${item.stem}\n${(item.prerequisiteIds || []).join('、') || (item.canonicalTopicIds || []).join('、') || ''}`
-    if (ctx.openConversation) ctx.openConversation(prompt)
-    else copyText(prompt, () => ctx.showToast('已复制先修知识点引导语。'))
-  }
-
-  const phase = context ? context.tutorPhase : 'hint_1'
-  const unlocked = context ? context.unlockedSolution === true : false
-  const steps = [{ key: 'hint_1', label: '第 1 步思路' }, { key: 'hint_2', label: '第 2 步线索' }, { key: 'hint_3', label: '第 3 步关键一步' }, { key: 'reveal', label: '查看解析' }]
-  const stepIndex = phase === 'pending' || phase === 'hint_1' ? 0 : phase === 'hint_2' ? 1 : phase === 'hint_3' ? 2 : 3
-  const hints = context && context.promptHints ? context.promptHints : []
-
-  return h(Modal, {
-    title: '启发辅导',
-    subtitle: `${item.shortId} · 一步一步来，答案先替你收好`,
-    onClose: busy ? null : onClose,
-    wide: true,
-    className: 'kp-tutor-modal',
-  },
-  loading ? h('div', { className: 'kp-loading' }, '正在准备第一步思路…') : h(React.Fragment, null,
-    localError ? h('div', { className: 'kp-inline-error' }, h(Icon, { name: 'alert', size: 16 }), humanError(localError)) : null,
-    h('div', { className: 'kp-tutor-steps' }, steps.map((step, index) => h(React.Fragment, { key: step.key },
-      h('div', { className: cx('kp-tutor-step', index < stepIndex || phase === 'done' ? 'kp-tutor-step-done' : '', index === stepIndex && phase !== 'done' ? 'kp-tutor-step-current' : '') },
-        h('span', { className: 'kp-tutor-step-num' }, index < stepIndex || phase === 'done' ? '✓' : String(index + 1)),
-        h('span', null, step.label)),
-      index < steps.length - 1 ? h('span', { className: 'kp-tutor-step-line', 'aria-hidden': 'true' }) : null))),
-    h('div', { className: 'kp-tutor-stem' }, h('div', { className: 'kp-mini-label' }, '这道题'), h('div', { className: 'kp-tutor-stem-text' }, h(RichText, { text: item.stem }))),
-    unlocked ? h('div', { className: 'kp-tutor-unlocked' },
-      h('div', { className: 'kp-tutor-unlocked-title' }, h(Icon, { name: 'check', size: 17 }), phase === 'done' ? '你独立答对了' : '解析已展开'),
-      context.standardAnswer ? h('div', { className: 'kp-answer-block' }, h('div', { className: 'kp-mini-label' }, '参考答案'), h('div', { className: 'kp-answer-text' }, h(RichText, { text: context.standardAnswer }))) : null,
-      context.fullSolution ? h('div', { className: 'kp-answer-block' }, h('div', { className: 'kp-mini-label' }, '完整解析'), h('div', { className: 'kp-answer-text' }, h(RichText, { text: context.fullSolution }))) : null) : h('div', { className: 'kp-tutor-lock' }, h(Icon, { name: 'lock', size: 16 }), '答案与完整解析暂时收起，跟着提示再想一想。'),
-    h('div', { className: 'kp-tutor-chat' },
-      hints.map((hint, index) => h('div', { key: index, className: 'kp-chat-bubble' },
-        h('div', { className: 'kp-chat-avatar' }, 'KP'),
-        h('div', { className: 'kp-chat-text' }, h(RichText, { text: hint })))),
-      phase === 'done' ? h('div', { className: 'kp-chat-bubble kp-chat-bubble-success' },
-        h('div', { className: 'kp-chat-avatar' }, '✓'),
-        h('div', { className: 'kp-chat-text' }, '已经记录为独立做对，掌握度和复习计划都更新了。')) : null,
-      phase === 'reveal' ? h('div', { className: 'kp-chat-bubble kp-chat-bubble-warn' },
-        h('div', { className: 'kp-chat-avatar' }, 'KP'),
-        h('div', { className: 'kp-chat-text' }, '解析已经展开。看懂后，可以试着一道同类变式题，看看是不是真的会了。')) : null),
-    prereqOpen ? h('div', { className: 'kp-tutor-prereq' },
-      h('strong', null, '先修知识提示'),
-      h('p', null, '先确认前置概念是否稳固，再回来做这道题。先修知识点可由课标知识图谱补充。'),
-      h('button', { type: 'button', className: 'kp-btn kp-btn-sm kp-btn-soft', onClick: openPrereqConversation }, '在对话中查看先修知识点 →')) : null,
-    h('div', { className: 'kp-tutor-chips' },
-      h('button', { type: 'button', className: 'kp-chip', disabled: busy || phase === 'done', onClick: () => void advance('incorrect') }, '还是没懂，再给提示'),
-      h('button', { type: 'button', className: 'kp-chip', onClick: askPrereq }, '看看前置知识点'),
-      h('button', { type: 'button', className: 'kp-chip kp-chip-warn', disabled: busy || phase === 'done' || phase === 'reveal', onClick: () => void advance('request_reveal') }, '我想直接看解析'),
-      h('button', { type: 'button', className: 'kp-chip kp-chip-ok', disabled: busy || phase === 'done', onClick: () => void advance('correct') }, '我答对了')),
-    phase !== 'done' && phase !== 'reveal' ? h('div', { className: 'kp-tutor-input-row' },
-      h('input', { className: 'kp-input', value: reply, onChange: (e) => setReply(e.target.value), placeholder: '写下你的想法或这一步的结果…', onKeyDown: (e) => { if (e.key === 'Enter' && !busy) void advance('incorrect') } }),
-      h('button', { type: 'button', className: 'kp-btn kp-btn-primary', disabled: busy, onClick: () => void advance('incorrect') }, '发送并继续')) : null,
-    h('div', { className: 'kp-tutor-footer' },
-      h('span', { className: 'kp-hint' }, `已经尝试 ${context ? context.attemptCount : 0} / ${context ? context.maxAttempts : 3} 次`),
-      phase === 'done' ? h('button', { type: 'button', className: 'kp-btn kp-btn-primary', onClick: onClose }, '完成本次辅导') : null)))
 }
 
 /* ------------------------------ Variant drawer ----------------------------- */
@@ -3997,59 +4025,3179 @@ function VariantDrawer({ ctx, item, onClose }) {
 
 /* --------------------------------- Review view ----------------------------- */
 
-function ReviewView({ ctx }) {
-  const [data, setData] = useState(null)
-  const [loading, setLoading] = useState(true)
-  const [localError, setLocalError] = useState(null)
+const SR_TASK_LABEL = { diagnose: '摸底', practice: '练习', 'mistake-fix': '错题回炉', check: '复测' }
+const SR_TIER_LABEL = { focus: '今日主攻', core: '必做', bonus: '加餐' }
+const SR_PLAN_KIND_LABEL = { midterm: '期中复习', final: '期末复习', custom: '专项训练', daily: '日常巩固' }
+const SR_PLAN_STATUS_LABEL = { generating: '生成中', active: '进行中', completed: '已完成', archived: '已归档' }
+const TEXTBOOK_LOCAL_STATUS_LABEL = { ready: '已缓存 Markdown', pdf_only: '已有 PDF，待 OCR', missing: '未找到本地教材', invalid: '本地文件校验失败' }
+const SR_MATERIAL_KIND_LABEL = { supplement: '教辅材料', handout: '讲义/复习提纲', exam: '试卷', worksheet: '作业/专项练习', notes: '课本/笔记', other: '其他' }
+const SR_TOPIC_STATE_LABEL = { not_started: '未开始', learning: '学习中', consolidating: '巩固中', mastered: '已掌握' }
+const SR_REF_LABEL = { material: '教辅材料 / 材料', bank: '课标题库', mistake: '你的错题' }
+const SR_CODE_LABEL = {
+  diagnose: '先摸底', practice: '练习', mistake_fix: '错题回炉', check: '隔日复测',
+  material_required: '必做材料题', material: '材料题', mistake: '错题回炉', bank: '课标题库',
+}
+const SR_SUBJECTS = ['数学', '语文', '英语', '道德与法治']
+const SR_PRIMARY_SUBJECTS = ['数学', '语文', '英语']
+const SR_EXTRA_SUBJECTS = SR_SUBJECTS.filter((subject) => SR_PRIMARY_SUBJECTS.indexOf(subject) < 0)
+const SR_WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六']
+const SR_WEEKDAY_FULL = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
+const SR_WEEK_PILL_ORDER = [1, 2, 3, 4, 5, 6, 0]
+const SR_KIND_LABEL = { midterm: '期中复习', final: '期末复习', daily: '日常巩固', custom: '专项训练' }
+const SR_KIND_SUB = { midterm: '自动选中上半部分单元', final: '自动选中全部单元', daily: '不自动选单元，每天练一点' }
+const SR_AUTONOMY_LABEL = { auto: '自动安排', together: '一起商量', solo: '孩子自己安排' }
 
-  const load = useCallback(async () => {
+function srTodayKey() {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+function srReviewDefaultEndKey(baseKey) {
+  const base = baseKey || srTodayKey()
+  const d = srParseDateKey(base)
+  const year = d.getFullYear()
+  return d.getMonth() + 1 <= 6 ? `${year}-06-30` : `${year + 1}-01-31`
+}
+
+/** Auto-select review units for a type: daily none, midterm first half, final all. */
+function srUnitsForKindSelection(kind, units) {
+  const list = Array.isArray(units) ? units : []
+  if (kind === 'final') return list.map((unit) => unit.chapterId)
+  if (kind === 'midterm') return list.slice(0, Math.ceil(list.length / 2)).map((unit) => unit.chapterId)
+  return []
+}
+
+function srParseDateKey(key) {
+  const parts = String(key || '').split('-').map(Number)
+  return new Date(parts[0] || 1970, (parts[1] || 1) - 1, parts[2] || 1)
+}
+
+function srKeyOfDate(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+function srAddDays(key, days) {
+  const d = srParseDateKey(key)
+  d.setDate(d.getDate() + days)
+  return srKeyOfDate(d)
+}
+
+function srDiffDays(fromKey, toKey) {
+  return Math.round((srParseDateKey(toKey).getTime() - srParseDateKey(fromKey).getTime()) / 86400000)
+}
+
+function srDiffInclusive(startKey, endKey) {
+  if (!startKey || !endKey || startKey > endKey) return 0
+  return srDiffDays(startKey, endKey) + 1
+}
+
+function srRangeDays(startKey, endKey) {
+  const days = []
+  if (!startKey || !endKey || startKey > endKey) return days
+  let cur = startKey
+  let guard = 0
+  while (cur <= endKey && guard < 400) {
+    days.push(cur)
+    cur = srAddDays(cur, 1)
+    guard += 1
+  }
+  return days
+}
+
+function srShortDate(dateKey) {
+  const parts = String(dateKey || '').split('-').map(Number)
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return ''
+  return `${parts[1]}月${parts[2]}日`
+}
+
+function srWeekday(dateKey) {
+  return SR_WEEKDAY_FULL[srWeekdayNum(dateKey)] || ''
+}
+
+function srWeekdayNum(dateKey) {
+  return srParseDateKey(dateKey).getDay()
+}
+
+function srDateLabel(dateKey) {
+  if (!dateKey) return ''
+  const wd = srWeekday(dateKey)
+  return `${srShortDate(dateKey)}${wd ? ` ${wd}` : ''}`
+}
+
+function srFmtRange(startKey, endKey) {
+  if (!startKey || !endKey) return '日期未定'
+  return `${srShortDate(startKey)} – ${srShortDate(endKey)}`
+}
+
+function srRestText(skipWeekdays) {
+  const list = Array.isArray(skipWeekdays) ? skipWeekdays.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6) : []
+  if (list.length === 0) return '每天都做'
+  if (list.length >= 7) return '全周休息'
+  const sorted = list.slice().sort((a, b) => (a === 0 ? 7 : a) - (b === 0 ? 7 : b))
+  return `${sorted.map((d) => SR_WEEKDAY_FULL[d]).join('、')}休息`
+}
+
+function srShortGrade(gradeTerm) {
+  return String(gradeTerm || '三年级上').replace(/[上下]$/, '')
+}
+
+/** Open the shared AI run drawer for a review planning run shown on the today page. */
+async function srOpenRunProgress(ctx, runId) {
+  if (!runId) return
+  try {
+    const data = await api('GET', `/ai/runs/${encodeURIComponent(runId)}`)
+    const run = data && data.run
+    if (!run) throw new Error('没有找到这次排期记录。')
+    if (ctx && ctx.ai && typeof ctx.ai.openRun === 'function') ctx.ai.openRun(run)
+    else if (ctx && typeof ctx.openAiTask === 'function') ctx.openAiTask(run)
+  } catch (error) {
+    if (ctx && typeof ctx.showToast === 'function') ctx.showToast(humanError(error) || '暂时看不到进展，请稍后再试。')
+  }
+}
+
+/** Count selected topics by review status and available bank questions. */
+function srUnreviewedStats(topics) {
+  let caveatedTopics = 0
+  let caveatedQuestions = 0
+  let curatedQuestions = 0
+  for (const topic of topics || []) {
+    if (!topic) continue
+    const count = Math.max(0, Number(topic.questionCount) || 0)
+    if (topic.caveat) {
+      caveatedTopics += 1
+      caveatedQuestions += count
+    } else {
+      curatedQuestions += count
+    }
+  }
+  return { caveatedTopics, caveatedQuestions, curatedQuestions, totalQuestions: curatedQuestions + caveatedQuestions }
+}
+
+function srSelectedUnitsStats(unitLists, selectedUnits, subjects) {
+  const topics = []
+  for (const subject of subjects || []) {
+    const units = (unitLists && unitLists[subject]) || []
+    const chosen = (selectedUnits && selectedUnits[subject]) || []
+    for (const unit of units) {
+      if (chosen.indexOf(unit.chapterId) < 0) continue
+      for (const topic of unit.topics || []) topics.push(topic)
+    }
+  }
+  return srUnreviewedStats(topics)
+}
+
+function srUnitsStats(units, chapterIds) {
+  const chosen = chapterIds || []
+  const topics = []
+  for (const unit of units || []) {
+    if (chosen.indexOf(unit.chapterId) < 0) continue
+    for (const topic of unit.topics || []) topics.push(topic)
+  }
+  return srUnreviewedStats(topics)
+}
+
+/** Parent confirmation for bank questions whose catalog alignment is not reviewed yet. */
+function RevUnreviewedConsent({ stats, checked, onChange, isParent }) {
+  const caveated = Number((stats && stats.caveatedTopics) || 0)
+  if (caveated <= 0) return null
+  const total = Number((stats && stats.totalQuestions) || 0)
+  const curated = Number((stats && stats.curatedQuestions) || 0)
+  const detail = total > 0
+    ? `待复核知识点默认不出题：不勾选时可用题库题约 ${curated} 道，勾选后约 ${total} 道。`
+    : '待复核知识点默认不出题；当前目录未提供题量，可勾选后再排题。'
+  return h('div', { className: 'kp-note kp-note-amber kp-rev-consent' },
+    h('div', { className: 'kp-note-left' },
+      h(Icon, { name: 'info', size: 15 }),
+      h('div', null,
+        isParent
+          ? h('label', { className: 'kp-rev-consent-check' },
+            h('input', {
+              type: 'checkbox', checked: Boolean(checked),
+              'aria-label': '允许使用待复核知识点的题库题',
+              onChange: (event) => onChange(Boolean(event && event.target ? event.target.checked : !checked)),
+            }),
+            h('span', null, `允许使用待复核知识点的题库题（${caveated} 个）`))
+          : h('strong', null, `${caveated} 个待复核知识点需要家长确认后才能出题`),
+        h('span', { className: 'kp-sub', style: { display: 'block', marginTop: '3px' } }, detail))))
+}
+
+/** Delete active plans first, then active term progresses, returning counts for toast text. */
+async function revDeleteCycleData(progresses, plans) {
+  const activePlans = (plans || []).filter((p) => p && (p.status === 'active' || p.status === 'generating'))
+  const activeProgresses = (progresses || []).filter((p) => p && p.status === 'active')
+  for (const plan of activePlans) await api('DELETE', `/review/plans/${encodeURIComponent(plan.id)}`)
+  for (const progress of activeProgresses) await api('DELETE', `/review/progress/${encodeURIComponent(progress.id)}`)
+  return { plans: activePlans.length, progresses: activeProgresses.length }
+}
+
+function srDefaultExamDate(cycle) {
+  if (!cycle || !cycle.startDate || !cycle.endDate || !(cycle.startDate < cycle.endDate)) return ''
+  if (cycle.examDate && cycle.startDate < cycle.examDate && cycle.examDate < cycle.endDate) return cycle.examDate
+  const span = srDiffDays(cycle.startDate, cycle.endDate)
+  if (span >= 2) return srAddDays(cycle.startDate, Math.max(1, Math.floor(span / 2)))
+  return ''
+}
+
+function srGradeQuery(gradeTerm) {
+  const text = String(gradeTerm || '').trim()
+  const match = /(\d+|[一二三四五六七八九])\s*年级/.exec(text)
+  const chinese = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 }
+  const grade = match ? (chinese[match[1]] || Number(match[1])) : 3
+  const term = /下/.test(text) ? 2 : 1
+  return { grade, term }
+}
+
+function srOutlineBooks(data) {
+  return data && Array.isArray(data.books) ? data.books.filter(Boolean) : []
+}
+
+function srUnitsFromBook(book) {
+  if (!book || !Array.isArray(book.nodes)) return []
+  return book.nodes.map((node, index) => {
+    const pageStart = typeof node.page_start === 'number' ? node.page_start : undefined
+    const pageEnd = typeof node.page_end === 'number' ? node.page_end : undefined
+    const pageCount = pageStart !== undefined && pageEnd !== undefined && pageEnd >= pageStart
+      ? pageEnd - pageStart + 1
+      : pageStart
+    return {
+      chapterId: String(node.chapter_id || `unit_${index + 1}`),
+      title: String(node.title || `单元 ${index + 1}`),
+      order: index,
+      ...(pageCount !== undefined ? { pageCount } : {}),
+      questionCount: Array.isArray(node.topics) ? node.topics.reduce((sum, t) => sum + (Number(t.question_count) || 0), 0) : 0,
+      topics: Array.isArray(node.topics)
+        ? node.topics.filter((t) => t && t.id && !t.unresolved).map((t) => ({
+          id: String(t.id),
+          name: String(t.name || t.id),
+          ...(Number(t.question_count) > 0 ? { questionCount: Number(t.question_count) } : {}),
+          ...(t.alignment && t.alignment.review_status && t.alignment.review_status !== 'curated' ? { caveat: String(t.alignment.review_status) } : {}),
+        }))
+        : [],
+    }
+  })
+}
+
+function srTextbookFromBook(book) {
+  if (!book || !book.textbook_id) return null
+  return {
+    textbookId: book.textbook_id,
+    ...(book.dataset ? { dataset: book.dataset } : {}),
+    ...(book.textbook_title || book.title || book.volume_label ? { title: book.textbook_title || book.title || book.volume_label } : {}),
+    ...(book.publisher ? { publisher: book.publisher } : {}),
+    ...(book.edition !== undefined && book.edition !== null ? { edition: String(book.edition) } : {}),
+    ...(book.volume_label ? { volumeLabel: book.volume_label } : {}),
+  }
+}
+
+function srTextbookLabel(book) {
+  const title = book.volume_label || book.textbook_title || book.title || book.textbook_id
+  return `${title}${book.publisher ? ` · ${book.publisher}` : ''}${book.edition !== undefined && book.edition !== null ? ` · ${book.edition}` : ''}`
+}
+
+function srMaterialReady(material) {
+  const parsed = material && material.parsed
+  return Boolean(parsed && parsed.status === 'parsed' && Number(parsed.version) >= 1)
+}
+
+function srPlanSubjectList(progresses) {
+  const seen = []
+  ;(progresses || []).filter((p) => p && p.status === 'active').forEach((p) => {
+    if (p.subject && seen.indexOf(p.subject) < 0) seen.push(p.subject)
+  })
+  return seen
+}
+
+function srDeriveCycle(progresses, plans, prefs) {
+  const activeProgresses = (progresses || []).filter((p) => p && p.status === 'active')
+  const activePlans = (plans || []).filter((p) => p && (p.status === 'active' || p.status === 'generating'))
+  if (activeProgresses.length === 0 && activePlans.length === 0) return null
+  const primary = activeProgresses.slice().sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))[0] || null
+  const mainPlan = activePlans.find((p) => p.kind === 'midterm') || activePlans.find((p) => p.kind === 'final') || null
+  const basePlan = mainPlan || activePlans[0] || null
+  let kind = 'custom'
+  if (mainPlan) kind = mainPlan.kind
+  else if (primary && primary.dates && primary.dates.midterm) kind = 'midterm'
+  else if (basePlan && basePlan.kind === 'final') kind = 'final'
+  const title = kind === 'midterm' ? '期中复习' : (kind === 'final' ? '期末复习'
+    : (activePlans.some((p) => String(p.title || '').includes('日常巩固')) ? '日常巩固' : '专项训练'))
+  const subjects = activeProgresses.length
+    ? activeProgresses.map((p) => p.subject).filter((s, i, arr) => s && arr.indexOf(s) === i)
+    : activePlans.map((p) => p.subject).filter((s, i, arr) => s && arr.indexOf(s) === i)
+  const skip = Array.isArray(basePlan && basePlan.skipWeekdays) ? basePlan.skipWeekdays.slice() : [0]
+  const startDate = (primary && primary.dates && primary.dates.start) || (basePlan && basePlan.startDate) || ''
+  const endDate = (primary && primary.dates && primary.dates.end) || (basePlan && basePlan.endDate) || ''
+  const examDate = (primary && primary.dates && primary.dates.midterm) || ''
+  return {
+    kind,
+    title,
+    subjects,
+    gradeTerm: (primary && primary.gradeTerm) || (basePlan && basePlan.gradeTerm) || '三年级上',
+    startDate,
+    endDate,
+    examDate,
+    dailyTasks: Number((basePlan && basePlan.dailyTasks) || (prefs && prefs.reviewPlanSize) || 3),
+    dailyMinutes: Number((basePlan && basePlan.dailyMinutes) || (prefs && prefs.reviewPlanMinutes) || 10),
+    skipWeekdays: skip,
+    updatedAt: (primary && primary.updatedAt) || (basePlan && basePlan.updatedAt) || '',
+  }
+}
+
+function revCycleKey(cycle) {
+  if (!cycle) return 'none'
+  return `${cycle.startDate}|${cycle.endDate}|${cycle.examDate || ''}|${cycle.subjects.join(',')}|${cycle.gradeTerm}|${cycle.dailyTasks}|${cycle.dailyMinutes}|${(cycle.skipWeekdays || []).join(',')}`
+}
+
+function RevHelp({ label, tip }) {
+  return h('span', { className: 'kp-help-wrap kp-title-help' },
+    h('span', { className: 'kp-help-dot', tabIndex: 0, role: 'img', 'aria-label': `${label}：${tip}` }, '?'),
+    h('span', { className: 'kp-help-tip kp-help-tip-left', role: 'tooltip' },
+      h('strong', null, label),
+      h('span', null, tip)))
+}
+
+function RevNote({ tone, icon, children, actions, role }) {
+  const cls = cx('kp-note', tone ? `kp-note-${tone}` : 'kp-note-blue')
+  return h('div', { className: cls, role: role || (tone === 'red' ? 'alert' : undefined) },
+    h('div', { className: 'kp-note-left' },
+      icon ? h(Icon, { name: icon, size: 16 }) : null,
+      h('span', null, children)),
+    actions ? h('div', { className: 'kp-note-actions' }, actions) : null)
+}
+
+function RevStepper({ value, min, max, step, unit, label, onChange, disabled }) {
+  const n = Number(value) || 0
+  return h('div', { className: 'stepper' },
+    h('button', { type: 'button', 'aria-label': `减少${label}`, disabled: disabled || n <= min, onClick: () => { if (!disabled) onChange(Math.max(min, n - step)) } }, '−'),
+    h('span', { className: 'stepper-val', 'aria-live': 'off' }, `${n} ${unit}`),
+    h('button', { type: 'button', 'aria-label': `增加${label}`, disabled: disabled || n >= max, onClick: () => { if (!disabled) onChange(Math.min(max, n + step)) } }, '＋'))
+}
+
+function RevDayPills({ selected, onToggle, disabled, ariaLabel }) {
+  const list = Array.isArray(selected) ? selected : []
+  return h('div', { className: 'pill-group', role: 'group', 'aria-label': ariaLabel || '周几不做' },
+    SR_WEEK_PILL_ORDER.map((day) => {
+      const on = list.indexOf(day) >= 0
+      return h('button', {
+        key: day, type: 'button', className: 'day-pill', disabled,
+        'aria-pressed': on ? 'true' : 'false',
+        onClick: () => { if (!disabled) onToggle(day) },
+      }, SR_WEEKDAY_FULL[day])
+    }))
+}
+
+/** Multi-select weekday dropdown used by the review start card. */
+function RevWeekdaySelect({ value, onChange, disabled, ariaLabel }) {
+  const [open, setOpen] = useState(false)
+  const boxRef = useRef(null)
+  useEffect(() => {
+    if (!open || typeof document === 'undefined') return undefined
+    const onDown = (event) => {
+      const box = boxRef.current
+      if (box && event && event.target && typeof box.contains === 'function' && !box.contains(event.target)) setOpen(false)
+    }
+    document.addEventListener('mousedown', onDown)
+    return () => document.removeEventListener('mousedown', onDown)
+  }, [open])
+  const selected = Array.isArray(value) ? value : []
+  const toggle = (day) => {
+    if (disabled) return
+    const next = selected.indexOf(day) >= 0
+      ? selected.filter((d) => d !== day)
+      : selected.concat([day]).sort((a, b) => a - b)
+    onChange(next)
+  }
+  return h('div', { className: cx('kp-dd sr-weekday-dd', open ? 'kp-dd-open' : ''), ref: boxRef },
+    h('button', {
+      type: 'button', className: 'kp-dd-trigger', disabled: !!disabled,
+      'aria-haspopup': 'listbox', 'aria-expanded': open ? 'true' : 'false', 'aria-label': ariaLabel || '跳过周几',
+      onClick: () => { if (!disabled) setOpen((v) => !v) },
+      onKeyDown: (event) => { if (event.key === 'Escape' && open) { if (event.stopPropagation) event.stopPropagation(); setOpen(false) } },
+    },
+    h('span', { className: 'kp-dd-value' }, srRestText(selected)),
+    h('span', { className: 'kp-dd-caret', 'aria-hidden': 'true' }, h(Icon, { name: 'chevronDown', size: 14 }))),
+    open ? h('div', { className: 'kp-dd-menu sr-weekday-menu', role: 'listbox', 'aria-label': ariaLabel || '跳过周几', 'aria-multiselectable': 'true' },
+      SR_WEEK_PILL_ORDER.map((day) => {
+        const on = selected.indexOf(day) >= 0
+        return h('button', {
+          key: day, type: 'button', role: 'option', 'aria-selected': on ? 'true' : 'false',
+          className: cx('kp-dd-option', on ? 'kp-dd-option-selected' : ''),
+          onClick: () => toggle(day),
+        }, h('span', { className: 'kp-dd-option-label' }, SR_WEEKDAY_FULL[day]), on ? h(Icon, { name: 'check', size: 14 }) : null)
+      })) : null)
+}
+
+/** Multi-select "更多科目" dropdown used by the review start card. */
+function RevMoreSubjects({ selected, options, onToggle, disabled }) {
+  const [open, setOpen] = useState(false)
+  const boxRef = useRef(null)
+  useEffect(() => {
+    if (!open || typeof document === 'undefined') return undefined
+    const onDown = (event) => {
+      const box = boxRef.current
+      if (box && event && event.target && typeof box.contains === 'function' && !box.contains(event.target)) setOpen(false)
+    }
+    document.addEventListener('mousedown', onDown)
+    return () => document.removeEventListener('mousedown', onDown)
+  }, [open])
+  const list = Array.isArray(options) ? options : []
+  const chosen = list.filter((subject) => selected.indexOf(subject) >= 0)
+  return h('div', { className: cx('kp-dd sr-more-subjects', open ? 'kp-dd-open' : '', chosen.length ? 'is-selected' : ''), ref: boxRef },
+    h('button', {
+      type: 'button', className: 'kp-dd-trigger', disabled: !!disabled,
+      'aria-haspopup': 'listbox', 'aria-expanded': open ? 'true' : 'false', 'aria-label': '更多科目',
+      onClick: () => { if (!disabled) setOpen((v) => !v) },
+      onKeyDown: (event) => { if (event.key === 'Escape' && open) { if (event.stopPropagation) event.stopPropagation(); setOpen(false) } },
+    },
+    h('span', { className: 'kp-dd-value' }, chosen.length ? chosen[0] : '更多科目'),
+    h('span', { className: 'kp-dd-caret', 'aria-hidden': 'true' }, h(Icon, { name: 'chevronDown', size: 14 }))),
+    open ? h('div', { className: 'kp-dd-menu sr-more-subjects-menu', role: 'listbox', 'aria-label': '更多科目' },
+      list.length === 0
+        ? h('span', { className: 'kp-sub' }, '没有更多科目')
+        : list.map((subject) => {
+          const on = selected.indexOf(subject) >= 0
+          return h('button', {
+            key: subject, type: 'button', role: 'option', 'aria-selected': on ? 'true' : 'false',
+            className: cx('kp-dd-option', on ? 'kp-dd-option-selected' : ''),
+            onClick: () => { if (!disabled) { onToggle(subject); setOpen(false) } },
+          }, h('span', { className: 'kp-dd-option-label' }, subject), on ? h(Icon, { name: 'check', size: 14 }) : null)
+        })) : null)
+}
+
+function RevGradeSelect({ value, onChange, ariaLabel, disabled, placeholder }) {
+  const hasPlaceholder = placeholder !== undefined
+  const current = value ? String(value) : (hasPlaceholder ? '' : '三年级上')
+  const options = GRADE_TERMS.slice()
+  if (current && options.indexOf(current) < 0) options.unshift(current)
+  return h('select', {
+    className: 'kp-input', value: current, 'aria-label': ariaLabel || '年级学期', disabled: !!disabled,
+    onChange: (e) => onChange(e.target.value),
+  },
+  hasPlaceholder ? h('option', { value: '', disabled: true }, placeholder) : null,
+  options.map((term) => h('option', { key: term, value: term }, term)))
+}
+
+function RevTextbookSource({ textbookId }) {
+  const [state, setState] = useState(null)
+  useEffect(() => {
+    if (!textbookId) { setState(null); return undefined }
+    let alive = true
+    setState({ busy: true })
+    api('GET', `/curriculum/textbook-source?textbookId=${encodeURIComponent(textbookId)}`)
+      .then((data) => { if (alive) setState({ data }) })
+      .catch((error) => { if (alive) setState({ error: humanError(error) }) })
+    return () => { alive = false }
+  }, [textbookId])
+  if (!state) return null
+  if (state.busy) return h('span', { className: 'kp-sub' }, '正在检查本地教材…')
+  if (state.error) return h('span', { className: 'kp-sub' }, '本地教材状态暂不可查')
+  const data = state.data || {}
+  const label = TEXTBOOK_LOCAL_STATUS_LABEL[data.local_status] || data.local_status || '未知'
+  let detail = ''
+  if (data.local_status === 'ready') detail = data.md_path || `${(data.md_files || []).length} 个 Markdown 文件`
+  else if (data.local_status === 'pdf_only') detail = data.pdf_path || ''
+  else if (data.local_status === 'missing') detail = data.source && data.source.target_pdf_path ? `放到 ${data.source.target_pdf_path}` : ''
+  else if (Array.isArray(data.warnings) && data.warnings[0]) detail = data.warnings[0]
+  return h('span', { className: 'kp-sub' },
+    `本地教材：${label}${detail ? ` · ${detail}` : ''}`,
+    data.local_source && data.source && data.source.official_url
+      ? h('a', { href: data.source.official_url, target: '_blank', rel: 'noopener noreferrer', style: { marginLeft: '6px' } }, '官方来源')
+      : null)
+}
+
+function RevTextbookSelect({ value, books, existing, onChange, ariaLabel, disabled }) {
+  const list = Array.isArray(books) ? books.slice() : []
+  const current = value === undefined || value === null ? '' : String(value)
+  const hasCurrent = list.some((book) => String(book.textbook_id || book.textbookId) === current)
+  return h('select', {
+    className: 'kp-input', value: current, 'aria-label': ariaLabel || '教材', disabled: !!disabled,
+    onChange: (e) => onChange(e.target.value),
+  },
+  h('option', { value: '' }, '暂不指定教材'),
+  list.map((book) => {
+    const id = String(book.textbook_id || book.textbookId)
+    return h('option', { key: id, value: id }, srTextbookLabel(book))
+  }),
+  current && !hasCurrent ? h('option', { value: current }, existing || current) : null)
+}
+
+/* ----------------------------- Start review card --------------------------- */
+
+function StartReviewCard({ ctx, progresses, materials, legacy, cycle, onRefresh, onOpenCycleDrawer, onUpload, onWarmup }) {
+  const activeProgresses = (progresses || []).filter((p) => p && p.status === 'active')
+  const initProgresses = legacy ? activeProgresses : []
+  const initialSubjects = legacy && initProgresses.length
+    ? [initProgresses[0].subject || '数学']
+    : ['数学']
+  const initialKind = legacy && cycle && (cycle.kind === 'midterm' || cycle.kind === 'final') ? cycle.kind : 'daily'
+  const initialGradeTerm = legacy
+    ? String((cycle && cycle.gradeTerm) || (initProgresses[0] && initProgresses[0].gradeTerm) || '')
+    : String((ctx && ctx.prefs && ctx.prefs.reviewGradeTerm) || '')
+  const initialStart = legacy && cycle && cycle.startDate ? cycle.startDate : srTodayKey()
+  const initialEnd = legacy && cycle && cycle.endDate ? cycle.endDate : srReviewDefaultEndKey(initialStart)
+  const initialExam = legacy && cycle && cycle.examDate ? cycle.examDate : (initialKind === 'midterm' ? srAddDays(srTodayKey(), 7) : '')
+  const initUnits = {}
+  const initSelected = {}
+  const initTextbooks = {}
+  initProgresses.forEach((p) => {
+    initUnits[p.subject] = Array.isArray(p.units) ? p.units.slice() : []
+    initSelected[p.subject] = (p.units || []).map((u) => u.chapterId)
+    initTextbooks[p.subject] = p.textbook && p.textbook.textbookId ? p.textbook.textbookId : ''
+  })
+
+  const [kind, setKind] = useState(initialKind)
+  const [subjects, setSubjects] = useState(initialSubjects)
+  const [gradeTerm, setGradeTerm] = useState(initialGradeTerm)
+  const [startDate, setStartDate] = useState(initialStart)
+  const [endDate, setEndDate] = useState(initialEnd)
+  const [examDate, setExamDate] = useState(initialExam)
+  const [dailyTasks, setDailyTasks] = useState(Number((ctx && ctx.prefs && ctx.prefs.reviewPlanSize) || (cycle && cycle.dailyTasks) || 3))
+  const [dailyMinutes, setDailyMinutes] = useState(Number((ctx && ctx.prefs && ctx.prefs.reviewPlanMinutes) || (cycle && cycle.dailyMinutes) || 10))
+  const [skipWeekdays, setSkipWeekdays] = useState(Array.isArray(cycle && cycle.skipWeekdays) ? cycle.skipWeekdays.slice() : [0])
+  const [unitLists, setUnitLists] = useState(initUnits)
+  const [selectedUnits, setSelectedUnits] = useState(initSelected)
+  const [textbooks, setTextbooks] = useState(initTextbooks)
+  const [catalogs, setCatalogs] = useState({})
+  const [catalogRetry, setCatalogRetry] = useState(0)
+  const [materialIds, setMaterialIds] = useState([])
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [partial, setPartial] = useState({})
+  const [allowUnreviewed, setAllowUnreviewed] = useState(false)
+  const [planNames, setPlanNames] = useState({})
+  const kindRef = useRef(kind)
+  kindRef.current = kind
+
+  const subjectsKey = subjects.join('|')
+  const prefGradeTerm = String((ctx && ctx.prefs && ctx.prefs.reviewGradeTerm) || '')
+  useEffect(() => {
+    if (!gradeTerm && prefGradeTerm) setGradeTerm(prefGradeTerm)
+  }, [prefGradeTerm, gradeTerm])
+  useEffect(() => {
+    if (!gradeTerm) return undefined
+    let cancelled = false
+    subjects.forEach((subject) => {
+      const key = `${subject}|${gradeTerm}`
+      if (catalogs[subject] && catalogs[subject].key === key && catalogs[subject].status !== 'error') return
+      const q = srGradeQuery(gradeTerm)
+      setCatalogs((prev) => Object.assign({}, prev, { [subject]: { key, status: 'loading' } }))
+      api('GET', `/curriculum/study-outline?subject=${encodeURIComponent(subject)}&grade=${q.grade}&term=${q.term}`)
+        .then((data) => {
+          if (cancelled) return
+          const books = srOutlineBooks(data)
+          const first = books[0] || null
+          const units = first ? srUnitsFromBook(first) : []
+          setCatalogs((prev) => Object.assign({}, prev, { [subject]: { key, status: 'ready', books, error: '' } }))
+          setUnitLists((prev) => {
+            if (Object.prototype.hasOwnProperty.call(prev, subject)) return prev
+            return Object.assign({}, prev, { [subject]: units })
+          })
+          setSelectedUnits((prev) => {
+            const existing = Array.isArray(prev[subject]) ? prev[subject] : []
+            if (legacy && existing.length > 0) return prev
+            return Object.assign({}, prev, { [subject]: srUnitsForKindSelection(kindRef.current, units) })
+          })
+          setTextbooks((prev) => {
+            if (Object.prototype.hasOwnProperty.call(prev, subject)) return prev
+            return Object.assign({}, prev, { [subject]: first ? first.textbook_id : '' })
+          })
+        })
+        .catch((err) => {
+          if (cancelled) return
+          setCatalogs((prev) => Object.assign({}, prev, { [subject]: { key, status: 'error', error: humanError(err) } }))
+        })
+    })
+    return () => { cancelled = true }
+  }, [subjectsKey, gradeTerm, catalogRetry])
+
+  if (!ctx) return null
+  const isLegacy = Boolean(legacy)
+  const isParent = ctx.role === 'parent'
+  const parsedMaterials = (materials || []).filter(srMaterialReady)
+  const planSubjects = subjects.filter((subject, index, list) => subject && list.indexOf(subject) === index)
+
+  const toggleSubject = (subject) => {
+    setError('')
+    if (planSubjects.indexOf(subject) >= 0) return
+    const units = unitLists[subject] || []
+    setSelectedUnits((prev) => Object.assign({}, prev, { [subject]: srUnitsForKindSelection(kindRef.current, units) }))
+    setSubjects([subject])
+  }
+  const changeGradeTerm = (value) => {
+    if (!value) return
+    setGradeTerm(value)
+    setUnitLists({})
+    setSelectedUnits({})
+    setTextbooks({})
+    setCatalogs({})
+    setError('')
+    api('PUT', '/preferences', { reviewGradeTerm: value })
+      .then(() => { if (ctx && typeof ctx.reloadPrefs === 'function') ctx.reloadPrefs() })
+      .catch(() => { if (ctx && typeof ctx.showToast === 'function') ctx.showToast('年级学期已选好，但默认值暂时没有保存成功') })
+  }
+  const changeKind = (value) => {
+    setKind(value)
+    setError('')
+    setSelectedUnits((prev) => {
+      const next = Object.assign({}, prev)
+      for (const subject of planSubjects) {
+        next[subject] = srUnitsForKindSelection(value, unitLists[subject] || [])
+      }
+      return next
+    })
+  }
+  const toggleUnit = (subject, chapterId) => {
+    setError('')
+    setSelectedUnits((prev) => {
+      const list = Array.isArray(prev[subject]) ? prev[subject] : []
+      const next = list.indexOf(chapterId) >= 0 ? list.filter((id) => id !== chapterId) : list.concat([chapterId])
+      return Object.assign({}, prev, { [subject]: next })
+    })
+  }
+  const selectAllUnits = (subject) => {
+    const all = (unitLists[subject] || []).map((u) => u.chapterId)
+    setSelectedUnits((prev) => Object.assign({}, prev, { [subject]: all }))
+  }
+  const clearUnits = (subject) => {
+    setSelectedUnits((prev) => Object.assign({}, prev, { [subject]: [] }))
+  }
+  const toggleMaterial = (id) => {
+    setMaterialIds((prev) => prev.indexOf(id) >= 0 ? prev.filter((m) => m !== id) : prev.concat([id]))
+  }
+  const defaultPlanName = (subject) => {
+    const datePart = String(startDate || srTodayKey()).replace(/[^0-9]/g, '')
+    const index = Math.max(0, planSubjects.indexOf(subject))
+    return `${datePart}复习计划 ${String(index + 1).padStart(3, '0')}`
+  }
+  const planNameFor = (subject) => {
+    const custom = planNames[subject]
+    return custom !== undefined && String(custom).trim() ? String(custom).trim() : defaultPlanName(subject)
+  }
+  const subjectMaterialReady = (subject) => parsedMaterials.some((m) => m.subject === subject && materialIds.indexOf(m.id) >= 0)
+
+  const validate = () => {
+    if (planSubjects.length === 0) return '至少选 1 个学科再生成'
+    if (!gradeTerm) return '请选择年级学期'
+    if (!startDate || !endDate) return '请填写开始和结束日期'
+    if (!(startDate < endDate)) return '结束日期要晚于开始日期'
+    if (skipWeekdays.length >= 7) return '一周至少留一天做复习'
+    for (const subject of planSubjects) {
+      const named = planNames[subject]
+      if (named !== undefined && !String(named).trim()) return `请为「${subject}」填写计划名称`
+      const selected = selectedUnits[subject] || []
+      const catalog = catalogs[subject]
+      if (selected.length === 0 && !subjectMaterialReady(subject)) {
+        if (kind === 'daily' || !catalog || catalog.status === 'ready') return `请为「${subject}」至少选 1 个复习单元，或选择一份已解析教辅`
+      }
+    }
+    return ''
+  }
+  const invalidMsg = validate()
+  const unreviewedStats = srSelectedUnitsStats(unitLists, selectedUnits, planSubjects)
+  const unitSummary = planSubjects.reduce((acc, subject) => {
+    const units = unitLists[subject] || []
+    const chosen = selectedUnits[subject] || []
+    return { chosen: acc.chosen + chosen.length, total: acc.total + units.length }
+  }, { chosen: 0, total: 0 })
+  const days = srDiffInclusive(startDate, endDate)
+
+  const submit = async () => {
+    if (loading) return
+    const msg = validate()
+    if (msg) { setError(msg); return }
+    setError('')
     setLoading(true)
+    const nextPartial = Object.assign({}, partial)
+    const dates = { start: startDate, midterm: null, end: endDate }
     try {
-      const result = await api('GET', '/review/today')
-      setData(result)
+      for (const subject of planSubjects) {
+        const done = nextPartial[subject] || {}
+        if (done.planId) continue
+        let progressId = done.progressId
+        if (!progressId) {
+          const existing = activeProgresses.find((p) => p.subject === subject) || null
+          const units = (unitLists[subject] || []).filter((u) => (selectedUnits[subject] || []).indexOf(u.chapterId) >= 0)
+          const catalog = catalogs[subject]
+          const books = (catalog && catalog.books) || []
+          const tbId = textbooks[subject]
+          const book = books.find((b) => String(b.textbook_id) === String(tbId))
+          const textbook = book ? srTextbookFromBook(book) : (existing && existing.textbook && existing.textbook.textbookId === tbId ? existing.textbook : null)
+          const unitPayload = units.map((unit, index) => ({
+            chapterId: unit.chapterId,
+            title: unit.title,
+            order: index,
+            ...(unit.pageCount !== undefined ? { pageCount: unit.pageCount } : {}),
+            ...(unit.questionCount !== undefined ? { questionCount: unit.questionCount } : {}),
+            ...(kind === 'midterm' ? {} : { stage: 1 }),
+            topics: (unit.topics || []).map((topic) => ({
+              id: topic.id,
+              name: topic.name,
+              ...(topic.questionCount !== undefined ? { questionCount: topic.questionCount } : {}),
+              ...(topic.caveat ? { caveat: topic.caveat } : {}),
+            })),
+          }))
+          const saved = await api('POST', '/review/progress', {
+            ...(existing ? { id: existing.id } : {}),
+            subject,
+            gradeTerm,
+            dates,
+            ...(textbook ? { textbook } : {}),
+            units: unitPayload,
+          })
+          progressId = (saved && (saved.id || (saved.progress && saved.progress.id))) || ''
+          if (!progressId) throw new Error('进度保存成功但没有返回进度编号。')
+          nextPartial[subject] = { progressId }
+          setPartial(Object.assign({}, nextPartial))
+        }
+        const isDaily = kind === 'daily'
+        const unitIds = (unitLists[subject] || []).filter((u) => (selectedUnits[subject] || []).indexOf(u.chapterId) >= 0).map((u) => u.chapterId)
+        const subjectMaterialIds = materialIds.filter((id) => parsedMaterials.some((m) => m.id === id && m.subject === subject))
+        const planBody = {
+          progressId,
+          kind: isDaily ? 'custom' : kind,
+          title: planNameFor(subject),
+          startDate,
+          endDate,
+          dailyMinutes: Number(dailyMinutes),
+          dailyTasks: Number(dailyTasks),
+          skipWeekdays: skipWeekdays.slice().sort((a, b) => a - b),
+          materialIds: subjectMaterialIds,
+          ...(allowUnreviewed && isParent ? { allowUnreviewedQuestions: true } : {}),
+        }
+        if (unitIds.length > 0) planBody.range = { unitIds }
+        const res = await api('POST', '/review/plans', planBody)
+        const planId = (res && (res.planId || (res.plan && res.plan.id))) || null
+        nextPartial[subject] = { progressId, planId }
+        setPartial(Object.assign({}, nextPartial))
+      }
+      setLoading(false)
+      if (typeof onRefresh === 'function') await onRefresh()
+      ctx.showToast(planSubjects.length > 1 ? `已为 ${planSubjects.length} 个学科排好今天的复习` : '今天的复习排好了')
+      if (typeof ctx.refreshAll === 'function') ctx.refreshAll()
+    } catch (err) {
+      setLoading(false)
+      setPartial(Object.assign({}, nextPartial))
+      const made = Object.keys(nextPartial).length
+      setError(`${humanError(err)}${made > 0 ? ' 已完成的进度已保留，再点一次只补未完成学科。' : ''}`)
+      if (typeof onRefresh === 'function') onRefresh()
+    }
+  }
+
+  const title = isLegacy ? '按这个周期开始复习' : '开始复习'
+  let actions = null
+  if (isLegacy && !isParent) {
+    actions = h(React.Fragment, null,
+      h('span', { className: 'kp-sub' }, '周期已经定好，可以先做几道题热热身'),
+      h('div', { className: 'start-actions-btns' },
+        h('button', { type: 'button', className: 'kp-btn kp-btn-primary kp-btn-lg', onClick: onWarmup }, '先做 3 道错题热身')))
+  } else {
+    const mainLabel = 'AI生成复习计划'
+    actions = h(React.Fragment, null,
+      h('span', { className: 'kp-sub' }, invalidMsg || '错题和题库自动兜底，教辅材料可选'),
+      h('div', { className: 'start-actions-btns' },
+        isLegacy && isParent ? h('button', { type: 'button', className: 'kp-btn kp-btn-lg', disabled: loading, onClick: onOpenCycleDrawer }, '修改周期') : null,
+        h('button', {
+          type: 'button', className: 'kp-btn kp-btn-primary kp-btn-lg',
+          disabled: loading,
+          'aria-busy': loading ? 'true' : undefined,
+          onClick: () => void submit(),
+        }, loading ? h('span', { className: 'spinner', 'aria-hidden': 'true' }) : h(Icon, { name: 'sparkles', size: 15 }), loading ? '正在生成复习计划…' : mainLabel)))
+  }
+
+  return h('section', { className: 'kp-card start-card', 'aria-labelledby': 'start-card-title' },
+    h('h2', { id: 'start-card-title', className: 'kp-sr-only' }, title),
+    h('section', { className: 'sr-section sr-top-names', 'aria-label': '计划名称' },
+      planSubjects.length === 0
+        ? h('span', { className: 'kp-sub' }, '先选择至少 1 个复习科目。')
+        : h('div', { className: 'sr-name-grid' }, planSubjects.map((subject) => h('label', { key: subject, className: 'sr-name-field' },
+          planSubjects.length > 1 ? h('span', { className: 'sr-name-subject' }, subject) : null,
+          h('input', {
+            className: 'kp-input', value: planNames[subject] !== undefined ? planNames[subject] : defaultPlanName(subject),
+            maxLength: 60, 'aria-label': `${subject}计划名称`,
+            onChange: (e) => { setError(''); setPlanNames((prev) => Object.assign({}, prev, { [subject]: e.target.value })) },
+          }))))),
+    h('fieldset', { className: 'kp-fieldset' },
+      h('legend', null, '复习类型'),
+      h('div', { className: 'kind-grid' },
+        ['daily', 'midterm', 'final'].map((k) => {
+          const on = kind === k
+          return h('label', { key: k, className: cx('kind-label', on ? 'is-selected' : '') },
+            h('input', { type: 'radio', name: 'start-kind', value: k, checked: on, onChange: () => changeKind(k) }),
+            h('span', null,
+              h('span', { className: 'kind-title' }, SR_KIND_LABEL[k]),
+              h('span', { className: 'kind-sub' }, SR_KIND_SUB[k])))
+        }))),
+    h('div', { className: 'sr-row sr-row-2' },
+      h('div', { className: 'sr-field sr-range' },
+        h('span', { className: 'sr-field-label sr-range-head' }, h('span', null, '日期范围'), h('span', { className: 'sr-range-days' }, `共 ${days || 0} 天`)),
+        h('div', { className: 'sr-range-controls' },
+          h('input', { className: 'kp-input sr-date-input', type: 'date', value: startDate, 'aria-label': '开始日期', onChange: (e) => { setStartDate(e.target.value); setError('') } }),
+          h('span', { className: 'sr-range-sep', 'aria-hidden': 'true' }, '至'),
+          h('input', { className: 'kp-input sr-date-input', type: 'date', value: endDate, 'aria-label': '结束日期', onChange: (e) => { setEndDate(e.target.value); setError('') } }))),
+      h('div', { className: 'sr-field sr-rhythm' },
+        h('span', { className: 'sr-field-label' }, '每天节奏'),
+        h('div', { className: 'sr-rhythm-controls' },
+          h(RevStepper, { value: dailyTasks, min: 1, max: 6, step: 1, unit: '题', label: '每天题量', onChange: setDailyTasks }),
+          h(RevStepper, { value: dailyMinutes, min: 5, max: 30, step: 5, unit: '分钟', label: '每天时长', onChange: setDailyMinutes }))),
+      h('div', { className: 'sr-field sr-rest' },
+        h('span', { className: 'sr-field-label' }, '跳过周几'),
+        h(RevWeekdaySelect, { value: skipWeekdays, onChange: (next) => { setError(''); setSkipWeekdays(next) }, disabled: loading, ariaLabel: '跳过周几' }))),
+    h('div', { className: 'sr-row sr-row-3' },
+      h('fieldset', { className: 'kp-fieldset sr-scope-subjects', id: 'start-subject-fieldset' },
+        h('legend', null, '复习科目（至少选 1 科）', h(RevHelp, { label: '复习科目', tip: '错题和题库会自动补题，材料不是必须的。' })),
+        h('div', { className: 'subject-pills' },
+          SR_PRIMARY_SUBJECTS.map((subject) => {
+            const on = subjects.indexOf(subject) >= 0
+            return h('label', { key: subject, className: 'subject-pill' },
+              h('input', { type: 'checkbox', value: subject, checked: on, onChange: () => toggleSubject(subject) }),
+              h('span', null, subject))
+          }),
+          h(RevMoreSubjects, { selected: subjects, options: SR_EXTRA_SUBJECTS, onToggle: toggleSubject, disabled: loading }))),
+      h('div', { className: 'sr-field sr-grade' },
+        h('span', { className: 'sr-field-label' }, '年级学期'),
+        h(Select, {
+          value: gradeTerm,
+          onChange: changeGradeTerm,
+          options: GRADE_TERMS.map((term) => ({ value: term, label: term })),
+          placeholder: '请选择年级学期',
+          ariaLabel: '年级学期',
+          className: 'sr-grade-dd',
+        }))),
+    h('section', { className: 'sr-section', 'aria-label': '复习单元' },
+      h('div', { className: 'sr-section-head' }, h('span', { className: 'sr-field-label' }, unitSummary.total > 0 ? `复习单元（${unitSummary.chosen}/${unitSummary.total}）` : '复习单元', h(RevHelp, { label: '复习单元', tip: '单元来自课程 MCP 的教材目录；先选学科和年级学期，再勾选要复习的单元；默认不勾选，可点全选。' }))),
+      planSubjects.length === 0
+        ? h('span', { className: 'kp-sub' }, '先选择至少 1 个复习科目。')
+        : !gradeTerm
+          ? h('span', { className: 'kp-sub' }, '先选择年级学期，再加载复习单元。')
+          : h('div', { className: 'd-form-stack', style: { gap: '10px' } }, planSubjects.map((subject) => {
+            const units = unitLists[subject] || []
+            const chosen = selectedUnits[subject] || []
+            const catalog = catalogs[subject]
+            return h('div', { key: subject, className: 'unit-box' },
+              (units.length > 0 || chosen.length > 0) ? h('div', { className: 'unit-box-head sr-unit-box-head' },
+                h('span', { className: 'sr-unit-actions' },
+                  units.length > 0 ? h('button', { type: 'button', className: 'kp-linkbtn', style: { fontSize: '12px' }, onClick: () => selectAllUnits(subject) }, '全选') : null,
+                  chosen.length > 0 ? h('button', { type: 'button', className: 'kp-linkbtn', style: { fontSize: '12px' }, onClick: () => clearUnits(subject) }, '清空') : null)) : null,
+              catalog && catalog.status === 'loading' && units.length === 0 ? h('span', { className: 'kp-sub' }, '正在加载课程目录…') : null,
+              catalog && catalog.status === 'error' && units.length === 0
+                ? h('div', { className: 'kp-sub' }, `${catalog.error || '课程目录加载失败'} `,
+                  h('button', { type: 'button', className: 'kp-linkbtn', onClick: () => { setCatalogs((prev) => { const next = Object.assign({}, prev); delete next[subject]; return next }); setCatalogRetry((v) => v + 1) } }, '重试'))
+                : null,
+              catalog && catalog.status === 'ready' && units.length === 0 ? h('span', { className: 'kp-sub' }, '未找到该学科 / 年级学期的教材目录，可上传教辅材料。') : null,
+              units.length > 0 ? h('div', { className: 'unit-check-grid' }, units.map((unit) => h('label', { key: unit.chapterId, className: 'unit-check' },
+                h('input', { type: 'checkbox', checked: chosen.indexOf(unit.chapterId) >= 0, onChange: () => toggleUnit(subject, unit.chapterId) }),
+                h('span', null, unit.title)))) : null)
+          }))),
+    h('section', { className: 'sr-section', 'aria-label': '教材和教辅' },
+      h('div', { className: 'sr-section-head' }, h('span', { className: 'sr-field-label' }, '教材和教辅')),
+      planSubjects.length === 0
+        ? h('span', { className: 'kp-sub' }, '先选择至少 1 个复习科目。')
+        : h('div', { className: 'd-form-stack', style: { gap: '10px' } }, planSubjects.map((subject) => {
+          const catalog = catalogs[subject]
+          const books = (catalog && catalog.books) || []
+          const existing = activeProgresses.find((p) => p.subject === subject)
+          const subjectMaterials = parsedMaterials.filter((m) => m.subject === subject)
+          return h('div', { key: subject, className: 'unit-box sr-book-box' },
+            h('div', { className: 'sr-book-row' },
+              h(RevTextbookSelect, {
+                value: textbooks[subject],
+                books,
+                existing: existing && existing.textbook ? srTextbookLabel(existing.textbook) : '',
+                ariaLabel: `${subject}教材`,
+                disabled: loading,
+                onChange: (value) => setTextbooks((prev) => Object.assign({}, prev, { [subject]: value })),
+              })),
+            textbooks[subject] ? h(RevTextbookSource, { textbookId: textbooks[subject] }) : null,
+            h('div', { className: 'sr-teach-row' },
+              h('span', { className: 'sr-book-label' }, '教辅'),
+              h('div', { className: 'sr-teach-materials' },
+                subjectMaterials.length > 0
+                  ? h('div', { className: 'mat-check-row' }, subjectMaterials.map((material) => h('label', { key: material.id, className: 'unit-check' },
+                    h('input', { type: 'checkbox', 'aria-label': material.title, checked: materialIds.indexOf(material.id) >= 0, onChange: () => toggleMaterial(material.id) }),
+                    h('span', null, material.title))))
+                  : h('span', { className: 'kp-sub' }, '暂无已解析教辅')),
+              h('button', {
+                type: 'button', className: 'kp-btn kp-btn-sm', disabled: loading, 'aria-label': `上传${subject}教辅`,
+                onClick: () => { if (typeof onUpload === 'function') onUpload(subject, gradeTerm) },
+              }, h(Icon, { name: 'upload', size: 14 }), '上传教辅')))
+        }))),
+    h(RevUnreviewedConsent, { stats: unreviewedStats, checked: allowUnreviewed, onChange: setAllowUnreviewed, isParent }),
+    error ? h('div', { className: 'kp-note kp-note-red', id: 'start-error', role: 'alert' }, h('div', { className: 'kp-note-left' }, h(Icon, { name: 'alert', size: 16 }), h('span', null, error))) : null,
+    h('div', { className: 'start-actions' }, actions),
+    loading ? h('div', { className: 'skeleton-wrap', 'aria-hidden': 'true' },
+      h('div', { className: 'skeleton-bar' }), h('div', { className: 'skeleton-bar' }), h('div', { className: 'skeleton-bar' })) : null)
+}
+
+/* ------------------------- Cycle fields / drawer --------------------------- */
+
+function makeCycleDraft(cycle, progresses, plans, prefs) {
+  const active = (progresses || []).filter((p) => p && p.status === 'active')
+  const subjects = active.map((p) => p.subject).filter((s, i, arr) => s && arr.indexOf(s) === i)
+  const activePlans = (plans || []).filter((p) => p && (p.status === 'active' || p.status === 'generating'))
+  const mainPlan = activePlans.find((p) => p.kind === 'midterm' || p.kind === 'final') || null
+  const basePlan = mainPlan || activePlans[0] || null
+  const primary = active[0] || null
+  let kind = 'custom'
+  if (cycle && (cycle.kind === 'midterm' || cycle.kind === 'final')) kind = cycle.kind
+  else if (cycle && cycle.kind === 'custom') kind = primary && primary.dates && primary.dates.midterm ? 'midterm' : 'custom'
+  else if (primary && primary.dates && primary.dates.midterm) kind = 'midterm'
+  const allUnits = {}
+  const selectedUnits = {}
+  const textbooks = {}
+  active.forEach((p) => {
+    const units = Array.isArray(p.units) ? p.units.slice() : []
+    allUnits[p.subject] = units
+    const chosen = units.filter((u) => u && u.stage !== null).map((u) => u.chapterId)
+    selectedUnits[p.subject] = chosen.length ? chosen : units.map((u) => u.chapterId)
+    textbooks[p.subject] = p.textbook && p.textbook.textbookId ? p.textbook.textbookId : ''
+  })
+  return {
+    subjects,
+    kind,
+    gradeTerm: (cycle && cycle.gradeTerm) || (primary && primary.gradeTerm) || '三年级上',
+    startDate: (cycle && cycle.startDate) || (primary && primary.dates && primary.dates.start) || srTodayKey(),
+    endDate: (cycle && cycle.endDate) || (primary && primary.dates && primary.dates.end) || srAddDays(srTodayKey(), 13),
+    examDate: (cycle && cycle.examDate) || (primary && primary.dates && primary.dates.midterm) || '',
+    dailyTasks: Number((cycle && cycle.dailyTasks) || (basePlan && basePlan.dailyTasks) || (prefs && prefs.reviewPlanSize) || 3),
+    dailyMinutes: Number((cycle && cycle.dailyMinutes) || (basePlan && basePlan.dailyMinutes) || (prefs && prefs.reviewPlanMinutes) || 10),
+    skipWeekdays: Array.isArray(cycle && cycle.skipWeekdays) ? cycle.skipWeekdays.slice() : (basePlan && Array.isArray(basePlan.skipWeekdays) ? basePlan.skipWeekdays.slice() : [0]),
+    syncDefault: false,
+    allUnits,
+    selectedUnits,
+    textbooks,
+    bookChoices: {},
+  }
+}
+
+function revValidateCycleDraft(draft) {
+  if (!draft.gradeTerm) return '请选择年级学期'
+  if (!draft.startDate || !draft.endDate) return '请填写开始和结束日期'
+  if (!(draft.startDate < draft.endDate)) return '结束日期要晚于开始日期'
+  if (draft.kind === 'midterm' && (!draft.examDate || !(draft.startDate < draft.examDate && draft.examDate < draft.endDate))) return '期中日期要晚于开始日期并早于结束日期'
+  if (!Array.isArray(draft.skipWeekdays) || draft.skipWeekdays.length >= 7) return '一周至少留一天做复习'
+  for (const subject of (draft.subjects || [])) {
+    const all = (draft.allUnits && draft.allUnits[subject]) || []
+    if (all.length === 0) continue
+    const chosen = (draft.selectedUnits && draft.selectedUnits[subject]) || []
+    if (chosen.length === 0) return `「${subject}」至少保留 1 个复习单元`
+  }
+  return ''
+}
+
+async function revSaveCycle(ctx, draft, cycle, progresses, plans, targetPlanId) {
+  const active = (progresses || []).filter((p) => p && p.status === 'active')
+  const subjects = draft.subjects && draft.subjects.length ? draft.subjects : active.map((p) => p.subject)
+  const allPlans = plans || []
+  for (const subject of subjects) {
+    const progress = active.find((p) => p.subject === subject) || null
+    const subjectPlans = allPlans.filter((p) => p && p.subject === subject && p.status === 'active')
+    const subjectHasMidterm = draft.kind === 'midterm' || subjectPlans.some((p) => p.kind === 'midterm')
+    const dates = { start: draft.startDate, midterm: subjectHasMidterm ? (draft.examDate || null) : null, end: draft.endDate }
+    const allUnits = ((draft.allUnits && draft.allUnits[subject]) || (progress && progress.units) || [])
+    const selectedIds = (draft.selectedUnits && draft.selectedUnits[subject]) || []
+    const chosen = allUnits.filter((u) => selectedIds.indexOf(u.chapterId) >= 0)
+    const units = chosen.map((unit, index) => {
+      const next = {
+        chapterId: unit.chapterId,
+        title: unit.title,
+        order: index,
+        ...(unit.pageCount !== undefined ? { pageCount: unit.pageCount } : {}),
+        ...(unit.questionCount !== undefined ? { questionCount: unit.questionCount } : {}),
+        topics: (unit.topics || []).map((topic) => ({
+          id: topic.id,
+          name: topic.name,
+          ...(topic.questionCount !== undefined ? { questionCount: topic.questionCount } : {}),
+          ...(topic.caveat ? { caveat: topic.caveat } : {}),
+        })),
+      }
+      if (draft.kind === 'midterm') {
+        if (unit.stage === 1 || unit.stage === 2) next.stage = unit.stage
+      } else {
+        next.stage = 1
+      }
+      return next
+    })
+    const tbId = draft.textbooks ? draft.textbooks[subject] : undefined
+    const choices = (draft.bookChoices && draft.bookChoices[subject]) || []
+    const chosenBook = choices.find((b) => b && b.textbookId === tbId) || null
+    const body = {
+      ...(progress ? { id: progress.id } : {}),
+      subject,
+      gradeTerm: draft.gradeTerm,
+      dates,
+      units,
+      ...(chosenBook ? { textbook: chosenBook } : (tbId === '' ? { textbook: null } : (progress && progress.textbook ? { textbook: progress.textbook } : {}))),
+    }
+    await api('POST', '/review/progress', body)
+    for (const plan of subjectPlans) {
+      const isMain = plan.kind === 'midterm' || plan.kind === 'final'
+      const isTarget = targetPlanId && plan.id === targetPlanId
+      if (!isMain && !isTarget) continue
+      const patch = {
+        startDate: draft.startDate,
+        endDate: draft.endDate,
+        dailyMinutes: Number(draft.dailyMinutes),
+        dailyTasks: Number(draft.dailyTasks),
+        skipWeekdays: draft.skipWeekdays.slice().sort((a, b) => a - b),
+      }
+      if (isMain) patch.title = `${srShortGrade(draft.gradeTerm)}${subject} · ${SR_KIND_LABEL[plan.kind]}`
+      await api('PATCH', `/review/plans/${encodeURIComponent(plan.id)}`, patch)
+    }
+  }
+  if (draft.syncDefault) {
+    await api('PUT', '/preferences', { reviewPlanSize: Number(draft.dailyTasks), reviewPlanMinutes: Number(draft.dailyMinutes) })
+  }
+}
+
+function CycleFields({ draft, setDraft, progresses, cycle, onGradeTermChange }) {
+  const [catalogs, setCatalogs] = useState({})
+  const [catalogRetry, setCatalogRetry] = useState(0)
+  const subjectsKey = (draft.subjects || []).join('|')
+  const currentGradeTerm = draft.gradeTerm
+
+  useEffect(() => {
+    let cancelled = false
+    ;(draft.subjects || []).forEach((subject) => {
+      const key = `${subject}|${currentGradeTerm}`
+      const current = catalogs[subject]
+      if (current && current.key === key && current.status !== 'error') return
+      const q = srGradeQuery(currentGradeTerm)
+      setCatalogs((prev) => Object.assign({}, prev, { [subject]: { key, status: 'loading' } }))
+      api('GET', `/curriculum/study-outline?subject=${encodeURIComponent(subject)}&grade=${q.grade}&term=${q.term}`)
+        .then((data) => {
+          if (cancelled) return
+          const rawBooks = srOutlineBooks(data)
+          const books = rawBooks.map((book) => ({
+            textbookId: String(book.textbook_id || ''),
+            label: srTextbookLabel(book),
+            raw: book,
+          })).filter((b) => b.textbookId)
+          setCatalogs((prev) => Object.assign({}, prev, { [subject]: { key, status: 'ready', books, error: '' } }))
+          setDraft((prev) => {
+            if (prev.gradeTerm !== currentGradeTerm) return prev
+            const existingUnits = (prev.allUnits && prev.allUnits[subject]) || []
+            const nextUnits = existingUnits.length > 0 ? existingUnits : (books[0] ? srUnitsFromBook(books[0].raw) : [])
+            const existingSelected = prev.selectedUnits && prev.selectedUnits[subject]
+            const nextSelected = Array.isArray(existingSelected) && existingSelected.length > 0 ? existingSelected : nextUnits.map((u) => u.chapterId)
+            const hasTb = prev.textbooks && Object.prototype.hasOwnProperty.call(prev.textbooks, subject)
+            const nextTb = hasTb ? prev.textbooks[subject] : (books[0] ? books[0].textbookId : '')
+            const bookChoices = Object.assign({}, prev.bookChoices || {}, { [subject]: books.map((b) => srTextbookFromBook(b.raw)).filter(Boolean) })
+            return Object.assign({}, prev, {
+              allUnits: Object.assign({}, prev.allUnits || {}, { [subject]: nextUnits }),
+              selectedUnits: Object.assign({}, prev.selectedUnits || {}, { [subject]: nextSelected }),
+              textbooks: Object.assign({}, prev.textbooks || {}, { [subject]: nextTb }),
+              bookChoices,
+            })
+          })
+        })
+        .catch((err) => {
+          if (cancelled) return
+          setCatalogs((prev) => Object.assign({}, prev, { [subject]: { key, status: 'error', error: humanError(err) } }))
+        })
+    })
+    return () => { cancelled = true }
+  }, [subjectsKey, currentGradeTerm, catalogRetry])
+
+  const set = (patch) => setDraft((prev) => Object.assign({}, prev, patch))
+  const toggleSkipDay = (day) => {
+    const list = Array.isArray(draft.skipWeekdays) ? draft.skipWeekdays : []
+    set({ skipWeekdays: list.indexOf(day) >= 0 ? list.filter((d) => d !== day) : list.concat([day]).sort((a, b) => a - b) })
+  }
+  const toggleUnit = (subject, chapterId) => {
+    setDraft((prev) => {
+      const list = (prev.selectedUnits && prev.selectedUnits[subject]) || []
+      const next = list.indexOf(chapterId) >= 0 ? list.filter((id) => id !== chapterId) : list.concat([chapterId])
+      return Object.assign({}, prev, { selectedUnits: Object.assign({}, prev.selectedUnits || {}, { [subject]: next }) })
+    })
+  }
+  const selectAll = (subject) => {
+    const units = (draft.allUnits && draft.allUnits[subject]) || []
+    setDraft((prev) => Object.assign({}, prev, { selectedUnits: Object.assign({}, prev.selectedUnits || {}, { [subject]: units.map((u) => u.chapterId) }) }))
+  }
+  const days = srDiffInclusive(draft.startDate, draft.endDate)
+  const invalidMsg = revValidateCycleDraft(draft)
+  const activeProgresses = (progresses || []).filter((p) => p && p.status === 'active')
+
+  return h('div', { className: 'kp-rev-cycle-form' },
+    h('div', { className: 'd-section', style: { borderTop: 0, marginTop: 0, paddingTop: 0 } },
+      h('h3', null, '年级与时间'),
+      h('div', { className: 'd-form-stack' },
+        h('div', null,
+          h('label', { className: 'kp-label' }, '年级学期'),
+          h(RevGradeSelect, { value: draft.gradeTerm, ariaLabel: '年级学期', onChange: (value) => { if (onGradeTermChange) onGradeTermChange(value); else set({ gradeTerm: value }) } })),
+        h('div', { className: 'd-grid-2' },
+          h('div', null,
+            h('label', { className: 'kp-label' }, '开始日期'),
+            h('input', { className: 'kp-input', type: 'date', value: draft.startDate, 'aria-label': '开始日期', onChange: (e) => set({ startDate: e.target.value }) })),
+          h('div', null,
+            h('label', { className: 'kp-label' }, '结束日期'),
+            h('input', { className: 'kp-input', type: 'date', value: draft.endDate, 'aria-label': '结束日期', onChange: (e) => set({ endDate: e.target.value }) }))),
+        draft.kind === 'midterm' ? h('div', null,
+          h('label', { className: 'kp-label' }, '期中日期（必填）', h(RevHelp, { label: '期中日期', tip: '期中复习的期中日期必须晚于开始日期、早于结束日期。' })),
+          h('input', { className: 'kp-input', type: 'date', value: draft.examDate || '', 'aria-label': '期中日期', onChange: (e) => set({ examDate: e.target.value }) })) : null,
+        h('p', { className: 'd-days-note' }, days > 0 ? `共 ${days} 天` : '结束日期要晚于开始日期'),
+        invalidMsg ? h('div', { className: 'kp-note kp-note-red', role: 'alert' }, h('div', { className: 'kp-note-left' }, h(Icon, { name: 'alert', size: 15 }), h('span', null, invalidMsg))) : null)),
+    h('section', { className: 'd-section' },
+      h('h3', null, '每天多少', h(RevHelp, { label: '每天多少', tip: '题量指每天必做的题量，加餐不算在内；时长是预计用时。' })),
+      h('div', { className: 'd-form-stack' },
+        h('div', { className: 'stepper-row' },
+          h('span', { className: 'stepper-label' }, '每天题量'),
+          h(RevStepper, { value: draft.dailyTasks, min: 1, max: 6, step: 1, unit: '题', label: '每天题量', onChange: (value) => set({ dailyTasks: value }) })),
+        h('div', { className: 'stepper-row' },
+          h('span', { className: 'stepper-label' }, '每天时长'),
+          h(RevStepper, { value: draft.dailyMinutes, min: 5, max: 30, step: 5, unit: '分钟', label: '每天时长', onChange: (value) => set({ dailyMinutes: value }) })),
+        h('div', null,
+          h('span', { className: 'kp-label' }, '周几不做'),
+          h(RevDayPills, { selected: draft.skipWeekdays, onToggle: toggleSkipDay, ariaLabel: '周几不做' })),
+        h('label', { className: 'd-check-line' },
+          h('input', { type: 'checkbox', checked: Boolean(draft.syncDefault), onChange: (e) => set({ syncDefault: e.target.checked }) }),
+          '同时设为以后默认',
+          h(RevHelp, { label: '同时设为以后默认', tip: '不勾选：只改当前安排。勾选后：同时更新「复习设置」里的新安排默认题量和时长。' })))),
+    h('section', { className: 'd-section' },
+      h('h3', null, '复习哪些'),
+      h('div', { className: 'd-form-stack' },
+        h('p', { className: 'd-days-note' }, '取消勾选的单元不会进入本次复习。'),
+        (draft.subjects || []).map((subject) => {
+          const all = (draft.allUnits && draft.allUnits[subject]) || []
+          const chosen = (draft.selectedUnits && draft.selectedUnits[subject]) || []
+          const catalog = catalogs[subject]
+          const progress = activeProgresses.find((p) => p.subject === subject)
+          const books = (catalog && catalog.books) || []
+          const existingLabel = progress && progress.textbook ? srTextbookLabel(progress.textbook) : ''
+          return h('div', { key: subject, className: 'unit-box' },
+            h('div', { className: 'unit-box-head' },
+              h('span', null, `${subject}（${chosen.length}/${all.length}）`),
+              all.length > 0 ? h('button', { type: 'button', className: 'kp-linkbtn', style: { fontSize: '12px' }, onClick: () => selectAll(subject) }, '全选') : null),
+            catalog && catalog.status === 'loading' && all.length === 0 ? h('span', { className: 'kp-sub' }, '正在匹配教材目录…') : null,
+            catalog && catalog.status === 'error' && all.length === 0
+              ? h('div', { className: 'kp-sub' }, `${catalog.error || '课程目录加载失败'} `,
+                h('button', { type: 'button', className: 'kp-linkbtn', onClick: () => { setCatalogRetry((v) => v + 1); setCatalogs((prev) => { const next = Object.assign({}, prev); delete next[subject]; return next }) } }, '重试'))
+              : null,
+            catalog && catalog.status === 'ready' && all.length === 0 ? h('span', { className: 'kp-sub' }, '没有找到该学科 / 年级学期的教材目录单元。') : null,
+            all.length > 0 ? h('div', { className: 'unit-check-grid' }, all.map((unit) => h('label', { key: unit.chapterId, className: 'unit-check' },
+              h('input', { type: 'checkbox', checked: chosen.indexOf(unit.chapterId) >= 0, onChange: () => toggleUnit(subject, unit.chapterId) }),
+              h('span', null, unit.title)))) : null,
+            h('div', { style: { marginTop: '8px' } },
+              h('label', { className: 'kp-label' }, `${subject}教材`),
+              h(RevTextbookSelect, {
+                value: draft.textbooks ? draft.textbooks[subject] : undefined,
+                books,
+                existing: existingLabel,
+                ariaLabel: `${subject}教材`,
+                onChange: (value) => setDraft((prev) => Object.assign({}, prev, { textbooks: Object.assign({}, prev.textbooks || {}, { [subject]: value }) })),
+              }),
+              draft.textbooks && draft.textbooks[subject] ? h(RevTextbookSource, { textbookId: draft.textbooks[subject] }) : null))
+        }))))
+}
+
+function RevDrawerFrame({ title, onClose, closeDisabled, open, children, footer, backButton, bodyKey, bodyClass }) {
+  const active = open !== false
+  const entered = useSlideTransition(active)
+  const dialogRef = useRef(null)
+  const restoreFocusRef = useRef(null)
+  useEffect(() => {
+    if (typeof document === 'undefined' || !document.body) return undefined
+    const previousOverflow = document.body.style.overflow
+    restoreFocusRef.current = document.activeElement || null
+    document.body.style.overflow = 'hidden'
+    const el = dialogRef.current
+    if (el && typeof el.focus === 'function') {
+      try { el.focus({ preventScroll: true }) } catch (_) { /* ignore */ }
+    }
+    return () => {
+      document.body.style.overflow = previousOverflow
+      const restore = restoreFocusRef.current
+      if (restore && typeof restore.focus === 'function') {
+        try { restore.focus({ preventScroll: true }) } catch (_) { /* ignore */ }
+      }
+    }
+  }, [])
+  const requestClose = () => { if (!closeDisabled && onClose) onClose() }
+  const onDialogKeyDown = (event) => {
+    if (event.key === 'Escape') {
+      if (event.preventDefault) event.preventDefault()
+      if (event.stopPropagation) event.stopPropagation()
+      requestClose()
+      return
+    }
+    if (event.key !== 'Tab') return
+    const drawer = dialogRef.current
+    if (!drawer || typeof drawer.querySelectorAll !== 'function' || typeof document === 'undefined') return
+    const focusables = Array.prototype.slice.call(drawer.querySelectorAll('button:not(:disabled), input:not(:disabled):not([type="file"]), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])'))
+    if (focusables.length === 0) return
+    const first = focusables[0]
+    const last = focusables[focusables.length - 1]
+    if (event.shiftKey && document.activeElement === first) { if (event.preventDefault) event.preventDefault(); last.focus() }
+    else if (!event.shiftKey && document.activeElement === last) { if (event.preventDefault) event.preventDefault(); first.focus() }
+  }
+  return h(DrawerPortal, null,
+    h('div', { className: 'kp-rev-overlay-root' },
+      h('div', { className: cx('kp-rev-backdrop', 'is-drawer', entered && active ? 'is-open' : ''), role: 'presentation' },
+        h('div', {
+          ref: dialogRef, className: cx('kp-rev-drawer', entered && active ? 'is-open' : ''), role: 'dialog',
+          'aria-modal': 'true', 'aria-label': title, tabIndex: -1,
+          onKeyDown: onDialogKeyDown,
+        },
+        h('div', { className: 'd-head' },
+          h('div', { className: 'd-head-left' }, backButton || null, h('h2', null, title)),
+          h('button', { type: 'button', className: 'kp-icon-btn', disabled: Boolean(closeDisabled), 'aria-label': `关闭${title}`, onClick: requestClose }, h(Icon, { name: 'close', size: 18 }))),
+        h('div', { className: 'd-body' },
+          h('div', { key: bodyKey || 'body', className: bodyClass || '' }, children)),
+        footer ? h('div', { className: 'd-foot' }, footer) : null))))
+}
+
+function CycleDrawer({ ctx, cycle, progresses, plans, title, targetPlan, onClose, onRefresh, onSaved }) {
+  const initialDraft = makeCycleDraft(cycle, progresses, plans, ctx && ctx.prefs)
+  const initialJsonRef = useRef(null)
+  const [draft, setDraft] = useState(initialDraft)
+  if (initialJsonRef.current === null) initialJsonRef.current = JSON.stringify(initialDraft)
+  const [saving, setSaving] = useState(false)
+  const [closing, setClosing] = useState(false)
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const [error, setError] = useState('')
+  const [confirmDeleteCycle, setConfirmDeleteCycle] = useState(false)
+  const closeTimerRef = useRef(null)
+  useEffect(() => () => { if (closeTimerRef.current) clearTimeout(closeTimerRef.current) }, [])
+  const invalidMsg = revValidateCycleDraft(draft)
+  const dirty = JSON.stringify(draft) !== initialJsonRef.current
+  const doClose = () => {
+    if (closing) return
+    setClosing(true)
+    closeTimerRef.current = setTimeout(() => { closeTimerRef.current = null; if (onClose) onClose() }, 400)
+  }
+  const requestClose = () => {
+    if (saving || closing) return
+    if (dirty && !confirmDiscard) { setConfirmDiscard(true); return }
+    doClose()
+  }
+  const save = async () => {
+    if (saving || invalidMsg) return
+    setSaving(true)
+    setError('')
+    try {
+      await revSaveCycle(ctx, draft, cycle, progresses, plans, targetPlan && targetPlan.id)
+      if (typeof onSaved === 'function') await onSaved()
+      if (typeof ctx.refreshAll === 'function') ctx.refreshAll()
+      if (typeof onRefresh === 'function') await onRefresh()
+      ctx.showToast(draft.syncDefault ? '已保存新安排与默认节奏，明天起生效' : '已保存，新安排明天起生效，今天不变')
+      doClose()
+    } catch (err) {
+      setError(humanError(err))
+      if (typeof onRefresh === 'function') onRefresh()
+    } finally {
+      setSaving(false)
+    }
+  }
+  const removeCycle = async () => {
+    if (saving || closing) return
+    setSaving(true)
+    setError('')
+    try {
+      const removed = await revDeleteCycleData(progresses, plans)
+      ctx.showToast(removed.plans > 0 ? `已删除当前周期和 ${removed.plans} 份计划` : '已删除当前周期，回到首次开始状态')
+      if (typeof onSaved === 'function') await onSaved()
+      if (typeof ctx.refreshAll === 'function') ctx.refreshAll()
+      if (typeof onRefresh === 'function') await onRefresh()
+      doClose()
+    } catch (err) {
+      setError(humanError(err))
+      if (typeof onRefresh === 'function') onRefresh()
+    } finally {
+      setSaving(false)
+    }
+  }
+  const footer = h(React.Fragment, null,
+    h('span', { className: 'd-foot-note' }, h(Icon, { name: 'info', size: 14 }), h('span', null, '保存后新安排明天生效，今天不变')),
+    h('div', { className: 'd-foot-btns' },
+      h('button', { type: 'button', className: 'kp-btn', disabled: saving || closing, onClick: requestClose }, '取消'),
+      h('button', { type: 'button', className: 'kp-btn kp-btn-primary', disabled: saving || closing || Boolean(invalidMsg), onClick: () => void save() }, saving ? h('span', { className: 'spinner', 'aria-hidden': 'true' }) : null, saving ? '保存中…' : '保存')))
+  return h(RevDrawerFrame, {
+    title: title || '修改周期',
+    onClose: requestClose,
+    closeDisabled: saving || closing,
+    open: !closing,
+    footer,
+  },
+  h(React.Fragment, null,
+    confirmDiscard ? h('div', { className: 'discard-bar', role: 'alert' },
+      h('span', null, '有未保存的修改，确定离开吗？'),
+      h('div', { className: 'discard-bar-btns' },
+        h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: saving, onClick: doClose }, '放弃修改'),
+        h('button', { type: 'button', className: 'kp-btn kp-btn-sm', onClick: () => setConfirmDiscard(false) }, '继续编辑'))) : null,
+    error ? h('div', { className: 'kp-note kp-note-red', role: 'alert' }, h('div', { className: 'kp-note-left' }, h(Icon, { name: 'alert', size: 15 }), h('span', null, error))) : null,
+    confirmDeleteCycle ? h('div', { className: 'inline-confirm-bar is-warn', role: 'alert' },
+      h('span', null, '删除当前周期会同时删除其下进行中的计划（已完成的答题记录保留），回到首次开始状态。'),
+      h('div', { className: 'discard-bar-btns' },
+        h('button', { type: 'button', className: 'kp-btn kp-btn-sm kp-btn-danger-ghost', disabled: saving, onClick: () => void removeCycle() }, saving ? '删除中…' : '确认删除周期'),
+        h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: saving, onClick: () => setConfirmDeleteCycle(false) }, '取消')))
+      : h('div', null, h('button', { type: 'button', className: 'kp-linkbtn kp-linkbtn-danger', disabled: saving, onClick: () => setConfirmDeleteCycle(true) }, '删除当前周期')),
+    h(CycleFields, {
+      draft, setDraft, progresses, cycle,
+      onGradeTermChange: (value) => setDraft((prev) => Object.assign({}, prev, { gradeTerm: value, allUnits: {}, selectedUnits: {}, textbooks: {}, bookChoices: {} })),
+    })))
+}
+
+/* ------------------------- Module review settings -------------------------- */
+
+function ReviewSettingsDrawer({ ctx, prefs, cycle, progresses, plans, initialPanel, onClose, onSaved, onRefresh }) {
+  const isParent = ctx && ctx.role === 'parent'
+  const base = {
+    reviewPlanSize: Number((prefs && prefs.reviewPlanSize) || 3),
+    reviewPlanMinutes: Number((prefs && prefs.reviewPlanMinutes) || 10),
+    reviewAutonomy: (prefs && prefs.reviewAutonomy) || 'auto',
+    reviewPausedSubjects: Array.isArray(prefs && prefs.reviewPausedSubjects) ? prefs.reviewPausedSubjects.slice() : [],
+  }
+  const [panel, setPanel] = useState(initialPanel === 'cycle' ? 'cycle' : 'root')
+  const [rootDraft, setRootDraft] = useState(base)
+  const [cycleDraft, setCycleDraft] = useState(() => makeCycleDraft(cycle, progresses, plans, prefs))
+  const cycleInitialRef = useRef(JSON.stringify(makeCycleDraft(cycle, progresses, plans, prefs)))
+  const [saving, setSaving] = useState(false)
+  const [closing, setClosing] = useState(false)
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const [error, setError] = useState('')
+  const closeTimerRef = useRef(null)
+  useEffect(() => () => { if (closeTimerRef.current) clearTimeout(closeTimerRef.current) }, [])
+  const rootDirty = Number(rootDraft.reviewPlanSize) !== base.reviewPlanSize
+    || Number(rootDraft.reviewPlanMinutes) !== base.reviewPlanMinutes
+    || (rootDraft.reviewAutonomy || 'auto') !== base.reviewAutonomy
+    || JSON.stringify(rootDraft.reviewPausedSubjects || []) !== JSON.stringify(base.reviewPausedSubjects || [])
+  const cycleInvalid = revValidateCycleDraft(cycleDraft)
+  const dirty = panel === 'root' ? rootDirty : JSON.stringify(cycleDraft) !== cycleInitialRef.current
+  const doClose = () => {
+    if (closing) return
+    setClosing(true)
+    closeTimerRef.current = setTimeout(() => { closeTimerRef.current = null; if (onClose) onClose() }, 400)
+  }
+  const requestClose = () => {
+    if (saving || closing) return
+    if (dirty && !confirmDiscard) { setConfirmDiscard(true); return }
+    doClose()
+  }
+  const saveRoot = async () => {
+    if (saving) return
+    setSaving(true)
+    setError('')
+    try {
+      const body = {
+        reviewPlanSize: Number(rootDraft.reviewPlanSize),
+        reviewPlanMinutes: Number(rootDraft.reviewPlanMinutes),
+        reviewAutonomy: rootDraft.reviewAutonomy || 'auto',
+        reviewPausedSubjects: (rootDraft.reviewPausedSubjects || []).slice(),
+      }
+      const saved = await api('PUT', '/preferences', body)
+      if (typeof onSaved === 'function') await onSaved(saved || Object.assign({}, prefs || {}, body))
+      if (ctx && typeof ctx.reloadPrefs === 'function') ctx.reloadPrefs()
+      if (typeof onRefresh === 'function') await onRefresh()
+      if (ctx && typeof ctx.showToast === 'function') ctx.showToast('复习设置已保存')
+      doClose()
+    } catch (err) { setError(humanError(err)) } finally { setSaving(false) }
+  }
+  const saveCyclePanel = async () => {
+    if (saving || cycleInvalid) return
+    setSaving(true)
+    setError('')
+    try {
+      await revSaveCycle(ctx, cycleDraft, cycle, progresses, plans, null)
+      if (cycleDraft.syncDefault) {
+        setRootDraft((prev) => Object.assign({}, prev, { reviewPlanSize: Number(cycleDraft.dailyTasks), reviewPlanMinutes: Number(cycleDraft.dailyMinutes) }))
+      }
+      if (typeof onRefresh === 'function') await onRefresh()
+      if (ctx && typeof ctx.showToast === 'function') ctx.showToast('周期已更新')
+      setPanel('root')
+    } catch (err) {
+      setError(humanError(err))
+      if (typeof onRefresh === 'function') onRefresh()
+    } finally { setSaving(false) }
+  }
+  const togglePaused = (subject) => {
+    setRootDraft((prev) => {
+      const list = Array.isArray(prev.reviewPausedSubjects) ? prev.reviewPausedSubjects : []
+      const next = list.indexOf(subject) >= 0 ? list.filter((s) => s !== subject) : list.concat([subject])
+      return Object.assign({}, prev, { reviewPausedSubjects: next })
+    })
+  }
+  const headerBack = panel === 'cycle'
+    ? h('button', { type: 'button', className: 'd-back-btn', 'aria-label': '返回复习设置', onClick: () => { if (!saving) { setPanel('root'); setError('') } } }, h(Icon, { name: 'arrowLeft', size: 15 }), h('span', null, '返回复习设置'))
+    : null
+  let body = null
+  if (panel === 'cycle') {
+    body = h(React.Fragment, null,
+      error ? h('div', { className: 'kp-note kp-note-red', role: 'alert' }, h('div', { className: 'kp-note-left' }, h(Icon, { name: 'alert', size: 15 }), h('span', null, error))) : null,
+      h(CycleFields, {
+        draft: cycleDraft, setDraft: setCycleDraft, progresses, cycle,
+        onGradeTermChange: (value) => setCycleDraft((prev) => Object.assign({}, prev, { gradeTerm: value, allUnits: {}, selectedUnits: {}, textbooks: {}, bookChoices: {} })),
+      }))
+  } else {
+    const hasCycle = Boolean(cycle && cycle.subjects && cycle.subjects.length)
+    body = h(React.Fragment, null,
+      confirmDiscard ? h('div', { className: 'discard-bar', role: 'alert' },
+        h('span', null, '有未保存的修改，确定离开吗？'),
+        h('div', { className: 'discard-bar-btns' },
+          h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: saving, onClick: doClose }, '放弃修改'),
+          h('button', { type: 'button', className: 'kp-btn kp-btn-sm', onClick: () => setConfirmDiscard(false) }, '继续编辑'))) : null,
+      error ? h('div', { className: 'kp-note kp-note-red', role: 'alert' }, h('div', { className: 'kp-note-left' }, h(Icon, { name: 'alert', size: 15 }), h('span', null, error))) : null,
+      h('section', { className: 'd-section', style: { borderTop: 0, marginTop: 0, paddingTop: 0 } },
+        h('h3', null, '当前复习周期'),
+        hasCycle ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: '10px' } },
+          h('p', { style: { margin: 0, fontSize: '13.5px', color: 'var(--kp-ink)', fontWeight: 600 } }, `${srFmtRange(cycle.startDate, cycle.endDate)} · ${cycle.title}`),
+          h('p', { style: { margin: 0, fontSize: '13px', color: '#475569' } }, `每天 ${cycle.dailyTasks} 题 / ${cycle.dailyMinutes} 分钟 · ${srRestText(cycle.skipWeekdays)}`),
+          h('p', { style: { margin: 0, fontSize: '12.5px', color: '#475569' } }, `复习范围：${cycle.subjects.join('、')}`),
+          h('div', null, h('button', { type: 'button', className: 'kp-btn kp-btn-soft', disabled: saving, onClick: () => { const next = makeCycleDraft(cycle, progresses, plans, prefs); cycleInitialRef.current = JSON.stringify(next); setCycleDraft(next); setPanel('cycle'); setError(''); setConfirmDiscard(false) } }, h(Icon, { name: 'calendar', size: 15 }), '修改周期')))
+          : h('p', { className: 'kp-sub', style: { margin: 0 } }, '还没有进行中的复习周期。')),
+      h('section', { className: 'd-section' },
+        h('h3', null, '以后新安排的默认节奏', h(RevHelp, { label: '新安排默认节奏', tip: '只影响以后新建的安排，不会改动当前正在进行的复习周期。' })),
+        h('div', { className: 'd-form-stack' },
+          h('div', { className: 'stepper-row' },
+            h('span', { className: 'stepper-label' }, '每天默认题量'),
+            h(RevStepper, { value: rootDraft.reviewPlanSize, min: 1, max: 6, step: 1, unit: '题', label: '每天默认题量', onChange: (value) => setRootDraft((prev) => Object.assign({}, prev, { reviewPlanSize: value })) })),
+          h('div', { className: 'stepper-row' },
+            h('span', { className: 'stepper-label' }, '每天默认时长'),
+            h(RevStepper, { value: rootDraft.reviewPlanMinutes, min: 5, max: 30, step: 5, unit: '分钟', label: '每天默认时长', onChange: (value) => setRootDraft((prev) => Object.assign({}, prev, { reviewPlanMinutes: value })) })))),
+      h('section', { className: 'd-section' },
+        h('h3', null, '参与方式'),
+        h('div', { className: 'autonomy-grid', role: 'group', 'aria-label': '参与方式' },
+          ['auto', 'together', 'solo'].map((value) => h('button', {
+            key: value, type: 'button',
+            className: cx('autonomy-btn', (rootDraft.reviewAutonomy || 'auto') === value ? 'is-active' : ''),
+            'aria-pressed': (rootDraft.reviewAutonomy || 'auto') === value ? 'true' : 'false',
+            onClick: () => setRootDraft((prev) => Object.assign({}, prev, { reviewAutonomy: value })),
+          }, SR_AUTONOMY_LABEL[value]))),
+        h('p', { className: 'd-days-note', style: { marginTop: '8px' } },
+          rootDraft.reviewAutonomy === 'together' ? '先给复习建议，家长或孩子确认后再排进日历。'
+            : rootDraft.reviewAutonomy === 'solo' ? '让孩子自己挑今天做什么，系统只给推荐。'
+              : '系统直接排好每天的题，孩子打开就能做。')),
+      h('section', { className: 'd-section' },
+        h('h3', null, '暂停复习的学科', h(RevHelp, { label: '暂停复习的学科', tip: '暂停后不再自动排进新任务，已有错题和记录保留。' })),
+        h('div', { className: 'd-form-stack' },
+          SR_SUBJECTS.map((subject) => {
+            const paused = (rootDraft.reviewPausedSubjects || []).indexOf(subject) >= 0
+            return h('div', { key: subject, className: 'stepper-row' },
+              h('span', { className: 'stepper-label' }, subject, paused ? h('span', { className: 'kp-badge kp-badge-grey', style: { marginLeft: '6px' } }, '已暂停') : null),
+              h('label', { className: 'kp-toggle' },
+                h('input', { type: 'checkbox', checked: paused, 'aria-label': `暂停${subject}复习`, onChange: () => togglePaused(subject) }),
+                h('span', { className: 'kp-toggle-track', 'aria-hidden': 'true' })))
+          }))))
+  }
+  let footer = null
+  if (panel === 'cycle') {
+    footer = h(React.Fragment, null,
+      h('span', { className: 'd-foot-note' }, h(Icon, { name: 'info', size: 14 }), h('span', null, '保存后新安排明天生效，今天不变')),
+      h('div', { className: 'd-foot-btns' },
+        h('button', { type: 'button', className: 'kp-btn', disabled: saving, onClick: () => { setPanel('root'); setError('') } }, '返回'),
+        h('button', { type: 'button', className: 'kp-btn kp-btn-primary', disabled: saving || Boolean(cycleInvalid), onClick: () => void saveCyclePanel() }, saving ? h('span', { className: 'spinner', 'aria-hidden': 'true' }) : null, saving ? '保存中…' : '保存')))
+  } else {
+    footer = h(React.Fragment, null,
+      h('span', { className: 'd-foot-note' }, rootDirty ? '有未保存的修改' : '默认节奏只影响以后新建的计划'),
+      h('div', { className: 'd-foot-btns' },
+        h('button', { type: 'button', className: 'kp-btn', disabled: saving, onClick: requestClose }, '取消'),
+        h('button', { type: 'button', className: 'kp-btn kp-btn-primary', disabled: saving, onClick: () => void saveRoot() }, saving ? h('span', { className: 'spinner', 'aria-hidden': 'true' }) : null, saving ? '保存中…' : '保存复习设置')))
+  }
+  return h(RevDrawerFrame, {
+    title: panel === 'cycle' ? '修改周期' : '复习设置',
+    onClose: requestClose,
+    closeDisabled: saving || closing,
+    backButton: headerBack,
+    bodyKey: panel,
+    bodyClass: panel === 'cycle' ? 'panel-anim' : 'panel-anim-back',
+    footer,
+  }, body)
+}
+
+/* ------------------------------ Modals ------------------------------------ */
+
+function RevModalFrame({ title, onClose, closeDisabled, children, footer }) {
+  const entered = useSlideTransition(true)
+  const dialogRef = useRef(null)
+  const restoreFocusRef = useRef(null)
+  useEffect(() => {
+    if (typeof document === 'undefined' || !document.body) return undefined
+    const previousOverflow = document.body.style.overflow
+    restoreFocusRef.current = document.activeElement || null
+    document.body.style.overflow = 'hidden'
+    const el = dialogRef.current
+    if (el && typeof el.focus === 'function') {
+      try { el.focus({ preventScroll: true }) } catch (_) { /* ignore */ }
+    }
+    return () => {
+      document.body.style.overflow = previousOverflow
+      const restore = restoreFocusRef.current
+      if (restore && typeof restore.focus === 'function') {
+        try { restore.focus({ preventScroll: true }) } catch (_) { /* ignore */ }
+      }
+    }
+  }, [])
+  const onModalKeyDown = (event) => {
+    if (event.key === 'Escape') {
+      if (!closeDisabled && onClose) {
+        if (event.preventDefault) event.preventDefault()
+        if (event.stopPropagation) event.stopPropagation()
+        onClose()
+      }
+      return
+    }
+    if (event.key !== 'Tab') return
+    const modal = dialogRef.current
+    if (!modal || typeof modal.querySelectorAll !== 'function' || typeof document === 'undefined') return
+    const focusables = Array.prototype.slice.call(modal.querySelectorAll('button:not(:disabled), input:not(:disabled):not([type="file"]), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])'))
+    if (focusables.length === 0) return
+    const first = focusables[0]
+    const last = focusables[focusables.length - 1]
+    if (event.shiftKey && document.activeElement === first) { if (event.preventDefault) event.preventDefault(); last.focus() }
+    else if (!event.shiftKey && document.activeElement === last) { if (event.preventDefault) event.preventDefault(); first.focus() }
+  }
+  return h(DrawerPortal, null,
+    h('div', { className: 'kp-rev-overlay-root' },
+      h('div', { className: cx('kp-rev-backdrop', 'is-modal', entered ? 'is-open' : ''), role: 'presentation' },
+        h('div', {
+          ref: dialogRef, className: cx('kp-rev-modal', entered ? 'is-open' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': title, tabIndex: -1,
+          onKeyDown: onModalKeyDown,
+        },
+        h('div', { className: 'd-head' },
+          h('div', { className: 'd-head-left' }, h('h2', null, title)),
+          onClose ? h('button', { type: 'button', className: 'kp-icon-btn', disabled: Boolean(closeDisabled), 'aria-label': `关闭${title}`, onClick: () => { if (!closeDisabled) onClose() } }, h(Icon, { name: 'close', size: 18 })) : null),
+        h('div', { className: 'd-body' }, children),
+        footer ? h('div', { className: 'd-foot' }, footer) : null))))
+}
+
+function PlanAddModal({ ctx, cycle, progresses, onClose, onSaved }) {
+  const activeProgresses = (progresses || []).filter((p) => p && p.status === 'active')
+  const usedSubjects = cycle && Array.isArray(cycle.subjects) ? cycle.subjects : activeProgresses.map((p) => p.subject)
+  const addable = SR_SUBJECTS.filter((s) => usedSubjects.indexOf(s) < 0)
+  const [kind, setKind] = useState('midterm')
+  const [subject, setSubject] = useState(addable[0] || SR_SUBJECTS[0])
+  const [gradeTerm, setGradeTerm] = useState((cycle && cycle.gradeTerm) || '三年级上')
+  const [examDate, setExamDate] = useState(() => srDefaultExamDate(cycle))
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [allowUnreviewed, setAllowUnreviewed] = useState(false)
+  const isParent = ctx.role === 'parent'
+  const submit = async () => {
+    if (busy) return
+    setError('')
+    if (!cycle || !cycle.startDate || !cycle.endDate) { setError('还没有可沿用的复习周期'); return }
+    if (addable.length === 0 || usedSubjects.indexOf(subject) >= 0) { setError('这个学科已经在当前复习周期里了'); return }
+    if (!gradeTerm) { setError('请选择年级学期'); return }
+    if (kind === 'midterm' && (!examDate || !(cycle.startDate < examDate && examDate < cycle.endDate))) { setError('期中日期要晚于开始日期、早于结束日期'); return }
+    setBusy(true)
+    try {
+      const q = srGradeQuery(gradeTerm)
+      const data = await api('GET', `/curriculum/study-outline?subject=${encodeURIComponent(subject)}&grade=${q.grade}&term=${q.term}`)
+      const books = srOutlineBooks(data)
+      const book = books[0] || null
+      const units = book ? srUnitsFromBook(book) : []
+      if (units.length === 0) throw new Error('课程目录里没有找到该学科该年级学期的教材单元，暂时无法新增学科安排。')
+      const textbook = book ? srTextbookFromBook(book) : null
+      const dates = { start: cycle.startDate, midterm: kind === 'midterm' ? examDate : null, end: cycle.endDate }
+      const saved = await api('POST', '/review/progress', {
+        subject, gradeTerm, dates,
+        ...(textbook ? { textbook } : {}),
+        units: units.map((unit, index) => ({
+          chapterId: unit.chapterId,
+          title: unit.title,
+          order: index,
+          ...(unit.pageCount !== undefined ? { pageCount: unit.pageCount } : {}),
+          ...(unit.questionCount !== undefined ? { questionCount: unit.questionCount } : {}),
+          ...(kind === 'midterm' ? {} : { stage: 1 }),
+          topics: (unit.topics || []).map((topic) => ({
+            id: topic.id, name: topic.name,
+            ...(topic.questionCount !== undefined ? { questionCount: topic.questionCount } : {}),
+            ...(topic.caveat ? { caveat: topic.caveat } : {}),
+          })),
+        })),
+      })
+      const progressId = (saved && (saved.id || (saved.progress && saved.progress.id))) || ''
+      if (!progressId) throw new Error('进度保存成功但没有返回进度编号。')
+      const isDaily = kind === 'daily'
+      const planBody = {
+        progressId,
+        kind: isDaily ? 'custom' : kind,
+        title: `${srShortGrade(gradeTerm)}${subject} · ${SR_KIND_LABEL[kind]}`,
+        startDate: cycle.startDate,
+        endDate: cycle.endDate,
+        dailyMinutes: Number(cycle.dailyMinutes || (ctx.prefs && ctx.prefs.reviewPlanMinutes) || 10),
+        dailyTasks: Number(cycle.dailyTasks || (ctx.prefs && ctx.prefs.reviewPlanSize) || 3),
+        skipWeekdays: (cycle.skipWeekdays || [0]).slice().sort((a, b) => a - b),
+        ...(allowUnreviewed && isParent ? { allowUnreviewedQuestions: true } : {}),
+      }
+      if (isDaily) planBody.range = { unitIds: units.map((u) => u.chapterId) }
+      const res = await api('POST', '/review/plans', planBody)
+      if (typeof onSaved === 'function') await onSaved(res)
+      if (typeof ctx.refreshAll === 'function') ctx.refreshAll()
+      ctx.showToast(`已新增 ${subject} 的${SR_KIND_LABEL[kind]}`)
+      onClose()
+    } catch (err) { setError(humanError(err)) } finally { setBusy(false) }
+  }
+  const footer = h(React.Fragment, null,
+    h('span', { className: 'd-foot-note' }, '会为该学科新建进度与计划，并纳入当前复习周期'),
+    h('div', { className: 'd-foot-btns' },
+      h('button', { type: 'button', className: 'kp-btn', disabled: busy, onClick: onClose }, '取消'),
+      h('button', { type: 'button', className: 'kp-btn kp-btn-primary', disabled: busy || addable.length === 0, onClick: () => void submit() }, busy ? h('span', { className: 'spinner', 'aria-hidden': 'true' }) : null, busy ? '正在新增学科安排…' : '新增学科安排')))
+  return h(RevModalFrame, { title: '新增学科安排', onClose: busy ? null : onClose, closeDisabled: busy, footer },
+    addable.length === 0
+      ? h('div', { className: 'kp-sub' }, '所有学科都已经加入当前复习周期了。')
+      : h('div', { className: 'd-form-stack' },
+        h('p', { className: 'kp-sub', style: { margin: 0 } },
+          `沿用当前复习周期：${srFmtRange(cycle && cycle.startDate, cycle && cycle.endDate)} · 每天 ${(cycle && cycle.dailyTasks) || 3} 题 / ${(cycle && cycle.dailyMinutes) || 10} 分钟 · ${srRestText(cycle && cycle.skipWeekdays)}`),
+        h('div', null,
+          h('label', { className: 'kp-label' }, '复习类型'),
+          h('select', { className: 'kp-input', value: kind, 'aria-label': '复习类型', onChange: (e) => { setKind(e.target.value); setError('') } },
+            ['midterm', 'final', 'daily'].map((k) => h('option', { key: k, value: k }, SR_KIND_LABEL[k])))),
+        h('div', null,
+          h('label', { className: 'kp-label' }, '学科'),
+          h('select', { className: 'kp-input', value: subject, 'aria-label': '学科', onChange: (e) => { setSubject(e.target.value); setError('') } },
+            addable.map((s) => h('option', { key: s, value: s }, s)))),
+        h('div', null,
+          h('label', { className: 'kp-label' }, '年级学期'),
+          h(RevGradeSelect, { value: gradeTerm, ariaLabel: '年级学期', onChange: (value) => { setGradeTerm(value); setError('') } })),
+        kind === 'midterm' ? h('div', null,
+          h('label', { className: 'kp-label' }, '期中日期（必须晚于开始并早于结束）'),
+          h('input', { className: 'kp-input', type: 'date', value: examDate || '', 'aria-label': '期中日期', onChange: (e) => { setExamDate(e.target.value); setError('') } })) : null,
+        isParent ? h('div', { className: 'kp-note kp-note-amber kp-rev-consent' },
+          h('div', { className: 'kp-note-left' },
+            h(Icon, { name: 'info', size: 15 }),
+            h('div', null,
+              h('label', { className: 'kp-rev-consent-check' },
+                h('input', {
+                  type: 'checkbox', checked: allowUnreviewed,
+                  'aria-label': '允许使用待复核知识点的题库题',
+                  onChange: (e) => setAllowUnreviewed(Boolean(e && e.target ? e.target.checked : !allowUnreviewed)),
+                }),
+                h('span', null, '允许使用待复核知识点的题库题')),
+              h('span', { className: 'kp-sub', style: { display: 'block', marginTop: '3px' } }, '多数教材目录的单元对齐待复核，默认不出题；不勾选时题库题可能不足。')))) : null,
+        error ? h('div', { className: 'kp-note kp-note-red', role: 'alert' }, h('div', { className: 'kp-note-left' }, h(Icon, { name: 'alert', size: 15 }), h('span', null, error))) : null))
+}
+
+function PlanNewModal({ ctx, cycle, progresses, materials, onClose, onSaved }) {
+  const activeProgresses = (progresses || []).filter((p) => p && p.status === 'active')
+  const subjects = activeProgresses.map((p) => p.subject).filter((s, i, arr) => arr.indexOf(s) === i)
+  const defaultSubject = subjects[0] || (cycle && cycle.subjects && cycle.subjects[0]) || '数学'
+  const defaultProgress = activeProgresses.find((p) => p.subject === defaultSubject) || activeProgresses[0] || null
+  const unitsFor = (progress) => (progress && Array.isArray(progress.units) ? progress.units : [])
+  const [name, setName] = useState(`${defaultSubject}专项练习`)
+  const [subject, setSubject] = useState(defaultSubject)
+  const [startDate, setStartDate] = useState(srTodayKey())
+  const [endDate, setEndDate] = useState(srAddDays(srTodayKey(), 13))
+  const [dailyTasks, setDailyTasks] = useState(Number((ctx.prefs && ctx.prefs.reviewPlanSize) || 3))
+  const [dailyMinutes, setDailyMinutes] = useState(Number((ctx.prefs && ctx.prefs.reviewPlanMinutes) || 10))
+  const [skipWeekdays, setSkipWeekdays] = useState([0])
+  const [selectedUnits, setSelectedUnits] = useState(() => unitsFor(defaultProgress).map((u) => u.chapterId))
+  const [materialIds, setMaterialIds] = useState([])
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [allowUnreviewed, setAllowUnreviewed] = useState(false)
+  const isParent = ctx.role === 'parent'
+  const parsedMaterials = (materials || []).filter(srMaterialReady)
+  const progress = activeProgresses.find((p) => p.subject === subject) || null
+  const units = unitsFor(progress)
+  const unreviewedStats = srUnitsStats(units, selectedUnits)
+  const changeSubject = (next) => {
+    setSubject(next)
+    const nextProgress = activeProgresses.find((p) => p.subject === next) || null
+    setSelectedUnits(unitsFor(nextProgress).map((u) => u.chapterId))
+    setName((prev) => (!prev || /^.+专项练习$/.test(prev) ? `${next}专项练习` : prev))
+    setError('')
+  }
+  const toggleSkipDay = (day) => setSkipWeekdays((prev) => prev.indexOf(day) >= 0 ? prev.filter((d) => d !== day) : prev.concat([day]).sort((a, b) => a - b))
+  const toggleUnit = (chapterId) => setSelectedUnits((prev) => prev.indexOf(chapterId) >= 0 ? prev.filter((id) => id !== chapterId) : prev.concat([chapterId]))
+  const toggleMaterial = (id) => setMaterialIds((prev) => prev.indexOf(id) >= 0 ? prev.filter((m) => m !== id) : prev.concat([id]))
+  const submit = async () => {
+    if (busy) return
+    setError('')
+    if (!progress) { setError('该学科还没有复习周期，请先用「新增学科安排」'); return }
+    if (!selectedUnits.length && materialIds.length === 0) { setError('至少选 1 个复习单元，或选择 1 份已解析材料'); return }
+    if (!startDate || !endDate || !(startDate < endDate)) { setError('结束日期要晚于开始日期'); return }
+    if (skipWeekdays.length >= 7) { setError('一周至少留一天做复习'); return }
+    setBusy(true)
+    try {
+      const title = (name || '').trim() || `${subject}专项练习`
+      const body = {
+        kind: 'custom',
+        title,
+        subject,
+        gradeTerm: progress.gradeTerm || (cycle && cycle.gradeTerm) || '三年级上',
+        startDate,
+        endDate,
+        dailyMinutes: Number(dailyMinutes),
+        dailyTasks: Number(dailyTasks),
+        skipWeekdays: skipWeekdays.slice().sort((a, b) => a - b),
+        materialIds: materialIds.filter((id) => parsedMaterials.some((m) => m.id === id)),
+        ...(allowUnreviewed && isParent ? { allowUnreviewedQuestions: true } : {}),
+      }
+      if (selectedUnits.length > 0) body.range = { unitIds: selectedUnits.slice() }
+      const res = await api('POST', '/review/plans', body)
+      if (typeof onSaved === 'function') await onSaved(res)
+      if (typeof ctx.refreshAll === 'function') ctx.refreshAll()
+      ctx.showToast('专项安排已排好，已加入计划列表')
+      onClose()
+    } catch (err) { setError(humanError(err)) } finally { setBusy(false) }
+  }
+  const footer = h(React.Fragment, null,
+    h('span', { className: 'd-foot-note' }, '错题和题库会自动补题，材料以后也能加'),
+    h('div', { className: 'd-foot-btns' },
+      h('button', { type: 'button', className: 'kp-btn', disabled: busy, onClick: onClose }, '取消'),
+      h('button', { type: 'button', className: 'kp-btn kp-btn-primary', disabled: busy || !progress, onClick: () => void submit() }, busy ? h('span', { className: 'spinner', 'aria-hidden': 'true' }) : null, busy ? '正在排专项安排…' : '生成专项安排')))
+  return h(RevModalFrame, { title: '新建专项安排', onClose: busy ? null : onClose, closeDisabled: busy, footer },
+    h('div', { className: 'd-form-stack' },
+      h('div', null,
+        h('label', { className: 'kp-label' }, '计划名称'),
+        h('input', { className: 'kp-input', type: 'text', value: name, maxLength: 80, autoComplete: 'off', 'aria-label': '计划名称', onChange: (e) => setName(e.target.value) })),
+      h('div', null,
+        h('label', { className: 'kp-label' }, '学科'),
+        h('select', { className: 'kp-input', value: subject, 'aria-label': '学科', disabled: subjects.length === 0, onChange: (e) => changeSubject(e.target.value) },
+          subjects.map((s) => h('option', { key: s, value: s }, s)))),
+      h('div', { className: 'd-grid-2' },
+        h('div', null,
+          h('label', { className: 'kp-label' }, '开始日期'),
+          h('input', { className: 'kp-input', type: 'date', value: startDate, 'aria-label': '开始日期', onChange: (e) => setStartDate(e.target.value) })),
+        h('div', null,
+          h('label', { className: 'kp-label' }, '结束日期'),
+          h('input', { className: 'kp-input', type: 'date', value: endDate, 'aria-label': '结束日期', onChange: (e) => setEndDate(e.target.value) }))),
+      h('div', { className: 'stepper-row' },
+        h('span', { className: 'stepper-label' }, '每天题量'),
+        h(RevStepper, { value: dailyTasks, min: 1, max: 6, step: 1, unit: '题', label: '专项每天题量', onChange: setDailyTasks })),
+      h('div', { className: 'stepper-row' },
+        h('span', { className: 'stepper-label' }, '每天时长'),
+        h(RevStepper, { value: dailyMinutes, min: 5, max: 30, step: 5, unit: '分钟', label: '专项每天时长', onChange: setDailyMinutes })),
+      h('div', null,
+        h('span', { className: 'kp-label' }, '周几不做'),
+        h(RevDayPills, { selected: skipWeekdays, onToggle: toggleSkipDay, ariaLabel: '专项周几不做' })),
+      h('details', { className: 'kp-details-plain', style: { padding: '10px 12px' } },
+        h('summary', null, h('span', null, `单元范围（已选 ${selectedUnits.length}/${units.length}，至少选 1 个）`), h('span', { className: 'chev', 'aria-hidden': 'true' }, h(Icon, { name: 'chevronRight', size: 15 }))),
+        h('div', { className: 'unit-check-grid', style: { marginTop: '8px' } },
+          units.length > 0 ? units.map((unit) => h('label', { key: unit.chapterId, className: 'unit-check' },
+            h('input', { type: 'checkbox', checked: selectedUnits.indexOf(unit.chapterId) >= 0, onChange: () => toggleUnit(unit.chapterId) }),
+            h('span', null, unit.title))) : h('span', { className: 'kp-sub' }, '该学科进度还没有可用单元。'))),
+      parsedMaterials.length > 0 ? h('div', { className: 'unit-box' },
+        h('div', { className: 'unit-box-head' }, h('span', null, '已解析材料（可选）')),
+        h('div', { className: 'mat-check-row' }, parsedMaterials.map((material) => h('label', { key: material.id, className: 'unit-check' },
+          h('input', { type: 'checkbox', checked: materialIds.indexOf(material.id) >= 0, onChange: () => toggleMaterial(material.id) }),
+          h('span', null, material.title))))) : null,
+      subjects.length === 0 ? h('p', { className: 'kp-sub', style: { margin: 0 } }, '还没有复习周期，请先在今天页生成任务或从「新增学科安排」开始。') : null,
+      h('p', { className: 'kp-sub', style: { margin: 0 } }, '专项只列出已有复习周期的学科；要加学科，请先用「新增学科安排」。'),
+      h(RevUnreviewedConsent, { stats: unreviewedStats, checked: allowUnreviewed, onChange: setAllowUnreviewed, isParent }),
+      error ? h('div', { className: 'kp-note kp-note-red', role: 'alert' }, h('div', { className: 'kp-note-left' }, h(Icon, { name: 'alert', size: 15 }), h('span', null, error))) : null))
+}
+
+/* ------------------------- Material modals --------------------------------- */
+
+function MaterialUploadModal({ ctx, onClose, onSaved, initialSubject, initialGradeTerm }) {
+  const [title, setTitle] = useState('')
+  const [kind, setKind] = useState('supplement')
+  const [subject, setSubject] = useState(() => (initialSubject && SR_SUBJECTS.indexOf(initialSubject) >= 0 ? initialSubject : '数学'))
+  const [gradeTerm, setGradeTerm] = useState(() => initialGradeTerm || '三年级上')
+  const [required, setRequired] = useState(false)
+  const [note, setNote] = useState('')
+  const [text, setText] = useState('')
+  const [imageRefs, setImageRefs] = useState([])
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const uploadImage = async (fileList) => {
+    const files = Array.prototype.slice.call(fileList || [])
+    if (files.length === 0) return
+    setError('')
+    try {
+      const next = imageRefs.slice()
+      for (const file of files) {
+        const dataUrl = await readFileAsDataUrl(file)
+        const uploaded = await api('POST', '/uploads', { dataUrl })
+        if (uploaded && uploaded.ref) next.push(uploaded.ref)
+      }
+      setImageRefs(next)
+    } catch (err) { setError(humanError(err)) }
+  }
+  const submit = async () => {
+    setError('')
+    if (!text.trim() && imageRefs.length === 0) { setError('请粘贴文本或上传图片。'); return }
+    setBusy(true)
+    try {
+      const result = await api('POST', '/review/materials', {
+        title: title.trim() || undefined, kind, subject, gradeTerm, required, note: note.trim() || null,
+        text, imageRefs, parse: true,
+      })
+      ctx.showToast(result && result.aiStatus === 'running' ? '已上传，正在整理材料…' : '已上传教辅材料')
+      if (typeof ctx.refreshAll === 'function') ctx.refreshAll()
+      if (typeof onSaved === 'function') onSaved(result && result.material ? result.material : result)
+      onClose()
+    } catch (err) { setError(humanError(err)) } finally { setBusy(false) }
+  }
+  const footer = [
+    h('button', { key: 'cancel', type: 'button', className: 'kp-btn kp-btn-ghost', disabled: busy, onClick: onClose }, '取消'),
+    h('button', { key: 'ok', type: 'button', className: 'kp-btn kp-btn-primary', disabled: busy, onClick: () => void submit() }, h(Icon, { name: 'upload', size: 14 }), busy ? '上传中…' : ' 上传并解析'),
+  ]
+  return h(Modal, { title: '上传教辅材料', subtitle: '支持图片、PDF 识别或文本粘贴；上传前请裁剪姓名与学校信息。', onClose: busy ? null : onClose, footer, className: 'kp-sr-modal' },
+    error ? h('div', { className: 'kp-sr-field-error', role: 'alert' }, h(Icon, { name: 'alert', size: 14 }), error) : null,
+    h('div', { className: 'kp-sr-field-grid' },
+      h('label', { className: 'kp-sr-field kp-sr-field-full' }, h('span', null, '材料名称'),
+        h('input', { className: 'kp-input', value: title, maxLength: 120, onChange: (e) => setTitle(e.target.value), placeholder: '例如：分数专项练习（教辅）' })),
+      h('label', { className: 'kp-sr-field' }, h('span', null, '材料类别'),
+        h('select', { className: 'kp-input', value: kind, 'aria-label': '材料类别', onChange: (e) => setKind(e.target.value) },
+          Object.keys(SR_MATERIAL_KIND_LABEL).map((key) => h('option', { key, value: key }, SR_MATERIAL_KIND_LABEL[key])))),
+      h('label', { className: 'kp-sr-field' }, h('span', null, '备注（可选）'),
+        h('input', { className: 'kp-input', value: note, maxLength: 200, onChange: (e) => setNote(e.target.value), placeholder: '如：周五前做完' })),
+      h('label', { className: 'kp-sr-field' }, h('span', null, '学科'),
+        h('select', { className: 'kp-input', value: subject, 'aria-label': '学科', onChange: (e) => setSubject(e.target.value) },
+          SR_SUBJECTS.map((name) => h('option', { key: name, value: name }, name)))),
+      h('label', { className: 'kp-sr-field' }, h('span', null, '年级学期'),
+        h('input', { className: 'kp-input', value: gradeTerm, onChange: (e) => setGradeTerm(e.target.value), placeholder: '如 三年级上' }))),
+    h('div', { className: 'kp-sr-formblock' },
+      h('span', { className: 'kp-sr-label' }, '文件 / 文本'),
+      h('div', { className: 'kp-sr-actions' },
+        h('label', { className: 'kp-btn kp-btn-sm kp-sr-filebtn' }, h(Icon, { name: 'image', size: 14 }), ' 添加图片',
+          h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif', multiple: true, className: 'kp-hidden-file', onChange: (e) => { void uploadImage(e.target.files); e.target.value = '' } })),
+        imageRefs.length > 0 ? h('span', { className: 'kp-sr-tiny' }, `已添加 ${imageRefs.length} 张图片，解析时会调用 OCR`) : h('span', { className: 'kp-sr-tiny' }, '还未添加图片')),
+      h('textarea', { className: 'kp-input kp-sr-textarea', rows: 4, value: text, 'aria-label': '教辅材料文本', onChange: (e) => setText(e.target.value), placeholder: '或直接粘贴教辅材料文本…' })),
+    h('label', { className: 'kp-sr-check-pill', style: { alignSelf: 'flex-start' } },
+      h('input', { type: 'checkbox', checked: required, onChange: (e) => setRequired(e.target.checked) }),
+      ' 标为必做（题目全部进入计划）'),
+    h(SrNote, { tone: 'amber', icon: 'lock' }, '材料内容会发送到你配置的 OCR 端点与 AI 解析服务；原文件仅保存在本地，上传前请裁剪姓名与学校信息。'))
+}
+
+function MaterialEditModal({ ctx, material, onClose, onSaved }) {
+  const parsed = (material && material.parsed) || {}
+  const [text, setText] = useState(parsed.text || (material && material.text) || '')
+  const [summary, setSummary] = useState(parsed.summary || '')
+  const [questionsText, setQuestionsText] = useState(() => JSON.stringify(Array.isArray(parsed.questions) ? parsed.questions : [], null, 2))
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const save = async () => {
+    if (!material) return
+    setBusy(true); setError('')
+    try {
+      const body = { text, summary: summary || null }
+      if (String(questionsText || '').trim()) {
+        let questions
+        try { questions = JSON.parse(questionsText) } catch (_) { throw new Error('题目 JSON 格式不正确，请检查括号与引号。') }
+        if (!Array.isArray(questions)) throw new Error('题目 JSON 必须是数组。')
+        body.questions = questions
+      }
+      const res = await api('PATCH', `/review/materials/${encodeURIComponent(material.id)}?role=${ctx.role}`, body)
+      ctx.showToast('已保存手动修正并生成新的解析版本')
+      if (typeof onSaved === 'function') onSaved(res && res.material ? res.material : null)
+      onClose()
+    } catch (err) { setError(humanError(err)) } finally { setBusy(false) }
+  }
+  const footer = [
+    h('button', { key: 'cancel', type: 'button', className: 'kp-btn kp-btn-ghost', disabled: busy, onClick: onClose }, '取消'),
+    h('button', { key: 'ok', type: 'button', className: 'kp-btn kp-btn-primary', disabled: busy, onClick: () => void save() }, busy ? '保存中…' : '保存'),
+  ]
+  return h(Modal, { title: '手动修正材料', subtitle: '保存后会生成新的解析版本；已生成的计划快照不变，除非手动同步上下文。', wide: true, className: 'kp-sr-modal', onClose: busy ? null : onClose, footer },
+    error ? h('div', { className: 'kp-sr-field-error', role: 'alert' }, h(Icon, { name: 'alert', size: 14 }), error) : null,
+    h('div', { className: 'kp-sr-form' },
+      h('label', { className: 'kp-sr-field' }, h('span', null, '材料文本'), h('textarea', { className: 'kp-input kp-sr-textarea', rows: 8, value: text, onChange: (e) => setText(e.target.value) })),
+      h('label', { className: 'kp-sr-field' }, h('span', null, '摘要（可选）'), h('input', { className: 'kp-input', value: summary, maxLength: 500, onChange: (e) => setSummary(e.target.value) })),
+      h('label', { className: 'kp-sr-field' }, h('span', null, '题目列表（JSON，可选）'), h('textarea', { className: 'kp-input kp-sr-textarea', rows: 6, value: questionsText, onChange: (e) => setQuestionsText(e.target.value), placeholder: '[{"stem":"…","answer":"…","knowledgePoints":[{"name":"…"}]}]' }))))
+}
+
+/* --------------------- Shared small presentational bits -------------------- */
+
+function SrNote({ tone, icon, children }) {
+  const cls = cx('kp-sr-note', tone ? `kp-sr-note-${tone}` : '')
+  return h('div', { className: cls, role: tone === 'rose' ? 'alert' : undefined },
+    icon ? h(Icon, { name: icon, size: 15 }) : null,
+    h('span', null, children))
+}
+
+function SrEmptyState({ icon, title, text, children }) {
+  return h('div', { className: 'kp-sr-empty-state' },
+    h('div', { className: 'kp-sr-empty-icon', 'aria-hidden': 'true' }, h(Icon, { name: icon || 'book', size: 26 })),
+    h('h2', { className: 'kp-sr-empty-title' }, title),
+    text ? h('p', { className: 'kp-sr-empty-text' }, text) : null,
+    children ? h('div', { className: 'kp-sr-actions', style: { justifyContent: 'center' } }, children) : null)
+}
+
+function SrTaskChips({ item }) {
+  const tierTone = item.tier === 'focus' ? 'kp-sr-chip-amber' : (item.tier === 'bonus' ? 'kp-sr-chip-muted' : 'kp-sr-chip-blue')
+  const kindTone = item.taskKind === 'diagnose' ? 'kp-sr-chip-teal' : item.taskKind === 'check' ? 'kp-sr-chip-green' : item.taskKind === 'mistake-fix' ? 'kp-sr-chip-amber' : 'kp-sr-chip-blue'
+  const firstQuestion = item.questions && item.questions[0] ? item.questions[0] : null
+  const sourceKind = firstQuestion ? firstQuestion.refKind : null
+  return h('span', { className: 'kp-sr-chips' },
+    h('span', { className: cx('kp-sr-chip kp-sr-chip-sm', tierTone) }, SR_TIER_LABEL[item.tier] || item.tier),
+    h('span', { className: cx('kp-sr-chip kp-sr-chip-sm', kindTone) }, SR_TASK_LABEL[item.taskKind] || item.taskKind),
+    sourceKind && sourceKind !== 'bank' ? h('span', { className: 'kp-sr-chip kp-sr-chip-sm kp-sr-chip-muted' }, SR_REF_LABEL[sourceKind] || sourceKind) : null,
+    item.mode === 'together' ? h('span', { className: 'kp-sr-chip kp-sr-chip-sm kp-sr-chip-amber' }, '亲子共做') : null,
+    item.estMinutes ? h('span', { className: 'kp-sr-time-tag kp-sr-meta-time' }, h(Icon, { name: 'clock', size: 12 }), `约 ${item.estMinutes} 分钟`) : null)
+}
+
+function srQuestionKey(question) {
+  if (!question) return ''
+  if (question.refKind === 'material') return `material:${question.materialId || ''}:${question.materialQuestionId || ''}`
+  if (question.refKind === 'mistake') return `mistake:${question.mistakeId || ''}`
+  return `bank:${question.questionId || ''}`
+}
+
+/* --------------------------------- ReviewView ------------------------------ */
+
+function ReviewView({ ctx }) {
+  const role = ctx.role === 'parent' ? 'parent' : 'student'
+  const isParent = role === 'parent'
+  const [tab, setTab] = useState('today')
+  const [today, setToday] = useState(null)
+  const [todayLoading, setTodayLoading] = useState(true)
+  const [localError, setLocalError] = useState(null)
+  const [plans, setPlans] = useState([])
+  const [planDetail, setPlanDetail] = useState(null)
+  const [planDetailId, setPlanDetailId] = useState(null)
+  const [materials, setMaterials] = useState([])
+  const [materialDetail, setMaterialDetail] = useState(null)
+  const [materialDetailId, setMaterialDetailId] = useState(null)
+  const [progresses, setProgresses] = useState([])
+  const [progressesLoaded, setProgressesLoaded] = useState(false)
+  const [plansLoaded, setPlansLoaded] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [session, setSession] = useState(null)
+  const [materialFilter, setMaterialFilter] = useState('all')
+  const [autoReplanDismissed, setAutoReplanDismissed] = useState(false)
+  const [cycleDrawer, setCycleDrawer] = useState(null) // { title, targetPlan, fromLegacy }
+  const [settingsDrawer, setSettingsDrawer] = useState(null) // { initialPanel }
+  const [planAddOpen, setPlanAddOpen] = useState(false)
+  const [planNewOpen, setPlanNewOpen] = useState(false)
+  const [uploadOpen, setUploadOpen] = useState(null)
+  const [editMaterial, setEditMaterial] = useState(null)
+  const [inlineConfirm, setInlineConfirm] = useState('')
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false)
+  const [reportOpen, setReportOpen] = useState(false)
+  const [selectedDay, setSelectedDay] = useState(() => srTodayKey())
+  const [calYear, setCalYear] = useState(() => srParseDateKey(srTodayKey()).getFullYear())
+  const [calMonth, setCalMonth] = useState(() => srParseDateKey(srTodayKey()).getMonth() + 1)
+  const [archiveOpen, setArchiveOpen] = useState(false)
+  const [highlightPlanId, setHighlightPlanId] = useState(null)
+  const [replanNotice, setReplanNotice] = useState('')
+  const signalRef = useRef(0)
+  const [cycleDeleteArmed, setCycleDeleteArmed] = useState(false)
+  const [cycleDeleteBusy, setCycleDeleteBusy] = useState(false)
+
+  const withRole = (path) => `${path}${path.includes('?') ? '&' : '?'}role=${role}`
+
+  const loadToday = useCallback(async () => {
+    try {
+      const data = await api('GET', withRole('/review/today'))
+      setToday(data)
       setLocalError(null)
-    } catch (error) { setLocalError(error) } finally { setLoading(false) }
+    } catch (error) { setLocalError(error) } finally { setTodayLoading(false) }
+  }, [role])
+
+  const loadPlans = useCallback(async () => {
+    try {
+      const data = await api('GET', withRole('/review/plans'))
+      setPlans(Array.isArray(data.items) ? data.items : [])
+      setPlansLoaded(true)
+      return data
+    } catch (error) { setLocalError(error); setPlansLoaded(true); return null }
+  }, [role])
+
+  const loadMaterials = useCallback(async () => {
+    try {
+      const data = await api('GET', withRole('/review/materials'))
+      setMaterials(Array.isArray(data.items) ? data.items : [])
+      return data
+    } catch (error) { setLocalError(error); return null }
+  }, [role])
+
+  const loadProgresses = useCallback(async () => {
+    try {
+      const data = await api('GET', '/review/progress')
+      const items = Array.isArray(data.items) ? data.items : []
+      setProgresses(items)
+      setProgressesLoaded(true)
+      return items
+    } catch (error) { setLocalError(error); setProgressesLoaded(true); return [] }
   }, [])
 
-  useEffect(() => { void load() }, [load, ctx.dataVersion])
+  const openPlan = useCallback(async (planId) => {
+    setPlanDetailId(planId)
+    setPlanDetail(null)
+    setSelectedDay(srTodayKey())
+    setInlineConfirm('')
+    setMoreMenuOpen(false)
+    setReportOpen(false)
+    setReplanNotice('')
+    const todayDate = srParseDateKey(srTodayKey())
+    setCalYear(todayDate.getFullYear())
+    setCalMonth(todayDate.getMonth() + 1)
+    try {
+      const data = await api('GET', withRole(`/review/plans/${encodeURIComponent(planId)}`))
+      setPlanDetail(data.plan || null)
+    } catch (error) { setLocalError(error) }
+  }, [role])
 
-  const items = data && data.items ? data.items : []
-  const dueCount = data ? data.dueCount : 0
+  const openMaterial = useCallback(async (materialId) => {
+    setMaterialDetailId(materialId)
+    setMaterialDetail(null)
+    try {
+      const data = await api('GET', withRole(`/review/materials/${encodeURIComponent(materialId)}`))
+      setMaterialDetail(data.material || null)
+    } catch (error) { setLocalError(error) }
+  }, [role])
 
-  return h('section', { className: 'kp-view' },
-    h('div', { className: 'kp-page-head' },
-      h('div', null,
-        h('div', { className: 'kp-eyebrow' }, h(Icon, { name: 'refresh', size: 15 }), '今日复习'),
-        h('h1', { className: 'kp-page-title' }, '趁记忆还在，轻轻复习一下'),
-        h('p', { className: 'kp-page-sub' }, '按 1、2、4、7、15、30 天安排复习。做对进入下一轮，做错从头开始。')),
-      h('div', { className: 'kp-review-count' }, h(Icon, { name: 'clock', size: 17 }), `今日待复习 ${dueCount} 道`)),
-    localError ? h('div', { className: 'kp-inline-error' }, h(Icon, { name: 'alert', size: 16 }), humanError(localError)) : null,
-    loading ? h('div', { className: 'kp-loading' }, '正在整理今日复习队列…') : items.length === 0 ? h(EmptyState, {
-      title: '今天的复习队列已经清空啦',
-      text: '没有到期错题。可以回错题本看看，或者录入今天的新发现。',
-      actionLabel: '去错题本看看',
-      onAction: () => ctx.navigate('notebook'),
-      icon: 'refresh',
-    }) : h('div', { className: 'kp-review-list' }, items.map((item) => h('article', { key: item.id, className: cx('kp-review-card', `kp-status-${item.reviewState}`) },
-      h('div', { className: 'kp-card-strip', 'aria-hidden': 'true' }),
-      h('div', { className: 'kp-review-main' },
-        h('div', { className: 'kp-review-top' },
-          h('div', { className: 'kp-row kp-row-wrap' },
-            h(StatusBadge, { state: item.reviewState }),
-            h(CopyChip, { text: item.shortId, onCopied: (id) => ctx.showToast(`已复制短 ID：${id}`) }),
-            h('span', { className: 'kp-badge kp-badge-gray' }, reviewRoundText(item))),
-          h('div', { className: 'kp-review-mastery' }, item.masteryProb === null ? '--%' : `${Math.round(item.masteryProb)}%`)),
-        h('div', { className: 'kp-review-stem', onClick: () => ctx.openDetail(item.id, 'review') }, h(RichText, { text: item.stem })),
-        h('div', { className: 'kp-review-meta' },
-          h('span', { className: 'kp-due-text' }, h(Icon, { name: 'clock', size: 14 }), dueText(item)),
-          h(Stars, { value: item.difficulty, size: 'sm' }),
-          (item.topicTags || []).slice(0, 3).map((tag) => h('span', { key: tag, className: 'kp-tag' }, tag)))),
-      h('div', { className: 'kp-review-actions' },
-        h('button', { type: 'button', className: 'kp-btn kp-btn-primary', onClick: () => ctx.openTutor(item) }, h(Icon, { name: 'bulb', size: 16 }), '开始复习'),
-        h('button', { type: 'button', className: 'kp-btn', onClick: () => ctx.openVariant(item) }, '举一反三'))))))
+  const reloadAll = useCallback(async () => {
+    await Promise.all([loadToday(), loadProgresses(), loadPlans(), loadMaterials()])
+  }, [loadToday, loadProgresses, loadPlans, loadMaterials])
+
+  useEffect(() => {
+    void loadToday()
+    void loadProgresses()
+    void loadPlans()
+    void loadMaterials()
+  }, [loadToday, loadProgresses, loadPlans, loadMaterials, ctx.dataVersion])
+
+  useEffect(() => {
+    const sig = Number(ctx.reviewSettingsSignal || 0)
+    if (sig && sig !== signalRef.current) {
+      signalRef.current = sig
+      if (isParent) setSettingsDrawer({ initialPanel: 'root' })
+    }
+  }, [ctx.reviewSettingsSignal, isParent])
+
+  useEffect(() => {
+    if (tab === 'plans') void loadPlans()
+    if (tab === 'materials') void loadMaterials()
+    if (planDetailId) void openPlan(planDetailId)
+  }, [tab, planDetailId])
+
+  const pendingTodayRun = today && Array.isArray(today.generatingPlans) ? today.generatingPlans.some((entry) => entry.pendingAiRunId) : false
+  useEffect(() => {
+    if (!pendingTodayRun) return undefined
+    const timer = setInterval(() => { void loadToday(); void loadPlans() }, 1600)
+    return () => clearInterval(timer)
+  }, [pendingTodayRun, loadToday, loadPlans])
+
+  const pendingPlanRun = planDetail && (planDetail.status === 'generating' || planDetail.replanRunId)
+  useEffect(() => {
+    if (!pendingPlanRun || !planDetailId) return undefined
+    const timer = setInterval(() => {
+      api('GET', withRole(`/review/plans/${encodeURIComponent(planDetailId)}`))
+        .then((data) => { if (data && data.plan) setPlanDetail(data.plan) })
+        .catch(() => {})
+    }, 1600)
+    return () => clearInterval(timer)
+  }, [pendingPlanRun, planDetailId, role])
+
+  const pendingMaterialRun = materialDetail && materialDetail.pendingAiRunId
+  useEffect(() => {
+    if (!pendingMaterialRun || !materialDetail || !materialDetail.id) return undefined
+    const timer = setInterval(() => {
+      api('GET', withRole(`/review/materials/${encodeURIComponent(materialDetail.id)}`))
+        .then((data) => { if (data && data.material) setMaterialDetail(data.material) })
+        .catch(() => {})
+    }, 1600)
+    return () => clearInterval(timer)
+  }, [pendingMaterialRun, materialDetail && materialDetail.id, role])
+
+  const refreshAfterAction = async () => {
+    try {
+      const t = await api('GET', withRole('/review/today'))
+      setToday(t)
+      if (typeof ctx.refreshOverview === 'function') ctx.refreshOverview()
+      return t
+    } catch (_) { return null }
+  }
+
+  const deleteActiveCycle = async () => {
+    if (cycleDeleteBusy) return
+    setCycleDeleteBusy(true)
+    setLocalError(null)
+    try {
+      const removed = await revDeleteCycleData(progresses, plans)
+      setCycleDeleteArmed(false)
+      await reloadAll()
+      if (typeof ctx.refreshOverview === 'function') ctx.refreshOverview()
+      ctx.showToast(removed.plans > 0 ? `已删除当前周期和 ${removed.plans} 份计划，回到首次开始状态` : '已删除当前周期，回到首次开始状态')
+    } catch (error) {
+      setLocalError(error)
+      ctx.showToast(humanError(error))
+    } finally {
+      setCycleDeleteBusy(false)
+    }
+  }
+
+  const goTab = (next) => {
+    setLocalError(null)
+    setTab(next)
+    setPlanDetailId(null)
+    setPlanDetail(null)
+    setMaterialDetailId(null)
+    setMaterialDetail(null)
+    setInlineConfirm('')
+    setMoreMenuOpen(false)
+    setReportOpen(false)
+    if (next === 'today') void loadToday()
+    if (next === 'plans') { void loadPlans(); void loadProgresses() }
+    if (next === 'materials') void loadMaterials()
+  }
+
+  const startSession = (itemId) => {
+    const items = today && Array.isArray(today.items) ? today.items : []
+    const item = items.find((entry) => entry.id === itemId)
+    if (!item) return
+    const answered = Array.isArray(item.answeredQuestionKeys) ? item.answeredQuestionKeys : []
+    const firstUnanswered = (item.questions || []).findIndex((question) => {
+      const key = srQuestionKey(question)
+      return !answered.some((entry) => String(entry).endsWith(`:${key}`) || entry === key)
+    })
+    setSession({ itemId, questionIndex: firstUnanswered >= 0 ? firstUnanswered : 0, answer: '', feedback: null, submitting: false, planItem: item })
+    setLocalError(null)
+  }
+
+  const closeSession = () => setSession(null)
+
+  const submitAnswer = async (verdict) => {
+    if (!session || session.submitting) return
+    const text = String(session.answer || '').trim()
+    if (!verdict && !text) return
+    setSession((prev) => prev ? Object.assign({}, prev, { submitting: true }) : prev)
+    setLocalError(null)
+    try {
+      const body = { questionIndex: session.questionIndex, ...(verdict ? { verdict } : { answer: text }) }
+      if (verdict && text) body.answer = text
+      const res = await api('POST', withRole(`/review/items/${encodeURIComponent(session.itemId)}/answer`), body)
+      setSession((prev) => prev ? Object.assign({}, prev, { submitting: false, feedback: res, planItem: res.planItem || prev.planItem, answer: '' }) : prev)
+      const nextToday = await api('GET', withRole('/review/today'))
+      setToday(nextToday)
+      if (typeof ctx.refreshOverview === 'function') ctx.refreshOverview()
+    } catch (error) {
+      setSession((prev) => prev ? Object.assign({}, prev, { submitting: false }) : prev)
+      setLocalError(error)
+    }
+  }
+
+  const nextQuestion = () => {
+    setSession((prev) => prev ? Object.assign({}, prev, { questionIndex: prev.questionIndex + 1, feedback: null, answer: '' }) : prev)
+  }
+
+  const nextTask = async () => {
+    const currentId = session && session.itemId
+    let items = today && Array.isArray(today.items) ? today.items : []
+    try {
+      const nextToday = await api('GET', withRole('/review/today'))
+      setToday(nextToday)
+      items = Array.isArray(nextToday.items) ? nextToday.items : []
+    } catch (_) { /* keep local view */ }
+    const next = items.find((entry) => entry.id !== currentId && entry.state === 'pending' && (entry.tier === 'focus' || entry.tier === 'core'))
+      || items.find((entry) => entry.id !== currentId && entry.state === 'pending' && entry.tier === 'bonus')
+    if (next) startSession(next.id)
+    else setSession(null)
+  }
+
+  const alternateActive = async () => {
+    if (!session || session.submitting) return
+    setBusy(true); setLocalError(null)
+    try {
+      const res = await api('POST', withRole(`/review/items/${encodeURIComponent(session.itemId)}/alternate`), {})
+      if (!res || !res.swapped) {
+        ctx.showToast('这个知识点没有备用题了')
+        setSession((prev) => prev ? Object.assign({}, prev, { planItem: (res && res.item) || prev.planItem }) : prev)
+      } else {
+        ctx.showToast('已换一道同知识点的备用题')
+        setSession((prev) => prev ? Object.assign({}, prev, { planItem: res.item || prev.planItem, questionIndex: 0, feedback: null, answer: '' }) : prev)
+        await refreshAfterAction()
+      }
+    } catch (error) { setLocalError(error); ctx.showToast(humanError(error)) } finally { setBusy(false) }
+  }
+
+  const skipActive = async (itemId) => {
+    const targetId = itemId || (session && session.itemId)
+    if (!targetId) return
+    if (session && session.submitting) return
+    setBusy(true); setLocalError(null)
+    try {
+      const res = await api('POST', withRole(`/review/items/${encodeURIComponent(targetId)}/skip`), {})
+      if (res && res.today) setToday(res.today)
+      else await refreshAfterAction()
+      if (session && session.itemId === targetId) setSession(null)
+      ctx.showToast('已跳过这个任务；它不会补到明天，也不写答题证据')
+      if (typeof ctx.refreshOverview === 'function') ctx.refreshOverview()
+      void loadPlans()
+    } catch (error) { setLocalError(error); ctx.showToast(humanError(error)) } finally { setBusy(false) }
+  }
+
+  const openTutorFor = (question, feedback) => {
+    const mistakeId = (feedback && feedback.mistakeId) || (question && question.mistakeId)
+    if (!mistakeId) { ctx.showToast('这道题还没有可用的错题记录'); return }
+    if (typeof ctx.openTutor === 'function') void ctx.openTutor({ id: mistakeId, mistakeId })
+  }
+
+  const openVariantFor = (question) => {
+    if (!question || !question.mistakeId || typeof ctx.openVariant !== 'function') return
+    ctx.openVariant({ id: question.mistakeId, shortId: question.mistakeId, stem: question.stem || '', cachedVariant: null })
+  }
+
+  const cycle = srDeriveCycle(progresses, plans, ctx.prefs)
+  const activeProgresses = progresses.filter((p) => p && p.status === 'active')
+  const activePlanList = plans.filter((p) => p && (p.status === 'active' || p.status === 'generating'))
+  const archivedPlanList = plans.filter((p) => p && (p.status === 'archived' || p.status === 'completed'))
+
+  /* ------------------------------ Session UI ----------------------------- */
+
+  const renderSessionView = () => {
+    if (!session) return null
+    const items = today && Array.isArray(today.items) ? today.items : []
+    const freshItem = items.find((entry) => entry.id === session.itemId)
+    const item = freshItem || session.planItem
+    if (!item) return null
+    const questions = Array.isArray(item.questions) ? item.questions : []
+    const questionIndex = Math.min(session.questionIndex, Math.max(0, questions.length - 1))
+    const question = questions[questionIndex]
+    const feedback = session.feedback
+    const totalQuestions = Math.max(1, questions.length)
+    const wrong = feedback && feedback.result !== 'correct'
+    const topicStateLabel = feedback && feedback.topicState ? SR_TOPIC_STATE_LABEL[feedback.topicState] || feedback.topicState : ''
+    const isLastQuestion = questionIndex >= questions.length - 1
+    const planTitle = item.planTitle || ''
+    const sourceKind = question ? question.refKind : (item.questions && item.questions[0] ? item.questions[0].refKind : null)
+    const kindTone = item.taskKind === 'diagnose' ? 'kp-sr-chip-teal' : item.taskKind === 'check' ? 'kp-sr-chip-green' : item.taskKind === 'mistake-fix' ? 'kp-sr-chip-amber' : 'kp-sr-chip-blue'
+    const pendingRequired = items.filter((entry) => (entry.tier === 'focus' || entry.tier === 'core') && entry.state === 'pending')
+    let body = null
+    if (feedback) {
+      const tone = feedback.result === 'correct' ? 'ok' : (feedback.result === 'partial' ? 'partial' : 'wrong')
+      body = h('div', { className: cx('kp-sr-feedback', `kp-sr-feedback-${tone}`), role: 'status', 'aria-live': 'polite' },
+        h('div', { className: 'kp-sr-feedback-title' },
+          h(Icon, { name: feedback.result === 'correct' ? 'check' : 'alert', size: 18 }),
+          feedback.result === 'correct' ? '对啦！' : (feedback.result === 'partial' ? '差一点' : '再来一次')),
+        feedback.reason ? h('div', { className: 'kp-sr-feedback-text' }, feedback.reason) : null,
+        topicStateLabel ? h('div', { className: 'kp-sr-feedback-text' }, `这个知识点：${topicStateLabel}`) : null,
+        feedback.wrongCollected ? h('div', { className: 'kp-sr-feedback-text' }, '答错的题已经自动收进错题集。') : null,
+        wrong && (feedback.answer || feedback.solution) ? h('div', { className: 'kp-sr-answerbox' },
+          feedback.answer ? h('div', null, h('strong', null, '参考答案：'), feedback.answer) : null,
+          feedback.solution ? h('div', null, h('strong', null, '解析：'), feedback.solution) : null,
+          isParent && feedback.answerSource ? h('p', { className: 'kp-sr-muted', style: { margin: 0 } }, `${feedback.answerSource}，请核对。`) : null) : null,
+        h('div', { className: 'kp-sr-answer-actions', style: { marginTop: '4px' } },
+          !isLastQuestion || (feedback.planItem && feedback.planItem.state !== 'done')
+            ? h('button', { type: 'button', className: 'kp-btn kp-btn-primary', onClick: nextQuestion }, '下一题', h(Icon, { name: 'arrowRight', size: 14 }))
+            : h('button', { type: 'button', className: 'kp-btn kp-btn-primary', onClick: () => void nextTask() }, pendingRequired.some((entry) => entry.id !== item.id) ? '下一个任务' : '查看今日小结', h(Icon, { name: 'arrowRight', size: 14 })),
+          wrong ? h('button', { type: 'button', className: 'kp-btn kp-btn-soft', onClick: () => openTutorFor(question, feedback) }, h(Icon, { name: 'bulb', size: 14 }), ' 让 AI 讲讲') : null,
+          feedback.result === 'correct' && question && question.refKind === 'mistake'
+            ? h('button', { type: 'button', className: 'kp-btn kp-btn-soft', onClick: () => openVariantFor(question) }, h(Icon, { name: 'sparkles', size: 14 }), ' 举一反三') : null,
+          h('button', { type: 'button', className: 'kp-btn kp-btn-ghost', onClick: closeSession }, '回到今天的任务')))
+    } else if (question) {
+      const isChoice = Array.isArray(question.choices) && question.choices.length > 0
+      const together = item.mode === 'together'
+      body = h(React.Fragment, null,
+        h('div', { className: 'kp-sr-session-card' },
+          h('div', { className: 'kp-sr-session-head' },
+            h('span', { className: 'kp-sr-chip kp-sr-chip-sm kp-sr-chip-blue' }, item.topicName || '知识点'),
+            h('span', { className: cx('kp-sr-chip kp-sr-chip-sm', kindTone) }, SR_TASK_LABEL[item.taskKind] || item.taskKind),
+            sourceKind && sourceKind !== 'bank' ? h('span', { className: 'kp-sr-chip kp-sr-chip-sm kp-sr-chip-muted' }, SR_REF_LABEL[sourceKind] || sourceKind) : null,
+            together ? h('span', { className: 'kp-sr-chip kp-sr-chip-sm kp-sr-chip-amber' }, '亲子共做') : null,
+            item.estMinutes ? h('span', { className: 'kp-sr-chip kp-sr-chip-sm kp-sr-chip-muted' }, `约 ${item.estMinutes} 分钟`) : null),
+          h('h2', { className: 'kp-sr-stem' }, h(RichText, { text: question.stem || '' })),
+          questions.length > 1 ? h('div', { className: 'kp-sr-row-between' },
+            h('span', { className: 'kp-sr-tiny' }, `第 ${questionIndex + 1} / ${totalQuestions} 题`),
+            h('span', { className: 'kp-sr-tiny' }, SR_TASK_LABEL[item.taskKind] || '')) : null,
+          question.wrongAnswer ? h('div', { className: 'kp-sr-session-wrong' }, h(Icon, { name: 'book', size: 13 }), h('span', null, `上次的错误作答：${question.wrongAnswer}（仅供你知道卡在哪里，不要照抄）`)) : null,
+          together ? h('div', { className: 'kp-sr-codo-card' },
+            h('div', { className: 'kp-sr-row-between' },
+              h('strong', { style: { fontSize: '13px', display: 'inline-flex', alignItems: 'center', gap: '6px' } }, h(Icon, { name: 'users', size: 15 }), '亲子共做脚本'),
+              h('span', { className: 'kp-sr-chip kp-sr-chip-sm kp-sr-chip-amber' }, '家长陪着做')),
+            h('div', { className: 'kp-sr-codo-step' }, h('span', { className: 'kp-sr-codo-n' }, '1'), h('span', null, '先请孩子读题，说出已知和问题。')),
+            h('div', { className: 'kp-sr-codo-step' }, h('span', { className: 'kp-sr-codo-n' }, '2'), h('span', null, '卡住时给一点提示，再让孩子自己写。')),
+            h('span', { className: 'kp-sr-tiny', style: { color: '#92400E' } }, '孩子可以口述思路或把答案写下来，家长听完后判定。')) : null,
+          together
+            ? h(React.Fragment, null,
+              h('div', { className: 'kp-sr-session-head' }, h('span', { className: 'kp-sr-answer-label', style: { marginBottom: 0 } }, '请家长来判定')),
+              h('div', { className: 'kp-sr-answer-actions' },
+                h('button', { type: 'button', className: 'kp-btn kp-btn-primary', disabled: session.submitting, onClick: () => void submitAnswer('correct') }, h(Icon, { name: 'check', size: 15 }), ' 对'),
+                h('button', { type: 'button', className: 'kp-btn', disabled: session.submitting, onClick: () => void submitAnswer('partial') }, '差一点'),
+                h('button', { type: 'button', className: 'kp-btn kp-btn-danger', disabled: session.submitting, onClick: () => void submitAnswer('wrong') }, '再来一次'),
+                h('button', { type: 'button', className: 'kp-btn kp-btn-ghost', disabled: busy || session.submitting, onClick: closeSession }, '先回去')))
+            : h(React.Fragment, null,
+              isChoice
+                ? h('div', { className: 'kp-sr-choices', role: 'group', 'aria-label': '选择答案' }, question.choices.map((choice) => h('button', {
+                  key: choice.key, type: 'button', 'aria-pressed': session.answer === choice.key,
+                  className: cx('kp-sr-choice', session.answer === choice.key ? 'kp-sr-choice-on' : ''),
+                  onClick: () => setSession((prev) => prev ? Object.assign({}, prev, { answer: choice.key }) : prev),
+                }, `${choice.key}. ${choice.text}`)))
+                : h('div', null,
+                  h('label', { className: 'kp-sr-answer-label', htmlFor: 'kp-sr-session-answer' }, '写下你的答案'),
+                  h('textarea', {
+                    id: 'kp-sr-session-answer', className: 'kp-sr-answer-box', rows: 4,
+                    value: session.answer || '', disabled: session.submitting,
+                    placeholder: '在这里写下你的答案或思路…', autoComplete: 'off', spellCheck: false,
+                    onChange: (e) => setSession((prev) => prev ? Object.assign({}, prev, { answer: e.target.value }) : prev),
+                  })),
+              h('div', { className: 'kp-sr-answer-actions' },
+                h('button', { type: 'button', className: 'kp-btn kp-btn-primary kp-btn-lg', disabled: session.submitting || !String(session.answer || '').trim(), onClick: () => void submitAnswer(null) }, h(Icon, { name: 'check', size: 16 }), session.submitting ? ' 正在判定…' : ' 提交答案'),
+                h('button', { type: 'button', className: 'kp-btn kp-btn-ghost', disabled: busy || session.submitting, onClick: () => void alternateActive() }, h(Icon, { name: 'swap', size: 14 }), ' 换一道'),
+                h('button', { type: 'button', className: 'kp-btn kp-btn-ghost', disabled: busy || session.submitting, onClick: () => void skipActive() }, '跳过'),
+                isParent || together ? h('span', { className: 'kp-sr-parent-judge' },
+                  h('span', { className: 'kp-sr-tiny' }, '家长判定：'),
+                  h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: session.submitting, onClick: () => void submitAnswer('correct') }, '对'),
+                  h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: session.submitting, onClick: () => void submitAnswer('partial') }, '差一点'),
+                  h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: session.submitting, onClick: () => void submitAnswer('wrong') }, '错')) : null,
+                h('button', { type: 'button', className: 'kp-btn kp-btn-ghost', disabled: busy || session.submitting, onClick: closeSession }, '先回去')))))
+    }
+    const progressDots = questions.map((_, index) => h('span', { key: index, className: cx('kp-sr-dot', index < questionIndex ? 'kp-sr-dot-done' : (index === questionIndex ? 'kp-sr-dot-now' : '')) }))
+    return h('div', { className: 'kp-rev kp-sr-page' },
+      h('h1', { className: 'kp-sr-only' }, '复习'),
+      localError ? h(SrNote, { tone: 'rose', icon: 'alert' }, humanError(localError)) : null,
+      h('div', { className: 'kp-sr-session', 'aria-label': '任务会话' },
+        h('div', { className: 'kp-sr-session-top' },
+          h('button', { type: 'button', className: 'kp-sr-back', onClick: closeSession }, h(Icon, { name: 'arrowLeft', size: 14 }), ' 回到今天'),
+          h('div', { className: 'kp-sr-session-progress' },
+            h('span', null, planTitle || '复习计划'),
+            questions.length > 1 ? h('span', null, `第 ${questionIndex + 1} / ${totalQuestions} 题`) : null,
+            h('span', { className: 'kp-sr-dots', 'aria-hidden': 'true' }, progressDots))),
+        body || null,
+        h('div', { className: 'kp-sr-row-between' },
+          h('span', { className: 'kp-sr-tiny' }, item.reason || ''),
+          h('span', { className: 'kp-sr-tiny', style: { display: 'inline-flex', alignItems: 'center', gap: '4px' } }, h(Icon, { name: 'lock', size: 12 }), '提交前不会显示答案与解析'))))
+  }
+
+  /* ------------------------------- Today UI ------------------------------ */
+
+  const renderStart = (legacyVariant) => {
+    if (legacyVariant && !progressesLoaded) {
+      return h('div', { className: 'kp-rev', 'aria-busy': 'true' },
+        h('div', { className: 'kp-sr-loading-card' },
+          h('div', { className: 'kp-sr-skel kp-sr-skel-hero' }),
+          h('div', { className: 'kp-sr-skel kp-sr-skel-row' })))
+    }
+    return h('div', { className: 'kp-rev' },
+      h(StartReviewCard, {
+        key: `${legacyVariant ? 'legacy' : 'fresh'}|${revCycleKey(cycle)}`,
+        ctx, progresses, materials,
+        legacy: legacyVariant,
+        cycle,
+        onRefresh: reloadAll,
+        onOpenCycleDrawer: () => setCycleDrawer({ title: '修改周期', targetPlan: null, fromLegacy: Boolean(legacyVariant) }),
+        onUpload: (subject, gradeTerm) => setUploadOpen({ subject, gradeTerm, keepOnToday: true }),
+        onWarmup: () => {
+          ctx.showToast('先去错题集做 3 道错题热身；家长也可以先开始正式复习。')
+          if (typeof ctx.navigate === 'function') ctx.navigate('notebook')
+        },
+      }))
+  }
+
+  const renderTaskCard = (item) => {
+    const tierClass = item.tier === 'focus' ? ' is-focus' : (item.tier === 'bonus' ? ' is-bonus' : '')
+    const badge = item.tier === 'focus'
+      ? h('span', { className: 'kp-badge kp-badge-amber' }, '今日主攻')
+      : (item.tier === 'bonus' ? h('span', { className: 'kp-badge kp-badge-grey' }, '加餐') : h('span', { className: 'kp-badge kp-badge-primary' }, '必做'))
+    const subject = item.subject || ''
+    const taskType = SR_TASK_LABEL[item.taskKind] || item.taskKind || ''
+    return h('article', { key: item.id, className: cx('task-card', tierClass) },
+      h('span', { className: 'task-num', 'aria-hidden': 'true' }, item.tier === 'focus' ? '主' : (item.tier === 'bonus' ? '加' : '必')),
+      h('div', { className: 'task-body' },
+        h('div', { className: 'task-meta' },
+          badge,
+          h('span', { className: 'task-type-text' }, `${subject} · ${taskType}`),
+          item.planTitle ? h('span', { className: 'kp-badge kp-badge-grey' }, item.planTitle) : null,
+          item.mode === 'together' ? h('span', { className: 'kp-badge kp-badge-amber' }, '亲子共做') : null,
+          item.estMinutes ? h('span', { className: 'task-type-text' }, `约 ${item.estMinutes} 分钟`) : null),
+        h('p', { className: 'task-title' }, item.topicName || '知识点'),
+        h('p', { className: 'task-point' }, `知识点：${item.topicName || '知识点'} · ${(item.questions || []).length} 道题`),
+        isParent && item.reason ? h('p', { className: 'task-reason' }, item.reason) : null),
+      h('div', { className: 'task-side' },
+        h('div', { className: 'task-actions-inline' },
+          h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: busy, onClick: () => startSession(item.id) }, '去做')),
+        item.tier !== 'bonus' ? h('button', { type: 'button', className: 'task-skip-btn', disabled: busy, onClick: () => void skipActive(item.id) }, '今天先跳过') : null))
+  }
+
+  const renderTodayContent = () => {
+    if (todayLoading && !today) {
+      return h('div', { className: 'kp-rev', 'aria-busy': 'true' },
+        h('div', { className: 'kp-sr-loading-card' },
+          h('div', { className: 'kp-sr-skel kp-sr-skel-hero' }),
+          h('div', { className: 'kp-sr-skel kp-sr-skel-row' }),
+          h('div', { className: 'kp-sr-skel kp-sr-skel-row' })))
+    }
+    if (!today) {
+      return h('div', { className: 'kp-rev' },
+        localError ? h(RevNote, { tone: 'red', icon: 'alert', children: humanError(localError) || '请稍后重试' }) : null,
+        h('div', { className: 'kp-sr-actions' }, h('button', { type: 'button', className: 'kp-btn kp-btn-primary', onClick: () => void loadToday() }, '重试')))
+    }
+    const items = Array.isArray(today.items) ? today.items : []
+    const generating = Array.isArray(today.generatingPlans) ? today.generatingPlans : []
+    const activePlanCount = Number(today.activePlanCount || (today.plans || []).length || 0)
+    const progressCount = Number(today.progressCount || 0)
+    if (items.length === 0 && generating.length > 0) {
+      const pendingRunId = (generating.find((entry) => entry && entry.pendingAiRunId) || {}).pendingAiRunId || ''
+      return h('div', { className: 'kp-rev', 'aria-busy': 'true' },
+        localError ? h(RevNote, { tone: 'red', icon: 'alert', children: humanError(localError) }) : null,
+        h('section', { className: 'kp-card kp-sr-generating' },
+          pendingRunId ? h('button', {
+            type: 'button', className: 'kp-linkbtn kp-sr-generating-link',
+            onClick: () => void srOpenRunProgress(ctx, pendingRunId),
+          }, '查看进展', h(Icon, { name: 'chevronRight', size: 14 })) : null,
+          h('div', { className: 'kp-sr-generate-box kp-sr-generating-center', role: 'status', 'aria-live': 'polite' },
+            h('span', { className: 'kp-sr-generate-spinner', 'aria-hidden': 'true' }),
+            h('p', { className: 'kp-sr-generating-text' }, '正在排今天的复习，完成后会自动出现。'))))
+    }
+    if (items.length === 0 && activePlanCount === 0 && progressCount === 0) return renderStart(false)
+    if (items.length === 0 && activePlanCount === 0 && progressCount > 0) return renderStart(true)
+    if (items.length === 0 && activePlanCount > 0) {
+      const paused = Boolean(today.plans && today.plans.some((entry) => entry.paused))
+      const restToday = cycle && Array.isArray(cycle.skipWeekdays) && cycle.skipWeekdays.indexOf(srWeekdayNum(srTodayKey())) >= 0
+      if (restToday && !paused && generating.length === 0) {
+        return h('div', { className: 'kp-rev' },
+          localError ? h(RevNote, { tone: 'red', icon: 'alert', children: humanError(localError) }) : null,
+          h('section', { className: 'kp-card result-card', 'aria-label': '今天休息' },
+            h('div', { className: 'result-hero' },
+              h('span', { className: 'result-icon is-rest', 'aria-hidden': 'true' }, h(Icon, { name: 'calendar', size: 21 })),
+              h('div', null, h('h2', null, '今天休息'), h('p', null, '今天不用做题，好好放松，明天再继续。'))),
+            h('div', { className: 'tomorrow-box' },
+              h('div', { className: 'tomorrow-box-title' }, '明日预告'),
+              h('div', { className: 'tomorrow-box-body' }, `明天预计：每天 ${cycle.dailyTasks} 题 · 约 ${cycle.dailyMinutes} 分钟`)),
+            h('div', { className: 'result-actions' },
+              h('button', { type: 'button', className: 'kp-btn kp-btn-primary', onClick: () => goTab('plans') }, '看整份安排'),
+              h('button', { type: 'button', className: 'kp-btn', onClick: () => goTab('materials') }, '上传教辅材料'),
+              h('button', { type: 'button', className: 'kp-linkbtn kp-linkbtn-dark', onClick: () => ctx.navigate('notebook') }, '去错题集看看'))))
+      }
+      return h('div', { className: 'kp-rev' },
+        localError ? h(RevNote, { tone: 'red', icon: 'alert', children: humanError(localError) }) : null,
+        h(SrEmptyState, {
+          icon: paused ? 'pause' : 'calendar',
+          title: paused ? '计划已暂停' : '今天没有安排，明天继续',
+          text: paused ? '可以在家长视角的计划详情里恢复计划；今天可以先休息，或者去材料库看看。' : '没有可用题目时，可以上传教辅材料，或去错题集看看。',
+        }),
+        h('div', { className: 'kp-sr-actions', style: { justifyContent: 'center' } },
+          h('button', { type: 'button', className: 'kp-btn kp-btn-primary', onClick: () => goTab('plans') }, '看整份安排'),
+          h('button', { type: 'button', className: 'kp-btn', onClick: () => goTab('materials') }, '上传教辅材料'),
+          h('button', { type: 'button', className: 'kp-btn kp-btn-ghost', onClick: () => ctx.navigate('notebook') }, '去错题集')))
+    }
+
+    const required = items.filter((item) => item.tier === 'focus' || item.tier === 'core')
+    const pendingRequired = required.filter((item) => item.state === 'pending')
+    const doneOrSkippedRequired = required.filter((item) => item.state !== 'pending')
+    const allSettled = required.length > 0 && pendingRequired.length === 0
+    const pendingBonus = items.filter((item) => item.tier === 'bonus' && item.state === 'pending')
+    const totalMinutes = required.reduce((sum, item) => sum + (Number(item.estMinutes) || 0), 0)
+    const doneItems = items.filter((item) => item.state === 'done')
+    const skippedItems = items.filter((item) => item.state === 'skipped')
+    const fallbackPlan = activePlanList.find((plan) => plan.source === 'rule' && plan.aiStatus === 'failed') || null
+
+    if (allSettled) {
+      const correct = doneItems.filter((item) => item.result === 'correct')
+      const plan = today.plans && today.plans[0] ? today.plans[0] : null
+      const tomorrowKey = srAddDays(srTodayKey(), 1)
+      const tomorrowRest = cycle && Array.isArray(cycle.skipWeekdays) && cycle.skipWeekdays.indexOf(srWeekdayNum(tomorrowKey)) >= 0
+      const tomorrowText = tomorrowRest ? `明天${srWeekday(tomorrowKey)}休息，不用做题` : `明天预计 ${(cycle && cycle.dailyTasks) || 3} 个任务 · 约 ${(cycle && cycle.dailyMinutes) || 10} 分钟`
+      return h('div', { className: 'kp-rev' },
+        localError ? h(RevNote, { tone: 'red', icon: 'alert', children: humanError(localError) }) : null,
+        h('section', { className: 'kp-card result-card', 'aria-label': '今日完成小结' },
+          h('div', { className: 'result-hero' },
+            h('span', { className: 'result-icon', 'aria-hidden': 'true' }, h(Icon, { name: 'check', size: 22 })),
+            h('div', null, h('h2', null, '今天收工！'), h('p', null, `今天 ${required.length} 个任务都完成了，明天见。`))),
+          h('dl', { className: 'result-stats' },
+            h('div', null, h('dt', null, '完成任务'), h('dd', null, `${doneItems.length} 个`)),
+            h('div', null, h('dt', null, '做题情况'), h('dd', null, `做对 ${correct.length} 题${required.length - correct.length - skippedItems.length > 0 ? ` · ${required.length - correct.length - skippedItems.length} 题已订正` : ''}`)),
+            h('div', null, h('dt', null, '下次复测'), h('dd', null, skippedItems.length ? `今天跳过 ${skippedItems.length} 个` : '5 天后'))),
+          doneItems.length > 0 ? h(React.Fragment, null,
+            h('div', { className: 'kp-label', style: { color: 'var(--kp-ink)' } }, '今天练到的知识点'),
+            h('ul', { className: 'progress-plain-list' }, doneItems.map((item) => h('li', { key: item.id }, `${item.topicName || '知识点'} · ${item.result === 'correct' ? '已经能做对' : (item.result === 'partial' ? '差一点，明天再巩固' : '再看一遍，明天再练')}`)))) : null,
+          h('div', { className: 'tomorrow-box' },
+            h('div', { className: 'tomorrow-box-title' }, '明天预告'),
+            h('div', { className: 'tomorrow-box-body' }, tomorrowText)),
+          h('div', { className: 'result-actions' },
+            h('button', { type: 'button', className: 'kp-btn kp-btn-soft', onClick: () => goTab('plans') }, '看整份安排'),
+            pendingBonus.length > 0 ? h('button', { type: 'button', className: 'kp-btn', onClick: () => startSession(pendingBonus[0].id) }, `做一组加餐（${pendingBonus.length}）`) : null,
+            h('button', { type: 'button', className: 'kp-linkbtn kp-linkbtn-dark', onClick: () => ctx.navigate('notebook') }, '去错题集看看')),
+          plan ? h('p', { className: 'kp-sub', style: { margin: '12px 0 0' } }, `当前安排：${plan.title}${Number.isFinite(Number(plan.daysLeft)) ? ` · 还剩 ${plan.daysLeft} 天` : ''}`) : null))
+    }
+
+    const doneCount = doneOrSkippedRequired.filter((item) => item.state === 'done').length
+    const nextRequired = pendingRequired[0] || null
+    const nextSession = nextRequired || pendingBonus[0] || null
+    let startBtnText = ''
+    if (pendingRequired.length > 0) {
+      if (doneCount > 0) {
+        const idxInAll = required.findIndex((item) => item.state === 'pending') + 1
+        startBtnText = `继续第 ${idxInAll} 个任务`
+      } else startBtnText = '开始今天的复习'
+    } else if (pendingBonus.length > 0) startBtnText = `做加餐（${pendingBonus.length}）`
+    const overviewTitle = doneCount > 0
+      ? `已完成 ${doneCount} 项，还剩 ${pendingRequired.length} 项必做`
+      : `今天 ${required.length} 个任务 · 约 ${totalMinutes} 分钟`
+    const pendingMin = pendingRequired.reduce((sum, item) => sum + (Number(item.estMinutes) || 0), 0)
+    const sortedPending = pendingRequired.concat(pendingBonus)
+    const settled = items.filter((item) => item.state !== 'pending').sort((a, b) => (a.state === 'done' ? 0 : 1) - (b.state === 'done' ? 0 : 1))
+
+    return h('div', { className: 'kp-rev' },
+      localError ? h(RevNote, { tone: 'red', icon: 'alert', children: `${humanError(localError)} 可以先继续做已经排好的任务。` }) : null,
+      today.autoReplanNotice && !autoReplanDismissed ? h(RevNote, {
+        tone: 'amber', icon: 'info', role: 'status',
+        children: '这两天没来得及做，剩下的已经帮你排好了。今天的任务不变，明天继续。',
+        actions: h('button', { type: 'button', className: 'kp-btn kp-btn-ghost kp-btn-sm', onClick: () => setAutoReplanDismissed(true) }, '知道了'),
+      }) : null,
+      fallbackPlan ? h(RevNote, {
+        tone: 'amber', icon: 'info', role: 'status',
+        children: 'AI 暂时没连上，先按基础规则排好了今天的任务，可以直接开始。',
+        actions: isParent ? h('button', { type: 'button', className: 'kp-btn kp-btn-sm', onClick: () => { goTab('plans'); void openPlan(fallbackPlan.id) } }, '查看安排') : null,
+      }) : null,
+      Number(today.truncatedCount) > 0 ? h(RevNote, { tone: 'amber', icon: 'info', children: `今天任务较多，有 ${today.truncatedCount} 个任务被截到后面的日子；家长可以在计划与周期调整预算或暂停计划。` }) : null,
+      h('div', { className: 'today-overview' },
+        h('h2', null, overviewTitle),
+        h('span', { className: 'kp-sub' }, doneCount > 0 ? `继续加油 · 必做还剩约 ${pendingMin} 分钟` : `必做 ${required.length} 项，已完成 ${doneCount} 项`)),
+      h('div', { className: 'task-list' },
+        sortedPending.map(renderTaskCard),
+        settled.filter((item) => item.state === 'skipped').map((item) => h('div', { key: item.id, className: 'task-card-done' },
+          h('div', { className: 'task-card-done-left' },
+            h('span', { className: 'task-type-text' }, '今天先跳过'),
+            h('span', { className: 'task-done-title', style: { color: '#475569' } }, item.topicName || '知识点')),
+          h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: busy, onClick: () => startSession(item.id) }, '回来做'))),
+        settled.filter((item) => item.state === 'done').map((item) => h('div', { key: item.id, className: 'task-card-done' },
+          h('div', { className: 'task-card-done-left' },
+            h('span', { className: 'done-check', 'aria-hidden': 'true' }, h(Icon, { name: 'check', size: 14 })),
+            h('span', { className: 'task-done-title' }, item.topicName || '知识点'),
+            h('span', { className: 'kp-badge kp-badge-green' }, item.result === 'correct' ? '做对了' : (item.result === 'partial' ? '差一点' : '再看一遍'))),
+          h('span', { className: 'kp-sub' }, `${(item.questions || []).length} 道题`)))),
+      isParent ? h('details', { className: 'kp-details-plain' },
+        h('summary', null, h('span', null, '为什么这样排'), h('span', { className: 'chev', 'aria-hidden': 'true' }, h(Icon, { name: 'chevronRight', size: 16 }))),
+        h('div', { className: 'details-body' },
+          h('ul', null, required.map((item) => {
+            const refs = (item.questions || []).map((question) => SR_REF_LABEL[question.refKind] || '').filter(Boolean)
+            const codes = (item.reasonCodes || []).map((code) => SR_CODE_LABEL[code] || code)
+            return h('li', { key: item.id },
+              `${item.topicName || '知识点'} · ${SR_TASK_LABEL[item.taskKind] || item.taskKind} · ${item.reason || '按计划练这个知识点'}${refs.length ? ` · 来源：${Array.from(new Set(refs)).join(' / ')}` : ''}${codes.length ? ` · ${codes.join('、')}` : ''}`)
+          })))) : null,
+      startBtnText ? h('div', { className: 'today-bottom-bar' },
+        h('span', { className: 'today-bottom-note' }, h(Icon, { name: 'target', size: 15 }), doneCount > 0 ? '做完剩下的必做就收工，加餐随你' : `做完这 ${required.length} 个任务就收工`),
+        nextSession ? h('button', { type: 'button', className: 'kp-btn kp-btn-primary kp-btn-lg', onClick: () => startSession(nextSession.id) }, startBtnText) : null) : null)
+  }
+
+  /* ------------------------------- Plans UI ------------------------------ */
+
+  const renderTimelineCard = () => {
+    if (!cycle) return null
+    const startIso = cycle.startDate
+    const endIso = cycle.endDate
+    const hasMid = cycle.kind === 'midterm' && cycle.examDate && startIso < cycle.examDate && cycle.examDate < endIso
+    const totalMs = (srParseDateKey(endIso).getTime() - srParseDateKey(startIso).getTime()) || 1
+    const rawPct = (iso) => ((srParseDateKey(iso).getTime() - srParseDateKey(startIso).getTime()) / totalMs) * 100
+    const todayPct = Math.min(98, Math.max(2, rawPct(srTodayKey())))
+    const midPct = hasMid ? Math.min(86, Math.max(14, rawPct(cycle.examDate))) : null
+    const beforeMid = !hasMid || srParseDateKey(srTodayKey()) < srParseDateKey(cycle.examDate)
+    const stageBadge = hasMid ? (beforeMid ? '期中前' : '期中后') : (cycle.kind === 'final' ? '进行中' : '进行中')
+    return h('section', { className: 'kp-card', 'aria-labelledby': 'cycle-card-title' },
+      h('div', { className: 'kp-card-head' },
+        h('div', { className: 'kp-card-head-left' },
+          h('h2', { className: 'kp-card-title', id: 'cycle-card-title' }, '复习周期'),
+          h('span', { className: 'kp-badge kp-badge-blue' }, stageBadge))),
+      h('div', { className: 'timeline-wrap' },
+        h('div', { className: 'timeline-cursor-row' },
+          h('span', { className: 'timeline-today-flag', style: { left: `${todayPct.toFixed(1)}%` } }, `今天 ${srShortDate(srTodayKey())}`)),
+        h('div', { className: 'timeline-track-area' },
+          h('div', { className: 'timeline-track' }),
+          h('div', { className: 'timeline-fill', style: { width: `${todayPct.toFixed(1)}%` } }),
+          h('span', { className: 'timeline-dot is-past', style: { left: '0%' } }),
+          hasMid ? h('span', { className: cx('timeline-dot', beforeMid ? '' : 'is-past'), style: { left: `${midPct.toFixed(1)}%` } }) : null,
+          h('span', { className: 'timeline-dot', style: { left: '100%' } })),
+        h('div', { className: 'timeline-labels' },
+          h('div', { className: 'timeline-node-label is-start' },
+            h('span', { className: 'timeline-node-name' }, '开始'),
+            h('span', { className: 'timeline-node-date' }, srShortDate(startIso))),
+          hasMid ? h('div', { className: 'timeline-node-label', style: { left: `${midPct.toFixed(1)}%` } },
+            h('span', { className: 'timeline-node-name' }, '期中'),
+            h('span', { className: 'timeline-node-date' }, srShortDate(cycle.examDate))) : null,
+          h('div', { className: 'timeline-node-label is-end' },
+            h('span', { className: 'timeline-node-name' }, '结束'),
+            h('span', { className: 'timeline-node-date' }, srShortDate(endIso)))),
+        hasMid
+          ? h('div', { className: 'timeline-stages' },
+            h('span', null, beforeMid ? h('strong', null, '期中前（现在）') : '期中前'),
+            h('span', null, !beforeMid ? h('strong', null, '期中后（现在）') : '期中后'))
+          : h('div', { className: 'timeline-stages' }, h('span', null, '整个复习周期'), h('span', null))),
+      h('p', { className: 'kp-sub', style: { margin: 0 } },
+        `复习周期：${srFmtRange(cycle.startDate, cycle.endDate)} · 每天 ${cycle.dailyTasks} 题 / ${cycle.dailyMinutes} 分钟 · ${srRestText(cycle.skipWeekdays)}`))
+  }
+
+  const renderPlanCard = (plan) => {
+    const coverage = Array.isArray(plan.coverage) ? plan.coverage : ((plan.context && Array.isArray(plan.context.topics)) ? plan.context.topics.map((t) => ({ topicId: t.id, topicName: t.name, state: 'not_started', covered: false, plannedCount: 0, doneCount: 0 })) : [])
+    const sprints = Array.isArray(plan.sprints) ? plan.sprints : []
+    const allItems = sprints.flatMap((sprint) => Array.isArray(sprint.items) ? sprint.items : [])
+    const allRequired = allItems.filter((item) => item.tier !== 'bonus')
+    const doneItems = allRequired.filter((item) => item.state === 'done' || item.state === 'skipped')
+    const pct = allRequired.length > 0 ? Math.round((doneItems.length / allRequired.length) * 100) : 0
+    const todaySummary = ((today && today.plans) || []).find((entry) => entry.planId === plan.id)
+    const todayParts = todaySummary && todaySummary.itemCount > 0
+      ? `今天 ${Math.max(0, Number(todaySummary.itemCount) - Number(todaySummary.pendingRequiredCount || 0))}/${todaySummary.itemCount}`
+      : '今天无任务'
+    const statusBadge = plan.status === 'generating'
+      ? h('span', { className: 'kp-badge kp-badge-amber' }, '生成中')
+      : (plan.paused ? h('span', { className: 'kp-badge kp-badge-amber' }, '已暂停') : h('span', { className: 'kp-badge kp-badge-primary' }, '进行中'))
+    const isSpecial = plan.kind === 'custom'
+    const topicNames = coverage.slice(0, 3).map((row) => row.topicName).filter(Boolean)
+    const pointText = topicNames.length ? `${topicNames.join('、')}${coverage.length > topicNames.length ? ' 等' : ''} ${coverage.length} 个` : '暂无知识点'
+    const progressText = isParent && Array.isArray(plan.coverage)
+      ? `已完成 ${doneItems.length} / ${allRequired.length} 项 · ${pct}% · 已掌握 ${coverage.filter((row) => row.state === 'mastered').length}/${coverage.length} 个知识点`
+      : `已完成 ${doneItems.length} 项 · 会复习 ${coverage.length} 个知识点`
+    return h('article', { key: plan.id, className: cx('kp-card plan-card', highlightPlanId === plan.id ? 'is-highlight' : '') },
+      h('div', { className: 'plan-card-top' },
+        h('div', { className: 'plan-card-title-wrap' },
+          h('h3', { className: 'plan-card-title' }, plan.title),
+          statusBadge,
+          isSpecial ? h('span', { className: 'kp-badge kp-badge-grey' }, '专项') : null),
+        h('button', { type: 'button', className: 'kp-btn kp-btn-sm', onClick: () => { setHighlightPlanId(plan.id); void openPlan(plan.id) } }, '查看详情', h(Icon, { name: 'arrowRight', size: 14 }))),
+      h('div', { className: 'plan-card-meta' },
+        h('span', { className: 'num' }, srFmtRange(plan.startDate, plan.endDate)),
+        h('span', { className: 'kp-sep', 'aria-hidden': 'true' }, '·'),
+        h('span', null, `每天 ${plan.dailyTasks} 题 / ${plan.dailyMinutes} 分钟`),
+        h('span', { className: 'kp-sep', 'aria-hidden': 'true' }, '·'),
+        h('span', null, todayParts)),
+      h('div', { className: 'progress-row' },
+        h('div', { className: 'progress-bar', 'aria-hidden': 'true' }, h('div', { className: 'progress-bar-fill', style: { width: `${pct}%` } })),
+        h('span', { className: 'progress-text' }, progressText)),
+      h('dl', { className: 'plan-dl' },
+        h('div', null, h('dt', null, '每天做什么'), h('dd', null, `每天 ${plan.dailyTasks} 题 · ${plan.dailyMinutes} 分钟 · ${srRestText(plan.skipWeekdays)}`)),
+        h('div', null, h('dt', null, '会复习哪些知识点'), h('dd', null, pointText))))
+  }
+
+  const renderPlansHome = () => {
+    if (!plansLoaded) {
+      return h('div', { className: 'kp-rev', 'aria-busy': 'true' },
+        h('div', { className: 'kp-sr-skel kp-sr-skel-hero' }),
+        h('div', { className: 'kp-sr-skel kp-sr-skel-row' }))
+    }
+    const activeList = plans.filter((plan) => plan && plan.status !== 'archived' && plan.status !== 'completed')
+    const archivedList = plans.filter((plan) => plan && (plan.status === 'archived' || plan.status === 'completed'))
+    const canAddSubject = SR_SUBJECTS.some((subject) => (!cycle || !cycle.subjects || cycle.subjects.indexOf(subject) < 0))
+    const cycleSubjects = (cycle && cycle.subjects) || activeProgresses.map((p) => p.subject)
+    return h('div', { className: 'kp-rev' },
+      localError ? h(RevNote, { tone: 'red', icon: 'alert', children: humanError(localError) }) : null,
+      cycle ? renderTimelineCard() : h('div', { className: 'kp-card' },
+        h('div', { className: 'kp-card-head' }, h('div', { className: 'kp-card-head-left' }, h('h2', { className: 'kp-card-title' }, '复习周期'))),
+        h('p', { className: 'kp-sub', style: { margin: 0 } }, '还没有进行中的复习周期；回到「今天」生成第一份安排。')),
+      h('div', { className: 'section-title-row' },
+        h('h2', null, '当前安排'),
+        h('span', { className: 'kp-sub' }, `共 ${activeList.length} 份进行中的安排`)),
+      activeList.length > 0
+        ? h('div', { className: 'plan-list' }, activeList.map(renderPlanCard))
+        : h('div', { className: 'kp-card', style: { textAlign: 'center', color: '#475569' } }, '还没有进行中的安排，先从下方新建专项安排或回到今天开始。'),
+      h('div', { className: 'plans-secondary' },
+        h('button', { type: 'button', className: 'kp-btn', disabled: !canAddSubject || !cycle, onClick: () => setPlanAddOpen(true) }, h(Icon, { name: 'plus', size: 15 }), '新增学科安排'),
+        h('button', { type: 'button', className: 'kp-btn', disabled: cycleSubjects.length === 0, onClick: () => setPlanNewOpen(true) }, h(Icon, { name: 'plus', size: 15 }), '新建专项安排'),
+        h('button', { type: 'button', className: 'kp-linkbtn kp-linkbtn-dark', 'aria-expanded': archiveOpen ? 'true' : 'false', onClick: () => setArchiveOpen((v) => !v) },
+          h('span', null, `已结束 / 已归档（${archivedList.length}）`),
+          h(Icon, { name: archiveOpen ? 'chevronDown' : 'chevronRight', size: 14 }))),
+      archiveOpen ? h('div', { className: 'archive-list' },
+        archivedList.length > 0 ? archivedList.map((plan) => h('button', { key: plan.id, type: 'button', className: 'archive-card', onClick: () => { setHighlightPlanId(plan.id); void openPlan(plan.id) } },
+          h('span', null,
+            h('span', { className: 'archive-card-title' }, plan.title),
+            h('span', { className: 'kp-sub', style: { display: 'block', marginTop: '2px' } }, `${plan.subject} · ${srFmtRange(plan.startDate, plan.endDate)}`)),
+          h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '8px' } },
+            h('span', { className: 'kp-badge kp-badge-grey' }, SR_PLAN_STATUS_LABEL[plan.status] || plan.status),
+            h('span', { className: 'kp-sub' }, `${(plan.sprints || []).length} 天`)))) : h('span', { className: 'kp-sub' }, '还没有已结束或已归档的安排。')) : null)
+  }
+
+  const renderPlanDetail = () => {
+    if (!planDetail) {
+      return h('div', { className: 'kp-rev', 'aria-busy': 'true' },
+        h('div', { className: 'kp-sr-skel kp-sr-skel-hero' }))
+    }
+    const plan = planDetail
+    const sprints = Array.isArray(plan.sprints) ? plan.sprints : []
+    const coverage = Array.isArray(plan.coverage) ? plan.coverage : ((plan.context && Array.isArray(plan.context.topics)) ? plan.context.topics.map((t) => ({ topicId: t.id, topicName: t.name, state: 'not_started', covered: false, plannedCount: 0, doneCount: 0, hasQuestions: false })) : [])
+    const materialsInContext = plan.context && Array.isArray(plan.context.materials) ? plan.context.materials : []
+    const generating = plan.status === 'generating'
+    const todayKey = srTodayKey()
+    const todaySprint = sprints.find((sprint) => sprint.date === todayKey) || null
+    const todayItems = todaySprint && Array.isArray(todaySprint.items) ? todaySprint.items : []
+    const todayReq = todayItems.filter((item) => item.tier !== 'bonus')
+    const todayDone = todayReq.filter((item) => item.state === 'done' || item.state === 'skipped').length
+    const daysLeft = srDiffDays(todayKey, plan.endDate)
+    const fallbackNote = plan.source === 'rule' && (plan.aiStatus === 'failed' || plan.aiStatus === 'none') ? 'AI 暂时没连上，先按基础规则排好了这份计划。' : (plan.source === 'ai' ? 'AI 已结合材料与学情排好这份计划。' : '')
+    const selected = selectedDay || todayKey
+    const selectedSprint = sprints.find((sprint) => sprint.date === selected) || null
+    const selectedItems = selectedSprint && Array.isArray(selectedSprint.items) ? selectedSprint.items : []
+    const statusBadge = plan.status === 'generating'
+      ? h('span', { className: 'kp-badge kp-badge-amber' }, '生成中')
+      : (plan.paused ? h('span', { className: 'kp-badge kp-badge-amber' }, '已暂停')
+        : (plan.status === 'archived' ? h('span', { className: 'kp-badge kp-badge-grey' }, '已归档')
+          : (plan.status === 'completed' ? h('span', { className: 'kp-badge kp-badge-green' }, '已完成') : h('span', { className: 'kp-badge kp-badge-primary' }, '进行中'))))
+
+    const onReplan = async () => {
+      setBusy(true); setLocalError(null)
+      try {
+        const res = await api('POST', `/review/plans/${encodeURIComponent(plan.id)}/replan`, {})
+        setPlanDetail(res.plan || plan)
+        setInlineConfirm('')
+        const msg = res.aiStatus === 'running' ? '正在重排剩余计划…' : (res.aiStatus === 'failed' ? 'AI 没连上，已按基础规则重排剩余' : '已重排明天起的剩余任务')
+        setReplanNotice(res.aiStatus === 'running' ? '' : msg)
+        ctx.showToast(msg)
+        void refreshAfterAction(); void loadPlans()
+      } catch (error) {
+        setLocalError(error); setInlineConfirm(''); ctx.showToast(humanError(error))
+        setReplanNotice(humanError(error))
+      } finally { setBusy(false) }
+    }
+    const onPlanAction = async (action, body) => {
+      setBusy(true); setLocalError(null)
+      try {
+        const res = await api('POST', `/review/plans/${encodeURIComponent(plan.id)}/${action}`, body || {})
+        if (res && res.plan) setPlanDetail(res.plan)
+        if (action === 'sync-context') ctx.showToast('已把材料库最新版本同步到计划上下文')
+        else if (action === 'pause') ctx.showToast('已暂停这份计划；今天不再显示它的任务')
+        else if (action === 'resume') ctx.showToast('已恢复这份计划')
+        else if (action === 'archive') { ctx.showToast('已归档这份计划'); setInlineConfirm(''); void loadPlans(); goTab('plans') }
+        void refreshAfterAction(); void loadPlans()
+      } catch (error) { setLocalError(error); setInlineConfirm(''); ctx.showToast(humanError(error)) } finally { setBusy(false) }
+    }
+    const removePlan = async () => {
+      setBusy(true); setLocalError(null)
+      try {
+        await api('DELETE', `/review/plans/${encodeURIComponent(plan.id)}`)
+        setInlineConfirm('')
+        ctx.showToast('已删除这份计划，材料和答题证据仍保留')
+        void loadPlans(); void loadToday(); goTab('plans')
+      } catch (error) { setLocalError(error); setInlineConfirm(''); ctx.showToast(humanError(error)) } finally { setBusy(false) }
+    }
+
+    const calendarDays = []
+    const firstOfMonth = new Date(calYear, calMonth - 1, 1)
+    const startOffset = (firstOfMonth.getDay() + 6) % 7
+    for (let i = 0; i < 42; i += 1) {
+      const d = new Date(calYear, calMonth - 1, 1 - startOffset + i)
+      calendarDays.push({ iso: srKeyOfDate(d), day: d.getDate(), otherMonth: d.getMonth() !== calMonth - 1, weekday: d.getDay() })
+    }
+    const calCells = calendarDays.map((cell) => {
+      const iso = cell.iso
+      const sprint = sprints.find((entry) => entry.date === iso)
+      const dayItems = sprint && Array.isArray(sprint.items) ? sprint.items : []
+      const inRange = iso >= plan.startDate && iso <= plan.endDate
+      const isRest = inRange && Array.isArray(plan.skipWeekdays) && plan.skipWeekdays.indexOf(cell.weekday) >= 0
+      const allDone = dayItems.length > 0 && dayItems.every((item) => item.state === 'done' || item.state === 'skipped')
+      const allExpired = dayItems.length > 0 && dayItems.every((item) => item.state === 'expired')
+      let sub = null
+      if (iso === todayKey) sub = h('span', { className: 'cal-day-sub' }, '今天')
+      else if (isRest) sub = h('span', { className: 'cal-day-sub' }, '休')
+      else if (inRange && allDone) sub = h('span', { className: 'cal-day-dot', 'aria-label': '已完成' })
+      else if (inRange && allExpired) sub = h('span', { className: 'cal-day-sub' }, '过期')
+      else if (inRange && dayItems.length > 0) sub = h('span', { className: 'cal-day-sub' }, `${dayItems.length}题`)
+      else sub = h('span', { style: { height: '5px' } })
+      return h('button', {
+        key: iso, type: 'button',
+        className: cx('cal-day', cell.otherMonth ? 'is-other' : '', iso === todayKey ? 'is-today' : '', iso === selected ? 'is-selected' : ''),
+        'aria-label': `${cell.otherMonth ? '下个月' : ''}${calMonth}月${cell.day}日${iso === todayKey ? '（今天）' : ''}`,
+        'aria-pressed': iso === selected ? 'true' : 'false',
+        onClick: () => { setSelectedDay(iso); if (cell.otherMonth) { const dt = srParseDateKey(iso); setCalYear(dt.getFullYear()); setCalMonth(dt.getMonth() + 1) } },
+      }, h('span', null, String(cell.day)), sub)
+    })
+    const weekHeads = ['一', '二', '三', '四', '五', '六', '日']
+    const prevMonth = () => { if (calMonth <= 1) { setCalYear((y) => y - 1); setCalMonth(12) } else setCalMonth((m) => m - 1) }
+    const nextMonth = () => { if (calMonth >= 12) { setCalYear((y) => y + 1); setCalMonth(1) } else setCalMonth((m) => m + 1) }
+
+    const canAct = isParent && plan.status !== 'archived'
+    const actionsRow = canAct ? h('div', { className: 'detail-actions' },
+      h('button', { type: 'button', className: 'kp-btn kp-btn-primary', disabled: busy, onClick: () => setCycleDrawer({ title: '修改安排', targetPlan: plan, fromLegacy: false }) }, '修改安排'),
+      h('div', { style: { display: 'inline-flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
+        h('button', { type: 'button', className: 'kp-btn', disabled: busy || !plan.canReplan, onClick: () => { setInlineConfirm('replan'); setMoreMenuOpen(false) } }, '从明天起重排'),
+        h('span', { className: 'replan-left-text' }, plan.canReplan ? `还可重排 ${plan.replanRemaining} 次` : '今天已用完或不可重排')),
+      h('div', { className: 'kp-dropdown' },
+        h('button', {
+          type: 'button', className: 'kp-btn', 'aria-haspopup': 'menu', 'aria-expanded': moreMenuOpen ? 'true' : 'false',
+          onClick: () => setMoreMenuOpen((v) => !v),
+        }, '更多', h(Icon, { name: 'chevronDown', size: 14 })),
+        moreMenuOpen ? h('div', { className: 'kp-menu', role: 'menu', 'aria-label': '更多安排操作' },
+          h('button', { type: 'button', role: 'menuitem', disabled: busy, onClick: () => { setMoreMenuOpen(false); void onPlanAction(plan.paused ? 'resume' : 'pause') } }, h(Icon, { name: 'pause', size: 14 }), plan.paused ? '恢复安排' : '暂停安排'),
+          h('button', { type: 'button', role: 'menuitem', onClick: () => { setMoreMenuOpen(false); setReportOpen((v) => !v) } }, '计划报告'),
+          plan.status === 'active' ? h('button', { type: 'button', role: 'menuitem', onClick: () => { setMoreMenuOpen(false); setInlineConfirm('archive') } }, '归档') : null,
+          h('button', { type: 'button', role: 'menuitem', className: 'is-danger', onClick: () => { setMoreMenuOpen(false); setInlineConfirm('delete') } }, h(Icon, { name: 'trash', size: 14 }), '删除')) : null)) : null
+
+    const inlineBar = inlineConfirm === 'replan'
+      ? h('div', { className: 'inline-confirm-bar' },
+        h('span', null, '只重排明天起的任务，今天不变。确认重排？'),
+        h('div', { className: 'discard-bar-btns' },
+          h('button', { type: 'button', className: 'kp-btn kp-btn-sm kp-btn-primary', disabled: busy, onClick: () => void onReplan() }, '确认重排'),
+          h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: busy, onClick: () => setInlineConfirm('') }, '取消')))
+      : inlineConfirm === 'archive'
+        ? h('div', { className: 'inline-confirm-bar is-warn' },
+          h('span', null, '归档后不再自动排新题，历史记录保留。确认归档？'),
+          h('div', { className: 'discard-bar-btns' },
+            h('button', { type: 'button', className: 'kp-btn kp-btn-sm kp-btn-primary', disabled: busy, onClick: () => void onPlanAction('archive') }, '确认归档'),
+            h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: busy, onClick: () => setInlineConfirm('') }, '取消')))
+        : inlineConfirm === 'delete'
+          ? h('div', { className: 'inline-confirm-bar is-warn' },
+            h('span', null, '删除后这张安排不再显示，已完成记录保留。确认删除？'),
+            h('div', { className: 'discard-bar-btns' },
+              h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: busy, style: { color: 'var(--kp-red-ink)', borderColor: '#FDA4AF' }, onClick: () => void removePlan() }, '确认删除'),
+              h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: busy, onClick: () => setInlineConfirm('') }, '取消')))
+          : null
+
+    const reportCard = isParent && reportOpen ? (() => {
+      const allItems = sprints.flatMap((sprint) => (sprint.items || []))
+      const done = allItems.filter((item) => item.state === 'done').length
+      const skipped = allItems.filter((item) => item.state === 'skipped').length
+      const expired = allItems.filter((item) => item.state === 'expired').length
+      const coveredCount = coverage.filter((row) => row.covered).length
+      const uncovered = coverage.filter((row) => !row.covered)
+      return h('section', { className: 'kp-card', 'aria-label': '计划报告' },
+        h('div', { className: 'kp-card-head' },
+          h('h2', { className: 'kp-card-title' }, '计划报告'),
+          h('button', { type: 'button', className: 'kp-btn kp-btn-sm', onClick: () => setReportOpen(false) }, '收起报告')),
+        h('dl', { className: 'result-stats', style: { marginTop: 0 } },
+          h('div', null, h('dt', null, '已完成任务'), h('dd', null, String(done))),
+          h('div', null, h('dt', null, '跳过 / 过期'), h('dd', null, `${skipped} / ${expired}`)),
+          h('div', null, h('dt', null, '覆盖知识点'), h('dd', null, `${coveredCount} / ${coverage.length}`))),
+        h('p', { className: 'kp-sub', style: { margin: 0 } }, uncovered.length > 0
+          ? `尚未覆盖：${uncovered.map((row) => row.topicName).join('、')}。可以上传对应材料或去错题集补充。`
+          : '覆盖完成，可以按节奏准备下一阶段或再来一份专项训练。'))
+    })() : null
+
+    const coverageRows = coverage.length === 0
+      ? h('span', { className: 'kp-sub' }, '这份计划还没有知识点覆盖记录。')
+      : h('div', { className: 'kp-list-rows' }, coverage.map((row) => h('div', { key: row.topicId, className: 'kp-list-row' },
+        h('div', null,
+          h('div', { className: 'kp-list-row-title' }, row.topicName),
+          isParent ? h('div', { className: 'kp-list-row-sub' }, `计划内出现 ${row.plannedCount || 0} 次 · 完成 ${row.doneCount || 0} 次${row.hasQuestions === false ? ' · 暂无可用题目' : ''}`) : null),
+        isParent ? h('span', { className: cx('kp-badge', row.state === 'mastered' ? 'kp-badge-green' : (row.state === 'learning' ? 'kp-badge-amber' : (row.state === 'consolidating' ? 'kp-badge-blue' : 'kp-badge-grey'))) }, SR_TOPIC_STATE_LABEL[row.state] || row.state) : null)))
+
+    const materialsCard = h('div', { className: 'right-section' },
+      h('h3', null, '用了哪些材料'),
+      materialsInContext.length === 0
+        ? h('p', { className: 'kp-sub', style: { margin: 0 } }, '没有使用材料，题目来自错题和课本练习。')
+        : h('div', { className: 'kp-list-rows' }, materialsInContext.map((material) => h('div', { key: material.materialId, className: 'kp-list-row' },
+          h('div', null,
+            h('div', { className: 'kp-list-row-title' }, material.title, ' ',
+              material.required ? h('span', { className: 'kp-badge kp-badge-blue', style: { marginLeft: '4px' } }, '必做') : null),
+            h('div', { className: 'kp-list-row-sub' }, `${SR_MATERIAL_KIND_LABEL[material.kind] || material.kind} · 使用版本 v${material.version}${material.kind === 'supplement' ? ' · 教辅材料优先' : ''} · ${(material.questions || []).length} 道题`)),
+          h('span', { className: 'kp-sub' }, (material.questions || []).length ? `${material.questions.length} 题` : '仅主题')))),
+      h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '12px' } },
+        isParent ? h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: busy, onClick: () => void onPlanAction('sync-context') }, h(Icon, { name: 'refresh', size: 13 }), '同步材料') : null,
+        isParent ? h('button', { type: 'button', className: 'kp-btn kp-btn-sm', onClick: () => setUploadOpen({}) }, h(Icon, { name: 'upload', size: 13 }), '上传教辅材料') : null),
+      h('span', { className: 'kp-sub', style: { display: 'block', marginTop: '8px' } }, '之后修改材料库不会自动改变这份计划，需要点「同步材料」更新。'))
+
+    const basisCard = isParent ? h('div', { className: 'right-section' },
+      h('details', { className: 'kp-details-plain', style: { border: 0, padding: 0, background: 'transparent' } },
+        h('summary', null, h('span', null, '为什么这样排'), h('span', { className: 'chev', 'aria-hidden': 'true' }, h(Icon, { name: 'chevronRight', size: 15 }))),
+        h('div', { className: 'details-body' },
+          h('div', { className: 'kp-sr-chips', style: { marginBottom: '8px' } },
+            h('span', { className: 'kp-sr-chip kp-sr-chip-sm kp-sr-chip-muted' }, `${plan.range && Array.isArray(plan.range.unitIds) ? plan.range.unitIds.length : 0} 个单元`),
+            h('span', { className: 'kp-sr-chip kp-sr-chip-sm kp-sr-chip-muted' }, `${coverage.length} 个知识点`),
+            h('span', { className: 'kp-sr-chip kp-sr-chip-sm kp-sr-chip-muted' }, `${materialsInContext.length} 份材料`),
+            h('span', { className: 'kp-sr-chip kp-sr-chip-sm kp-sr-chip-blue' }, plan.source === 'ai' ? 'AI 排期' : '基础规则排程'),
+            h('span', { className: 'kp-sr-chip kp-sr-chip-sm kp-sr-chip-amber' }, `今日重排 ${plan.replanCount || 0} / 3`)),
+          h('p', { className: 'kp-sub', style: { margin: 0 } }, plan.basis
+            ? `候选：用了 ${plan.basis.materialsCount ?? materialsInContext.length} 份材料（其中 ${plan.basis.requiredQuestions ?? 0} 道必做题）、${plan.basis.mistakesCount ?? 0} 道错题、${plan.basis.bankQuestionsCount ?? 0} 道课标题库题；按范围顺序、知识点状态与每日预算均匀铺开。`
+            : '候选：教辅材料题优先 → 其他材料题 → 错题回炉 → 课标题库题；AI 不能生成新题或修改答案。')))) : null
+
+    let selectedDayData = null
+    if (selectedItems.length === 0) {
+      const isRestDay = selected >= plan.startDate && selected <= plan.endDate && plan.skipWeekdays && plan.skipWeekdays.indexOf(srWeekdayNum(selected)) >= 0
+      selectedDayData = h('p', { className: 'kp-sub', style: { margin: 0 } }, isRestDay ? '这天是休息日，不排任务。' : '这一天没有安排任务。')
+    } else {
+      selectedDayData = h('div', { className: 'day-task-list' }, selectedItems.map((item) => {
+        const dayState = item.state === 'done' ? '已完成' : (item.state === 'skipped' ? '已跳过' : (item.state === 'expired' ? '已过期' : '待做'))
+        const dayTone = item.state === 'done' ? 'kp-badge-green' : (item.state === 'expired' ? 'kp-badge-red' : 'kp-badge-grey')
+        return h('div', { key: item.id, className: 'day-task-row' },
+          h('div', null,
+            h('div', { className: 'day-task-name' }, item.topicName || '知识点'),
+            h('div', { className: 'day-task-sub' }, `${SR_TASK_LABEL[item.taskKind] || item.taskKind} · ${SR_TIER_LABEL[item.tier] || item.tier}${item.reason && isParent ? ` · ${item.reason}` : ''}`)),
+          h('span', { className: cx('kp-badge', dayTone) }, dayState))
+      }))
+    }
+
+    return h('div', { className: 'kp-rev' },
+      localError ? h(RevNote, { tone: 'red', icon: 'alert', children: humanError(localError) }) : null,
+      h('button', { type: 'button', className: 'kp-linkbtn kp-linkbtn-dark', onClick: () => { setPlanDetailId(null); setPlanDetail(null); setInlineConfirm(''); setMoreMenuOpen(false) } }, h(Icon, { name: 'arrowLeft', size: 15 }), '返回计划与周期'),
+      h('div', { className: 'detail-head' },
+        h('div', { className: 'detail-title-row' },
+          h('h2', null, plan.title),
+          statusBadge,
+          plan.kind === 'custom' ? h('span', { className: 'kp-badge kp-badge-grey' }, '专项') : null),
+        h('p', { className: 'detail-sub' }, `${plan.subject} · ${plan.gradeTerm || ''} · ${srFmtRange(plan.startDate, plan.endDate)} · 每天 ${plan.dailyTasks} 题 / ${plan.dailyMinutes} 分钟`)),
+      cycle ? h('section', { className: 'kp-cycle-bar', 'aria-label': '当前复习周期' },
+        h('span', { className: 'cb-icon', 'aria-hidden': 'true' }, h(Icon, { name: 'calendar', size: 15 })),
+        h('p', { className: 'cb-text' },
+          h('span', { className: 'cb-part1' },
+            h('strong', null, srFmtRange(cycle.startDate, cycle.endDate)),
+            h('span', { className: 'kp-sep', 'aria-hidden': 'true' }, '·'),
+            h('span', { className: 'cb-strong' }, cycle.title)),
+          h('span', { className: 'kp-sep cb-sep2', 'aria-hidden': 'true' }, '·'),
+          h('span', { className: 'cb-part2' }, `每天 ${cycle.dailyTasks} 题 / ${cycle.dailyMinutes} 分钟 · ${srRestText(cycle.skipWeekdays)}`)),
+        isParent ? h('div', { className: 'cb-actions' }, h('button', { type: 'button', className: 'kp-btn kp-btn-sm', onClick: () => setCycleDrawer({ title: '修改安排', targetPlan: plan, fromLegacy: false }) }, '修改')) : null) : null,
+      plan.paused ? h(RevNote, {
+        tone: 'amber', icon: 'pause',
+        children: '已暂停 · 暂停期间不会自动排进新任务，已有记录保留。',
+        actions: canAct ? h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: busy, onClick: () => void onPlanAction('resume') }, '恢复安排') : null,
+      }) : null,
+      generating ? h(RevNote, {
+        tone: 'blue', icon: 'clock',
+        children: '正在排这份复习计划…可以先去别处，完成后会出现在计划与周期里。',
+        actions: plan.pendingAiRunId ? h('button', { type: 'button', className: 'kp-btn kp-btn-sm', onClick: () => void srOpenRunProgress(ctx, plan.pendingAiRunId) }, '查看进展') : null,
+      }) : null,
+      fallbackNote ? h(RevNote, { tone: plan.source === 'rule' ? 'amber' : 'green', icon: plan.source === 'rule' ? 'info' : 'check', children: fallbackNote }) : null,
+      plan.autoReplanNoticeToday ? h(RevNote, { tone: 'amber', icon: 'info', children: `检测到落后，已自动重排明天起的剩余计划（${plan.autoReplanDate || ''}，每天最多 1 次，保留已完成项）。` }) : null,
+      actionsRow,
+      inlineBar,
+      replanNotice ? h(RevNote, { tone: 'blue', icon: 'info', children: replanNotice }) : null,
+      plan.status !== 'archived' && plan.canReplan === false && plan.replanRemaining === 0 ? h(RevNote, { tone: 'amber', icon: 'info', children: '今天已经重排 3 次了，明天会自动按新节奏来。' }) : null,
+      reportCard,
+      h('div', { className: 'detail-grid' },
+        h('section', { className: 'kp-card' },
+          h('div', { className: 'cal-head' },
+            h('h2', { className: 'kp-card-title' }, '每天做什么'),
+            h('div', { className: 'cal-month' },
+              h('button', { type: 'button', className: 'kp-icon-btn', style: { width: '30px', height: '30px' }, 'aria-label': '上个月', onClick: prevMonth }, h(Icon, { name: 'arrowLeft', size: 14 })),
+              h('span', null, `${calYear}年${calMonth}月`),
+              h('button', { type: 'button', className: 'kp-icon-btn', style: { width: '30px', height: '30px' }, 'aria-label': '下个月', onClick: nextMonth }, h(Icon, { name: 'arrowRight', size: 14 })))),
+          h('div', { className: 'cal-grid', role: 'group', 'aria-label': '计划日历' },
+            weekHeads.map((head) => h('span', { key: head, className: 'cal-week' }, head)),
+            calCells),
+          h('div', { className: 'cal-legend' },
+            h('span', { className: 'legend-item' }, h('span', { className: 'legend-dot', style: { background: 'var(--kp-green)' } }), '已完成'),
+            h('span', { className: 'legend-item' }, h('span', { className: 'legend-dot', style: { background: 'var(--kp-primary)' } }), '今天'),
+            h('span', { className: 'legend-item' }, h('span', { className: 'legend-dot', style: { background: 'var(--kp-border-strong)' } }), '休息日')),
+          h('div', { className: 'day-task-block' },
+            h('h3', null, `${srDateLabel(selected)} 的任务`),
+            selectedDayData),
+          selected !== todayKey && selected >= todayKey ? h('button', { type: 'button', className: 'kp-linkbtn', style: { marginTop: '8px' }, onClick: () => { setSelectedDay(todayKey); goTab('today') } }, '回到今天的任务 ', h(Icon, { name: 'arrowRight', size: 13 })) : null),
+        h('div', { style: { display: 'flex', flexDirection: 'column', gap: '16px' } },
+          h('section', { className: 'kp-card' },
+            h('div', { className: 'right-section', style: { marginTop: 0, paddingTop: 0 } },
+              h('h3', null, '会复习哪些知识点'),
+              coverageRows),
+            materialsCard,
+            basisCard))))
+  }
+
+  /* ------------------------------ Materials UI ---------------------------- */
+
+  const renderMaterials = () => {
+    const list = Array.isArray(materials) ? materials : []
+    const filters = [['all', '全部'], ['supplement', '教辅材料'], ['handout', '讲义试卷'], ['notes', '笔记']]
+    const filtered = list.filter((material) => {
+      if (materialFilter === 'all') return true
+      if (materialFilter === 'handout') return material.kind === 'handout' || material.kind === 'exam' || material.kind === 'worksheet'
+      if (materialFilter === 'notes') return material.kind === 'notes' || material.kind === 'other'
+      return material.kind === materialFilter
+    })
+    return h('div', { className: 'kp-rev' },
+      localError ? h(RevNote, { tone: 'red', icon: 'alert', children: humanError(localError) }) : null,
+      h('div', { className: 'materials-toolbar' },
+        h('div', { className: 'filter-pills', role: 'group', 'aria-label': '材料类别筛选' },
+          filters.map(([key, label]) => h('button', {
+            key, type: 'button', className: 'filter-pill', 'aria-pressed': materialFilter === key ? 'true' : 'false',
+            onClick: () => setMaterialFilter(key),
+          }, label))),
+        h('button', { type: 'button', className: 'kp-btn kp-btn-primary', onClick: () => setUploadOpen({}) }, h(Icon, { name: 'upload', size: 15 }), '上传教辅材料')),
+      filtered.length === 0
+        ? h('div', { className: 'kp-card', style: { textAlign: 'center', color: '#475569' } },
+          list.length === 0 ? '还没有材料，上传教辅材料或讲义，排计划时会优先用它们。' : '这一类还没有材料，点右上角「上传教辅材料」试试。')
+        : h('div', { className: 'materials-grid' }, filtered.map((material) => {
+          const parsed = material.parsed || {}
+          const ready = srMaterialReady(material)
+          const status = parsed.status === 'parsing' ? '解析中' : (ready ? `已解析 v${parsed.version || 1}` : (parsed.status === 'failed' ? '解析失败' : '待解析'))
+          const statusTone = ready ? 'kp-badge-green' : (parsed.status === 'failed' ? 'kp-badge-red' : 'kp-badge-amber')
+          return h('article', { key: material.id, className: 'material-card' },
+            h('div', { className: 'material-card-top' },
+              h('h3', null, material.title),
+              h('span', { className: `kp-badge ${statusTone}` }, status)),
+            h('div', { className: 'task-type-text' }, `${SR_MATERIAL_KIND_LABEL[material.kind] || material.kind} · ${material.subject || '未指定学科'} ${material.gradeTerm || ''}`),
+            h('p', { className: 'material-points' }, `知识点：${(parsed.knowledgePoints || []).map((p) => p.name || p).slice(0, 3).join('、') || '未提取知识点'}${material.note ? ` · ${material.note}` : ''}${material.required ? ' · 必做' : ''}`),
+            h('div', { className: 'material-foot' },
+              h('span', null, ready ? `${(parsed.questions || []).length} 道题` : (parsed.status === 'parsing' ? '正在解析题目…' : '暂未解析')),
+              h('button', { type: 'button', className: 'kp-btn kp-btn-sm', onClick: () => void openMaterial(material.id) }, '查看识别内容')))
+        })))
+  }
+
+  const renderMaterialDetail = () => {
+    const material = materialDetail
+    if (!material) {
+      return h('div', { className: 'kp-rev', 'aria-busy': 'true' },
+        h('div', { className: 'kp-sr-skel kp-sr-skel-hero' }))
+    }
+    const parsed = material.parsed || {}
+    const questions = Array.isArray(parsed.questions) ? parsed.questions : []
+    const points = Array.isArray(parsed.knowledgePoints) ? parsed.knowledgePoints : []
+    const parsing = parsed.status === 'parsing'
+    const ready = srMaterialReady(material)
+    const statusText = parsing ? '解析中' : (ready ? `已解析 v${parsed.version || 1}` : (parsed.status === 'failed' ? '解析失败' : '待解析'))
+    const statusTone = ready ? 'kp-badge-green' : (parsed.status === 'failed' ? 'kp-badge-red' : 'kp-badge-amber')
+    const runParse = async () => {
+      setBusy(true); setLocalError(null)
+      try {
+        const res = await api('POST', `/review/materials/${encodeURIComponent(material.id)}/parse`, {})
+        if (res && res.material) setMaterialDetail(res.material)
+        ctx.showToast(res && res.aiStatus === 'running' ? '正在重新解析材料…' : (res && res.aiStatus === 'failed' ? '解析没有成功，可以手动编辑' : '已重新解析'))
+        void loadMaterials()
+      } catch (error) { setLocalError(error); ctx.showToast(humanError(error)) } finally { setBusy(false) }
+    }
+    const deleteMaterial = async () => {
+      setBusy(true); setLocalError(null)
+      try {
+        await api('DELETE', `/review/materials/${encodeURIComponent(material.id)}?role=${ctx.role}`)
+        ctx.showToast('已删除材料；已生成的计划快照仍保留')
+        setMaterialDetail(null); setMaterialDetailId(null); void loadMaterials(); goTab('materials')
+      } catch (error) { setLocalError(error); ctx.showToast(humanError(error)) } finally { setBusy(false) }
+    }
+    const actions = isParent ? h('div', { className: 'detail-actions' },
+      h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: busy || parsing, onClick: () => void runParse() }, h(Icon, { name: 'refresh', size: 14 }), parsing ? ' 解析中…' : ' 重新解析'),
+      h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: busy, onClick: () => setEditMaterial(material) }, h(Icon, { name: 'edit', size: 14 }), ' 编辑文本/题目'),
+      h('button', { type: 'button', className: 'kp-btn kp-btn-danger kp-btn-sm', disabled: busy, onClick: () => void deleteMaterial() }, h(Icon, { name: 'trash', size: 14 }), ' 删除')) : null
+    const usageRows = isParent && Array.isArray(material.usedByPlans) && material.usedByPlans.length > 0
+      ? material.usedByPlans.map((entry) => h('div', { key: entry.planId, className: 'kp-list-row' },
+        h('span', { className: 'kp-list-row-title' }, entry.title),
+        h('span', { className: 'kp-badge kp-badge-green' }, SR_PLAN_STATUS_LABEL[entry.status] || entry.status)))
+      : h('span', { className: 'kp-sub' }, '还没有被任何计划引用。')
+    const questionCards = questions.map((question, index) => {
+      const choices = Array.isArray(question.choices) && question.choices.length > 0
+        ? h('div', { className: 'kp-sub' }, question.choices.map((choice) => `${choice.key}. ${choice.text}`).join('　'))
+        : null
+      let answerBlock = null
+      if (isParent && (question.answer || question.solution)) {
+        answerBlock = h('div', { className: 'answer-block', style: { marginTop: '6px' } },
+          question.answer ? h(React.Fragment, null, h('strong', null, '答案：'), question.answer) : null,
+          h('span', { className: 'kp-badge kp-badge-amber', style: { marginLeft: question.answer ? '6px' : 0 } }, '答案来自上传材料，请核对'),
+          question.solution ? h('div', null, h('strong', null, '解析：'), question.solution) : null)
+      } else if (!isParent) {
+        answerBlock = h('div', { className: 'kp-sub' }, '答案与解析在判定后可见')
+      }
+      return h('div', { key: question.id || index, className: 'month-task', style: { padding: '10px 0', borderBottom: '1px dashed var(--kp-border)' } },
+        h('div', { style: { fontSize: '13.5px', color: 'var(--kp-ink)', lineHeight: 1.7 } }, `${index + 1}. `, h(RichText, { text: question.stem || '' })),
+        choices,
+        answerBlock,
+        h('div', { className: 'chip-wrap', style: { marginTop: '4px' } },
+          (question.knowledgePoints || []).map((point) => h('span', { key: point.canonicalId || point.name, className: 'chip-static' }, point.name || point)),
+          question.required ? h('span', { className: 'kp-badge kp-badge-blue' }, '必做') : null))
+    })
+    return h('div', { className: 'kp-rev' },
+      localError ? h(RevNote, { tone: 'red', icon: 'alert', children: humanError(localError) }) : null,
+      h('button', { type: 'button', className: 'kp-linkbtn kp-linkbtn-dark', onClick: () => { setMaterialDetailId(null); setMaterialDetail(null); goTab('materials') } }, h(Icon, { name: 'arrowLeft', size: 15 }), '返回材料库'),
+      h('section', { className: 'kp-card' },
+        h('div', { className: 'detail-head', style: { marginBottom: '16px' } },
+          h('div', { className: 'detail-title-row' },
+            h('h2', null, material.title),
+            h('span', { className: `kp-badge ${statusTone}` }, statusText),
+            material.required ? h('span', { className: 'kp-badge kp-badge-blue' }, '必做') : null),
+          h('p', { className: 'detail-sub' }, `${SR_MATERIAL_KIND_LABEL[material.kind] || material.kind} · ${material.subject || '未指定学科'} ${material.gradeTerm || ''}${material.note ? ` · ${material.note}` : ''}`),
+          actions),
+        parsed.status === 'failed' ? h(RevNote, { tone: 'red', icon: 'alert', children: `${parsed.error || '解析失败'}；可以重试解析，或手动粘贴文本。` }) : null,
+        h('div', { className: 'right-section', style: { marginTop: 0, paddingTop: '14px' } },
+          h('h3', null, '识别文本摘要'),
+          ready || (parsed.text || material.text)
+            ? h('p', { style: { margin: 0, fontSize: '13.5px', color: 'var(--kp-ink)', lineHeight: 1.75, whiteSpace: 'pre-wrap' } }, parsed.text || material.text || parsed.summary || '（还没有识别文本）')
+            : h('p', { className: 'kp-sub', style: { margin: 0 } }, '正在提取题目文字与知识点…')),
+        parsed.summary ? h('div', { className: 'right-section' }, h('h3', null, '摘要'), h('p', { style: { margin: 0, fontSize: '13.5px', color: 'var(--kp-ink)', lineHeight: 1.75 } }, parsed.summary)) : null,
+        h('div', { className: 'right-section' },
+          h('h3', null, '提取题目'),
+          questions.length === 0 ? h('p', { className: 'kp-sub', style: { margin: 0 } }, '这份材料没有提取到题目，仍可作为知识点和主题上下文。') : questionCards),
+        h('div', { className: 'right-section' },
+          h('h3', null, '知识点'),
+          h('div', { className: 'chip-wrap' }, points.length > 0
+            ? points.map((point) => h('span', { key: point.canonicalId || point.name, className: 'chip-static' }, point.name || point))
+            : h('span', { className: 'kp-sub' }, '暂未匹配知识点'))),
+        h('div', { className: 'right-section' },
+          h('h3', null, '使用情况'),
+          usageRows,
+          h('span', { className: 'kp-sub', style: { display: 'block', marginTop: '8px' } }, '修改材料库不会影响已生成计划的上下文快照；需要在计划详情里点「同步材料」。'))))
+  }
+
+  /* --------------------------------- Return ------------------------------- */
+
+  if (session) return renderSessionView()
+
+  const showCycleBar = tab !== 'materials' && !(tab === 'plans' && planDetailId) && (tab === 'plans' || (cycle && (today ? !(today.progressCount === 0 && today.activePlanCount === 0) : false)) || (today && today.progressCount > 0 && today.activePlanCount === 0))
+  const legacyToday = Boolean(today && Number(today.progressCount || 0) > 0 && Number(today.activePlanCount || 0) === 0 && (!today.items || today.items.length === 0))
+  let content = null
+  if (tab === 'plans') content = planDetailId ? renderPlanDetail() : renderPlansHome()
+  else if (tab === 'materials') content = materialDetailId ? renderMaterialDetail() : renderMaterials()
+  else content = renderTodayContent()
+
+  const tabs = [
+    { key: 'today', label: '今天', icon: 'review' },
+    { key: 'plans', label: '计划与周期', icon: 'calendar' },
+    { key: 'materials', label: '材料库', icon: 'book' },
+  ]
+  const tabId = tab === 'today' ? 'today' : (tab === 'plans' ? 'plans' : 'materials')
+
+  return h('div', { className: 'kp-rev-page' },
+    h('div', { className: 'kp-rev' },
+      h('div', { className: 'page-head' },
+        h('h1', { className: 'kp-sr-only' }, '复习'),
+        h('div', { className: 'page-head-row' },
+          h('div', { className: 'kp-segmented', role: 'tablist', 'aria-label': '复习模块导航' },
+            tabs.map((item) => {
+            const selected = tabId === item.key
+            return h('button', {
+              key: item.key, type: 'button', role: 'tab', id: `tab-${item.key}`,
+              'aria-selected': selected ? 'true' : 'false', 'aria-controls': `panel-${item.key}`,
+              tabIndex: selected ? 0 : -1,
+              onClick: () => goTab(item.key),
+              onKeyDown: (event) => {
+                if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && event.key !== 'Home' && event.key !== 'End') return
+                if (event.preventDefault) event.preventDefault()
+                const index = tabs.findIndex((t) => t.key === item.key)
+                let next = index
+                if (event.key === 'ArrowLeft') next = (index + tabs.length - 1) % tabs.length
+                else if (event.key === 'ArrowRight') next = (index + 1) % tabs.length
+                else if (event.key === 'Home') next = 0
+                else if (event.key === 'End') next = tabs.length - 1
+                const target = tabs[next]
+                goTab(target.key)
+                if (typeof document !== 'undefined') {
+                  const btn = document.getElementById(`tab-${target.key}`)
+                  if (btn && typeof btn.focus === 'function') btn.focus()
+                }
+              },
+            }, h(Icon, { name: item.icon, size: 15 }), h('span', null, item.label))
+          })),
+          isParent ? h('button', { type: 'button', className: 'kp-btn kp-btn-ghost head-settings-btn', 'aria-label': '复习设置', onClick: () => setSettingsDrawer({ initialPanel: 'root' }) }, h(Icon, { name: 'sliders', size: 15 }), h('span', null, '复习设置')) : null)),
+      showCycleBar && cycle ? h('section', { className: 'kp-cycle-bar', 'aria-label': '当前复习周期' },
+        h('span', { className: 'cb-icon', 'aria-hidden': 'true' }, h(Icon, { name: 'calendar', size: 15 })),
+        h('p', { className: 'cb-text' },
+          h('span', { className: 'cb-part1' },
+            h('strong', null, srFmtRange(cycle.startDate, cycle.endDate)),
+            h('span', { className: 'kp-sep', 'aria-hidden': 'true' }, '·'),
+            h('span', { className: 'cb-strong' }, cycle.title)),
+          h('span', { className: 'kp-sep cb-sep2', 'aria-hidden': 'true' }, '·'),
+          h('span', { className: 'cb-part2' }, `每天 ${cycle.dailyTasks} 题 / ${cycle.dailyMinutes} 分钟 · ${srRestText(cycle.skipWeekdays)}`)),
+        legacyToday || (isParent) ? h('div', { className: 'cb-actions' },
+          legacyToday && tab === 'today' ? h('span', { className: 'kp-badge kp-badge-amber' }, '待生成') : null,
+          isParent && legacyToday && tab === 'today' ? h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: cycleDeleteBusy, onClick: () => setCycleDeleteArmed(true) }, '删除周期') : null,
+          isParent && tab !== 'plans' && !(tab === 'today' && legacyToday && !cycle) ? h('button', { type: 'button', className: 'kp-btn kp-btn-sm', onClick: () => setCycleDrawer({ title: cycle.kind === 'custom' ? '修改安排' : '修改周期', targetPlan: null, fromLegacy: legacyToday && tab === 'today' }) }, '修改') : null) : null) : null,
+      cycleDeleteArmed ? h('div', { className: 'inline-confirm-bar is-warn', role: 'alert' },
+        h('span', null, '删除当前周期并回到首次开始状态；已完成的答题记录保留。'),
+        h('div', { className: 'discard-bar-btns' },
+          h('button', { type: 'button', className: 'kp-btn kp-btn-sm kp-btn-danger-ghost', disabled: cycleDeleteBusy, onClick: () => void deleteActiveCycle() }, cycleDeleteBusy ? '删除中…' : '确认删除周期'),
+          h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: cycleDeleteBusy, onClick: () => setCycleDeleteArmed(false) }, '取消'))) : null,
+      h('div', { role: 'tabpanel', id: `panel-${tabId}`, 'aria-labelledby': `tab-${tabId}`, style: { display: 'flex', flexDirection: 'column', gap: '14px' } }, content)),
+    cycleDrawer ? h(CycleDrawer, {
+      ctx, cycle, progresses, plans,
+      title: cycleDrawer.title,
+      targetPlan: cycleDrawer.targetPlan,
+      onClose: () => setCycleDrawer(null),
+      onRefresh: async () => { await reloadAll(); if (typeof ctx.reloadPrefs === 'function') ctx.reloadPrefs(); if (typeof ctx.refreshOverview === 'function') ctx.refreshOverview() },
+      onSaved: async () => { await reloadAll() },
+    }) : null,
+    settingsDrawer && isParent ? h(ReviewSettingsDrawer, {
+      ctx, prefs: ctx.prefs || {}, cycle, progresses, plans,
+      initialPanel: settingsDrawer.initialPanel || 'root',
+      onClose: () => setSettingsDrawer(null),
+      onSaved: async () => { if (typeof ctx.reloadPrefs === 'function') ctx.reloadPrefs(); if (typeof ctx.refreshOverview === 'function') ctx.refreshOverview() },
+      onRefresh: async () => { await reloadAll(); if (typeof ctx.reloadPrefs === 'function') ctx.reloadPrefs(); if (typeof ctx.refreshOverview === 'function') ctx.refreshOverview() },
+    }) : null,
+    planAddOpen ? h(PlanAddModal, {
+      ctx, cycle, progresses,
+      onClose: () => setPlanAddOpen(false),
+      onSaved: async () => { await reloadAll() },
+    }) : null,
+    planNewOpen ? h(PlanNewModal, {
+      ctx, cycle, progresses, materials,
+      onClose: () => setPlanNewOpen(false),
+      onSaved: async () => { await reloadAll() },
+    }) : null,
+    uploadOpen ? h(MaterialUploadModal, {
+      ctx,
+      initialSubject: uploadOpen.subject,
+      initialGradeTerm: uploadOpen.gradeTerm,
+      onClose: () => setUploadOpen(null),
+      onSaved: async (material) => {
+        await loadMaterials()
+        if (uploadOpen.keepOnToday) return
+        if (material && material.id) { setTab('materials'); await openMaterial(material.id) }
+      },
+    }) : null,
+    editMaterial ? h(MaterialEditModal, {
+      ctx,
+      material: editMaterial,
+      onClose: () => setEditMaterial(null),
+      onSaved: async (updated) => {
+        if (updated) setMaterialDetail(updated)
+        await loadMaterials()
+      },
+    }) : null)
 }
 
 /* --------------------------------- Tags view ------------------------------- */
+
 
 function TagsView({ ctx }) {
   const [tab, setTab] = useState('standard')
@@ -4106,9 +7254,17 @@ function TagsView({ ctx }) {
   const toggle = (key) => setExpanded(Object.assign({}, expanded, { [key]: !isOpen(key) }))
   const openTagConversation = (tag) => {
     const info = tagInfo[tag]
-    const prompt = `请用 curriculum 工具查看知识点“${tag}”及其先修知识点，优先参考这些规范 ID：${info ? Array.from(info.canonicalIds).join('、') : ''}。请用适合孩子的语言说明先补哪一节。`
-    if (ctx.openConversation) ctx.openConversation(prompt)
-    else copyText(prompt, () => ctx.showToast('已复制知识点引导语。'))
+    const first = info && info.items && info.items.length > 0 ? info.items[0] : null
+    const body = {
+      topic: tag,
+      canonicalTopicIds: info ? Array.from(info.canonicalIds) : [],
+      prerequisiteIds: info ? Array.from(info.prerequisites) : [],
+      ...(first && first.subject ? { subject: first.subject } : {}),
+      ...(first && first.gradeTerm ? { gradeTerm: first.gradeTerm } : {}),
+    }
+    startFeatureRun(ctx, 'topic-explain', body).catch((error) => {
+      if (ctx && typeof ctx.showToast === 'function') ctx.showToast(humanError(error))
+    })
   }
 
   return h('section', { className: 'kp-view' },
@@ -4121,7 +7277,7 @@ function TagsView({ ctx }) {
     localError ? h('div', { className: 'kp-inline-error' }, h(Icon, { name: 'alert', size: 16 }), humanError(localError)) : null,
     loading ? h('div', { className: 'kp-loading' }, '正在整理知识点…') : items.length === 0 ? h(EmptyState, { title: '还没有知识点记录', text: '录入错题时添加知识点标签，这里就会自动长成知识树。', actionLabel: '去录入第一道错题', onAction: () => ctx.navigate('intake'), icon: 'layers' }) : tab === 'standard' ? h('div', { className: 'kp-tags-layout' },
       h('div', { className: 'kp-card kp-tree-card' },
-        h('div', { className: 'kp-tree-note' }, h(Icon, { name: 'sparkles', size: 15 }), '知识树由已入库错题的课标关联与标签自动汇总；完整上海五四制课标树可在对话中通过 curriculum MCP 展开。'),
+        h('div', { className: 'kp-tree-note' }, h(Icon, { name: 'sparkles', size: 15 }), '知识树由已入库错题的课标关联与标签自动汇总；可在错题详情用 AI 判断知识点，或让 AI 讲解先修知识点。'),
         Object.keys(tree).map((subject) => h('div', { key: subject, className: 'kp-tree-subject' },
           h('button', { type: 'button', className: 'kp-tree-head kp-tree-head-subject', onClick: () => toggle(subject) }, h(Icon, { name: isOpen(subject) ? 'chevronDown' : 'chevronRight', size: 16 }), h('span', null, subject), h('span', { className: 'kp-tree-count' }, `${Object.keys(tree[subject]).length} 个年级`)),
           isOpen(subject) ? Object.keys(tree[subject]).map((grade) => {
@@ -4149,10 +7305,10 @@ function TagsView({ ctx }) {
             h('div', null, h('strong', null, String(selected.count)), h('span', null, '相关错题')),
             h('div', null, h('strong', null, `${selected.count > 0 ? Math.round((selected.mastered / selected.count) * 100) : 0}%`), h('span', null, '掌握率')),
             h('div', null, h('strong', null, String(selected.prerequisites.size)), h('span', null, '先修关联'))),
-          selected.prerequisites.size > 0 ? h('div', { className: 'kp-prereq-chain' }, Array.from(selected.prerequisites).map((id, index) => h('div', { key: id, className: 'kp-prereq-node' }, h('span', { className: 'kp-prereq-index' }, String(index + 1)), h('span', { className: 'kp-prereq-label' }, `先修知识点 ${index + 1}`)))) : h('p', { className: 'kp-hint' }, '暂未关联先修知识点，可在对话中用课标图谱继续查找。'),
+          selected.prerequisites.size > 0 ? h('div', { className: 'kp-prereq-chain' }, Array.from(selected.prerequisites).map((id, index) => h('div', { key: id, className: 'kp-prereq-node' }, h('span', { className: 'kp-prereq-index' }, String(index + 1)), h('span', { className: 'kp-prereq-label' }, `先修知识点 ${index + 1}`)))) : h('p', { className: 'kp-hint' }, '暂未关联先修知识点，可以点下方让 AI 讲解先修补全。'),
           h('div', { className: 'kp-row kp-row-wrap kp-mt' },
             h('button', { type: 'button', className: 'kp-btn kp-btn-primary kp-btn-sm', onClick: () => ctx.goNotebookWith({ tag: selectedTag }) }, '查看相关错题 →'),
-            h('button', { type: 'button', className: 'kp-btn kp-btn-sm kp-btn-soft', onClick: () => openTagConversation(selectedTag) }, '在对话中查看先修知识点'))) : h('div', { className: 'kp-soft-empty' }, h(Icon, { name: 'layers', size: 28 }), h('p', null, '点击左侧任意知识点胶囊，这里会展示先修知识点和关联错题。')))) : tab === 'custom' ? h('div', { className: 'kp-card' },
+            h('button', { type: 'button', className: 'kp-btn kp-btn-sm kp-btn-soft', onClick: () => openTagConversation(selectedTag) }, 'AI 讲解先修知识点'))) : h('div', { className: 'kp-soft-empty' }, h(Icon, { name: 'layers', size: 28 }), h('p', null, '点击左侧任意知识点胶囊，这里会展示先修知识点和关联错题。')))) : tab === 'custom' ? h('div', { className: 'kp-card' },
       h('div', { className: 'kp-card-head' }, h('div', null, h('h2', { className: 'kp-card-title' }, '自定义标签'), h('p', { className: 'kp-card-sub' }, '在错题详情页的知识点处按回车即可添加自定义标签。'))),
       h('div', { className: 'kp-custom-tags' }, allTags.map((tag) => h('button', { key: tag, type: 'button', className: 'kp-custom-tag', onClick: () => { setSelectedTag(tag); setTab('standard') } }, h('span', null, tag), h('strong', null, String(tagInfo[tag].count)), h('span', { className: 'kp-hint' }, `掌握 ${Math.round((tagInfo[tag].mastered / tagInfo[tag].count) * 100)}%`))))) : h('div', { className: 'kp-card' },
       h('div', { className: 'kp-card-head' }, h('h2', { className: 'kp-card-title' }, '知识点使用统计')),
@@ -4280,7 +7436,7 @@ function StatsView({ ctx }) {
             h('span', { className: 'kp-difficulty-label' }, `${row.difficulty} 星`),
             h('strong', null, String(row.count))))))),
       h('div', { className: 'kp-card' },
-        h('div', { className: 'kp-card-head' }, h('h2', { className: 'kp-card-title' }, '薄弱知识点 Top 10'), h('span', { className: 'kp-hint' }, '点击可跳到错题本继续练')),
+        h('div', { className: 'kp-card-head' }, h('h2', { className: 'kp-card-title' }, '薄弱知识点 Top 10'), h('span', { className: 'kp-hint' }, '点击可跳到错题集继续练')),
         errorStats.weakTopics.length === 0 ? h('div', { className: 'kp-soft-empty' }, '还没有知识点数据，录入错题时添加标签即可看到。') : h('div', { className: 'kp-weak-list' }, errorStats.weakTopics.map((row, index) => h('button', { key: row.tag, type: 'button', className: 'kp-weak-row', onClick: () => ctx.goNotebookWith({ tag: row.tag }) },
           h('span', { className: 'kp-rank-num' }, String(index + 1)),
           h('span', { className: 'kp-weak-name' }, row.tag),
@@ -4370,7 +7526,7 @@ function ExamsView({ ctx, examId, setExamId }) {
       loadingList ? h('div', { className: 'kp-loading' }, '正在整理试卷列表…') : list.length === 0 ? h(EmptyState, {
         title: '还没有待回填的试卷记录',
         text: '把 AI 排版好的 Word 试卷打印出来做完，再按来源短 ID 在这里回填结果；每次回填都会更新掌握度和复习计划。',
-        actionLabel: '去错题本',
+        actionLabel: '去错题集',
         onAction: () => ctx.navigate('notebook'),
         icon: 'file',
       }) : h('div', { className: 'kp-exam-list' }, list.map((entry) => h('article', { key: entry.id, className: 'kp-exam-card' },
@@ -4429,6 +7585,7 @@ function ExamsView({ ctx, examId, setExamId }) {
 const AI_RUN_STATUS_META = {
   queued: { label: '排队中', tone: 'amber' },
   running: { label: '正在进行', tone: 'blue' },
+  waiting_user: { label: '等你回复', tone: 'amber' },
   succeeded: { label: '已完成', tone: 'green' },
   failed: { label: '未完成', tone: 'red' },
   cancelled: { label: '已取消', tone: 'gray' },
@@ -4474,6 +7631,125 @@ const AI_FEATURE_UI = {
     resultTitle: '生成的变式题',
     resultEmpty: '这次运行没有返回变式题。',
   },
+  tutor: {
+    displayName: '启发辅导',
+    icon: 'bulb',
+    runningVerb: '正在想怎么引导你',
+    doneTitle: '本次辅导已结束',
+    doneFallback: '本次辅导对话与练习记录已保存，可随时在 Agent 记录里回看。',
+    doneSub: '辅导已结束 · 对话记录已保留，也可以重新发起一段辅导',
+    pendingNote: '老师每轮回复后会在这里更新对话；可随时收起，辅导记录不会丢。',
+    failedHint: '这次辅导运行未完成，已生成的对话记录已保留；你可以重新发起辅导。',
+    cancelledHint: '已结束本次辅导，之前的对话和练习记录仍然保留。',
+    footerDone: () => '对话与练习记录已保存在错题中',
+    noticeTitle: () => 'AI 老师回复了',
+    noticeDetail: (run) => (run && run.result && run.result.reply ? String(run.result.reply).slice(0, 80) : '点击回到 Agent 窗口继续和 AI 老师探讨'),
+    resultMode: 'conversation',
+    resultTitle: '辅导对话',
+    resultEmpty: '',
+  },
+  topics: {
+    displayName: '知识点判断',
+    icon: 'layers',
+    runningVerb: '正在判断知识点',
+    doneTitle: '知识点已写回',
+    doneFallback: '已为这道题更新知识点与先修知识点。',
+    doneSub: '任务已完成 · 可查看判断结果，也可展开查看运行过程',
+    pendingNote: '判断结果出来后会自动写回这道错题；可随时收起，任务在后台继续。',
+    failedHint: '知识点没有更新；你可以重新发起一次判断。',
+    cancelledHint: '已取消本次知识点判断。',
+    footerDone: '知识点已写回这道错题',
+    noticeTitle: '知识点判断完成',
+    noticeDetail: '已写回直接关联知识点、先修知识点与自定义知识点，点击查看',
+    resultMode: 'structured',
+    resultTitle: '知识点判断结果',
+    resultEmpty: '这次运行没有返回知识点判断。',
+  },
+  'topic-explain': {
+    displayName: '先修讲解',
+    icon: 'bulb',
+    runningVerb: '正在整理先修讲解',
+    doneTitle: '先修讲解已生成',
+    doneFallback: '已生成适合孩子阅读的先修知识点讲解。',
+    doneSub: '任务已完成 · 可查看先修讲解，也可展开查看运行过程',
+    pendingNote: '先修讲解生成后会出现在这里；可随时收起，任务在后台继续。',
+    failedHint: '先修讲解没有生成成功；你可以重新发起一次。',
+    cancelledHint: '已取消本次先修讲解。',
+    footerDone: '先修讲解已生成，可随时查看',
+    noticeTitle: '先修讲解已生成',
+    noticeDetail: '点击查看适合孩子阅读的先修知识点讲解',
+    resultMode: 'structured',
+    resultTitle: '先修讲解',
+    resultEmpty: '这次运行没有返回先修讲解。',
+  },
+  mastery: {
+    displayName: '掌握度评估',
+    icon: 'chart',
+    runningVerb: '正在评估掌握度',
+    doneTitle: '掌握度已更新',
+    doneFallback: '已根据练习记录更新这道错题的掌握度。',
+    doneSub: '任务已完成 · 可查看评估结果，也可展开查看运行过程',
+    pendingNote: '评估结果出来后会自动写回错题掌握度；可随时收起，任务在后台继续。',
+    failedHint: '掌握度没有更新；你可以重新发起一次评估。',
+    cancelledHint: '已取消本次掌握度评估。',
+    footerDone: '掌握度评估已写回这道错题',
+    noticeTitle: '掌握度评估完成',
+    noticeDetail: '已写回 AI 掌握度评估（复习排期保持不变），点击查看',
+    resultMode: 'structured',
+    resultTitle: '掌握度评估结果',
+    resultEmpty: '这次运行没有返回掌握度评估。',
+  },
+  solution: {
+    displayName: '重新生成解答',
+    icon: 'edit',
+    runningVerb: '正在重新解答',
+    doneTitle: '参考答案已更新',
+    doneFallback: '已重新生成参考答案与分步解析。',
+    doneSub: '任务已完成 · 可查看新答案与解析，也可展开查看运行过程',
+    pendingNote: '新的参考答案与解析写入后会显示在这里；可随时收起，任务在后台继续。',
+    failedHint: '参考答案没有更新；你可以重新发起一次。',
+    cancelledHint: '已取消本次重新解答。',
+    footerDone: '参考答案与解析已写回这道错题',
+    noticeTitle: '参考答案已更新',
+    noticeDetail: '已覆盖写入这道错题的参考答案与解析，点击查看',
+    resultMode: 'structured',
+    resultTitle: '重新生成的解答',
+    resultEmpty: '这次运行没有返回参考答案。',
+  },
+  'review-plan': {
+    displayName: '复习计划',
+    icon: 'review',
+    runningVerb: '正在排这份复习计划',
+    doneTitle: '复习计划已就绪',
+    doneFallback: 'AI 已排好逐日计划，回到「复习」就能开始。',
+    doneSub: '任务已完成 · 计划已写入，也可展开查看运行过程',
+    pendingNote: '计划正在编排；可随时收起，任务在后台继续。',
+    failedHint: 'AI 编排没有成功，已按基础规则排好这份计划；仍可正常复习。',
+    cancelledHint: '已取消本次编排，计划仍按基础规则可用。',
+    footerDone: () => '复习计划已写入',
+    noticeTitle: () => '复习计划已就绪',
+    noticeDetail: 'AI 已排好逐日计划，回到「复习」就能开始',
+    resultMode: 'structured',
+    resultTitle: '排期结果',
+    resultEmpty: '这次运行没有返回复习计划。',
+  },
+  'material-parse': {
+    displayName: '整理教辅材料',
+    icon: 'book',
+    runningVerb: '正在整理教辅材料',
+    doneTitle: '教辅材料已整理',
+    doneFallback: '已提取题目、知识点与摘要，可以在材料详情里查看。',
+    doneSub: '任务已完成 · 解析结果已保存为新材料版本，也可展开查看运行过程',
+    pendingNote: '材料正在整理；可随时收起，任务在后台继续。',
+    failedHint: '材料没有解析成功；可以重新解析或手动编辑文本与题目。',
+    cancelledHint: '已取消本次解析，可以重新解析。',
+    footerDone: () => '解析结果已写入材料库',
+    noticeTitle: () => '教辅材料已整理',
+    noticeDetail: '已提取题目、知识点与摘要，点击查看材料详情',
+    resultMode: 'structured',
+    resultTitle: '解析结果',
+    resultEmpty: '这次运行没有返回材料解析结果。',
+  },
 }
 const DEFAULT_AI_FEATURE_UI = {
   displayName: 'AI 任务',
@@ -4496,12 +7772,49 @@ function aiFeatureUi(run) {
   const id = run && run.feature
   return (id && AI_FEATURE_UI[id]) || DEFAULT_AI_FEATURE_UI
 }
+// The drawer header and Hub rows already show the feature label, so strip a
+// duplicated server-generated prefix (e.g. "知识点判断 · 题目…") for display.
+function aiRunDisplayTitle(run) {
+  if (!run) return 'AI 运行'
+  const title = String(run.title || '').trim()
+  if (!title) return 'AI 运行'
+  const ui = aiFeatureUi(run)
+  const prefixes = []
+  if (run.featureTitle) prefixes.push(String(run.featureTitle).trim())
+  if (ui.displayName) prefixes.push(String(ui.displayName).trim())
+  if (run.feature === 'exam-typeset') prefixes.push('错题排版')
+  for (const prefix of prefixes) {
+    if (!prefix) continue
+    for (const separator of [' · ', '·']) {
+      const lead = `${prefix}${separator}`
+      if (title.startsWith(lead)) {
+        const rest = title.slice(lead.length).trim()
+        if (rest) return rest
+      }
+    }
+  }
+  return title
+}
 function aiFeatureUiText(value, ...args) {
   return typeof value === 'function' ? value(...args) : value
 }
 
 function aiRunStatusMeta(status) {
   return AI_RUN_STATUS_META[status] || AI_RUN_STATUS_META.queued
+}
+
+function aiRunIsConversation(run) {
+  return Boolean(run && (run.mode === 'conversation' || run.feature === 'tutor'))
+}
+
+function aiRunStatusMetaFor(run) {
+  if (aiRunIsConversation(run)) {
+    if (run.status === 'queued' || run.status === 'running') return { label: '老师正在回复', tone: 'blue' }
+    if (run.status === 'waiting_user') return { label: '等你回复', tone: 'amber' }
+    if (run.status === 'succeeded') return { label: '已结束', tone: 'green' }
+    if (run.status === 'cancelled') return { label: '已结束', tone: 'gray' }
+  }
+  return aiRunStatusMeta(run && run.status)
 }
 
 function aiModelLabel(run) {
@@ -4636,6 +7949,23 @@ async function startVariantRun(ctx, mistakeId, difficulty) {
   return data.run
 }
 
+async function startOrResumeTutor(ctx, item, options = {}) {
+  const mistakeId = String((item && (item.mistakeId || item.id)) || '')
+  const data = await api('POST', '/ai/tutor/runs', { mistakeId, ...(options.restart ? { restart: true } : {}) })
+  if (ctx && ctx.ai && typeof ctx.ai.openRun === 'function') ctx.ai.openRun(data.run)
+  else if (ctx && typeof ctx.openAiTask === 'function') ctx.openAiTask(data.run)
+  if (ctx && typeof ctx.refreshDshSessions === 'function') ctx.refreshDshSessions()
+  return data.run
+}
+
+async function startFeatureRun(ctx, feature, body) {
+  const data = await api('POST', `/ai/${encodeURIComponent(feature)}/runs`, body)
+  if (ctx && ctx.ai && typeof ctx.ai.openRun === 'function') ctx.ai.openRun(data.run)
+  else if (ctx && typeof ctx.openAiTask === 'function') ctx.openAiTask(data.run)
+  if (ctx && typeof ctx.refreshDshSessions === 'function') ctx.refreshDshSessions()
+  return data.run
+}
+
 function variantStarsText(value) {
   const count = Math.max(1, Math.min(5, Math.round(Number(value) || 3)))
   return '★'.repeat(count) + '☆'.repeat(5 - count)
@@ -4685,10 +8015,152 @@ function VariantResultCard({ ctx, run, onStartPractice }) {
       h('button', { type: 'button', className: 'kp-btn', disabled: busy, onClick: () => void regenerate() }, busy ? '正在重新出题…' : '重新生成')))
 }
 
+function resolveTopicNamesForRun(ids) {
+  const [names, setNames] = useState({})
+  const key = (ids || []).filter(Boolean).sort().join(',')
+  useEffect(() => {
+    if (!key) return undefined
+    let alive = true
+    api('GET', `/curriculum/resolve?ids=${encodeURIComponent(key)}`)
+      .then((data) => {
+        if (!alive) return
+        const found = {}
+        ;((data && data.items) || []).forEach((entry) => { if (entry && entry.id && entry.name) found[entry.id] = entry.name })
+        if (Object.keys(found).length > 0) setNames((prev) => Object.assign({}, prev, found))
+      })
+      .catch(() => { /* topic name resolution is best-effort */ })
+    return () => { alive = false }
+  }, [key])
+  return names
+}
+
+function StructuredTopicChip({ id, names, tagClass }) {
+  const label = (names && names[id]) || topicShortId(id)
+  return h('span', { key: id, className: `kp-tag kp-tag-lg ${tagClass}`, title: id }, h(Icon, { name: 'layers', size: 13 }), label)
+}
+
+function TopicsResultCard({ run }) {
+  const judgement = (run && run.result && run.result.topicJudgement) || null
+  const canonicalIds = (judgement && Array.isArray(judgement.canonicalTopicIds)) ? judgement.canonicalTopicIds : []
+  const prerequisiteIds = (judgement && Array.isArray(judgement.prerequisiteIds)) ? judgement.prerequisiteIds : []
+  const customPoints = (judgement && Array.isArray(judgement.customKnowledgePoints)) ? judgement.customKnowledgePoints : []
+  const names = resolveTopicNamesForRun(canonicalIds.concat(prerequisiteIds))
+  if (!judgement) {
+    return h('div', { className: 'kp-ai-structured-fallback' },
+      h('p', { className: 'kp-hint' }, (run && run.result && run.result.summary) ? String(run.result.summary) : '这次运行没有返回知识点判断。'),
+      run && run.result ? h('details', { className: 'kp-ai-variant-raw' },
+        h('summary', null, '查看结果详情'),
+        h('pre', { className: 'kp-ai-variant-json' }, JSON.stringify(run.result, null, 2).slice(0, 4000))) : null)
+  }
+  return h('div', { className: 'kp-ai-structured-card', 'data-topics-run': run.id },
+    h('div', { className: 'kp-ai-structured-section' },
+      h('div', { className: 'kp-mini-label' }, `直接关联知识点（${canonicalIds.length}）`),
+      canonicalIds.length > 0
+        ? h('div', { className: 'kp-tag-row kp-tag-row-lg' }, canonicalIds.map((id) => h(StructuredTopicChip, { key: id, id, names, tagClass: 'kp-tag-topic' })))
+        : h('p', { className: 'kp-hint' }, '没有匹配到课标知识点。')),
+    h('div', { className: 'kp-ai-structured-section' },
+      h('div', { className: 'kp-mini-label' }, `先修知识点（${prerequisiteIds.length}）`),
+      prerequisiteIds.length > 0
+        ? h('div', { className: 'kp-tag-row kp-tag-row-lg' }, prerequisiteIds.map((id) => h(StructuredTopicChip, { key: id, id, names, tagClass: 'kp-tag-prereq' })))
+        : h('p', { className: 'kp-hint' }, '课标数据里没有给出直接先修知识点。')),
+    customPoints.length > 0 ? h('div', { className: 'kp-ai-structured-section' },
+      h('div', { className: 'kp-mini-label' }, `自定义知识点（${customPoints.length}）`),
+      h('div', { className: 'kp-tag-row kp-tag-row-lg' }, customPoints.map((point) => h('span', { key: point, className: 'kp-tag kp-tag-lg kp-tag-custom' }, point)))) : null,
+    judgement.rationale ? h('div', { className: 'kp-ai-variant-rationale' }, `判断理由：${judgement.rationale}`) : null,
+    h('div', { className: 'kp-ai-variant-rationale' }, '已写回这道错题的知识点分类。'))
+}
+
+function TopicExplainResultCard({ run }) {
+  const explanation = (run && run.result && run.result.explanation) || null
+  const cited = (explanation && Array.isArray(explanation.citedTopicIds)) ? explanation.citedTopicIds : []
+  const followUps = (explanation && Array.isArray(explanation.followUps)) ? explanation.followUps : []
+  const names = resolveTopicNamesForRun(cited)
+  if (!explanation) {
+    return h('div', { className: 'kp-ai-structured-fallback' },
+      h('p', { className: 'kp-hint' }, (run && run.result && run.result.summary) ? String(run.result.summary) : '这次运行没有返回先修讲解。'),
+      run && run.result ? h('details', { className: 'kp-ai-variant-raw' },
+        h('summary', null, '查看结果详情'),
+        h('pre', { className: 'kp-ai-variant-json' }, JSON.stringify(run.result, null, 2).slice(0, 4000))) : null)
+  }
+  return h('div', { className: 'kp-ai-structured-card', 'data-topic-explain-run': run.id },
+    h('div', { className: 'kp-ai-structured-markdown' }, h(RichText, { text: explanation.markdown || '' })),
+    cited.length > 0 ? h('div', { className: 'kp-ai-structured-section' },
+      h('div', { className: 'kp-mini-label' }, '参考课标知识点'),
+      h('div', { className: 'kp-tag-row kp-tag-row-lg' }, cited.map((id) => h(StructuredTopicChip, { key: id, id, names, tagClass: 'kp-tag-topic' })))) : null,
+    followUps.length > 0 ? h('div', { className: 'kp-ai-structured-section' },
+      h('div', { className: 'kp-mini-label' }, '下一步可以这样练'),
+      h('ul', { className: 'kp-ai-structured-list' }, followUps.map((item, index) => h('li', { key: index }, item)))) : null)
+}
+
+function MasteryResultCard({ run }) {
+  const mastery = (run && run.result && run.result.mastery) || null
+  if (!mastery) {
+    return h('div', { className: 'kp-ai-structured-fallback' },
+      h('p', { className: 'kp-hint' }, (run && run.result && run.result.summary) ? String(run.result.summary) : '这次运行没有返回掌握度评估。'),
+      run && run.result ? h('details', { className: 'kp-ai-variant-raw' },
+        h('summary', null, '查看结果详情'),
+        h('pre', { className: 'kp-ai-variant-json' }, JSON.stringify(run.result, null, 2).slice(0, 4000))) : null)
+  }
+  const prob = Math.max(0, Math.min(100, Number(mastery.masteryProb) || 0))
+  const confidence = Math.max(0, Math.min(1, Number(mastery.confidence) || 0))
+  return h('div', { className: 'kp-ai-structured-card', 'data-mastery-run': run.id },
+    h('div', { className: 'kp-ai-mastery-result-head' },
+      h('div', { className: 'kp-ai-mastery-result-number' }, String(Math.round(prob)), h('span', null, '%')),
+      h('div', { className: 'kp-ai-mastery-result-meta' },
+        h('span', { className: 'kp-badge kp-badge-blue' }, 'AI 评估'),
+        h('span', { className: 'kp-hint' }, `置信度 ${Math.round(confidence * 100)}%`))),
+    h('div', { className: 'kp-progress' }, h('div', { className: 'kp-progress-fill', style: { width: `${Math.max(0, Math.min(100, prob))}%` } })),
+    mastery.reason ? h('div', { className: 'kp-ai-structured-reason' }, mastery.reason) : null,
+    h('div', { className: 'kp-ai-variant-rationale' }, '已写回这道错题的掌握度；间隔复习排期保持不变。'))
+}
+
+function SolutionResultCard({ run }) {
+  const generated = (run && run.result && run.result.regeneratedSolution) || null
+  if (!generated) {
+    return h('div', { className: 'kp-ai-structured-fallback' },
+      h('p', { className: 'kp-hint' }, (run && run.result && run.result.summary) ? String(run.result.summary) : '这次运行没有返回参考答案。'),
+      run && run.result ? h('details', { className: 'kp-ai-variant-raw' },
+        h('summary', null, '查看结果详情'),
+        h('pre', { className: 'kp-ai-variant-json' }, JSON.stringify(run.result, null, 2).slice(0, 4000))) : null)
+  }
+  return h('div', { className: 'kp-ai-structured-card', 'data-solution-run': run.id },
+    h('div', { className: 'kp-ai-variant-answer' },
+      h('div', null, h('strong', null, '参考答案'), h(RichText, { text: generated.answer || '' })),
+      h('div', null, h('strong', null, '分步解析'), h(RichText, { text: generated.solution || '' }))),
+    h('div', { className: 'kp-ai-variant-rationale' }, '已覆盖写入这道错题的参考答案与解析。'))
+}
+
+function ReviewPlanResultCard({ run }) {
+  const sprints = run && run.result && Array.isArray(run.result.planSprints) ? run.result.planSprints : []
+  const taskCount = sprints.reduce((sum, sprint) => sum + (Array.isArray(sprint.items) ? sprint.items.length : 0), 0)
+  return h('div', { className: 'kp-ai-review-plan-card' },
+    h('p', { className: 'kp-hint' }, sprints.length > 0 ? `已写入复习计划：${sprints.length} 天 · ${taskCount} 个任务。` : '已写入复习计划。'),
+    sprints.length > 0 ? h('div', { className: 'kp-ai-review-plan-list' }, sprints.slice(0, 8).map((sprint, index) => h('div', { key: `${sprint.date}-${index}`, className: 'kp-ai-review-plan-row' },
+      h('span', { className: 'kp-badge kp-badge-gray' }, sprint.date),
+      h('span', null, (sprint.items || []).slice(0, 3).map((item) => item.topicName || item.topicId).join('、'))))) : null)
+}
+
+function MaterialParseResultCard({ run }) {
+  const parsed = run && run.result && run.result.materialParse ? run.result.materialParse : null
+  if (!parsed) return h('div', { className: 'kp-ai-structured-fallback' }, h('p', { className: 'kp-hint' }, '这次运行没有返回材料解析结果。'))
+  const questions = Array.isArray(parsed.questions) ? parsed.questions : []
+  const points = Array.isArray(parsed.knowledgePoints) ? parsed.knowledgePoints : []
+  return h('div', { className: 'kp-ai-structured-card' },
+    h('p', { className: 'kp-hint' }, `「${parsed.title || '材料'}」：${questions.length} 道题 · ${points.length} 个知识点`),
+    parsed.summary ? h('p', { className: 'kp-muted' }, parsed.summary) : null,
+    h('p', { className: 'kp-hint' }, '答案与解析只作为材料内容保存，家长视角可核对来源。'))
+}
+
 function AiFeatureResult({ ctx, run, ui, onStartPractice }) {
   if (run && run.feature === 'variant') {
     return h(VariantResultCard, { ctx, run, onStartPractice })
   }
+  if (run && run.feature === 'topics') return h(TopicsResultCard, { run })
+  if (run && run.feature === 'topic-explain') return h(TopicExplainResultCard, { run })
+  if (run && run.feature === 'mastery') return h(MasteryResultCard, { run })
+  if (run && run.feature === 'solution') return h(SolutionResultCard, { run })
+  if (run && run.feature === 'review-plan') return h(ReviewPlanResultCard, { run })
+  if (run && run.feature === 'material-parse') return h(MaterialParseResultCard, { run })
   // Unregistered structured features: show the summary and a truncated raw result.
   return h('div', { className: 'kp-ai-structured-fallback' },
     h('p', { className: 'kp-hint' }, (run && run.result && run.result.summary) ? String(run.result.summary) : (ui.resultEmpty || '这次运行没有返回结果。')),
@@ -4697,7 +8169,235 @@ function AiFeatureResult({ ctx, run, ui, onStartPractice }) {
       h('pre', { className: 'kp-ai-variant-json' }, JSON.stringify(run.result, null, 2).slice(0, 4000))) : null)
 }
 
-function AiRunDrawer({ ctx, runId, initialRun, collapsed, onCollapse, onDismiss, onRunChange, onOpenHub }) {
+function tutorPhaseOrder(phase) {
+  if (phase === 'hint_2') return 1
+  if (phase === 'hint_3') return 2
+  if (phase === 'reveal') return 3
+  if (phase === 'done') return 4
+  return 0
+}
+
+function tutorStudentLabel(action, summary, fallbackText) {
+  if (action === 'hint') return '再给点提示'
+  if (action === 'reveal') return (summary && summary !== 'reveal') ? String(summary) : '我想直接看解析'
+  return String(summary || fallbackText || '').trim()
+}
+
+function AiTutorConversation({
+  run, conversation, prereqOpen, topicNames, tutorOptimistic, tutorError, actionBusy, sending,
+  onInterrupt, onRetryTurn, onClosePrereq, onSendPrereq, onComplete,
+}) {
+  const [showProcess, setShowProcess] = useState(false)
+  const data = conversation || {}
+  const rawPhase = data.phase || 'pending'
+  const stepOrder = tutorPhaseOrder(rawPhase)
+  const shortId = data.shortId || (run && run.input && run.input.shortId) || ''
+  const stem = data.stem || (run && run.input && run.input.stem) || ''
+  const wrongAnswer = data.wrongAnswer || ''
+  const attemptCount = Number(data.attemptCount) || 0
+  const maxAttempts = Number(data.maxAttempts) || 3
+  const unlocked = data.unlockedSolution === true
+  const terminal = AI_RUN_TERMINAL_STATUSES.includes(run.status)
+  const active = aiRunIsActive(run.status)
+  const activeTurn = data.activeTurn || (aiRunIsConversation(run) ? run.activeTurn : null) || null
+  const lastTurnError = data.lastTurnError || null
+  const turns = Array.isArray(data.turns) ? data.turns : []
+  // A reply already committed into turns must never keep the "thinking" row up,
+  // even if a stale run.activeTurn arrives from an intermediate long-poll snapshot.
+  const activeTurnToken = activeTurn && activeTurn.turnToken ? String(activeTurn.turnToken) : ''
+  const activeTurnCommitted = Boolean(activeTurnToken && turns.some((turn) => turn && String(turn.turnToken || '') === activeTurnToken))
+  const visibleActiveTurn = activeTurn && !activeTurnCommitted ? activeTurn : null
+  const showThinking = !activeTurnCommitted && Boolean(activeTurn || active)
+  const promptHints = Array.isArray(data.promptHints) ? data.promptHints : []
+  const progress = aiStageProgress(run)
+  const yields = run.yields || []
+  const latestRunningYield = [...yields].reverse().find((entry) => entry && entry.status === 'running') || latestAiYield(run)
+  const modelText = run.model ? `${aiModelLabel(run)}${AI_MODEL_SOURCE_LABELS[run.modelSource] ? ` · ${AI_MODEL_SOURCE_LABELS[run.modelSource]}` : ''}` : null
+
+  const stepDefs = [
+    { key: 'hint_1', label: '第 1 步思路' },
+    { key: 'hint_2', label: '第 2 步线索' },
+    { key: 'hint_3', label: '第 3 步关键一步' },
+    { key: 'reveal', label: rawPhase === 'done' ? '已答对' : '查看解析' },
+  ]
+
+  const prereqIds = Array.from(new Set([...(data.prerequisiteIds || []), ...(data.canonicalTopicIds || [])].filter(Boolean)))
+  const prereqShortId = (id) => {
+    const text = String(id)
+    const parts = text.split(/[:/]/)
+    return parts[parts.length - 1] || text
+  }
+
+  const renderStudentBubble = (key, text, extraClass) => h('div', {
+    key, className: cx('kp-ai-tutor-msg-user', extraClass || ''),
+  }, text)
+
+  const renderAiBubble = (key, text, metaNodes) => h('div', { key, className: 'kp-ai-tutor-msg-ai' },
+    h('span', { className: 'kp-ai-tutor-avatar', 'aria-hidden': 'true' }, 'KP'),
+    h('div', { className: 'kp-ai-tutor-msg-body' },
+      h(RichText, { text }),
+      metaNodes && metaNodes.length > 0 ? h('div', { className: 'kp-ai-tutor-msg-meta' }, metaNodes) : null))
+
+  return h(React.Fragment, null,
+    h('section', { className: 'kp-ai-tutor-context', 'aria-label': '本题与启发阶段' },
+      h('div', { className: 'kp-ai-tutor-context-head' },
+        h('span', { className: 'kp-ai-tutor-context-label' }, `这道题 · ${shortId || '未命名'}`),
+        !terminal ? h('button', {
+          type: 'button', className: 'kp-btn-ghost kp-btn-sm', disabled: Boolean(actionBusy),
+          onClick: onComplete,
+        }, actionBusy === 'complete' ? '正在结束…' : '结束辅导') : null),
+      stem ? h('div', { className: 'kp-ai-tutor-stem' }, h(RichText, { text: stem })) : null,
+      h('div', { className: 'kp-ai-tutor-wrong' }, `当时的作答：${wrongAnswer || '（未作答）'}`),
+      h('div', { className: 'kp-ai-tutor-steps' },
+        stepDefs.map((step, index) => {
+          const doneStep = rawPhase === 'done' || index < stepOrder
+          const currentStep = rawPhase !== 'done' && index === stepOrder
+          return h('span', {
+            key: step.key,
+            className: cx('kp-ai-tutor-step', doneStep ? 'kp-ai-tutor-step-done' : '', currentStep ? 'kp-ai-tutor-step-current' : ''),
+          }, doneStep ? h(Icon, { name: 'check', size: 11 }) : null, step.label)
+        }),
+        h('span', { className: 'kp-ai-tutor-attempts' }, `已尝试 ${attemptCount} / ${maxAttempts} 次`))),
+
+    unlocked ? h('section', { className: 'kp-ai-tutor-unlocked', 'aria-label': '答案与完整解析' },
+      h('div', { className: 'kp-ai-tutor-unlocked-title' },
+        h(Icon, { name: 'check', size: 15 }),
+        rawPhase === 'done' ? '你独立答对了，解析已展开' : '解析已展开'),
+      h('div', { className: 'kp-ai-tutor-answer-row' },
+        h('strong', null, '参考答案'),
+        h(RichText, { text: data.standardAnswer !== undefined && data.standardAnswer !== null ? String(data.standardAnswer) : '（暂无参考答案）' })),
+      data.fullSolution ? h('div', { className: 'kp-ai-tutor-answer-row' },
+        h('strong', null, '完整解析'),
+        h(RichText, { text: String(data.fullSolution) })) : null,
+      rawPhase === 'done' ? h('p', { className: 'kp-ai-tutor-done-tip' }, '现在可以继续问老师没看懂的地方，或者去练一道举一反三。') : null)
+      : h('div', { className: 'kp-ai-tutor-lock' },
+        h(Icon, { name: 'lock', size: 15 }),
+        h('span', null, '答案与完整解析暂时收起，跟着提示再想一想。')),
+
+    prereqOpen ? h('section', { className: 'kp-ai-tutor-prereq', 'aria-label': '前置知识点' },
+      h('div', { className: 'kp-ai-tutor-prereq-head' },
+        h('strong', null, '前置知识点'),
+        h('button', { type: 'button', className: 'kp-icon-btn', 'aria-label': '收起前置知识点', onClick: onClosePrereq }, h(Icon, { name: 'close', size: 13 }))),
+      prereqIds.length > 0
+        ? h('div', { className: 'kp-ai-tutor-prereq-list' }, prereqIds.map((id) => {
+          const name = topicNames && topicNames[id]
+          return h('span', { key: id, className: 'kp-ai-tutor-prereq-item', title: id }, name ? `${name} · ${prereqShortId(id)}` : prereqShortId(id))
+        }))
+        : h('p', { className: 'kp-ai-tutor-prereq-empty' }, '这道题暂未标注先修知识点，可以直接问老师哪一步需要补基础。'),
+      h('div', { className: 'kp-ai-tutor-prereq-actions' },
+        h('button', {
+          type: 'button', className: 'kp-btn kp-btn-sm', disabled: run.status !== 'waiting_user' || sending || Boolean(actionBusy),
+          onClick: onSendPrereq,
+        }, '问老师：帮我讲讲先修概念'))) : null,
+
+    h('section', { className: 'kp-ai-tutor-thread', 'aria-label': '辅导对话记录' },
+      turns.map((turn, index) => {
+        const key = turn.turnToken || `turn-${index}`
+        const items = []
+        if (turn.action !== 'start' && (turn.studentReplySummary || turn.action === 'hint' || turn.action === 'reveal')) {
+          items.push(renderStudentBubble(`${key}-user`, tutorStudentLabel(turn.action, turn.studentReplySummary, '')))
+        }
+        const replyText = turn.tutorReply ? String(turn.tutorReply) : (promptHints.length > 0 ? promptHints.join(' ') : '')
+        if (replyText) {
+          const metas = []
+          const unlockedNow = turn.phaseAfter === 'reveal' || turn.phaseAfter === 'done'
+          const unlockedBefore = turn.phaseBefore === 'reveal' || turn.phaseBefore === 'done'
+          if (!unlockedBefore && unlockedNow) metas.push(h('span', { key: 'unlock', className: 'kp-ai-tutor-meta-tag kp-ai-tutor-meta-unlock' }, '已解锁解析'))
+          if (turn.source === 'fallback') metas.push(h('span', { key: 'fallback', className: 'kp-ai-tutor-meta-tag' }, '安全提示兜底'))
+          items.push(renderAiBubble(`${key}-ai`, replyText, metas))
+        }
+        return h(React.Fragment, { key }, items)
+      }),
+      tutorOptimistic && !visibleActiveTurn && !activeTurnCommitted ? renderStudentBubble('tutor-optimistic', tutorOptimistic.label, 'kp-ai-tutor-msg-optimistic') : null,
+      visibleActiveTurn && visibleActiveTurn.action && visibleActiveTurn.action !== 'start'
+        ? renderStudentBubble('tutor-active-turn-user', tutorStudentLabel(visibleActiveTurn.action, '', visibleActiveTurn.text))
+        : null,
+      showThinking ? h('div', { className: 'kp-ai-tutor-thinking', role: 'status' },
+        h('span', { className: 'kp-ai-spinner', 'aria-hidden': 'true' }),
+        h('span', { className: 'kp-ai-tutor-thinking-label' }, 'AI 老师正在思考…'),
+        latestRunningYield ? h('span', { className: 'kp-ai-tutor-thinking-detail' }, latestRunningYield.title) : null,
+        h('button', { type: 'button', className: 'kp-btn-ghost kp-btn-sm', disabled: actionBusy === 'interrupt', onClick: onInterrupt }, '停止思考')) : null,
+      lastTurnError && !activeTurn && !active ? h('div', { className: 'kp-ai-tutor-turn-error', role: 'alert' },
+        h('span', null, `这句回复没生成成功：${lastTurnError.message || '请稍后重试'}`),
+        h('button', {
+          type: 'button', className: 'kp-btn kp-btn-sm', disabled: sending || Boolean(actionBusy),
+          onClick: () => onRetryTurn(lastTurnError),
+        }, '重试这一句')) : null,
+      tutorError ? h('div', { className: 'kp-inline-error kp-ai-tutor-error', role: 'alert' },
+        h(Icon, { name: 'alert', size: 14 }), h('span', null, humanError(tutorError))) : null),
+
+    h('section', { className: 'kp-ai-section kp-ai-process-fold' },
+      h('button', {
+        type: 'button', className: 'kp-ai-fold-trigger', 'aria-expanded': showProcess ? 'true' : 'false',
+        onClick: () => setShowProcess((value) => !value),
+      },
+      h(Icon, { name: 'clock', size: 15 }),
+      h('strong', null, '查看运行过程'),
+      h('span', { className: 'kp-ai-fold-meta' }, `${progress.doneCount}/${progress.total} 节点 · ${yields.length} 条记录`),
+      h('span', { className: cx('kp-ai-fold-chevron', showProcess ? 'kp-ai-fold-chevron-open' : '') }, h(Icon, { name: 'chevronRight', size: 15 }))),
+      showProcess ? h('div', { className: 'kp-ai-fold-body' },
+        run.sessionId ? h('div', { className: 'kp-ai-audit-hint', title: `审计会话：${run.sessionId}` }, h(Icon, { name: 'shield', size: 12 }), h('span', null, `审计会话：${run.sessionId}`)) : null,
+        (run.previousSessionIds || []).map((sid) => h('div', { key: sid, className: 'kp-ai-audit-hint', title: `历史审计会话：${sid}` }, h(Icon, { name: 'shield', size: 12 }), h('span', null, `历史审计会话：${sid}`))),
+        modelText ? h('div', { className: 'kp-ai-finished-meta' }, h('span', { className: 'kp-ai-model-chip', title: '模型来源' }, modelText)) : null,
+        h('div', { className: 'kp-ai-section', role: 'region', 'aria-label': '关键节点' }, h(AiStageChecklist, { run })),
+        h('div', { className: 'kp-ai-section', role: 'region', 'aria-label': '进展记录' }, h(AiYieldTimeline, { run }))) : null))
+}
+
+function AiTutorFooter({
+  run, conversation, prereqOpen, inputValue, sending, actionBusy, inputRef, ui,
+  onInputChange, onSend, onTogglePrereq, onOpenVariant, onInterrupt, onCollapse, onDismiss, onRestart,
+}) {
+  const data = conversation || {}
+  const phase = data.phase || 'pending'
+  const isDone = phase === 'done'
+  const unlocked = data.unlockedSolution === true
+  const canInteract = run.status === 'waiting_user' && !sending && !actionBusy
+  const trimmed = inputValue.trim()
+  const submit = () => { if (canInteract && trimmed) onSend('message', trimmed) }
+
+  if (aiRunIsActive(run.status)) {
+    return h('div', { className: 'kp-ai-drawer-footer kp-ai-drawer-footer-tutor' },
+      h('div', { className: 'kp-ai-tutor-footer-row' },
+        h('span', { className: 'kp-ai-footer-hint' }, '收起后后台继续思考，回复好了会提醒你'),
+        h('div', { className: 'kp-ai-footer-actions' },
+          h('button', { type: 'button', className: 'kp-btn kp-btn-sm kp-btn-danger-ghost kp-ai-stop-btn', disabled: Boolean(actionBusy), onClick: onInterrupt }, actionBusy === 'interrupt' ? '正在停止…' : '停止本轮思考'),
+          h('button', { type: 'button', className: 'kp-btn kp-btn-sm kp-btn-primary', onClick: onCollapse }, h(Icon, { name: 'chevronsRight', size: 14 }), '收起后台继续'))))
+  }
+
+  if (!aiRunIsActive(run.status) && run.status !== 'waiting_user') {
+    return h('div', { className: 'kp-ai-drawer-footer kp-ai-drawer-footer-tutor' },
+      h('div', { className: 'kp-ai-tutor-footer-row' },
+        h('span', { className: 'kp-ai-footer-hint' }, aiFeatureUiText(ui.footerDone, [])),
+        h('div', { className: 'kp-ai-footer-actions' },
+          h('button', { type: 'button', className: 'kp-btn kp-btn-sm', onClick: onCollapse }, '收起'),
+          h('button', { type: 'button', className: 'kp-btn kp-btn-sm', onClick: () => { if (typeof onDismiss === 'function') onDismiss(run) } }, '完成'),
+          h('button', { type: 'button', className: 'kp-btn kp-btn-primary kp-btn-sm', disabled: Boolean(actionBusy), onClick: onRestart }, actionBusy === 'restart' ? '正在发起…' : '重新发起辅导'))))
+  }
+
+  return h('div', { className: 'kp-ai-drawer-footer kp-ai-drawer-footer-tutor' },
+    h('div', { className: 'kp-ai-tutor-chips', role: 'group', 'aria-label': '快捷回复' },
+      h('button', { type: 'button', className: 'kp-ai-tutor-chip', disabled: !canInteract, onClick: () => onSend('hint', '') }, '再给点提示'),
+      h('button', { type: 'button', className: cx('kp-ai-tutor-chip', prereqOpen ? 'kp-ai-tutor-chip-active' : ''), 'aria-expanded': prereqOpen ? 'true' : 'false', onClick: onTogglePrereq }, '看看前置知识点'),
+      !unlocked ? h('button', { type: 'button', className: 'kp-ai-tutor-chip kp-ai-tutor-chip-warn', disabled: !canInteract, onClick: () => onSend('reveal', '') }, '我想直接看解析') : null,
+      isDone || unlocked ? h('button', { type: 'button', className: 'kp-ai-tutor-chip kp-ai-tutor-chip-primary', onClick: onOpenVariant }, '去练举一反三') : null),
+    h('div', { className: 'kp-ai-tutor-input-row' },
+      h('input', {
+        ref: inputRef, type: 'text', className: 'kp-ai-tutor-input', value: inputValue,
+        placeholder: isDone ? '继续追问解析里的问题…' : '写下你的想法或这一步的结果…',
+        disabled: sending || Boolean(actionBusy),
+        'aria-label': '给 AI 老师的回复',
+        onChange: (event) => onInputChange(event && event.target ? event.target.value : ''),
+        onKeyDown: (event) => {
+          if (event.key === 'Enter' && !event.shiftKey) {
+            if (typeof event.preventDefault === 'function') event.preventDefault()
+            submit()
+          }
+        },
+      }),
+      h('button', { type: 'button', className: 'kp-btn kp-btn-primary kp-ai-tutor-send', disabled: !canInteract || !trimmed, onClick: submit }, sending ? '发送中…' : (isDone ? '继续提问' : '发送'))))
+}
+
+function AiRunDrawer({ ctx, runId, initialRun, initialConversation, collapsed, onCollapse, onDismiss, onRunChange, onOpenHub }) {
   const [run, setRun] = useState(initialRun && initialRun.id === runId ? initialRun : null)
   const [loading, setLoading] = useState(!(initialRun && initialRun.id === runId))
   const [error, setError] = useState(null)
@@ -4740,36 +8440,71 @@ function AiRunDrawer({ ctx, runId, initialRun, collapsed, onCollapse, onDismiss,
   useEffect(() => {
     let alive = true
     const controller = new AbortController()
-    const applyRun = (next) => {
+    const applyRun = (next, nextConversation) => {
       if (!alive || !next) return
       setRun(next)
-      if (typeof onRunChange === 'function') onRunChange(next)
+      if (nextConversation !== undefined) setConversation(nextConversation)
+      if (typeof onRunChange === 'function') onRunChange(next, nextConversation)
       if (next.sessionId) {
         const terminal = AI_RUN_TERMINAL_STATUSES.includes(next.status)
         scheduleSessionRefresh(`${next.sessionId}:${terminal ? 'terminal' : 'active'}`)
       }
     }
+    const pullConversationOnce = async (afterSeq, signal) => {
+      const data = await api('GET', `/ai/runs/${encodeURIComponent(runId)}/events?after=${afterSeq}&waitMs=0`, undefined, { signal })
+      if (!alive) return { nextAfter: afterSeq, run: null }
+      const nextAfter = typeof data.nextAfter === 'number' ? data.nextAfter : afterSeq
+      applyRun(data.run, data.conversation)
+      setError(null)
+      if (data.conversation) {
+        const convo = data.conversation
+        setTutorOptimistic((prev) => {
+          if (!prev) return prev
+          const hasActive = Boolean(convo.activeTurn)
+          const grew = (convo.turns || []).length > prev.turnCount
+          const failed = Boolean(convo.lastTurnError)
+          return (hasActive || grew || failed) ? null : prev
+        })
+      }
+      return { nextAfter, run: data.run }
+    }
     const follow = async () => {
-      let current = initialRun && initialRun.id === runId ? initialRun : null
+      let current = run && run.id === runId ? run : (initialRun && initialRun.id === runId ? initialRun : null)
       try {
         if (!current) {
           const data = await api('GET', `/ai/runs/${encodeURIComponent(runId)}`, undefined, { signal: controller.signal })
           if (!alive) return
           current = data.run
           applyRun(current)
-          setLoading(false)
         } else {
           applyRun(current)
         }
+        setLoading(false)
         let after = ((current && current.yields) || []).reduce((max, entry) => Math.max(max, Number(entry.seq) || 0), 0)
+        if (aiRunIsConversation(current) && !initialConversation && alive) {
+          const snap = await pullConversationOnce(after, controller.signal)
+          after = snap.nextAfter
+          if (snap.run) current = snap.run
+        }
         while (alive) {
           if (current && AI_RUN_TERMINAL_STATUSES.includes(current.status)) break
+          if (collapsed && current && current.status === 'waiting_user') break
           const data = await api('GET', `/ai/runs/${encodeURIComponent(runId)}/events?after=${after}&waitMs=15000`, undefined, { signal: controller.signal })
           if (!alive) return
           current = data.run
           after = typeof data.nextAfter === 'number' ? data.nextAfter : after
-          applyRun(current)
+          applyRun(current, data.conversation)
           setError(null)
+          if (data.conversation) {
+            const convo = data.conversation
+            setTutorOptimistic((prev) => {
+              if (!prev) return prev
+              const hasActive = Boolean(convo.activeTurn)
+              const grew = (convo.turns || []).length > prev.turnCount
+              const failed = Boolean(convo.lastTurnError)
+              return (hasActive || grew || failed) ? null : prev
+            })
+          }
           if (data.terminal) break
         }
       } catch (err) {
@@ -4780,7 +8515,7 @@ function AiRunDrawer({ ctx, runId, initialRun, collapsed, onCollapse, onDismiss,
     }
     void follow()
     return () => { alive = false; controller.abort() }
-  }, [runId])
+  }, [runId, collapsed])
 
   const cancel = async () => {
     if (cancelling) return
@@ -4794,15 +8529,146 @@ function AiRunDrawer({ ctx, runId, initialRun, collapsed, onCollapse, onDismiss,
   }
 
   const [showProcess, setShowProcess] = useState(false)
-  const statusMeta = aiRunStatusMeta(run && run.status)
+  const [conversation, setConversation] = useState(initialConversation || null)
+  const [tutorInput, setTutorInput] = useState('')
+  const [tutorOptimistic, setTutorOptimistic] = useState(null)
+  const [tutorSending, setTutorSending] = useState(false)
+  const [tutorError, setTutorError] = useState(null)
+  const [prereqOpen, setPrereqOpen] = useState(false)
+  const [topicNames, setTopicNames] = useState({})
+  const [tutorActionBusy, setTutorActionBusy] = useState('')
+  const tutorInputRef = useRef(null)
+
+  const statusMeta = aiRunIsConversation(run) ? aiRunStatusMetaFor(run) : aiRunStatusMeta(run && run.status)
   const active = Boolean(run && aiRunIsActive(run.status))
   const terminal = Boolean(run && AI_RUN_TERMINAL_STATUSES.includes(run.status))
   const succeeded = Boolean(run && run.status === 'succeeded')
+  const isConversation = aiRunIsConversation(run)
   const progress = aiStageProgress(run)
   const pct = progress.total > 0 ? Math.round((progress.doneCount / progress.total) * 100) : 0
   const latest = latestAiYield(run)
   const docs = deliverableArtifacts(run && run.artifacts)
   const ui = aiFeatureUi(run)
+  const displayTitle = aiRunDisplayTitle(run)
+  const prereqKey = conversation
+    ? Array.from(new Set([...(conversation.prerequisiteIds || []), ...(conversation.canonicalTopicIds || [])].filter(Boolean))).sort().join(',')
+    : ''
+
+  useEffect(() => {
+    if (!prereqOpen || !prereqKey) return undefined
+    const ids = prereqKey.split(',').filter((id) => id && !topicNames[id])
+    if (ids.length === 0) return undefined
+    let alive = true
+    api('GET', `/curriculum/resolve?ids=${encodeURIComponent(ids.join(','))}`)
+      .then((data) => {
+        if (!alive) return
+        const found = {}
+        ;(data.items || []).forEach((entry) => { if (entry && entry.id && entry.name) found[entry.id] = entry.name })
+        if (Object.keys(found).length > 0) setTopicNames((prev) => ({ ...prev, ...found }))
+      })
+      .catch(() => { /* topic name resolution is best-effort */ })
+    return () => { alive = false }
+  }, [prereqOpen, prereqKey])
+
+  useEffect(() => {
+    if (collapsed || !run || run.status !== 'waiting_user') return undefined
+    const timer = setTimeout(() => {
+      const el = tutorInputRef.current
+      if (el && typeof el.focus === 'function') el.focus({ preventScroll: true })
+    }, 80)
+    return () => clearTimeout(timer)
+  }, [collapsed, run && run.status])
+
+  const applyServerRun = (nextRun, nextConvo) => {
+    if (nextRun) setRun(nextRun)
+    if (nextConvo !== undefined) setConversation(nextConvo)
+    if (typeof onRunChange === 'function' && nextRun) onRunChange(nextRun, nextConvo)
+  }
+
+  const pullTutorSnapshot = async () => {
+    try {
+      const data = await api('GET', `/ai/runs/${encodeURIComponent(runId)}/events?after=0&waitMs=0`)
+      if (data && data.run) applyServerRun(data.run, data.conversation)
+    } catch (_) { /* long-poll loop will retry */ }
+  }
+
+  const sendTutorTurn = async (action, rawText, force) => {
+    if (tutorSending || !run) return
+    if (!force && run.status !== 'waiting_user') return
+    const text = typeof rawText === 'string' ? rawText.trim() : ''
+    if (action === 'message' && !text) return
+    const label = action === 'hint' ? '再给点提示' : action === 'reveal' ? '我想直接看解析' : text
+    const turnCount = ((conversation && conversation.turns) || []).length
+    setTutorError(null)
+    setTutorOptimistic({ label, text, action, turnCount })
+    setTutorSending(true)
+    if (action === 'message') setTutorInput('')
+    try {
+      const data = await api('POST', `/ai/tutor/runs/${encodeURIComponent(runId)}/turns`, {
+        action, ...(text ? { text } : {}),
+      })
+      applyServerRun(data.run)
+      if (data.skipped) setTutorOptimistic(null)
+      void pullTutorSnapshot()
+    } catch (err) {
+      setTutorOptimistic(null)
+      if (action === 'message') setTutorInput(text)
+      setTutorError(err)
+      if (ctx && typeof ctx.showToast === 'function') ctx.showToast(`发送失败：${humanError(err)}`)
+    } finally {
+      setTutorSending(false)
+    }
+  }
+
+  const interruptTutorTurn = async () => {
+    if (tutorActionBusy) return
+    setTutorActionBusy('interrupt')
+    setTutorError(null)
+    try {
+      const data = await api('POST', `/ai/runs/${encodeURIComponent(runId)}/interrupt`, {})
+      applyServerRun(data.run)
+      setTutorOptimistic(null)
+      void pullTutorSnapshot()
+    } catch (err) { setTutorError(err) } finally { setTutorActionBusy('') }
+  }
+
+  const completeTutorRun = async () => {
+    if (tutorActionBusy) return
+    setTutorActionBusy('complete')
+    setTutorError(null)
+    try {
+      const data = await api('POST', `/ai/tutor/runs/${encodeURIComponent(runId)}/complete`, {})
+      applyServerRun(data.run)
+      if (ctx && typeof ctx.refreshAll === 'function') ctx.refreshAll()
+    } catch (err) { setTutorError(err) } finally { setTutorActionBusy('') }
+  }
+
+  const restartTutor = async () => {
+    if (tutorActionBusy || !run) return
+    const turns = (conversation && conversation.turns) || []
+    if (turns.length > 0 && typeof window !== 'undefined' && typeof window.confirm === 'function') {
+      if (!window.confirm('会保留这次对话记录，并新开一段从头辅导的对话，继续吗？')) return
+    }
+    const mistakeId = String((run.input && run.input.mistakeId) || '')
+    if (!mistakeId) return
+    setTutorActionBusy('restart')
+    setTutorError(null)
+    try {
+      await startOrResumeTutor(ctx, { mistakeId }, { restart: true })
+      if (ctx && typeof ctx.refreshAll === 'function') ctx.refreshAll()
+    } catch (err) { setTutorError(err) } finally { setTutorActionBusy('') }
+  }
+
+  const openVariantFromTutor = () => {
+    if (!ctx || typeof ctx.openVariant !== 'function' || !run || !run.input) return
+    ctx.openVariant({
+      id: String(run.input.mistakeId || ''),
+      shortId: String((conversation && conversation.shortId) || run.input.shortId || ''),
+      stem: String((conversation && conversation.stem) || ''),
+    })
+    if (typeof onCollapse === 'function') onCollapse()
+  }
+
   const startVariantPractice = (variant) => {
     if (!run || !run.input) return
     if (typeof ctx.openVariant === 'function') {
@@ -4822,34 +8688,20 @@ function AiRunDrawer({ ctx, runId, initialRun, collapsed, onCollapse, onDismiss,
       h('h3', { className: 'kp-ai-section-title' }, '进展记录'),
       h('span', { className: 'kp-ai-section-meta' }, `${(run && run.yields ? run.yields : []).length} 条`)),
     h(AiYieldTimeline, { run }))
-  return h(DrawerPortal, null,
-    h('div', {
-      className: cx('kp-ai-drawer-backdrop', !collapsed && entered ? 'kp-ai-drawer-backdrop-open' : ''), role: 'presentation',
-      onMouseDown: (event) => { if (!collapsed && event && event.target === event.currentTarget) onCollapse() },
-    },
-    h('div', {
-      id: 'kp-ai-run-drawer', className: cx('kp-ai-drawer', `kp-ai-drawer-${(run && run.status) || 'loading'}`, !collapsed && entered ? 'kp-ai-drawer-open' : ''),
-      role: 'dialog', 'aria-modal': collapsed ? undefined : 'true', 'aria-hidden': collapsed ? 'true' : undefined,
-      'aria-label': run ? run.title : 'AI 运行',
-    },
-    h('div', { className: 'kp-ai-drawer-head' },
-      h('div', { className: 'kp-ai-drawer-head-top' },
-        h('div', { className: 'kp-ai-drawer-head-left' },
-          h('button', { type: 'button', className: 'kp-ai-back-list', onClick: onOpenHub, title: '返回 Agent 交互记录' }, h(Icon, { name: 'arrowLeft', size: 12 }), 'Agent'),
-          h('span', { className: 'kp-ai-drawer-eyebrow' }, h(Icon, { name: ui.icon, size: 13 }), (run && run.featureTitle) || ui.displayName)),
-        h('button', {
-          type: 'button', className: 'kp-icon-btn kp-ai-collapse-btn', onClick: onCollapse,
-          title: '收起到右上角（后台继续运行）', 'aria-label': '收起到右上角',
-        }, h(Icon, { name: 'chevronsRight', size: 20 }))),
-      h('div', { className: 'kp-ai-drawer-title-row' },
-        h('h2', { className: 'kp-ai-drawer-title' }, run ? run.title : 'AI 运行'),
-        h('span', { className: `kp-badge kp-badge-${statusMeta.tone}` }, statusMeta.label)),
-      h('p', { className: 'kp-ai-drawer-sub' }, active
-        ? 'AI 正在处理中 · 关键节点实时更新，收起后后台继续运行'
-        : succeeded ? ui.doneSub : '本次任务已结束 · 查看原因后可重新发起')),
-    h('div', { className: 'kp-ai-drawer-body' },
-      error ? h('div', { className: 'kp-inline-error', role: 'alert' }, h(Icon, { name: 'alert', size: 16 }), h('span', null, humanError(error))) : null,
-      loading && !run ? h('div', { className: 'kp-loading' }, '正在读取这次 AI 运行…') : !run ? h('div', { className: 'kp-hint' }, '没有找到这次运行记录。') : active ? h(React.Fragment, null,
+
+  const bodyContent = isConversation
+    ? (run ? h(AiTutorConversation, {
+      run, conversation, prereqOpen, topicNames, tutorOptimistic, tutorError, actionBusy: tutorActionBusy, sending: tutorSending,
+      onInterrupt: () => void interruptTutorTurn(),
+      onRetryTurn: (lastErr) => void sendTutorTurn(lastErr.action || 'message', lastErr.text || '', true),
+      onClosePrereq: () => setPrereqOpen(false),
+      onSendPrereq: () => {
+        setPrereqOpen(false)
+        void sendTutorTurn('message', '我对这道题用到的前置概念还不太熟，能帮我讲讲最关键的那一个吗？')
+      },
+      onComplete: () => void completeTutorRun(),
+    }) : null)
+    : active ? h(React.Fragment, null,
         h('div', { className: 'kp-ai-live-hero' },
           h('div', { className: 'kp-ai-live-top' },
             h('span', { className: 'kp-ai-live-badge' }, h('span', { className: 'kp-ai-spinner', 'aria-hidden': 'true' }), ui.runningVerb),
@@ -4911,15 +8763,63 @@ function AiRunDrawer({ ctx, runId, initialRun, collapsed, onCollapse, onDismiss,
               h('span', { className: 'kp-ai-overview-time' }, h(Icon, { name: 'clock', size: 13 }), `开始于 ${formatDate(run.createdAt, true)}`),
               modelText ? h('span', { className: 'kp-ai-model-chip' }, modelText) : null),
             stageSection,
-            timelineSection))),
-    h('div', { className: 'kp-ai-drawer-footer' },
+            timelineSection))
+
+  const footerContent = isConversation
+    ? h(AiTutorFooter, {
+      run, conversation, prereqOpen, inputValue: tutorInput, sending: tutorSending, actionBusy: tutorActionBusy, inputRef: tutorInputRef, ui,
+      onInputChange: (value) => setTutorInput(value),
+      onSend: (action, text) => void sendTutorTurn(action, text),
+      onTogglePrereq: () => setPrereqOpen((value) => !value),
+      onOpenVariant: openVariantFromTutor,
+      onInterrupt: () => void interruptTutorTurn(),
+      onCollapse, onDismiss, onRestart: () => void restartTutor(),
+    })
+    : h('div', { className: 'kp-ai-drawer-footer' },
       h('span', { className: 'kp-ai-footer-hint' }, active
         ? '收起后后台继续，完成时自动弹出提醒'
         : succeeded ? aiFeatureUiText(ui.footerDone, docs) : '交互记录可随时点击右上角 Agent 图标查看'),
       h('div', { className: 'kp-ai-footer-actions' },
         active ? h('button', { type: 'button', className: 'kp-btn kp-btn-sm kp-btn-danger-ghost kp-ai-stop-btn', disabled: cancelling, onClick: () => void cancel() }, cancelling ? '正在停止…' : '停止本次运行') : null,
         h('button', { type: 'button', className: cx('kp-btn', 'kp-btn-sm', active ? 'kp-btn-primary' : ''), onClick: onCollapse }, h(Icon, { name: 'chevronsRight', size: 14 }), active ? '收起后台继续' : '收起'),
-        terminal ? h('button', { type: 'button', className: 'kp-btn kp-btn-primary kp-btn-sm', onClick: () => { if (typeof onDismiss === 'function') onDismiss(run) } }, '完成') : null)))))
+        terminal ? h('button', { type: 'button', className: 'kp-btn kp-btn-primary kp-btn-sm', onClick: () => { if (typeof onDismiss === 'function') onDismiss(run) } }, '完成') : null))
+
+  const subText = isConversation
+    ? (active ? '老师正在回复这一轮 · 收起后后台继续思考，回复好了会提醒你'
+      : run && run.status === 'waiting_user' ? '轮到你回复了 · 写下你的想法，或点下方快捷操作继续启发'
+        : ui.doneSub)
+    : (active ? 'AI 正在处理中 · 关键节点实时更新，收起后后台继续运行'
+      : succeeded ? ui.doneSub : '本次任务已结束 · 查看原因后可重新发起')
+
+  return h(DrawerPortal, null,
+    h('div', {
+      className: cx('kp-ai-drawer-backdrop', !collapsed && entered ? 'kp-ai-drawer-backdrop-open' : ''), role: 'presentation',
+      onMouseDown: (event) => { if (!collapsed && event && event.target === event.currentTarget) onCollapse() },
+    },
+    h('div', {
+      id: 'kp-ai-run-drawer', className: cx('kp-ai-drawer', `kp-ai-drawer-${(run && run.status) || 'loading'}`, !collapsed && entered ? 'kp-ai-drawer-open' : ''),
+      role: 'dialog', 'aria-modal': collapsed ? undefined : 'true', 'aria-hidden': collapsed ? 'true' : undefined,
+      'aria-label': displayTitle,
+    },
+    h('div', { className: 'kp-ai-drawer-head' },
+      h('div', { className: 'kp-ai-drawer-head-top' },
+        h('div', { className: 'kp-ai-drawer-head-left' },
+          h('button', { type: 'button', className: 'kp-ai-back-list', onClick: onOpenHub, title: '返回 Agent 交互记录' }, h(Icon, { name: 'arrowLeft', size: 12 }), 'Agent'),
+          h('span', { className: 'kp-ai-drawer-eyebrow' }, h(Icon, { name: ui.icon, size: 13 }), (run && run.featureTitle) || ui.displayName)),
+        h('button', {
+          type: 'button', className: 'kp-icon-btn kp-ai-collapse-btn', onClick: onCollapse,
+          title: '收起到右上角（后台继续运行）', 'aria-label': '收起到右上角',
+        }, h(Icon, { name: 'chevronsRight', size: 20 }))),
+      h('div', { className: 'kp-ai-drawer-title-row' },
+        h('h2', { className: 'kp-ai-drawer-title', title: displayTitle }, displayTitle),
+        h('span', {
+          className: cx('kp-badge', `kp-badge-${statusMeta.tone}`, isConversation ? 'kp-ai-status-badge' : '', isConversation && run.status === 'waiting_user' ? 'kp-ai-badge-waiting' : ''),
+        }, isConversation && active ? h('span', { className: 'kp-ai-spinner', 'aria-hidden': 'true' }) : null, statusMeta.label)),
+      h('p', { className: 'kp-ai-drawer-sub' }, subText)),
+    h('div', { className: 'kp-ai-drawer-body' },
+      error ? h('div', { className: 'kp-inline-error', role: 'alert' }, h(Icon, { name: 'alert', size: 16 }), h('span', null, humanError(error))) : null,
+      loading && !run ? h('div', { className: 'kp-loading' }, '正在读取这次 AI 运行…') : !run ? h('div', { className: 'kp-hint' }, '没有找到这次运行记录。') : bodyContent),
+    footerContent)))
 }
 
 // Permanent, fixed-shape Agent icon button right after the 家长/学生视角 switch.
@@ -4935,13 +8835,14 @@ function AgentTopbarEntry({ task, drawerOpen, onOpenHub, onOpenCurrent }) {
   const status = run ? run.status : 'idle'
   const active = Boolean(run && aiRunIsActive(status))
   const terminal = Boolean(run && AI_RUN_TERMINAL_STATUSES.includes(status))
+  const waitingReply = Boolean(run && aiRunIsConversation(run) && status === 'waiting_user')
   const latest = latestAiYield(run)
   const progress = aiStageProgress(run)
   const fileCount = deliverableArtifacts(run && run.artifacts).length
   const ui = aiFeatureUi(run)
-  const noticeKey = run ? `${run.id}:${status}` : ''
+  const noticeKey = run ? (waitingReply ? `${run.id}:${status}:${run.turnCount || 0}` : `${run.id}:${status}`) : ''
   const [hiddenNoticeKey, setHiddenNoticeKey] = useState(noticeKey)
-  const noticeVisible = Boolean(terminal && !drawerOpen && hiddenNoticeKey !== noticeKey)
+  const noticeVisible = Boolean((terminal || waitingReply) && !drawerOpen && hiddenNoticeKey !== noticeKey)
   useEffect(() => {
     if (drawerOpen) {
       setHiddenNoticeKey((prev) => (prev === noticeKey ? prev : noticeKey))
@@ -4954,8 +8855,9 @@ function AgentTopbarEntry({ task, drawerOpen, onOpenHub, onOpenCurrent }) {
   const latestText = latest ? latest.title : '正在准备任务…'
   const tooltip = active
     ? `Agent 正在处理：${latestText}`
-    : status === 'succeeded' ? 'Agent（上次任务已完成，点击查看交互记录）'
-      : status === 'failed' ? 'Agent（有任务未完成，点击查看原因）' : 'Agent（查看交互记录）'
+    : waitingReply ? 'Agent（AI 老师回复了，点击查看）'
+      : status === 'succeeded' ? 'Agent（上次任务已完成，点击查看交互记录）'
+        : status === 'failed' ? 'Agent（有任务未完成，点击查看原因）' : 'Agent（查看交互记录）'
   return h('div', { className: 'kp-agent-top-entry' },
     h('span', { className: 'kp-sr-only', 'aria-live': 'polite' }, active && latest ? `Agent 最新进展：${latest.title}` : ''),
     h('button', {
@@ -4973,22 +8875,22 @@ function AgentTopbarEntry({ task, drawerOpen, onOpenHub, onOpenCurrent }) {
           key: cell, className: 'kp-agent-block',
           style: { gridArea: `${Math.floor(cell / 5) + 1} / ${(cell % 5) + 1}`, animationDelay: `${(order * 0.075).toFixed(3)}s` },
         }))) : null)),
-    noticeVisible ? h('div', { className: cx('kp-ai-notice', `kp-ai-notice-${status}`), role: 'status', 'aria-live': 'polite' },
+    noticeVisible ? h('div', { className: cx('kp-ai-notice', `kp-ai-notice-${status}`, waitingReply ? 'kp-ai-notice-waiting' : ''), role: 'status', 'aria-live': 'polite' },
       h('div', { className: 'kp-ai-notice-head' },
         h('span', { className: 'kp-ai-notice-label' },
-          h(Icon, { name: status === 'succeeded' ? 'check' : 'alert', size: 12 }),
-          status === 'succeeded' ? 'Agent 任务已完成' : (status === 'cancelled' ? '任务已取消' : 'Agent 任务未完成')),
-        progress.total > 0 ? h('span', { className: 'kp-ai-notice-count' }, `${progress.doneCount}/${progress.total} 节点`) : null,
+          h(Icon, { name: waitingReply ? 'bulb' : (status === 'succeeded' ? 'check' : 'alert'), size: 12 }),
+          waitingReply ? '启发辅导 · 等你回复' : (status === 'succeeded' ? 'Agent 任务已完成' : (status === 'cancelled' ? '任务已取消' : 'Agent 任务未完成'))),
+        !waitingReply && progress.total > 0 ? h('span', { className: 'kp-ai-notice-count' }, `${progress.doneCount}/${progress.total} 节点`) : null,
         h('button', {
           type: 'button', className: 'kp-ai-notice-close', title: '关闭提醒（8 秒后也会自动消失）', 'aria-label': '关闭完成提醒',
           onClick: () => setHiddenNoticeKey(noticeKey),
         }, h(Icon, { name: 'close', size: 13 }))),
-      h('div', { className: 'kp-ai-notice-title' }, status === 'succeeded' ? aiFeatureUiText(ui.noticeTitle, fileCount) : latestText),
-      h('div', { className: 'kp-ai-notice-detail' }, status === 'succeeded'
-        ? ui.noticeDetail
-        : (run && run.error ? humanError(run.error) : '点击查看本次运行的详细记录')),
-      progress.total > 0 ? h('div', { className: 'kp-ai-notice-track' }, h('span', { style: { width: '100%' } })) : null,
-      h('button', { type: 'button', className: 'kp-ai-notice-open', onClick: onOpenCurrent }, '查看详情与操作', h(Icon, { name: 'chevronRight', size: 13 }))) : null)
+      h('div', { className: 'kp-ai-notice-title' }, waitingReply ? aiFeatureUiText(ui.noticeTitle, run) : (status === 'succeeded' ? aiFeatureUiText(ui.noticeTitle, fileCount) : latestText)),
+      h('div', { className: 'kp-ai-notice-detail' }, waitingReply ? aiFeatureUiText(ui.noticeDetail, run) : (status === 'succeeded'
+        ? aiFeatureUiText(ui.noticeDetail, fileCount)
+        : (run && run.error ? humanError(run.error) : '点击查看本次运行的详细记录'))),
+      progress.total > 0 && !waitingReply ? h('div', { className: 'kp-ai-notice-track' }, h('span', { style: { width: '100%' } })) : null,
+      h('button', { type: 'button', className: 'kp-ai-notice-open', onClick: onOpenCurrent }, waitingReply ? '查看并继续回复' : '查看详情与操作', h(Icon, { name: 'chevronRight', size: 13 }))) : null)
 }
 
 function agentRunUserRequest(run) {
@@ -5000,15 +8902,16 @@ function agentRunUserRequest(run) {
     const variants = Array.isArray(input.variantMistakeIds) ? input.variantMistakeIds.length : 0
     const count = mistakes + variants > 0 ? mistakes + variants : null
     const custom = typeof input.title === 'string' && input.title.trim() ? `「${input.title.trim()}」` : ''
-    return count ? `把 ${count} 道错题排成 A4 试卷${custom}` : (run.title || '错题试卷排版')
+    return count ? `把 ${count} 道错题排成 A4 试卷${custom}` : (aiRunDisplayTitle(run) || '错题试卷排版')
   }
-  return run.title || 'AI 任务'
+  return aiRunDisplayTitle(run)
 }
 
 function agentRunAgentReply(run) {
   if (!run) return ''
   if (run.status === 'failed' && run.error) return humanError(run.error)
   if (run.status === 'cancelled') return '本次任务已取消'
+  if (aiRunIsConversation(run) && run.status === 'waiting_user' && run.result && run.result.reply) return String(run.result.reply)
   if (run.status === 'succeeded' && run.result && run.result.summary) return String(run.result.summary)
   const latest = latestAiYield(run)
   return latest ? latest.title : 'Agent 正在准备处理…'
@@ -5101,15 +9004,17 @@ function AgentHubDrawer({ onClose, onOpenRun, currentRun }) {
         loading && allRuns.length === 0 ? h('div', { className: 'kp-hint' }, '正在读取交互记录…')
           : visibleRuns.length === 0 ? h('div', { className: 'kp-ai-hub-empty' }, tab === 'active' ? '当前没有正在进行的 Agent 任务。' : '还没有 Agent 交互记录。')
             : h('div', { className: 'kp-ai-hub-list' }, visibleRuns.map((run) => {
-              const statusMeta = aiRunStatusMeta(run.status)
+              const statusMeta = aiRunStatusMetaFor(run)
               const count = deliverableArtifacts(run.artifacts).length
+              const isConvo = aiRunIsConversation(run)
+              const waitingUser = isConvo && run.status === 'waiting_user'
               const featureUi = aiFeatureUi(run)
               const featureTitle = run.featureTitle || featureUi.displayName
               return h('button', { key: run.id, type: 'button', className: 'kp-agent-record', onClick: () => onOpenRun(run) },
                 h('span', { className: 'kp-agent-record-top' },
                   h('span', { className: 'kp-agent-record-feature' }, h(Icon, { name: featureUi.icon, size: 12 }), featureTitle),
                   h('span', { className: 'kp-agent-record-meta' },
-                    h('span', { className: `kp-badge kp-badge-${statusMeta.tone}` }, statusMeta.label),
+                    h('span', { className: cx('kp-badge', `kp-badge-${statusMeta.tone}`, waitingUser ? 'kp-ai-badge-waiting' : '') }, statusMeta.label),
                     h('span', { className: 'kp-ai-hub-run-time' }, formatDate(run.createdAt, true)))),
                 h('span', { className: 'kp-agent-msg' },
                   h('span', { className: 'kp-agent-msg-who kp-agent-msg-user' }, '你'),
@@ -5118,8 +9023,8 @@ function AgentHubDrawer({ onClose, onOpenRun, currentRun }) {
                   h('span', { className: 'kp-agent-msg-who kp-agent-msg-bot' }, 'Agent'),
                   h('span', { className: cx('kp-agent-msg-text', aiRunIsActive(run.status) ? 'kp-agent-msg-live' : '') }, agentRunAgentReply(run))),
                 h('span', { className: 'kp-ai-hub-run-foot' },
-                  h('span', null, count > 0 ? `${count} 份交付文件` : ''),
-                  h('span', { className: 'kp-ai-hub-run-open' }, aiRunIsActive(run.status) ? '查看实时进度' : '查看交互详情', h(Icon, { name: 'chevronRight', size: 12 }))))
+                  h('span', null, isConvo ? `${Number(run.turnCount) || 0} 轮对话` : (count > 0 ? `${count} 份交付文件` : '')),
+                  h('span', { className: 'kp-ai-hub-run-open' }, aiRunIsActive(run.status) ? '查看实时进度' : (waitingUser ? '继续对话' : '查看交互详情'), h(Icon, { name: 'chevronRight', size: 12 }))))
             })))),
     h('div', { className: 'kp-ai-drawer-footer' },
       h('span', { className: 'kp-ai-footer-hint' }, '所有 AI 功能共用此 Agent 记录入口'),
@@ -5157,8 +9062,8 @@ function AiTypesetPanel({ ctx }) {
     error ? h('div', { className: 'kp-inline-error' }, h(Icon, { name: 'alert', size: 15 }), h('span', null, humanError(error))) : null,
     loading && runs.length === 0 ? h('div', { className: 'kp-hint kp-ai-workspace-loading' }, '正在整理排版记录…')
       : runs.length === 0 ? h('div', { className: 'kp-ai-workspace-empty' },
-        h('span', null, '还没有 AI 排版记录。到错题本里选中错题，点「AI 排版试卷」就能在这里看到进度和产物。'),
-        h('button', { type: 'button', className: 'kp-btn kp-btn-primary kp-btn-sm', onClick: () => ctx.navigate('notebook') }, h(Icon, { name: 'book', size: 14 }), '去错题本选错题'))
+        h('span', null, '还没有 AI 排版记录。到错题集里选中错题，点「AI 排版试卷」就能在这里看到进度和产物。'),
+        h('button', { type: 'button', className: 'kp-btn kp-btn-primary kp-btn-sm', onClick: () => ctx.navigate('notebook') }, h(Icon, { name: 'book', size: 14 }), '去错题集选错题'))
         : h('div', { className: 'kp-ai-run-list' }, runs.map((run) => {
           const statusMeta = aiRunStatusMeta(run.status)
           const latest = latestAiYield(run)
@@ -5192,7 +9097,7 @@ function AiTypesetPanel({ ctx }) {
 
 const SETTINGS_SECTIONS = [
   { id: 'learning', label: '学习偏好', title: '学习与视角', sub: 'AI 模型、录入确认方式与可视化讲解能力', icon: 'sparkles', tone: 'indigo' },
-  { id: 'notebooks', label: '错题本', title: '错题本管理', sub: '按学科整理孩子的错题空间', icon: 'notebook', tone: 'violet' },
+  { id: 'notebooks', label: '错题集', title: '错题集管理', sub: '按学科整理孩子的错题空间', icon: 'notebook', tone: 'violet' },
   { id: 'rules', label: '判重规则', title: '判重与掌握', sub: '微调相似题合并与掌握判定的手感', icon: 'sliders', tone: 'amber' },
   { id: 'data', label: '数据备份', title: '数据与隐私', sub: '本地记录、外部服务边界与完整备份', icon: 'shield', tone: 'green' },
 ]
@@ -5286,7 +9191,7 @@ function DrawerPortal({ children }) {
   return children
 }
 
-function SettingsDrawer({ ctx, prefs, onClose, onSaved }) {
+function SettingsDrawer({ ctx, prefs, onClose, onSaved, onOpenReviewSettings }) {
   const [draft, setDraft] = useState(Object.assign({}, DEFAULT_PREFS, prefs || {}, { paperTierLabels: ((prefs && prefs.paperTierLabels) || DEFAULT_PREFS.paperTierLabels).slice() }))
   const [busy, setBusy] = useState(false)
   const [localError, setLocalError] = useState(null)
@@ -5408,13 +9313,13 @@ function SettingsDrawer({ ctx, prefs, onClose, onSaved }) {
 
   const createNotebook = async () => {
     const name = newNotebookName.trim()
-    if (!name) { setLocalError(new Error('请填写错题本名称，例如“英语”。')); return }
+    if (!name) { setLocalError(new Error('请填写错题集名称，例如“英语”。')); return }
     setNotebookBusy(true)
     setLocalError(null)
     try {
       await api('POST', '/notebooks', { name, subject: newNotebookSubject, stage: '上海五四制' })
       setNewNotebookName('')
-      ctx.showToast(`已新建错题本：${name}`)
+      ctx.showToast(`已新建错题集：${name}`)
       ctx.refreshAll()
     } catch (error) { setLocalError(error) } finally { setNotebookBusy(false) }
   }
@@ -5427,7 +9332,13 @@ function SettingsDrawer({ ctx, prefs, onClose, onSaved }) {
     setBusy(true)
     setLocalError(null)
     try {
-      const saved = await api('PUT', '/preferences', draft)
+      const globalDraft = Object.assign({}, draft)
+      delete globalDraft.reviewPlanSize
+      delete globalDraft.reviewPlanMinutes
+      delete globalDraft.reviewAutonomy
+      delete globalDraft.reviewPausedSubjects
+      delete globalDraft.reviewGradeTerm
+      const saved = await api('PUT', '/preferences', globalDraft)
       onSaved(saved)
       ctx.showToast('设置已保存。')
       setBusy(false)
@@ -5610,21 +9521,23 @@ function SettingsDrawer({ ctx, prefs, onClose, onSaved }) {
       h('div', { className: 'kp-toggle-stack' },
         h(Toggle, { icon: 'check', tag: '录入流程', checked: draft.confirmBeforeImport, onChange: (value) => set({ confirmBeforeImport: value }), label: '导入前人工确认', desc: '关闭后「手动输入」可直接保存；「直接录入」始终直接保存；AI 识别的图片结果始终需要确认。' }),
         h(Toggle, { icon: 'sparkles', tag: 'AI 增强', checked: draft.enableSvgAnimation, onChange: (value) => set({ enableSvgAnimation: value }), label: 'SVG 分步动画讲解（可选增强）', desc: '默认关闭，避免 AI 演示误导；开启后也请结合原题核对。' }),
-        h(Toggle, { icon: 'layers', tag: '实验室', checked: draft.enableGeoGebra, onChange: (value) => set({ enableGeoGebra: value }), label: 'GeoGebra 动态几何（预留）', desc: '当前版本仅保存偏好，后续演进接入。' }))),
+        h(Toggle, { icon: 'layers', tag: '实验室', checked: draft.enableGeoGebra, onChange: (value) => set({ enableGeoGebra: value }), label: 'GeoGebra 动态几何（预留）', desc: '当前版本仅保存偏好，后续演进接入。' })),
+      ctx.role === 'parent' ? h('div', { className: 'kp-settings-review-link' },
+        h('button', { type: 'button', className: 'kp-linkbtn', onClick: () => { if (typeof onOpenReviewSettings === 'function') onOpenReviewSettings() } }, '复习模块的每日题量与自主模式 → 去复习设置')) : null),
     h(SettingsSectionCard, { id: 'notebooks', meta: SETTINGS_SECTIONS[1], delay: 120, badge: `${notebooks.length} 个`, onRef: (node) => { sectionRefs.current.notebooks = node } },
       notebooks.length
         ? h('div', { className: 'kp-notebook-grid' }, notebooks.map((notebook, index) => h('div', { key: notebook.id, className: cx('kp-notebook-tile', `kp-notebook-tile-${index % 4}`) },
           h('span', { className: 'kp-notebook-tile-icon' }, h(Icon, { name: 'book', size: 15 })),
           h('span', { className: 'kp-notebook-tile-copy' }, h('strong', null, notebook.name), h('small', null, notebook.stage)))))
-        : h('p', { className: 'kp-settings-soft-note' }, '还没有错题本，先创建一个吧。'),
+        : h('p', { className: 'kp-settings-soft-note' }, '还没有错题集，先创建一个吧。'),
       h('div', { className: 'kp-notebook-create' },
         h('div', { className: 'kp-notebook-create-head' },
-          h('span', { className: 'kp-label' }, '新建错题本'),
+          h('span', { className: 'kp-label' }, '新建错题集'),
           newNotebookName.trim() ? h('span', { className: 'kp-notebook-preview-pill' }, `预览：${newNotebookName.trim()}`) : null),
         h('div', { className: 'kp-notebook-create-fields' },
-          h('input', { className: 'kp-input kp-notebook-name-input', value: newNotebookName, 'aria-label': '新错题本名称', onChange: (e) => setNewNotebookName(e.target.value), onKeyDown: (e) => { if (e.key === 'Enter') { e.preventDefault(); if (!notebookBusy) void createNotebook() } }, placeholder: '名称，如英语（回车快速创建）' }),
-          h(Select, { className: 'kp-notebook-subject-select', value: newNotebookSubject, ariaLabel: '错题本学科', onChange: setNewNotebookSubject, options: subjectOptions })),
-        h('button', { type: 'button', className: cx('kp-btn', 'kp-notebook-create-btn', newNotebookName.trim() ? 'kp-notebook-create-btn-ready' : ''), disabled: notebookBusy, onClick: () => void createNotebook() }, h(Icon, { name: 'plus', size: 14 }), notebookBusy ? '创建中…' : '新建错题本'))),
+          h('input', { className: 'kp-input kp-notebook-name-input', value: newNotebookName, 'aria-label': '新错题集名称', onChange: (e) => setNewNotebookName(e.target.value), onKeyDown: (e) => { if (e.key === 'Enter') { e.preventDefault(); if (!notebookBusy) void createNotebook() } }, placeholder: '名称，如英语（回车快速创建）' }),
+          h(Select, { className: 'kp-notebook-subject-select', value: newNotebookSubject, ariaLabel: '错题集学科', onChange: setNewNotebookSubject, options: subjectOptions })),
+        h('button', { type: 'button', className: cx('kp-btn', 'kp-notebook-create-btn', newNotebookName.trim() ? 'kp-notebook-create-btn-ready' : ''), disabled: notebookBusy, onClick: () => void createNotebook() }, h(Icon, { name: 'plus', size: 14 }), notebookBusy ? '创建中…' : '新建错题集'))),
     h(SettingsSectionCard, { id: 'rules', meta: SETTINGS_SECTIONS[2], delay: 180, onRef: (node) => { sectionRefs.current.rules = node } },
       h('div', { className: 'kp-threshold-stack' },
         h(ThresholdControl, { label: '题目判重相似度阈值', ariaLabel: '题目判重相似度阈值', value: dedupPct, min: 50, max: 100, lowLabel: '50% · 宽松合并', highLabel: '100% · 严格判重', hint: dedupHint, presets: [{ label: '宽松 80%', value: 80 }, { label: '标准 90%', value: 90 }, { label: '严格 96%', value: 96 }], onChange: (value) => set({ dedupThreshold: value / 100 }) }),
@@ -5694,7 +9607,6 @@ function getWorkbenchStore(store) {
 }
 
 function KidPilotApp(props) {
-  const openConversation = props.openConversation
   const workbenchStore = getWorkbenchStore(props.workbenchStore)
   const { view, examId, detailId, detailBack, notebookJump, aiTask, aiHubOpen } = useStoreState(workbenchStore)
   const [role, setRole] = useState(readStoredRole)
@@ -5705,6 +9617,8 @@ function KidPilotApp(props) {
   const [dataVersion, setDataVersion] = useState(0)
   const [modal, setModal] = useState(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [reviewSettingsSignal, setReviewSettingsSignal] = useState(0)
+  const tutorStartingRef = useRef(false)
 
   const showToast = useCallback((message) => { setToast(message) }, [])
   const reportError = useCallback((err) => { setError(err); setToast(null) }, [])
@@ -5788,7 +9702,20 @@ function KidPilotApp(props) {
     scrollTop()
   }, [workbenchStore])
 
-  const openTutor = useCallback((item) => setModal({ type: 'tutor', item }), [])
+  const openTutor = useCallback(async (item) => {
+    if (tutorStartingRef.current || !item) return
+    const mistakeId = String(item.mistakeId || item.id || '')
+    if (!mistakeId) return
+    tutorStartingRef.current = true
+    try {
+      await startOrResumeTutor({ ai: { openRun: workbenchStore.openAiTask }, refreshDshSessions: props.refreshDshSessions || null }, { id: mistakeId })
+      refreshOverview()
+    } catch (err) {
+      reportError(err)
+    } finally {
+      tutorStartingRef.current = false
+    }
+  }, [workbenchStore, props.refreshDshSessions, reportError, refreshOverview])
   const openVariant = useCallback((item) => setModal({ type: 'variant', item }), [])
 
   const toggleRole = () => {
@@ -5802,6 +9729,12 @@ function KidPilotApp(props) {
     setModal(null)
     refreshAll()
   }
+
+  const openReviewSettingsFromGlobal = useCallback(() => {
+    setSettingsOpen(false)
+    if (workbenchStore.getState().view !== 'review') navigate('review')
+    setTimeout(() => setReviewSettingsSignal((value) => value + 1), 440)
+  }, [navigate, workbenchStore])
 
   const ai = {
     openRun: workbenchStore.openAiTask,
@@ -5817,10 +9750,10 @@ function KidPilotApp(props) {
   const aiDrawerOpen = Boolean(aiHubOpen || (aiTask && !aiTask.collapsed))
 
   const ctx = {
-    role, prefs, overview, dataVersion, openConversation,
+    role, prefs, overview, dataVersion, reviewSettingsSignal,
     showToast, reportError, refreshAll, refreshOverview, reloadPrefs,
     navigate, openDetail, openExam, goNotebookWith, openTutor, openVariant,
-    ai, refreshDshSessions: props.refreshDshSessions || null,
+    ai, openAiTask: workbenchStore.openAiTask, refreshDshSessions: props.refreshDshSessions || null,
   }
 
   let body
@@ -5841,17 +9774,15 @@ function KidPilotApp(props) {
         // workbenchStore also keeps its state alive when DSH unmounts the whole panel.
         h('div', { className: 'kp-intake-host', hidden: view !== 'intake' }, h(IntakeView, { ctx, active: view === 'intake', store: workbenchStore })),
         body)),
-    h(BottomNav, { view, overview, onNavigate: navigate }),
     toast ? h('div', { className: 'kp-toast', role: 'status' }, h(Icon, { name: 'check', size: 16 }), h('span', null, toast)) : null,
-    settingsOpen ? h(DrawerPortal, null, h(SettingsDrawer, { ctx, prefs, onClose: () => setSettingsOpen(false), onSaved: (saved) => { setPrefs(saved); refreshAll() } })) : null,
-    modal && modal.type === 'tutor' ? h(TutorModal, { ctx, item: modal.item, onClose: closeActionModal }) : null,
+    settingsOpen ? h(DrawerPortal, null, h(SettingsDrawer, { ctx, prefs, onClose: () => setSettingsOpen(false), onOpenReviewSettings: openReviewSettingsFromGlobal, onSaved: (saved) => { setPrefs(saved); refreshAll() } })) : null,
     modal && modal.type === 'variant' ? h(VariantDrawer, { ctx, item: modal.item, onClose: closeActionModal }) : null,
     aiHubOpen ? h(AgentHubDrawer, {
       onClose: workbenchStore.closeAiHub, onOpenRun: workbenchStore.openAiTask,
       currentRun: aiTask ? aiTask.initialRun : null,
     }) : null,
     aiTask ? h(AiRunDrawer, {
-      key: aiTask.runId, ctx, runId: aiTask.runId, initialRun: aiTask.initialRun, collapsed: aiTask.collapsed,
+      key: aiTask.runId, ctx, runId: aiTask.runId, initialRun: aiTask.initialRun, initialConversation: aiTask.conversation, collapsed: aiTask.collapsed,
       onCollapse: workbenchStore.collapseAiTask,
       onDismiss: finishAiTask,
       onRunChange: workbenchStore.updateAiTaskRun,
@@ -6832,17 +10763,20 @@ const STYLES = `
   .kp-tag-detail { position: static; }
   .kp-stats-grid { grid-template-columns: 1fr; }
 }
-@media (max-width: 819px) {
-  .kp-topnav { display: none; }
-  .kp-topbar { min-height: 58px; justify-content: space-between; }
+@media (max-width: 820px) {
+  /* 顶部导航（与原型一致）：≤820px 顶栏两行，导航标签横向滚动；不再使用底部导航 */
+  .kp-topbar { flex-wrap: wrap; gap: 0; padding: 8px 14px 0; min-height: 0; }
+  .kp-brand { order: 1; }
+  .kp-logo { width: 30px; height: 30px; }
+  .kp-brand-title { font-size: 15px; }
   .kp-brand-sub { display: none; }
-  .kp-shell-inner { padding-bottom: 92px; }
-  .kp-bottomnav { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; background: rgba(255, 255, 255, .97); border-top: 1px solid var(--kp-border); padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); box-shadow: 0 -8px 24px rgba(15, 23, 42, .06); }
-  .kp-bottomnav-btn { flex: 1; border: 0; background: transparent; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px; color: #7C8AA0; font-size: 10.5px; cursor: pointer; border-radius: 9px; }
-  .kp-bottomnav-active { color: var(--kp-primary); font-weight: 700; background: #F4F6FF; }
-  .kp-bottomnav-icon { position: relative; display: inline-flex; }
-  .kp-bottomnav-badge { position: absolute; top: -5px; right: -11px; min-width: 16px; height: 16px; padding: 0 4px; display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; background: var(--kp-red); color: #fff; font-size: 9px; font-weight: 700; }
-  .kp-toast { bottom: 84px; }
+  .kp-top-actions { order: 2; margin-left: auto; gap: 4px; }
+  .kp-topnav { order: 3; flex: 0 0 100%; width: 100%; margin: 4px -8px 0; padding: 0 8px 6px; overflow-x: auto; gap: 2px; flex-wrap: nowrap; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .kp-topnav::-webkit-scrollbar { display: none; }
+  .kp-navbtn { flex: none; padding: 7px 10px; font-size: 12.5px; min-height: 36px; }
+  .kp-nav-badge { height: 16px; min-width: 16px; font-size: 10px; }
+  .kp-shell-inner { padding: 16px 14px 72px; }
+  .kp-toast { bottom: 18px; }
   .kp-modal-backdrop { padding: 10px; }
   .kp-modal { max-height: 92vh; border-radius: 16px; }
 }
@@ -6943,8 +10877,9 @@ const STYLES = `
 .kp-ai-back-list:hover { background: #EEF2FF; border-color: #C7D4FF; color: var(--kp-primary); }
 .kp-ai-collapse-btn { width: 34px; height: 34px; border-radius: 10px; border-color: #E6EBF4; background: #F8FAFD; color: #475569; transition: background .16s, color .16s, border-color .16s; }
 .kp-ai-collapse-btn:hover { background: var(--kp-primary-soft); border-color: #D6DFFF; color: var(--kp-primary); }
-.kp-ai-drawer-title-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.kp-ai-drawer-title { margin: 0; font-size: 19px !important; font-family: inherit !important; font-weight: 800; letter-spacing: -.015em; color: #162033; line-height: 1.3; }
+.kp-ai-drawer-title-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
+.kp-ai-drawer-title-row > .kp-badge { flex: none; }
+.kp-ai-drawer-title { flex: 1 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 19px !important; font-family: inherit !important; font-weight: 800; letter-spacing: -.015em; color: #162033; line-height: 1.3; }
 .kp-ai-drawer-sub { margin: 6px 0 0; font-size: 12px; color: var(--kp-muted); }
 .kp-ai-drawer-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px 20px 20px; display: flex; flex-direction: column; gap: 14px; scrollbar-width: thin; scrollbar-color: #CBD5E1 transparent; }
 .kp-ai-drawer-body > * { flex: none; }
@@ -7078,7 +11013,15 @@ const STYLES = `
 .kp-ai-result-summary { margin: 0; font-size: 12px; color: #475569; line-height: 1.6; }
 .kp-ai-result-structured { gap: 12px; }
 .kp-ai-structured-fallback, .kp-ai-variant-empty { display: flex; flex-direction: column; gap: 8px; }
-.kp-ai-variant-card { display: flex; flex-direction: column; gap: 11px; padding: 13px 14px; border-radius: 13px; background: #FBFCFE; border: 1px solid #E6ECF5; }
+.kp-ai-variant-card, .kp-ai-structured-card { display: flex; flex-direction: column; gap: 11px; padding: 13px 14px; border-radius: 13px; background: #FBFCFE; border: 1px solid #E6ECF5; }
+.kp-ai-structured-section { display: flex; flex-direction: column; gap: 6px; }
+.kp-ai-structured-markdown { font-size: 13.5px; line-height: 1.75; color: #1E293B; word-break: break-word; }
+.kp-ai-structured-list { margin: 0; padding-left: 18px; font-size: 12.5px; line-height: 1.7; color: #475569; }
+.kp-ai-structured-reason { font-size: 13px; line-height: 1.7; color: #334155; }
+.kp-ai-mastery-result-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.kp-ai-mastery-result-number { display: flex; align-items: baseline; gap: 2px; font-size: 32px; font-weight: 850; color: #1E2A56; line-height: 1.1; }
+.kp-ai-mastery-result-number span { font-size: 15px; color: #64748B; font-weight: 600; }
+.kp-ai-mastery-result-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .kp-ai-variant-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .kp-ai-variant-stars { font-size: 13px; letter-spacing: 1px; color: #E0A100; line-height: 1; }
 .kp-ai-variant-stem { font-size: 14px; line-height: 1.75; color: #1E293B; }
@@ -7156,6 +11099,56 @@ const STYLES = `
   .kp-ai-run-card { flex-direction: column; align-items: stretch; }
   .kp-ai-run-card-actions { justify-content: flex-end; }
 }
+.kp-ai-tutor-context { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border-radius: 12px; background: #FFFFFF !important; border: 1px solid var(--kp-border) !important; color: var(--kp-ink) !important; }
+.kp-ai-tutor-context-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.kp-ai-tutor-context-label { font-size: 12px; font-weight: 600; color: var(--kp-muted) !important; }
+.kp-ai-tutor-stem { font-size: 14.5px; line-height: 1.8; color: var(--kp-ink) !important; }
+.kp-ai-tutor-wrong { padding: 6px 10px; border-radius: 8px; background: #FFF7F7 !important; color: #9F1239 !important; font-size: 12.5px; }
+.kp-ai-tutor-steps { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.kp-ai-tutor-step { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; font-size: 12px; background: #F1F5F9 !important; color: #64748B !important; border: 1px solid transparent !important; }
+.kp-ai-tutor-step-done { background: #F0FDF4 !important; color: #15803D !important; }
+.kp-ai-tutor-step-current { background: var(--kp-primary-soft) !important; color: var(--kp-primary) !important; border-color: #C7D2FE !important; font-weight: 600; }
+.kp-ai-tutor-attempts { margin-left: auto; font-size: 12px; color: var(--kp-muted) !important; }
+.kp-ai-tutor-lock { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; background: #F8FAFC !important; border: 1px dashed #CBD5E1 !important; color: var(--kp-muted) !important; font-size: 12.5px; }
+.kp-ai-tutor-unlocked { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 12px; background: #F0FDF4 !important; border: 1px solid #BBF7D0 !important; color: var(--kp-ink) !important; }
+.kp-ai-tutor-unlocked-title { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 13.5px; color: #15803D !important; }
+.kp-ai-tutor-answer-row { background: #FFFFFF !important; color: var(--kp-ink) !important; border: 1px solid #DCFCE7 !important; border-radius: 8px; padding: 8px 10px; }
+.kp-ai-tutor-answer-row strong { display: block; font-size: 12px; color: var(--kp-muted) !important; margin-bottom: 4px; }
+.kp-ai-tutor-done-tip { margin: 0; font-size: 12.5px; color: #15803D !important; }
+.kp-ai-tutor-prereq { display: flex; flex-direction: column; gap: 8px; padding: 11px 13px; border-radius: 12px; background: #FFFFFF !important; border: 1px solid var(--kp-border) !important; color: var(--kp-ink) !important; }
+.kp-ai-tutor-prereq-head { display: flex; align-items: center; justify-content: space-between; color: var(--kp-ink) !important; font-size: 13px; }
+.kp-ai-tutor-prereq-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.kp-ai-tutor-prereq-item { display: inline-flex; align-items: center; padding: 4px 9px; border-radius: 999px; font-size: 12px; background: var(--kp-primary-soft) !important; color: var(--kp-ink) !important; border: 1px solid #E0E7FF !important; }
+.kp-ai-tutor-prereq-empty { margin: 0; font-size: 12.5px; color: var(--kp-muted) !important; }
+.kp-ai-tutor-prereq-actions { display: flex; justify-content: flex-end; }
+.kp-ai-tutor-thread { display: flex; flex-direction: column; gap: 12px; }
+.kp-ai-tutor-msg-user { align-self: flex-end; max-width: 86%; padding: 9px 12px; border-radius: 12px 12px 4px 12px; background: var(--kp-primary-soft) !important; color: var(--kp-ink) !important; border: 1px solid #E0E7FF !important; line-height: 1.65; white-space: pre-wrap; word-break: break-word; }
+.kp-ai-tutor-msg-optimistic { opacity: .7; }
+.kp-ai-tutor-msg-ai { align-self: flex-start; display: flex; align-items: flex-start; gap: 8px; max-width: 94%; }
+.kp-ai-tutor-avatar { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--kp-primary) !important; color: #FFFFFF !important; font-size: 11px; font-weight: 700; }
+.kp-ai-tutor-msg-body { background: #FFFFFF !important; color: var(--kp-ink) !important; border: 1px solid var(--kp-border) !important; border-radius: 4px 12px 12px 12px; padding: 9px 12px; line-height: 1.7; word-break: break-word; }
+.kp-ai-tutor-msg-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; font-size: 10.5px; color: var(--kp-muted) !important; }
+.kp-ai-tutor-meta-tag { padding: 1px 6px; border-radius: 4px; background: #F1F5F9 !important; color: #64748B !important; }
+.kp-ai-tutor-meta-unlock { background: #F0FDF4 !important; color: #15803D !important; }
+.kp-ai-tutor-thinking { align-self: flex-start; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 12px; border-radius: 12px; background: #FFFFFF !important; color: var(--kp-muted) !important; border: 1px solid var(--kp-border) !important; font-size: 12.5px; }
+.kp-ai-tutor-thinking-label { font-weight: 600; color: var(--kp-ink) !important; }
+.kp-ai-tutor-thinking-detail { color: var(--kp-muted) !important; }
+.kp-ai-tutor-turn-error { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--kp-red-soft) !important; color: #B91C1C !important; border: 1px solid #FECACA !important; font-size: 12.5px; }
+.kp-ai-badge-waiting { background: #FFFBEB !important; color: #B45309 !important; border-color: #FDE68A !important; }
+.kp-ai-notice-waiting { border-color: #FDE68A !important; }
+.kp-ai-drawer-footer-tutor { flex-direction: column !important; align-items: stretch !important; gap: 10px; }
+.kp-ai-tutor-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.kp-ai-tutor-chip { display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; border-radius: 999px; font-size: 12px; cursor: pointer; background: #F8FAFC !important; color: var(--kp-ink) !important; border: 1px solid #E2E8F0 !important; }
+.kp-ai-tutor-chip:hover:not(:disabled) { background: #F1F5F9 !important; }
+.kp-ai-tutor-chip:disabled { opacity: .55; cursor: not-allowed; }
+.kp-ai-tutor-chip-active { background: var(--kp-primary-soft) !important; color: var(--kp-primary) !important; border-color: #C7D2FE !important; }
+.kp-ai-tutor-chip-warn { background: #FFFBEB !important; color: #B45309 !important; border-color: #FDE68A !important; }
+.kp-ai-tutor-chip-primary { background: var(--kp-primary-soft) !important; color: var(--kp-primary) !important; border-color: #C7D2FE !important; font-weight: 600; }
+.kp-ai-tutor-input-row { display: flex; align-items: center; gap: 8px; }
+.kp-ai-tutor-input { flex: 1; min-width: 0; height: 36px; padding: 0 11px; border-radius: 8px; font-size: 13px; background: #FFFFFF !important; color: var(--kp-ink) !important; border: 1px solid #CBD5E1 !important; }
+.kp-ai-tutor-input:focus { outline: 2px solid #C7D2FE; border-color: var(--kp-primary) !important; }
+.kp-ai-tutor-send { flex: none; }
+.kp-ai-tutor-footer-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; width: 100%; }
 @media (max-width: 560px) {
   .kp-ai-drawer { border-radius: 0 !important; border-left: 0 !important; }
   .kp-ai-drawer-head { padding: 14px 16px 12px; }
@@ -7166,6 +11159,212 @@ const STYLES = `
   .kp-ai-drawer-footer { padding: 11px 14px; }
   .kp-ai-footer-hint { display: none; }
   .kp-ai-footer-actions { width: 100%; justify-content: flex-end; flex-wrap: wrap; }
+  .kp-ai-tutor-context { padding: 10px 11px; }
+  .kp-ai-tutor-attempts { margin-left: 0; width: 100%; }
+  .kp-ai-tutor-msg-user, .kp-ai-tutor-msg-ai { max-width: 100%; }
+  .kp-ai-tutor-chip { font-size: 11.5px; padding: 4px 8px; }
+  .kp-ai-tutor-footer-row .kp-ai-footer-hint { display: none; }
+  .kp-ai-tutor-footer-row .kp-ai-footer-actions { width: 100%; justify-content: flex-end; }
+}
+/* ---------------------------- Review plan (今日复习计划) ---------------------------- */
+.kp-rp { gap: 14px; }
+.kp-rp-page { display: flex; flex-direction: column; gap: 14px; }
+.kp-rp-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+.kp-rp-tiny { font-size: 12px; color: var(--kp-muted); }
+.kp-rp-center { text-align: center; margin: 2px 0 0; }
+.kp-rp-spacer { flex: 1; }
+.kp-rp-note { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: 10px; font-size: 12.5px; line-height: 1.55; border: 1px solid var(--kp-border); background: #F8FAFC; color: #475569; }
+.kp-rp-note-amber { background: var(--kp-amber-soft); border-color: #FDE68A; color: #92400E; }
+.kp-rp-note-blue { background: var(--kp-primary-soft); border-color: #C7D2FE; color: #1E3A8A; }
+.kp-rp-errorbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 9px 12px; border-radius: 10px; background: var(--kp-red-soft); border: 1px solid #FECDD3; color: #9F1239; font-size: 12.5px; font-weight: 600; }
+.kp-rp-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--kp-border); background: #F1F5F9; color: #475569; font-weight: 600; white-space: nowrap; }
+.kp-rp-chip-amber { background: var(--kp-amber-soft); color: #B45309; border-color: #FDE68A; }
+.kp-rp-chip-blue { background: var(--kp-primary-soft); color: var(--kp-primary); border-color: #BAC8FF; }
+.kp-rp-chip-green { background: var(--kp-green-soft); color: #15803D; border-color: #BBF7D0; }
+.kp-rp-chip-gray { background: #F1F5F9; color: #475569; border-color: var(--kp-border); }
+.kp-rp-act { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 700; padding: 2px 8px; border-radius: 7px; background: #F1F5F9; color: #475569; border: 1px solid var(--kp-border); white-space: nowrap; }
+.kp-rp-act-tutor { background: var(--kp-indigo-soft); color: var(--kp-indigo); border-color: #C7D2FE; }
+.kp-rp-act-recall { background: var(--kp-primary-soft); color: var(--kp-primary); border-color: #BAC8FF; }
+.kp-rp-act-variant { background: #ECFEFF; color: #0E7490; border-color: #A5F3FC; }
+.kp-rp-act-codo { background: var(--kp-green-soft); color: #15803D; border-color: #BBF7D0; }
+
+.kp-rp-hero { position: relative; overflow: hidden; background: linear-gradient(135deg, #EEF2FF 0%, #FFFFFF 58%); border: 1px solid #DBE3FF; border-radius: 18px; padding: 20px 22px 18px; box-shadow: var(--kp-shadow); }
+.kp-rp-hero-kicker { display: flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; color: #4C5FBF; }
+.kp-rp-hero-title { margin: 8px 0 0; font-size: 29px; font-weight: 850; letter-spacing: -.02em; line-height: 1.2; text-wrap: balance; }
+.kp-rp-hero-num { color: var(--kp-primary); font-variant-numeric: tabular-nums; }
+.kp-rp-hero-sub { margin: 6px 0 0; font-size: 13.5px; color: #475569; }
+.kp-rp-hero-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 16px; }
+.kp-rp-hero-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12.5px; color: #475569; }
+.kp-rp-hero-meta span { display: inline-flex; align-items: center; gap: 4px; }
+.kp-rp-pips { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+.kp-rp-pip { width: 26px; height: 26px; border-radius: 9px; display: grid; place-items: center; font-size: 12px; font-weight: 800; border: 1px solid var(--kp-border); background: #fff; color: var(--kp-muted); }
+.kp-rp-pip-now { background: var(--kp-primary); border-color: var(--kp-primary); color: #fff; box-shadow: 0 0 0 4px rgba(59, 91, 219, .12); }
+.kp-rp-pip-done { background: var(--kp-green-soft); border-color: #BBF7D0; color: #15803D; }
+.kp-rp-pip-skip { background: #F1F5F9; color: var(--kp-muted); text-decoration: line-through; }
+.kp-rp-pip-focus { border-color: #FDE68A; }
+
+.kp-rp-list { display: flex; flex-direction: column; gap: 10px; }
+.kp-rp-item { display: flex; gap: 12px; align-items: flex-start; background: #fff; border: 1px solid var(--kp-border); border-radius: 14px; padding: 14px 16px; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); text-align: left; }
+button.kp-rp-item-btn { width: 100%; font: inherit; color: inherit; cursor: pointer; appearance: none; -webkit-appearance: none; transition: border-color .15s, box-shadow .15s; }
+button.kp-rp-item-btn:hover { border-color: #BAC8FF; box-shadow: var(--kp-shadow); }
+.kp-rp-item-focus { border-color: #F6DFA8; background: linear-gradient(180deg, #FFFDF6 0%, #FFFFFF 62%); position: relative; overflow: hidden; }
+.kp-rp-item-focus::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: linear-gradient(180deg, #F59E0B, #FBBF24); }
+.kp-rp-item-done { background: #F8FAFC; }
+.kp-rp-item-done .kp-rp-stem, .kp-rp-item-skipped .kp-rp-stem { color: #475569; }
+.kp-rp-item-skipped { opacity: .82; }
+.kp-rp-lvl { flex: none; width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; font-weight: 850; font-size: 15px; background: var(--kp-primary-soft); color: var(--kp-primary); border: 1px solid #BAC8FF; }
+.kp-rp-item-focus .kp-rp-lvl { background: var(--kp-amber-soft); color: #B45309; border-color: #FDE68A; }
+.kp-rp-lvl-done { background: var(--kp-green-soft); color: #15803D; border-color: #BBF7D0; }
+.kp-rp-lvl-skipped { background: #F1F5F9; color: var(--kp-muted); border-color: var(--kp-border); }
+.kp-rp-main { min-width: 0; flex: 1; display: block; }
+.kp-rp-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 5px; }
+.kp-rp-tag { font-size: 11.5px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--kp-border); background: #F1F5F9; color: #475569; }
+.kp-rp-stem { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 14.5px; font-weight: 600; line-height: 1.6; color: #1E293B; }
+.kp-rp-why { display: flex; align-items: flex-start; gap: 5px; margin-top: 6px; font-size: 12.5px; color: #475569; line-height: 1.5; }
+.kp-rp-why svg { flex: none; margin-top: 2.5px; color: var(--kp-primary); }
+.kp-rp-item-focus .kp-rp-why svg { color: var(--kp-amber); }
+.kp-rp-side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; padding-top: 2px; }
+.kp-rp-time { display: inline-flex; align-items: center; gap: 3px; font-size: 11.5px; color: var(--kp-muted); white-space: nowrap; }
+.kp-rp-time-inline { display: none; }
+.kp-rp-go { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: #F1F5F9; color: #475569; border: 1px solid var(--kp-border); }
+button.kp-rp-item-btn:hover .kp-rp-go { background: var(--kp-primary); border-color: var(--kp-primary); color: #fff; }
+.kp-rp-done-tag { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 700; color: #15803D; }
+.kp-rp-done-warn { color: #B45309; }
+.kp-rp-done-muted { color: var(--kp-muted); font-weight: 600; }
+.kp-rp-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 2px 4px 0; }
+.kp-rp-link { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; color: var(--kp-primary); background: transparent; border: 0; padding: 0; cursor: pointer; }
+.kp-rp-link:hover { text-decoration: underline; }
+
+.kp-rp-basis { display: flex; flex-direction: column; gap: 8px; }
+.kp-rp-basis-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.kp-rp-basis-title { margin: 0; font-size: 14.5px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; }
+.kp-rp-basis-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.kp-rp-basis-item { border-top: 1px dashed var(--kp-border); padding-top: 9px; display: flex; flex-direction: column; gap: 5px; }
+.kp-rp-basis-item:first-of-type { border-top: 0; padding-top: 0; }
+.kp-rp-basis-stem { font-size: 12.5px; color: #475569; display: flex; gap: 6px; align-items: baseline; }
+.kp-rp-sid { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; color: var(--kp-muted); flex: none; }
+.kp-rp-basis-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+
+.kp-rp-skel { background: linear-gradient(90deg, #EEF1F6 25%, #F7F9FC 37%, #EEF1F6 63%); background-size: 400% 100%; animation: kp-rp-shimmer 1.35s ease infinite; border-radius: 10px; }
+@keyframes kp-rp-shimmer { 0% { background-position: 100% 0; } 100% { background-position: 0 0; } }
+.kp-rp-skel-line { height: 14px; }
+.kp-rp-skel-title { height: 30px; width: 54%; margin-top: 12px; }
+.kp-rp-skel-hero { padding: 22px; border-radius: 18px; border: 1px solid var(--kp-border); background: #fff; }
+.kp-rp-skel-item { display: flex; gap: 12px; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--kp-border); background: #fff; }
+.kp-rp-skel-num { width: 34px; height: 34px; border-radius: 11px; flex: none; }
+.kp-rp-skel-main { flex: 1; display: flex; flex-direction: column; gap: 8px; }
+.kp-rp-loading { display: flex; align-items: center; gap: 8px; justify-content: center; color: #475569; font-size: 13px; font-weight: 600; padding: 4px 0 2px; margin-top: 14px; }
+.kp-rp-spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #BAC8FF; border-top-color: var(--kp-primary); animation: kp-rp-spin .8s linear infinite; display: inline-block; flex: none; }
+@keyframes kp-rp-spin { to { transform: rotate(360deg); } }
+
+.kp-rp-empty { text-align: center; padding: 34px 20px 30px; }
+.kp-rp-empty-ico { width: 60px; height: 60px; margin: 0 auto 12px; border-radius: 20px; display: grid; place-items: center; background: #F1F5F9; color: #475569; border: 1px solid var(--kp-border); }
+.kp-rp-error-card { border-color: #FECDD3; background: linear-gradient(180deg, #FFF8F9, #FFF); }
+.kp-rp-error-card .kp-rp-empty-ico { background: var(--kp-red-soft); color: #BE123C; border-color: #FECDD3; }
+.kp-rp-empty-title { margin: 0; font-size: 19px; letter-spacing: -.01em; text-wrap: balance; }
+.kp-rp-empty-text { margin: 6px 0 16px; color: #475569; font-size: 13.5px; }
+.kp-rp-empty-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+
+.kp-rp-session-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.kp-rp-back { display: inline-flex; align-items: center; gap: 4px; border: 0; background: transparent; color: #475569; font-weight: 600; font-size: 13px; padding: 0; cursor: pointer; }
+.kp-rp-back:hover { color: var(--kp-primary); }
+.kp-rp-progress { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--kp-muted); font-weight: 600; }
+.kp-rp-dots { display: inline-flex; gap: 4px; }
+.kp-rp-dot { width: 18px; height: 5px; border-radius: 999px; background: var(--kp-border); }
+.kp-rp-dot-done { background: var(--kp-green); }
+.kp-rp-dot-now { background: var(--kp-primary); }
+.kp-rp-dot-skip { background: #CBD5E1; }
+.kp-rp-session-card { background: #fff; border: 1px solid var(--kp-border); border-radius: 18px; box-shadow: var(--kp-shadow); padding: 20px 22px; display: flex; flex-direction: column; gap: 12px; }
+.kp-rp-session-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.kp-rp-session-stem { margin: 0; font-size: 19px; line-height: 1.85; color: #0F172A; font-weight: 650; }
+.kp-rp-recall-hint { display: flex; align-items: flex-start; gap: 6px; font-size: 12.5px; color: #475569; background: #F8FAFC; border: 1px solid var(--kp-border); border-radius: 10px; padding: 8px 10px; }
+.kp-rp-label { font-size: 12px; font-weight: 700; color: #475569; }
+.kp-rp-textarea { width: 100%; min-height: 84px; resize: vertical; border: 1px solid #CBD5E1; border-radius: 12px; padding: 10px 12px; font-size: 15px; line-height: 1.6; background: #fff; color: #1F2937; font-family: inherit; }
+.kp-rp-textarea:focus-visible { outline: 2px solid #93A7F5; outline-offset: 2px; }
+.kp-rp-textarea:disabled { background: #F8FAFC; color: #475569; }
+.kp-rp-hintbox { display: flex; align-items: flex-start; gap: 6px; font-size: 12.5px; color: #B45309; background: var(--kp-amber-soft); border: 1px solid #FDE68A; border-radius: 10px; padding: 8px 10px; }
+.kp-rp-parent-judge { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 8px 10px; border: 1px dashed #BAC8FF; border-radius: 10px; background: var(--kp-primary-soft); }
+.kp-rp-pj-label { font-size: 12px; font-weight: 700; color: #1E3A8A; margin-right: 2px; }
+.kp-rp-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.kp-rp-primary-lg { padding: 11px 20px; font-size: 14.5px; border-radius: 11px; display: inline-flex; align-items: center; gap: 4px; }
+.kp-rp-skip { border: 0; background: transparent; color: var(--kp-muted); font-size: 12.5px; padding: 4px 2px; cursor: pointer; }
+.kp-rp-skip:hover { color: #BE123C; }
+.kp-rp-modecard { display: flex; gap: 12px; align-items: flex-start; padding: 14px; border: 1px solid var(--kp-border); border-radius: 10px; background: #F8FAFC; }
+.kp-rp-modeico { flex: none; width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; background: var(--kp-indigo-soft); color: var(--kp-indigo); border: 1px solid #C7D2FE; }
+.kp-rp-modeico-codo { background: var(--kp-green-soft); color: #15803D; border-color: #BBF7D0; }
+.kp-rp-modeico-variant { background: #ECFEFF; color: #0E7490; border-color: #A5F3FC; }
+.kp-rp-modetitle { font-weight: 700; font-size: 14px; }
+.kp-rp-modetext { font-size: 12.5px; color: #475569; margin-top: 2px; line-height: 1.55; }
+
+.kp-rp-fb { border-radius: 16px; padding: 16px 18px; border: 1px solid var(--kp-border); display: flex; flex-direction: column; gap: 8px; }
+.kp-rp-fb-correct { background: var(--kp-green-soft); border-color: #BBF7D0; }
+.kp-rp-fb-wrong { background: var(--kp-red-soft); border-color: #FECDD3; }
+.kp-rp-fb-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.kp-rp-fb-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 800; padding: 3px 10px; border-radius: 999px; background: #fff; border: 1px solid currentColor; }
+.kp-rp-fb-correct .kp-rp-fb-badge, .kp-rp-fb-correct .kp-rp-fb-title { color: #15803D; }
+.kp-rp-fb-wrong .kp-rp-fb-badge, .kp-rp-fb-wrong .kp-rp-fb-title { color: #BE123C; }
+.kp-rp-fb-title { font-weight: 800; font-size: 16px; }
+.kp-rp-fb-detail { font-size: 13.5px; color: #475569; line-height: 1.65; }
+.kp-rp-fb-next { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 700; color: #475569; background: rgba(255, 255, 255, .7); border-radius: 999px; padding: 3px 10px; align-self: flex-start; border: 1px solid rgba(15, 23, 42, .06); }
+
+.kp-rp-summary-hero { text-align: center; padding: 26px 20px 22px; background: linear-gradient(160deg, #EEF2FF 0%, #FFFFFF 70%); border: 1px solid #DBE3FF; border-radius: 18px; box-shadow: var(--kp-shadow); }
+.kp-rp-medal { width: 64px; height: 64px; margin: 0 auto 10px; border-radius: 50%; display: grid; place-items: center; background: var(--kp-green-soft); color: var(--kp-green); border: 2px solid #BBF7D0; box-shadow: 0 0 0 6px rgba(22, 163, 74, .07); }
+.kp-rp-summary-title { margin: 0; font-size: 26px; letter-spacing: -.015em; text-wrap: balance; }
+.kp-rp-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.kp-rp-stat { background: #fff; border: 1px solid var(--kp-border); border-radius: 14px; padding: 12px 14px; text-align: center; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); }
+.kp-rp-stat-num { font-size: 24px; font-weight: 850; line-height: 1.15; color: #1E2A56; font-variant-numeric: tabular-nums; }
+.kp-rp-stat-num small { font-size: 12px; font-weight: 600; color: var(--kp-muted); margin-left: 2px; }
+.kp-rp-stat-label { font-size: 12px; color: var(--kp-muted); margin-top: 2px; }
+.kp-rp-sum-list { display: flex; flex-direction: column; }
+.kp-rp-sum-row { display: flex; align-items: center; gap: 10px; padding: 10px 2px; border-top: 1px dashed var(--kp-border); }
+.kp-rp-sum-row:first-child { border-top: 0; }
+.kp-rp-sum-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; background: #CBD5E1; }
+.kp-rp-sum-correct { background: var(--kp-green); }
+.kp-rp-sum-wrong { background: var(--kp-amber); }
+.kp-rp-sum-skipped { background: #CBD5E1; }
+.kp-rp-sum-main { min-width: 0; flex: 1; }
+.kp-rp-sum-stem { font-size: 13px; font-weight: 600; color: #1E293B; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kp-rp-sum-next { font-size: 12px; color: var(--kp-muted); margin-top: 1px; }
+.kp-rp-bonus { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: #fff; border: 1px dashed #BAC8FF; border-radius: 14px; padding: 12px 14px; }
+.kp-rp-bonus-title { font-weight: 700; font-size: 13.5px; display: inline-flex; align-items: center; gap: 6px; color: var(--kp-primary); }
+.kp-rp-codo { display: flex; flex-direction: column; gap: 12px; }
+.kp-rp-codo-steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 13.5px; line-height: 1.65; color: #1E293B; }
+.kp-rp-judge-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.kp-rp-judge-row .kp-btn { flex: 1; min-width: 90px; }
+
+.kp-rp-setrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 8px 0; border-bottom: 1px dashed var(--kp-border); }
+.kp-rp-set-hint { display: block; font-size: 12px; color: var(--kp-muted); margin-top: 2px; line-height: 1.5; }
+.kp-rp-stepper { display: inline-flex; align-items: center; gap: 2px; border: 1px solid var(--kp-border); border-radius: 10px; background: #F8FAFC; padding: 2px; }
+.kp-rp-stepbtn { width: 32px; height: 32px; border: 0; background: transparent; border-radius: 8px; font-size: 17px; font-weight: 700; color: #475569; display: grid; place-items: center; cursor: pointer; }
+.kp-rp-stepbtn:hover { background: #F1F5F9; color: #1F2937; }
+.kp-rp-stepval { min-width: 62px; text-align: center; font-size: 13.5px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.kp-rp-setgroup { display: flex; flex-direction: column; gap: 6px; padding: 4px 0; }
+.kp-rp-seg { display: flex; border: 1px solid var(--kp-border); border-radius: 10px; background: #F8FAFC; padding: 3px; gap: 3px; flex-wrap: wrap; }
+.kp-rp-segbtn { border: 0; background: transparent; border-radius: 8px; padding: 6px 11px; font-size: 12.5px; font-weight: 600; color: #475569; cursor: pointer; white-space: nowrap; }
+.kp-rp-segbtn-active { background: var(--kp-primary); color: #fff; }
+.kp-rp-segbtn:hover:not(.kp-rp-segbtn-active) { background: #F1F5F9; color: #1F2937; }
+.kp-ai-review-plan-list { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.kp-ai-review-plan-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; color: #1E293B; }
+
+@media (max-width: 700px) {
+  .kp-rp-hero { padding: 16px 16px 14px; }
+  .kp-rp-hero-title { font-size: 24px; }
+  .kp-rp-session-card { padding: 16px 15px; }
+  .kp-rp-session-stem { font-size: 17px; line-height: 1.8; }
+  .kp-rp-actions .kp-spacer, .kp-rp-spacer { display: none; }
+  .kp-rp-stats { gap: 6px; }
+  .kp-rp-stat { padding: 10px 8px; }
+  .kp-rp-stat-num { font-size: 21px; }
+}
+@media (max-width: 560px) {
+  .kp-rp-item { padding: 12px 12px; }
+  .kp-rp-side { display: none; }
+  .kp-rp-time-inline { display: inline-flex; margin-left: auto; }
+  .kp-rp-hero-row .kp-rp-pips { margin-left: 0; }
+  .kp-rp-back, .kp-rp-link, .kp-rp-skip { min-height: 36px; padding: 6px 4px; }
+  .kp-rp-stepbtn { width: 36px; height: 36px; }
+  .kp-rp-segbtn { min-height: 36px; }
+  .kp-rp-fb-actions .kp-btn, .kp-rp-actions .kp-btn { flex: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
   .kp-settings-backdrop, .kp-settings-drawer, .kp-ai-drawer-backdrop, .kp-ai-drawer { transition-duration: .01ms !important; }
@@ -7180,6 +11379,1593 @@ const STYLES = `
   .kp-root, .kp-shell { overflow: visible !important; height: auto !important; background: #fff !important; }
   .kp-shell-inner { max-width: none; padding: 0 !important; }
 }
+/* Stage review */
+.kp-sr-page { display: flex; flex-direction: column; gap: 14px; max-width: 900px; width: 100%; margin: 0 auto; padding: 0 0 24px; }
+.kp-sr-wide { max-width: 1080px; }
+.kp-sr-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.kp-sr-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.kp-sr-head-main { min-width: 0; }
+.kp-sr-head .kp-sr-actions { margin-top: 2px; }
+.kp-sr-head-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.kp-sr-back { align-self: flex-start; border: 0; background: transparent; color: #475569; font-weight: 600; font-size: 13px; padding: 2px 0; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.kp-sr-back:hover { color: var(--kp-primary); }
+.kp-sr-sub { margin: 6px 0 0; color: #475569; font-size: 13.5px; line-height: 1.6; }
+.kp-sr-muted { color: #64748B; font-size: 12.5px; line-height: 1.55; }
+.kp-sr-tiny { font-size: 12px; color: #64748B; line-height: 1.5; }
+.kp-sr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.kp-sr-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.kp-sr-row-between { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.kp-sr-stack { display: flex; flex-direction: column; gap: 12px; }
+.kp-sr-card { background: var(--kp-card); border: 1px solid var(--kp-border); border-radius: 14px; padding: 18px 20px; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.kp-sr-card-tight { padding: 12px 14px; }
+.kp-sr-card-title { margin: 0; font-size: 14.5px; font-weight: 700; color: #1F2937; display: inline-flex; align-items: center; gap: 6px; }
+.kp-sr-card-title-lg { margin: 0; font-size: 18px; font-weight: 800; letter-spacing: -.01em; color: #111827; }
+.kp-sr-card-sub { margin: 4px 0 0; font-size: 12.5px; color: #64748B; line-height: 1.55; }
+.kp-sr-divider { height: 1px; border: 0; background: var(--kp-border); margin: 4px 0; }
+.kp-sr-section { display: flex; flex-direction: column; gap: 9px; }
+.kp-sr-section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.kp-sr-section-title { margin: 0; font-size: 14.5px; font-weight: 700; color: #1F2937; display: inline-flex; align-items: center; gap: 6px; }
+.kp-sr-form { display: flex; flex-direction: column; gap: 14px; }
+.kp-sr-formblock { display: flex; flex-direction: column; gap: 6px; }
+.kp-sr-label { display: block; font-size: 12px; font-weight: 700; color: #475569; }
+.kp-sr-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; font-size: 13px; color: #1F2937; }
+.kp-sr-field > span:first-child { display: block; font-size: 12px; font-weight: 700; color: #475569; }
+.kp-sr-row > .kp-sr-field { flex: 1 1 160px; }
+.kp-sr-field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.kp-sr-field-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.kp-sr-field-full { grid-column: 1 / -1; }
+.kp-sr-field-hint { font-size: 11.5px; color: #64748B; line-height: 1.5; }
+.kp-sr-field-error { font-size: 12px; color: #9F1239; display: flex; align-items: center; gap: 4px; }
+.kp-sr-readonly { display: inline-flex; align-items: center; min-height: 38px; padding: 0 11px; border-radius: 10px; background: #F8FAFC; border: 1px solid var(--kp-border); color: #334155; font-size: 13.5px; }
+.kp-sr-textarea { width: 100%; min-height: 96px; resize: vertical; font-family: inherit; line-height: 1.6; }
+.kp-sr-check { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; color: #334155; line-height: 1.45; cursor: pointer; }
+.kp-sr-check input { margin-top: 3px; accent-color: var(--kp-primary); }
+.kp-sr-check-disabled { opacity: .55; cursor: not-allowed; }
+.kp-sr-checklist { display: flex; flex-direction: column; gap: 8px; max-height: 230px; overflow: auto; padding: 10px; border: 1px solid var(--kp-border); border-radius: 12px; background: #F8FAFC; }
+.kp-sr-privacy { margin: 0; padding: 10px 12px; border-radius: 12px; background: #F1F5F9; color: #475569; font-size: 12.5px; line-height: 1.55; }
+.kp-sr-note { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: 12px; font-size: 12.5px; line-height: 1.55; border: 1px solid var(--kp-border); background: #F8FAFC; color: #475569; }
+.kp-sr-note > svg { flex: none; margin-top: 2px; }
+.kp-sr-note > span { flex: 1; min-width: 0; }
+.kp-sr-note-amber { background: #FFFBEB; border-color: #FDE68A; color: #92400E; }
+.kp-sr-note-blue { background: #EEF2FF; border-color: #C7D2FE; color: #1E3A8A; }
+.kp-sr-note-green { background: #F0FDF4; border-color: #BBF7D0; color: #166534; }
+.kp-sr-note-rose { background: #FFF1F2; border-color: #FECDD3; color: #9F1239; }
+.kp-sr-error { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: 12px; background: #FFF1F2; border: 1px solid #FECDD3; color: #9F1239; font-size: 12.5px; line-height: 1.55; }
+.kp-sr-source { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 9px 11px; border-radius: 11px; background: #F8FAFC; border: 1px solid var(--kp-border); color: #475569; font-size: 12px; line-height: 1.55; }
+.kp-sr-source a { color: var(--kp-primary); text-decoration: underline; }
+.kp-sr-source code { font-size: 11.5px; color: #334155; word-break: break-all; }
+/* onboarding */
+.kp-sr-onboard-card { padding: 22px; gap: 14px; }
+.kp-sr-onboard-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.kp-sr-onboard-step { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--kp-border); border-radius: 12px; background: #F8FAFC; }
+.kp-sr-onboard-num { flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--kp-primary); color: #fff; display: grid; place-items: center; font-size: 13px; font-weight: 800; }
+.kp-sr-onboard-step > div strong { display: block; font-size: 14px; color: #111827; }
+.kp-sr-onboard-step > div span { display: block; margin-top: 2px; font-size: 12.5px; color: #475569; line-height: 1.55; }
+/* wizard */
+.kp-sr-wizard-steps { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.kp-sr-wizard-step { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #64748B; padding: 5px 9px; border-radius: 999px; background: #fff; border: 1px solid var(--kp-border); }
+.kp-sr-wizard-step-active { color: var(--kp-primary); border-color: #C7D2FE; background: #EEF2FF; }
+.kp-sr-wizard-step-done { color: #15803D; border-color: #BBF7D0; background: #F0FDF4; }
+.kp-sr-wizard-card { background: #fff; border: 1px solid var(--kp-border); border-radius: 18px; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); padding: 22px; display: flex; flex-direction: column; gap: 16px; }
+.kp-sr-wizard-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.kp-sr-timeline-card { background: #F8FAFC; border: 1px solid var(--kp-border); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.kp-sr-timeline-track { position: relative; height: 8px; border-radius: 999px; background: var(--kp-border); }
+.kp-sr-timeline-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; background: linear-gradient(90deg, var(--kp-primary), var(--kp-indigo)); }
+.kp-sr-timeline-mark { position: absolute; top: 50%; width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 2px solid var(--kp-primary); transform: translate(-50%, -50%); }
+.kp-sr-timeline-mark-today { width: 16px; height: 16px; background: var(--kp-amber); border-color: #fff; box-shadow: 0 0 0 2px var(--kp-amber); }
+.kp-sr-timeline-labels { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 11.5px; color: #64748B; }
+.kp-sr-unit-list { display: flex; flex-direction: column; gap: 8px; }
+.kp-sr-unit-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 11px 13px; border: 1px solid var(--kp-border); border-radius: 12px; background: #fff; }
+.kp-sr-unit-main { min-width: 0; flex: 1 1 180px; }
+.kp-sr-unit-row .kp-input { flex: 1 1 180px; }
+.kp-sr-unit-title { font-size: 13.5px; font-weight: 650; }
+.kp-sr-unit-meta { font-size: 11.5px; color: #64748B; margin-top: 3px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.kp-sr-select-sm { flex: none; width: 130px; }
+.kp-sr-unit-row .kp-dd { width: 120px; flex: none; }
+.kp-sr-unit-row .kp-dd-trigger { min-height: 38px; padding: 7px 9px 7px 11px; border-color: #D7DEE9; box-shadow: none; }
+.kp-sr-unit-row .kp-dd-caret { width: 18px; height: 18px; background: transparent; }
+/* chips */
+.kp-sr-chips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.kp-sr-chip { display: inline-flex; align-items: center; gap: 3px; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; line-height: 1.5; white-space: nowrap; background: #F1F5F9; color: #475569; border: 1px solid transparent; }
+.kp-sr-chip-sm { font-size: 11px; padding: 1px 7px; }
+.kp-sr-chip-focus { background: #FFFBEB; color: #92400E; border-color: #FDE68A; }
+.kp-sr-chip-core, .kp-sr-chip-blue { background: #EEF2FF; color: var(--kp-primary); border-color: #C7D2FE; }
+.kp-sr-chip-kind { background: #EEF2FF; color: #3730A3; border-color: #C7D2FE; }
+.kp-sr-chip-green { background: #F0FDF4; color: #15803D; border-color: #BBF7D0; }
+.kp-sr-chip-rose { background: #FFF1F2; color: #9F1239; border-color: #FECDD3; }
+.kp-sr-chip-teal { background: #ECFEFF; color: #0E7490; border-color: #A5F3FC; }
+.kp-sr-chip-amber { background: #FFFBEB; color: #92400E; border-color: #FDE68A; }
+.kp-sr-chip-muted { background: #F1F5F9; color: #475569; border-color: var(--kp-border); }
+.kp-sr-chip-button { cursor: pointer; font: inherit; font-size: 12px; padding: 5px 10px; border-color: var(--kp-border); background: #fff; }
+.kp-sr-chip-button:hover { border-color: #C7D2FE; }
+.kp-sr-chip-button-active { background: #EEF2FF; color: var(--kp-primary); border-color: #C7D2FE; }
+/* today */
+.kp-sr-plan-bars { display: flex; flex-direction: column; gap: 8px; }
+.kp-sr-plan-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 12px; background: #F8FAFC; border: 1px solid var(--kp-border); border-radius: 12px; }
+.kp-sr-plan-bar-main { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.kp-sr-plan-bar-title { font-size: 13px; font-weight: 700; color: #1F2937; }
+.kp-sr-plan-bar-meta { font-size: 12px; color: #64748B; }
+.kp-sr-plan-bar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.kp-sr-plan-list { display: flex; flex-direction: column; gap: 10px; }
+.kp-sr-task-list { display: flex; flex-direction: column; gap: 10px; }
+.kp-sr-task { display: flex; gap: 12px; align-items: flex-start; width: 100%; background: #fff; border: 1px solid var(--kp-border); border-radius: 14px; padding: 14px 16px; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); text-align: left; font: inherit; color: inherit; }
+.kp-sr-task-btn { cursor: pointer; appearance: none; transition: border-color .15s, box-shadow .15s; }
+.kp-sr-task-btn:hover { border-color: #C7D2FE; box-shadow: 0 2px 8px rgba(15, 23, 42, .06), 0 1px 2px rgba(15, 23, 42, .03); }
+.kp-sr-task-focus { border-color: #F6DFA8; background: linear-gradient(180deg, #FFFDF6 0%, #FFFFFF 62%); position: relative; overflow: hidden; }
+.kp-sr-task-focus::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: linear-gradient(180deg, #F59E0B, #FBBF24); }
+.kp-sr-task-done, .kp-sr-task-skipped { background: #F8FAFC; box-shadow: none; }
+.kp-sr-task-done .kp-sr-task-topic, .kp-sr-task-skipped .kp-sr-task-topic { color: #475569; }
+.kp-sr-task-skipped { opacity: .82; }
+.kp-sr-task-mark { flex: none; width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; font-weight: 800; font-size: 14px; background: #EEF2FF; color: var(--kp-primary); border: 1px solid #C7D2FE; }
+.kp-sr-task-focus .kp-sr-task-mark { background: #FFFBEB; color: #92400E; border-color: #FDE68A; }
+.kp-sr-task-mark-done { background: #F0FDF4; color: #15803D; border-color: #BBF7D0; }
+.kp-sr-task-mark-skip { background: #F1F5F9; color: #64748B; border-color: var(--kp-border); }
+.kp-sr-task-main { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 4px; }
+.kp-sr-task-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.kp-sr-task-topic { font-size: 14.5px; font-weight: 650; line-height: 1.5; color: #111827; }
+.kp-sr-task-why { display: flex; align-items: flex-start; gap: 5px; font-size: 12.5px; color: #475569; line-height: 1.5; }
+.kp-sr-task-why svg { flex: none; margin-top: 2.5px; color: var(--kp-primary); }
+.kp-sr-task-focus .kp-sr-task-why svg { color: var(--kp-amber); }
+.kp-sr-task-meta { font-size: 12px; color: #64748B; }
+.kp-sr-task-side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; color: #64748B; }
+.kp-sr-time-tag { display: inline-flex; align-items: center; gap: 3px; font-size: 11.5px; color: #64748B; white-space: nowrap; }
+.kp-sr-meta-time { display: none; }
+.kp-sr-task-go { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: #F1F5F9; color: #475569; border: 1px solid var(--kp-border); }
+.kp-sr-task-btn:hover .kp-sr-task-go { background: var(--kp-primary); border-color: var(--kp-primary); color: #fff; }
+.kp-sr-task-done-tag { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 700; color: #15803D; }
+.kp-sr-task-done-tag-muted { color: #64748B; font-weight: 600; }
+.kp-sr-plan-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 2px 2px 0; }
+.kp-sr-basis { background: #F8FAFC; border: 1px solid var(--kp-border); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.kp-sr-basis-item { border-top: 1px dashed var(--kp-border); padding-top: 9px; display: flex; flex-direction: column; gap: 5px; }
+.kp-sr-basis-item:first-of-type { border-top: 0; padding-top: 0; }
+.kp-sr-basis-row { display: flex; align-items: baseline; gap: 6px; font-size: 12.5px; color: #475569; }
+.kp-sr-basis-row code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; color: #64748B; }
+/* hero/summary */
+.kp-sr-hero { padding: 20px 22px 18px; border-radius: 18px; background: linear-gradient(135deg, #EEF2FF 0%, #FFFFFF 60%); border: 1px solid #DBE3FF; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); }
+.kp-sr-hero-done { background: linear-gradient(135deg, #F0FDF4 0%, #FFFFFF 64%); border-color: #BBF7D0; }
+.kp-sr-hero-icon { width: 44px; height: 44px; border-radius: 14px; background: var(--kp-green); color: #fff; display: grid; place-items: center; margin-bottom: 4px; }
+.kp-sr-hero-done .kp-sr-hero-icon { border-radius: 14px; background: var(--kp-primary); }
+.kp-sr-summary-hero { background: linear-gradient(135deg, #F0FDF4 0%, #FFFFFF 64%); border: 1px solid #BBF7D0; border-radius: 18px; padding: 22px; text-align: left; display: flex; flex-direction: column; gap: 4px; }
+.kp-sr-summary-icon { width: 44px; height: 44px; border-radius: 14px; background: var(--kp-green); color: #fff; display: grid; place-items: center; margin-bottom: 6px; }
+.kp-sr-summary-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+.kp-sr-summary-stat { background: #fff; border: 1px solid var(--kp-border); border-radius: 12px; padding: 11px 12px; }
+.kp-sr-summary-stat strong { display: block; font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; color: #111827; }
+.kp-sr-summary-stat span { font-size: 11.5px; color: #64748B; }
+/* empty/loading */
+.kp-sr-empty-state { background: #fff; border: 1px solid var(--kp-border); border-radius: 18px; padding: 34px 24px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); }
+.kp-sr-empty-icon { width: 54px; height: 54px; border-radius: 18px; display: grid; place-items: center; background: #EEF2FF; color: var(--kp-primary); }
+.kp-sr-empty-title { margin: 4px 0 0; font-size: 20px; font-weight: 800; letter-spacing: -.01em; color: #111827; }
+.kp-sr-empty-text { margin: 0; max-width: 460px; font-size: 13px; color: #475569; line-height: 1.65; }
+.kp-sr-loading-card { display: flex; flex-direction: column; gap: 12px; }
+.kp-sr-skel { height: 96px; border-radius: 14px; background: linear-gradient(90deg, #EEF2F7 0%, #F8FAFC 50%, #EEF2F7 100%); background-size: 200% 100%; animation: kp-sr-shimmer 1.4s ease-in-out infinite; }
+.kp-sr-skel-sm { height: 48px; }
+.kp-sr-skel-hero { height: 150px; border-radius: 18px; }
+.kp-sr-skel-row { height: 74px; border-radius: 14px; }
+@keyframes kp-sr-shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .kp-sr-skel { animation: none; } .kp-sr-generate-spinner { animation-duration: 2.4s; } }
+.kp-sr-generating { position: relative; display: flex; align-items: center; justify-content: center; min-height: clamp(240px, calc(100vh - 340px), 620px); }
+.kp-sr-generating-center { justify-content: center; gap: 16px; padding: 28px 20px; }
+.kp-sr-generating-text { margin: 0; font-size: 14px; color: #475569; line-height: 1.6; }
+.kp-sr-generating-link { position: absolute; top: 14px; right: 16px; }
+/* plan create */
+.kp-sr-template-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.kp-sr-template-card { border: 1px solid var(--kp-border); border-radius: 14px; background: #fff; padding: 16px; text-align: left; font: inherit; color: inherit; cursor: pointer; display: flex; flex-direction: column; gap: 8px; min-height: 152px; transition: border-color .15s, box-shadow .15s; }
+.kp-sr-template-card:hover:not(:disabled) { border-color: #C7D2FE; box-shadow: 0 2px 8px rgba(15, 23, 42, .06), 0 1px 2px rgba(15, 23, 42, .03); }
+.kp-sr-template-card:disabled { opacity: .55; cursor: not-allowed; }
+.kp-sr-template-icon { width: 34px; height: 34px; border-radius: 10px; background: #EEF2FF; color: var(--kp-primary); display: grid; place-items: center; }
+.kp-sr-template-card strong { font-size: 15px; color: #111827; }
+.kp-sr-template-card p { margin: 0; font-size: 12.5px; color: #475569; line-height: 1.5; }
+.kp-sr-template-card .kp-sr-tiny { margin-top: auto; }
+.kp-sr-step-control { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.kp-sr-step-btn { width: 32px; height: 32px; border-radius: 9px; border: 1px solid var(--kp-border); background: #fff; font-weight: 700; color: #475569; cursor: pointer; }
+.kp-sr-step-btn:hover:not(:disabled) { border-color: #C7D2FE; color: var(--kp-primary); }
+.kp-sr-step-val { min-width: 58px; text-align: center; font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; color: #1F2937; }
+.kp-sr-check-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+.kp-sr-check-pill { display: inline-flex; align-items: center; gap: 6px; padding: 7px 10px; border: 1px solid var(--kp-border); border-radius: 10px; background: #fff; font-size: 12.5px; cursor: pointer; color: #334155; font-family: inherit; }
+.kp-sr-check-pill-on { background: #EEF2FF; border-color: #C7D2FE; color: var(--kp-primary); }
+.kp-sr-material-pick-list { display: flex; flex-direction: column; gap: 8px; }
+.kp-sr-material-pick { display: flex; align-items: flex-start; gap: 10px; padding: 11px 12px; border: 1px solid var(--kp-border); border-radius: 12px; background: #fff; cursor: pointer; }
+.kp-sr-material-pick-on { border-color: #C7D2FE; background: #EEF2FF; }
+.kp-sr-material-pick-disabled { opacity: .6; cursor: not-allowed; }
+.kp-sr-material-pick input { margin-top: 3px; accent-color: var(--kp-primary); }
+.kp-sr-material-pick-main { flex: 1; min-width: 0; }
+.kp-sr-material-pick-title { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13.5px; font-weight: 650; color: #111827; }
+.kp-sr-material-pick-meta { display: block; margin-top: 3px; font-size: 12px; color: #64748B; }
+.kp-sr-parse-list { display: flex; flex-direction: column; gap: 8px; }
+.kp-sr-parse-card { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--kp-border); border-radius: 12px; background: #fff; }
+.kp-sr-parse-icon { width: 34px; height: 34px; border-radius: 10px; background: #F1F5F9; color: #475569; display: grid; place-items: center; flex: none; }
+.kp-sr-parse-main { flex: 1; min-width: 0; }
+.kp-sr-parse-title { font-weight: 650; font-size: 13.5px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.kp-sr-parse-meta { font-size: 12px; color: #64748B; margin-top: 3px; line-height: 1.5; }
+.kp-sr-generate-box { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; padding: 26px 18px; }
+.kp-sr-generate-spinner { width: 44px; height: 44px; border-radius: 50%; border: 4px solid #EEF2FF; border-top-color: var(--kp-primary); animation: kp-sr-spin 1s linear infinite; }
+@keyframes kp-sr-spin { to { transform: rotate(360deg); } }
+.kp-sr-skeleton-card { display: flex; flex-direction: column; gap: 10px; padding: 16px; border: 1px solid var(--kp-border); border-radius: 14px; background: #fff; width: 100%; max-width: 520px; }
+.kp-sr-skeleton-line { height: 12px; border-radius: 999px; background: linear-gradient(90deg, #EEF2F7 0%, #F8FAFC 50%, #EEF2F7 100%); background-size: 200% 100%; animation: kp-sr-shimmer 1.4s infinite linear; }
+/* plan overview */
+.kp-sr-plan-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.kp-sr-plan-card { border: 1px solid var(--kp-border); border-radius: 14px; background: #fff; padding: 16px; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); text-align: left; font: inherit; color: inherit; cursor: pointer; display: flex; flex-direction: column; gap: 9px; }
+.kp-sr-plan-card:hover { border-color: #C7D2FE; box-shadow: 0 2px 8px rgba(15, 23, 42, .06), 0 1px 2px rgba(15, 23, 42, .03); }
+.kp-sr-plan-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.kp-sr-plan-card-title { margin: 0; font-size: 16px; font-weight: 750; color: #111827; }
+.kp-sr-plan-card-meta { margin-top: 3px; font-size: 12px; color: #64748B; }
+.kp-sr-plan-progress { height: 6px; border-radius: 999px; background: #F1F5F9; overflow: hidden; }
+.kp-sr-plan-progress > span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #6366F1, var(--kp-primary)); }
+.kp-sr-plan-card-stats { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12px; color: #475569; }
+.kp-sr-mini-strip { display: flex; gap: 4px; }
+.kp-sr-mini-day { flex: 1; min-width: 14px; height: 8px; border-radius: 999px; background: #F1F5F9; }
+.kp-sr-mini-day-done { background: var(--kp-green); }
+.kp-sr-mini-day-today { background: var(--kp-primary); }
+.kp-sr-mini-day-expired { background: var(--kp-amber); }
+.kp-sr-mini-day-future { background: #DBE3F0; }
+/* plan detail */
+.kp-sr-plan-meta-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.kp-sr-stat-box { background: #F8FAFC; border: 1px solid var(--kp-border); border-radius: 12px; padding: 10px 12px; }
+.kp-sr-stat-box-label { font-size: 11.5px; color: #64748B; }
+.kp-sr-stat-box-value { font-size: 18px; font-weight: 800; margin-top: 2px; font-variant-numeric: tabular-nums; color: #111827; }
+.kp-sr-detail-grid { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(280px, 1fr); gap: 14px; align-items: start; }
+.kp-sr-calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+.kp-sr-cal-head { font-size: 11px; color: #64748B; text-align: center; padding: 2px 0; }
+.kp-sr-cal-day { border: 1px solid var(--kp-border); border-radius: 9px; background: #fff; padding: 6px 4px; min-height: 54px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font: inherit; color: inherit; cursor: pointer; font-size: 12px; }
+.kp-sr-cal-day:hover { border-color: #C7D2FE; }
+.kp-sr-cal-day-empty { border-color: transparent; background: transparent; cursor: default; }
+.kp-sr-cal-day .kp-sr-cal-d { font-weight: 700; font-variant-numeric: tabular-nums; }
+.kp-sr-cal-day .kp-sr-cal-s { font-size: 10px; color: #64748B; }
+.kp-sr-cal-day-today { border-color: var(--kp-primary); background: #EEF2FF; color: var(--kp-primary); }
+.kp-sr-cal-day-done { background: #F0FDF4; border-color: #BBF7D0; color: #166534; }
+.kp-sr-cal-day-partial { background: #FFFBEB; border-color: #FDE68A; color: #92400E; }
+.kp-sr-cal-day-expired { background: #F8FAFC; border-color: var(--kp-border); color: #64748B; }
+.kp-sr-cal-day-selected { box-shadow: 0 0 0 2px var(--kp-primary); }
+.kp-sr-cal-day-future { color: #475569; }
+.kp-sr-day-detail { margin-top: 12px; border-top: 1px dashed var(--kp-border); padding-top: 11px; }
+.kp-sr-day-task { display: flex; align-items: flex-start; gap: 8px; padding: 7px 0; border-bottom: 1px dashed var(--kp-border); font-size: 12.5px; }
+.kp-sr-day-task:last-child { border-bottom: 0; }
+.kp-sr-day-task svg { flex: none; margin-top: 2px; }
+.kp-sr-coverage-list, .kp-sr-context-list { display: flex; flex-direction: column; gap: 7px; }
+.kp-sr-coverage-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 0; border-bottom: 1px dashed var(--kp-border); font-size: 12.5px; }
+.kp-sr-coverage-row:last-child { border-bottom: 0; }
+.kp-sr-coverage-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.kp-sr-coverage-name { font-weight: 650; color: #1F2937; }
+.kp-sr-coverage-meta { font-size: 11.5px; color: #64748B; }
+.kp-sr-context-row { display: flex; align-items: flex-start; gap: 8px; font-size: 12.5px; padding: 7px 0; border-bottom: 1px dashed var(--kp-border); }
+.kp-sr-context-row:last-child { border-bottom: 0; }
+.kp-sr-context-row > svg { flex: none; margin-top: 2px; color: #64748B; }
+.kp-sr-legacy-day { padding: 12px; border-radius: 14px; border: 1px solid var(--kp-border); background: #fff; display: flex; flex-direction: column; gap: 8px; }
+.kp-sr-legacy-day-today { border-color: #93C5FD; background: #F8FAFF; }
+.kp-sr-legacy-day-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; }
+/* session */
+.kp-sr-session { display: flex; flex-direction: column; gap: 12px; }
+.kp-sr-session-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.kp-sr-session-progress { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: #64748B; font-weight: 600; }
+.kp-sr-dots { display: inline-flex; gap: 4px; }
+.kp-sr-dot { width: 18px; height: 5px; border-radius: 999px; background: var(--kp-border); }
+.kp-sr-dot-done { background: var(--kp-green); }
+.kp-sr-dot-now { background: var(--kp-primary); }
+.kp-sr-session-card { background: #fff; border: 1px solid var(--kp-border); border-radius: 18px; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); padding: 20px 22px; display: flex; flex-direction: column; gap: 12px; }
+.kp-sr-session-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.kp-sr-stem { margin: 0; font-size: 19px; line-height: 1.75; color: #0F172A; font-weight: 650; }
+.kp-sr-session-wrong { background: #FFF1F2; border: 1px solid #FECDD3; color: #9F1239; border-radius: 10px; padding: 8px 10px; font-size: 12.5px; display: flex; align-items: flex-start; gap: 6px; }
+.kp-sr-answer-label { font-size: 12px; font-weight: 700; color: #475569; display: block; margin-bottom: 5px; }
+.kp-sr-answer-box { width: 100%; border: 1px solid var(--kp-border); border-radius: 12px; padding: 11px 12px; min-height: 90px; font-size: 15px; line-height: 1.6; resize: vertical; color: #111827; font-family: inherit; }
+.kp-sr-answer-box:focus { outline: 2px solid rgba(59, 91, 219, .18); border-color: #C7D2FE; }
+.kp-sr-answer-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.kp-sr-choices { display: flex; flex-direction: column; gap: 8px; }
+.kp-sr-choice { text-align: left; padding: 11px 13px; border-radius: 12px; border: 1px solid #CBD5E1; background: #fff; font-size: 14px; cursor: pointer; color: #1F2937; font-family: inherit; }
+.kp-sr-choice:hover { border-color: #93C5FD; }
+.kp-sr-choice-on { border-color: var(--kp-primary); background: #EEF2FF; color: #1E3A8A; }
+.kp-sr-parent-judge { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.kp-sr-feedback { border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+.kp-sr-feedback-ok { background: #F0FDF4; border: 1px solid #BBF7D0; }
+.kp-sr-feedback-wrong { background: #FFF1F2; border: 1px solid #FECDD3; }
+.kp-sr-feedback-partial { background: #FFFBEB; border: 1px solid #FDE68A; }
+.kp-sr-feedback-title { display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 750; }
+.kp-sr-feedback-ok .kp-sr-feedback-title { color: #166534; }
+.kp-sr-feedback-wrong .kp-sr-feedback-title { color: #9F1239; }
+.kp-sr-feedback-partial .kp-sr-feedback-title { color: #92400E; }
+.kp-sr-feedback-text { font-size: 13px; color: #475569; line-height: 1.6; }
+.kp-sr-answerbox { padding: 10px 12px; border-radius: 12px; background: #F8FAFC; border: 1px solid var(--kp-border); font-size: 13px; line-height: 1.6; color: #334155; display: flex; flex-direction: column; gap: 6px; }
+.kp-sr-codo-card { border: 1px solid #FDE68A; background: #FFFBEB; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.kp-sr-codo-step { display: flex; gap: 8px; font-size: 12.5px; color: #78350F; line-height: 1.55; }
+.kp-sr-codo-step .kp-sr-codo-n { flex: none; width: 20px; height: 20px; border-radius: 50%; background: #fff; border: 1px solid #FDE68A; display: grid; place-items: center; font-size: 11px; font-weight: 700; }
+/* materials */
+.kp-sr-material-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.kp-sr-material-card { border: 1px solid var(--kp-border); border-radius: 14px; background: #fff; padding: 15px; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); text-align: left; font: inherit; color: inherit; cursor: pointer; display: flex; flex-direction: column; gap: 8px; }
+.kp-sr-material-card:hover { border-color: #C7D2FE; box-shadow: 0 2px 8px rgba(15, 23, 42, .06), 0 1px 2px rgba(15, 23, 42, .03); }
+.kp-sr-material-card-title { margin: 0; font-size: 14.5px; font-weight: 700; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; color: #111827; }
+.kp-sr-material-card-meta { font-size: 12px; color: #64748B; line-height: 1.5; }
+.kp-sr-material-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.kp-sr-material-preview { border: 1px solid var(--kp-border); border-radius: 12px; background: #F8FAFC; padding: 14px; display: flex; align-items: center; gap: 10px; color: #475569; font-size: 12.5px; line-height: 1.55; }
+.kp-sr-material-preview-icon { width: 44px; height: 44px; border-radius: 12px; background: #fff; border: 1px solid var(--kp-border); display: grid; place-items: center; flex: none; }
+.kp-sr-material-text { white-space: pre-wrap; line-height: 1.75; font-size: 13.5px; color: #1F2937; background: #F8FAFC; border: 1px solid var(--kp-border); border-radius: 12px; padding: 13px 14px; max-height: 340px; overflow: auto; }
+.kp-sr-mlist { display: flex; flex-direction: column; gap: 8px; }
+.kp-sr-mquestion { border: 1px solid var(--kp-border); border-radius: 12px; padding: 12px 14px; background: #fff; display: flex; flex-direction: column; gap: 6px; }
+.kp-sr-mquestion-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12.5px; }
+.kp-sr-mquestion-stem { font-size: 13.5px; font-weight: 600; line-height: 1.65; color: #111827; }
+.kp-sr-mquestion-answer { font-size: 12.5px; color: #475569; line-height: 1.6; }
+.kp-sr-mquestion-tags { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 2px; }
+.kp-sr-simple-list { display: flex; flex-direction: column; gap: 0; }
+.kp-sr-simple-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 2px; border-bottom: 1px dashed var(--kp-border); font-size: 12.5px; }
+.kp-sr-simple-row:last-child { border-bottom: 0; }
+.kp-sr-empty { padding: 16px; border-radius: 12px; background: #F8FAFC; color: #64748B; font-size: 12.5px; }
+/* modal overrides */
+.kp-modal.kp-sr-modal { width: min(560px, 100%); max-height: min(86vh, 800px); }
+.kp-modal.kp-sr-modal.kp-modal-wide { width: min(660px, 100%); }
+.kp-sr-modal .kp-modal-head { padding: 20px 22px 0; border-bottom: 0; align-items: flex-start; }
+.kp-sr-modal .kp-modal-title { font-size: 18px; font-weight: 800; letter-spacing: -.01em; }
+.kp-sr-modal .kp-modal-sub { margin-top: 4px; font-size: 12.5px; color: #64748B; line-height: 1.5; }
+.kp-sr-modal .kp-modal-body { padding: 14px 22px 0; gap: 14px; }
+.kp-sr-modal .kp-modal-footer { padding: 14px 22px 20px; border-top: 0; background: transparent; }
+.kp-sr-modal .kp-modal-footer .kp-btn { min-width: 0; }
+.kp-sr-modal .kp-sr-foot-spacer { flex: 1; }
+.kp-sr-report-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+/* responsive */
+@media (max-width: 860px) {
+  .kp-sr-page { gap: 12px; }
+  .kp-sr-hero { padding: 16px; }
+  .kp-sr-detail-grid { grid-template-columns: 1fr; }
+  .kp-sr-plan-grid, .kp-sr-material-grid { grid-template-columns: 1fr; }
+  .kp-sr-template-grid { grid-template-columns: 1fr; }
+  .kp-sr-field-grid, .kp-sr-field-grid-3 { grid-template-columns: 1fr; }
+  .kp-sr-plan-meta-grid, .kp-sr-summary-stats, .kp-sr-report-grid { grid-template-columns: 1fr; }
+  .kp-sr-task { padding: 12px 13px; }
+  .kp-sr-task-side .kp-sr-time-tag { display: none; }
+  .kp-sr-meta-time { display: inline-flex; }
+  .kp-sr-session-card { padding: 16px; }
+  .kp-sr-wizard-card { padding: 16px; }
+  .kp-sr-actions .kp-btn, .kp-sr-wizard-foot .kp-btn { min-height: 40px; }
+  .kp-sr-btn-lg { padding: 10px 16px; font-size: 14px; }
+  .kp-sr-step-btn { width: 40px; height: 40px; }
+  .kp-sr-check-pill { min-height: 38px; }
+  .kp-sr-chip-button { min-height: 36px; padding: 6px 12px; }
+  .kp-sr-modal .kp-modal-body { padding-left: 16px; padding-right: 16px; }
+  .kp-sr-modal .kp-modal-head { padding-left: 16px; padding-right: 16px; }
+  .kp-sr-modal .kp-modal-footer { padding-left: 16px; padding-right: 16px; }
+}
+@media (max-width: 560px) {
+  .kp-sr-page .kp-page-title { font-size: 22px; }
+  .kp-sr-stem { font-size: 17px; line-height: 1.7; }
+  .kp-sr-plan-bar { align-items: flex-start; }
+  .kp-sr-task-mark { width: 30px; height: 30px; border-radius: 10px; font-size: 13px; }
+}
+.kp-sr-page .kp-btn-lg { padding: 11px 20px; font-size: 14.5px; border-radius: 11px; }
+.kp-sr-page .kp-btn-sm { padding: 5px 10px; font-size: 12px; border-radius: 8px; }
+/* ---- Flat review module (scoped to .kp-rev / overlay root) ---- */
+:is(.kp-rev, .kp-rev-overlay-root) {
+  --kp-bg: #F4F6FA; --kp-card: #FFFFFF; --kp-ink: #1F2937; --kp-muted: #64748B; --kp-faint: #94A3B8;
+  --kp-border: #E5E9F0; --kp-primary: #3B5BDB; --kp-primary-hover: #2F4BC0; --kp-primary-soft: #EEF2FF;
+  --kp-green: #16A34A; --kp-green-soft: #F0FDF4; --kp-amber: #D97706; --kp-amber-soft: #FFFBEB;
+  --kp-indigo: #4F46E5; --kp-indigo-soft: #EEF2FF; --kp-red: #E11D48; --kp-red-soft: #FEF2F2;
+  --kp-shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 8px 24px rgba(15, 23, 42, .04);
+  --kp-surface-subtle: #F8FAFC; --kp-surface-muted: #F1F5F9; --kp-segment-bg: #EEF2F7;
+  --kp-border-strong: #CBD5E1; --kp-input-border: #D7DEE9; --kp-input-focus: #BFCBFF;
+  --kp-overlay-bg: rgba(15, 23, 42, .32); --kp-overlay-shadow: -16px 0 48px rgba(15, 23, 42, .16);
+  --kp-modal-shadow: 0 24px 70px rgba(15, 23, 42, .24);
+  --kp-blue-ink: #3B5BDB; --kp-blue-deep: #2F4BC0; --kp-amber-ink: #B45309; --kp-amber-deep: #92400E;
+  --kp-green-ink: #15803D; --kp-green-deep: #166534; --kp-indigo-ink: #4338CA; --kp-red-ink: #BE123C;
+  --kp-red-deep: #9F1239; --kp-secondary-ink: #475569;
+  --kp-radius-card: 14px; --kp-radius-bar: 12px; --kp-radius-btn: 10px; --kp-radius-input: 9px; --kp-radius-sm: 8px;
+  --kp-ease-drawer: cubic-bezier(.22, .61, .36, 1); --kp-dur-drawer: .36s; --kp-dur-fast: .15s;
+  --kp-font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+}
+.kp-rev { display: flex; flex-direction: column; gap: 14px; }
+.kp-rev-overlay-root { position: relative; }
+.kp-settings-review-link { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--kp-border); }
+.kp-rev .kp-rev-cycle-form .d-section:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
+.kp-rev .kp-rev-cycle-form .unit-box .kp-label { margin-top: 8px; }
+.kp-rev .kp-rev-cycle-form .unit-check-grid { margin-top: 8px; }
+.kp-rev .kp-sr-page { padding: 0; }
+.kp-rev .kp-sr-session { width: 100%; }
+.kp-rev .kp-sr-session-card .kp-sr-stem { font-size: 18px; }
+.kp-rev .kp-rev-empty { text-align: center; color: #475569; }
+@media (max-width: 820px) {
+  .kp-rev .page-head h1 { font-size: 22px; }
+  .kp-rev .page-head-row { align-items: center; }
+}
+
+:is(.kp-rev, .kp-rev-overlay-root) .kp-shell-inner {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 22px 28px 96px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .kp-shell-inner.is-session { max-width: 900px; }
+
+:is(.kp-rev, .kp-rev-overlay-root) .page-head { display: flex; flex-direction: column; gap: 12px; }
+:is(.kp-rev, .kp-rev-overlay-root) .page-head-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+:is(.kp-rev, .kp-rev-overlay-root) .page-head h1 {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.25;
+  font-weight: 800;
+  letter-spacing: -.015em;
+  color: var(--kp-ink);
+}
+:is(.kp-rev, .kp-rev-overlay-root) .head-settings-btn { color: #334155; height: 36px; margin-left: auto; }
+
+:is(.kp-rev, .kp-rev-overlay-root) .kp-segmented {
+  background: var(--kp-segment-bg);
+  border-radius: 10px;
+  padding: 4px;
+  display: inline-flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+  align-self: center;
+  max-width: 100%;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .kp-segmented button {
+  border: 0;
+  background: transparent;
+  padding: 8px 18px;
+  min-height: 38px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #475569;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  white-space: nowrap;
+  transition: background-color .15s ease, color .15s ease, box-shadow .15s ease;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .kp-segmented button:hover { color: var(--kp-ink); background: rgba(255, 255, 255, .55); }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-segmented button[aria-selected="true"] {
+  background: #FFFFFF;
+  color: var(--kp-primary);
+  font-weight: 700;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, .1);
+}
+
+
+:is(.kp-rev, .kp-rev-overlay-root) .kp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 8px 16px;
+  border-radius: var(--kp-radius-btn);
+  border: 1px solid var(--kp-input-border);
+  background: #FFFFFF;
+  color: var(--kp-ink);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease, transform .15s ease;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .kp-btn:hover:not(:disabled) { background: #F8FAFC; border-color: var(--kp-border-strong); }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-btn:active:not(:disabled) { transform: translateY(1px); }
+
+:is(.kp-rev, .kp-rev-overlay-root) .kp-btn-primary { background: var(--kp-primary); border-color: var(--kp-primary); color: #FFFFFF; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-btn-primary:hover:not(:disabled) { background: var(--kp-primary-hover); border-color: var(--kp-primary-hover); }
+
+:is(.kp-rev, .kp-rev-overlay-root) .kp-btn-soft { background: var(--kp-primary-soft); border-color: #D8E0FF; color: var(--kp-primary); }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-btn-soft:hover:not(:disabled) { background: #E4EAFF; border-color: #BFCBFF; }
+
+:is(.kp-rev, .kp-rev-overlay-root) .kp-btn-ghost { background: transparent; border-color: transparent; color: #334155; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-btn-ghost:hover:not(:disabled) { background: #F1F5F9; border-color: transparent; color: var(--kp-ink); }
+
+:is(.kp-rev, .kp-rev-overlay-root) .kp-btn-sm { min-height: 32px; padding: 5px 12px; border-radius: 8px; font-size: 12.5px; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-btn-lg { min-height: 40px; padding: 0 20px; font-size: 14px; }
+
+:is(.kp-rev, .kp-rev-overlay-root) .kp-linkbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: transparent;
+  padding: 4px 2px;
+  color: var(--kp-primary);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .kp-linkbtn:hover { color: var(--kp-primary-hover); text-decoration: underline; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-linkbtn-dark { color: #334155; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-linkbtn-danger { color: var(--kp-red-ink); }
+
+:is(.kp-rev, .kp-rev-overlay-root) .kp-label {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #475569;
+  margin: 0 0 6px;
+}
+
+:is(.kp-rev, .kp-rev-overlay-root) .kp-input, :is(.kp-rev, .kp-rev-overlay-root) .kp-select, :is(.kp-rev, .kp-rev-overlay-root) textarea.kp-input {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid #D7DEE9;
+  border-radius: 9px;
+  background: #FFFFFF;
+  color: var(--kp-ink);
+  font-size: 13px;
+  outline: none;
+  transition: border-color .15s, box-shadow .15s;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .kp-input:focus, :is(.kp-rev, .kp-rev-overlay-root) .kp-select:focus, :is(.kp-rev, .kp-rev-overlay-root) textarea.kp-input:focus {
+  border-color: #93A7F5;
+  box-shadow: 0 0 0 3px rgba(59, 91, 219, .11);
+  outline: none;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .kp-input::placeholder { color: #A3AFBF; }
+:is(.kp-rev, .kp-rev-overlay-root) textarea.kp-input { resize: vertical; line-height: 1.6; }
+
+:is(.kp-rev, .kp-rev-overlay-root) .kp-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .kp-badge-blue { background: #EFF6FF; color: #1D4ED8; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-badge-primary { background: var(--kp-primary-soft); color: var(--kp-primary); }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-badge-amber { background: var(--kp-amber-soft); color: var(--kp-amber-ink); border: 1px solid #FDE68A; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-badge-green { background: var(--kp-green-soft); color: var(--kp-green-ink); }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-badge-red { background: var(--kp-red-soft); color: var(--kp-red-ink); }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-badge-grey { background: var(--kp-surface-muted); color: #475569; }
+
+:is(.kp-rev, .kp-rev-overlay-root) .kp-card {
+  background: var(--kp-card);
+  border: 1px solid var(--kp-border);
+  border-radius: var(--kp-radius-card);
+  padding: 20px;
+  box-shadow: var(--kp-shadow);
+}
+:is(.kp-rev, .kp-rev-overlay-root) .kp-card-title { margin: 0; font-size: 15px; line-height: 1.45; font-weight: 700; color: var(--kp-ink); }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-card-head-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+:is(.kp-rev, .kp-rev-overlay-root) .kp-sub { color: #475569; font-size: 12.5px; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-sep { color: var(--kp-faint); padding: 0 4px; user-select: none; }
+
+
+:is(.kp-rev, .kp-rev-overlay-root) .kp-help-wrap { position: relative; display: inline-flex; vertical-align: middle; margin-left: 4px; }
+
+
+:is(.kp-rev, .kp-rev-overlay-root) .kp-cycle-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  min-height: 48px;
+  padding: 10px 14px;
+  background: #FFFFFF;
+  border: 1px solid var(--kp-border);
+  border-radius: 12px;
+  box-shadow: none;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .cb-icon {
+  width: 28px; height: 28px;
+  border-radius: 8px;
+  background: var(--kp-primary-soft);
+  color: var(--kp-primary);
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .cb-text {
+  margin: 0;
+  flex: 1 1 auto;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #475569;
+  min-width: 0;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .cb-text strong { color: var(--kp-ink); font-weight: 700; font-variant-numeric: tabular-nums; }
+:is(.kp-rev, .kp-rev-overlay-root) .cb-strong { color: var(--kp-ink); font-weight: 600; }
+:is(.kp-rev, .kp-rev-overlay-root) .cb-actions { display: inline-flex; align-items: center; gap: 8px; flex: none; }
+
+
+:is(.kp-rev, .kp-rev-overlay-root) .kp-note {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 11px 14px;
+  border-radius: 12px;
+  border: 1px solid;
+  font-size: 13px;
+  line-height: 1.5;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .kp-note-left { display: flex; align-items: flex-start; gap: 8px; flex: 1 1 240px; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-note-left .kp-icon { margin-top: 2px; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-rev-consent { align-items: flex-start; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-rev-consent-check { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 650; color: var(--kp-amber-deep); cursor: pointer; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-rev-consent-check input { width: 15px; height: 15px; margin: 0; accent-color: var(--kp-amber); flex: none; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-note-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-note-amber { background: var(--kp-amber-soft); border-color: #FDE68A; color: var(--kp-amber-deep); }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-note-blue { background: var(--kp-primary-soft); border-color: #D8E0FF; color: var(--kp-blue-deep); }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-note-green { background: var(--kp-green-soft); border-color: #BBF7D0; color: var(--kp-green-deep); }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-note-red { background: var(--kp-red-soft); border-color: #FECDD3; color: var(--kp-red-deep); }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-note .kp-btn { background: #FFFFFF; }
+
+
+:is(.kp-rev, .kp-rev-overlay-root) .stepper {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--kp-input-border);
+  border-radius: 9px;
+  background: #FFFFFF;
+  height: 34px;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .stepper button {
+  width: 34px;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  font-size: 16px;
+  color: #334155;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 8px;
+  transition: background-color .15s ease;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .stepper button:hover:not(:disabled) { background: #F1F5F9; }
+:is(.kp-rev, .kp-rev-overlay-root) .stepper button:disabled { opacity: .45; }
+:is(.kp-rev, .kp-rev-overlay-root) .stepper-val {
+  min-width: 52px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--kp-ink);
+  font-variant-numeric: tabular-nums;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .stepper-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+:is(.kp-rev, .kp-rev-overlay-root) .stepper-label { font-size: 13.5px; font-weight: 600; color: var(--kp-ink); display: flex; align-items: center; }
+
+
+:is(.kp-rev, .kp-rev-overlay-root) .kp-toggle { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-toggle input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-toggle-track {
+  width: 38px; height: 22px;
+  border-radius: 999px;
+  background: #CBD5E1;
+  position: relative;
+  transition: background-color .15s ease;
+  flex: none;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .kp-toggle-track::after {
+  content: "";
+  position: absolute;
+  left: 3px; top: 3px;
+  width: 16px; height: 16px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  transition: transform .15s ease;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .kp-toggle input:checked + .kp-toggle-track { background: var(--kp-primary); }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-toggle input:checked + .kp-toggle-track::after { transform: translateX(16px); }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-toggle input:focus-visible + .kp-toggle-track { outline: 2px solid var(--kp-primary); outline-offset: 2px; }
+
+
+:is(.kp-rev, .kp-rev-overlay-root) .start-card { width: 100%; max-width: none; }
+:is(.kp-rev, .kp-rev-overlay-root) .start-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 18px; }
+:is(.kp-rev, .kp-rev-overlay-root) .start-icon {
+  width: 38px; height: 38px; border-radius: 10px;
+  background: var(--kp-primary-soft); color: var(--kp-primary);
+  display: inline-grid; place-items: center; flex: none;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .start-head h2 { margin: 0; font-size: 19px; line-height: 1.35; font-weight: 750; color: var(--kp-ink); letter-spacing: -.01em; }
+:is(.kp-rev, .kp-rev-overlay-root) .start-head p { margin: 4px 0 0; font-size: 13px; color: #475569; }
+
+:is(.kp-rev, .kp-rev-overlay-root) .kp-fieldset { border: 0; padding: 0; margin: 0 0 14px; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-fieldset legend, :is(.kp-rev, .kp-rev-overlay-root) .kp-legend { font-size: 12.5px; font-weight: 600; color: #475569; line-height: 16px; height: 16px; margin: 0 0 7px; padding: 0; display: flex; align-items: center; gap: 4px; }
+
+:is(.kp-rev, .kp-rev-overlay-root) .kind-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+:is(.kp-rev, .kp-rev-overlay-root) .kind-label {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  border: 1px solid var(--kp-input-border);
+  background: #FFFFFF;
+  border-radius: 10px;
+  padding: 10px 12px;
+  min-height: 44px;
+  cursor: pointer;
+  transition: border-color .15s ease, background-color .15s ease;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .kind-label:hover { border-color: var(--kp-border-strong); }
+:is(.kp-rev, .kp-rev-overlay-root) .kind-label input { margin: 3px 0 0; accent-color: var(--kp-primary); flex: none; }
+:is(.kp-rev, .kp-rev-overlay-root) .kind-label.is-selected, :is(.kp-rev, .kp-rev-overlay-root) .kind-label:has(input:checked) {
+  border-color: var(--kp-primary);
+  background: var(--kp-primary-soft);
+  color: var(--kp-primary);
+}
+:is(.kp-rev, .kp-rev-overlay-root) .kind-label:has(input:focus-visible) { outline: 2px solid var(--kp-primary); outline-offset: 2px; }
+:is(.kp-rev, .kp-rev-overlay-root) .kind-title { font-size: 13.5px; font-weight: 700; display: block; line-height: 1.35; }
+:is(.kp-rev, .kp-rev-overlay-root) .kind-label.is-selected .kind-title, :is(.kp-rev, .kp-rev-overlay-root) .kind-label:has(input:checked) .kind-title { color: var(--kp-primary); }
+:is(.kp-rev, .kp-rev-overlay-root) .kind-sub { font-size: 12px; font-weight: 400; color: #475569; display: block; margin-top: 3px; line-height: 1.35; }
+
+:is(.kp-rev, .kp-rev-overlay-root) .subject-pills { display: flex; align-items: stretch; flex-wrap: wrap; gap: 8px; width: 100%; }
+:is(.kp-rev, .kp-rev-overlay-root) .subject-pill { position: relative; display: inline-flex; align-items: center; cursor: pointer; }
+:is(.kp-rev, .kp-rev-overlay-root) .subject-pill input {
+  appearance: none;
+  -webkit-appearance: none;
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .subject-pill span {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  height: 38px; min-height: 38px; padding: 0 16px;
+  border: 1px solid var(--kp-input-border); border-radius: 10px;
+  font-size: 13px; font-weight: 600; color: #334155; background: #FFFFFF;
+  transition: border-color .15s ease, background-color .15s ease;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .subject-pill input:checked + span {
+  border-color: var(--kp-primary); background: var(--kp-primary-soft); color: var(--kp-primary); font-weight: 700;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .subject-pill input:focus-visible + span { outline: 2px solid var(--kp-primary); outline-offset: 2px; }
+
+:is(.kp-rev, .kp-rev-overlay-root) .sr-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 8px; align-items: start; margin-bottom: 14px; }
+:is(.kp-rev, .kp-rev-overlay-root) .sr-row > .sr-field, :is(.kp-rev, .kp-rev-overlay-root) .sr-row > .kp-fieldset { min-width: 0; margin-bottom: 0; }
+:is(.kp-rev, .kp-rev-overlay-root) .sr-field { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+:is(.kp-rev, .kp-rev-overlay-root) .sr-field-label { font-size: 12.5px; font-weight: 600; color: #475569; line-height: 16px; height: 16px; display: flex; align-items: center; gap: 4px; }
+:is(.kp-rev, .kp-rev-overlay-root) .sr-row-2 .sr-range { grid-column: 1; }
+:is(.kp-rev, .kp-rev-overlay-root) .sr-row-2 .sr-rhythm { grid-column: 2; }
+:is(.kp-rev, .kp-rev-overlay-root) .sr-row-2 .sr-rest { grid-column: 3; }
+:is(.kp-rev, .kp-rev-overlay-root) .sr-range-controls { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; min-width: 0; }
+:is(.kp-rev, .kp-rev-overlay-root) .sr-date-input { flex: 1 1 0; width: auto; min-width: 0; height: 36px; min-height: 36px; padding: 0 6px; font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+:is(.kp-rev, .kp-rev-overlay-root) .sr-range-sep { font-size: 12px; color: var(--kp-faint); flex: none; }
+:is(.kp-rev, .kp-rev-overlay-root) .sr-range-head { gap: 6px; }
+:is(.kp-rev, .kp-rev-overlay-root) .sr-range-days { font-size: 12px; font-weight: 500; color: #64748B; white-space: nowrap; }
+:is(.kp-rev, .kp-rev-overlay-root) .sr-exam-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+:is(.kp-rev, .kp-rev-overlay-root) .sr-mini-label { font-size: 12px; font-weight: 600; color: #475569; display: inline-flex; align-items: center; gap: 4px; }
+:is(.kp-rev, .kp-rev-overlay-root) .sr-exam-input { width: 140px; height: 34px; min-height: 34px; padding: 0 8px; font-size: 12.5px; }
+:is(.kp-rev, .kp-rev-overlay-root) .sr-rhythm-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+:is(.kp-rev, .kp-rev-overlay-root) .sr-row-2 .stepper { height: 36px; }
+:is(.kp-rev, .kp-rev-overlay-root) .sr-row-2 .stepper button { width: 30px; }
+:is(.kp-rev, .kp-rev-overlay-root) .sr-row-2 .stepper-val { min-width: 44px; font-size: 12.5px; }
+
+:is(.kp-rev, .kp-rev-overlay-root) .sr-weekday-dd { display: flex; width: 100%; min-width: 0; }
+:is(.kp-rev, .kp-rev-overlay-root) .sr-row-3 .sr-scope-subjects { grid-column: 1; }
+:is(.kp-rev, .kp-rev-overlay-root) .sr-row-3 .sr-grade { grid-column: 2; width: 100%; }
+:is(.kp-rev, .kp-rev-overlay-root) .sr-grade-dd { display: flex; width: 100%; }
+:is(.kp-rev, .kp-rev-overlay-root) .sr-more-subjects { display: flex; flex: 1 1 auto; min-width: 112px; }
+:is(.kp-rev, .kp-rev-overlay-root) .sr-weekday-dd .kp-dd-trigger,
+:is(.kp-rev, .kp-rev-overlay-root) .sr-grade-dd .kp-dd-trigger {
+  height: 38px; min-height: 38px; padding: 0 7px 0 11px;
+  border-color: var(--kp-input-border); border-radius: var(--kp-radius-input);
+  box-shadow: none; font-size: 12.5px; font-weight: 600; color: var(--kp-ink); background: #FFFFFF;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .sr-more-subjects .kp-dd-trigger {
+  width: 100%; height: 38px; min-height: 38px; padding: 0 7px 0 12px;
+  border-color: var(--kp-input-border); border-radius: 10px;
+  box-shadow: none; font-size: 13px; font-weight: 600; color: #334155; background: #FFFFFF;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .sr-more-subjects.is-selected .kp-dd-trigger { border-color: var(--kp-primary); background: var(--kp-primary-soft); color: var(--kp-primary); font-weight: 700; }
+:is(.kp-rev, .kp-rev-overlay-root) .sr-weekday-dd.kp-dd-open .kp-dd-trigger,
+:is(.kp-rev, .kp-rev-overlay-root) .sr-grade-dd.kp-dd-open .kp-dd-trigger,
+:is(.kp-rev, .kp-rev-overlay-root) .sr-more-subjects.kp-dd-open .kp-dd-trigger { border-color: var(--kp-primary); box-shadow: 0 0 0 3px rgba(59, 91, 219, .1); }
+:is(.kp-rev, .kp-rev-overlay-root) .sr-more-subjects-menu { min-width: 160px; }
+:is(.kp-rev, .kp-rev-overlay-root) .sr-weekday-dd .kp-dd-menu,
+:is(.kp-rev, .kp-rev-overlay-root) .sr-grade-dd .kp-dd-menu,
+:is(.kp-rev, .kp-rev-overlay-root) .sr-more-subjects .kp-dd-menu {
+  z-index: 60; padding: 6px; border-radius: 10px; border-color: var(--kp-border-strong);
+  box-shadow: 0 12px 30px rgba(15, 23, 42, .14);
+}
+:is(.kp-rev, .kp-rev-overlay-root) .sr-weekday-dd .kp-dd-option,
+:is(.kp-rev, .kp-rev-overlay-root) .sr-grade-dd .kp-dd-option,
+:is(.kp-rev, .kp-rev-overlay-root) .sr-more-subjects .kp-dd-option { padding: 7px 8px; border-radius: 7px; font-size: 12.5px; }
+
+:is(.kp-rev, .kp-rev-overlay-root) .sr-section { margin-bottom: 14px; min-width: 0; }
+:is(.kp-rev, .kp-rev-overlay-root) .sr-section-head { display: flex; align-items: center; gap: 6px; margin-bottom: 7px; }
+:is(.kp-rev, .kp-rev-overlay-root) .sr-unit-actions { display: inline-flex; align-items: center; gap: 8px; }
+:is(.kp-rev, .kp-rev-overlay-root) .sr-name-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; }
+:is(.kp-rev, .kp-rev-overlay-root) .sr-name-field { display: flex; align-items: center; gap: 8px; min-width: 0; }
+:is(.kp-rev, .kp-rev-overlay-root) .sr-name-subject { flex: none; min-width: 40px; font-size: 12.5px; font-weight: 600; color: #475569; }
+:is(.kp-rev, .kp-rev-overlay-root) .sr-name-field .kp-input { flex: 1 1 auto; min-width: 0; }
+:is(.kp-rev, .kp-rev-overlay-root) .sr-book-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+:is(.kp-rev, .kp-rev-overlay-root) .sr-book-label { flex: none; width: 34px; font-size: 12px; font-weight: 600; color: #64748B; }
+:is(.kp-rev, .kp-rev-overlay-root) .sr-book-row .kp-input { flex: 1 1 auto; min-width: 0; }
+:is(.kp-rev, .kp-rev-overlay-root) .sr-teach-row { display: flex; align-items: flex-start; gap: 10px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--kp-border); }
+:is(.kp-rev, .kp-rev-overlay-root) .sr-teach-materials { flex: 1 1 auto; min-width: 0; }
+
+:is(.kp-rev, .kp-rev-overlay-root) .pill-group { display: flex; flex-wrap: wrap; gap: 6px; }
+:is(.kp-rev, .kp-rev-overlay-root) .day-pill {
+  border: 1px solid var(--kp-input-border);
+  background: #FFFFFF;
+  color: #334155;
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 12.5px;
+  font-weight: 500;
+  min-height: 32px;
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .day-pill[aria-pressed="true"] {
+  background: var(--kp-primary-soft);
+  border-color: var(--kp-primary);
+  color: var(--kp-primary);
+  font-weight: 700;
+}
+
+:is(.kp-rev, .kp-rev-overlay-root) .unit-box { border: 1px dashed var(--kp-border); border-radius: 10px; padding: 10px 12px; background: #FFFFFF; }
+:is(.kp-rev, .kp-rev-overlay-root) .unit-box-head { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; font-weight: 600; color: var(--kp-ink); margin-bottom: 8px; }
+:is(.kp-rev, .kp-rev-overlay-root) .sr-unit-box-head { justify-content: flex-start; margin-bottom: 4px; }
+:is(.kp-rev, .kp-rev-overlay-root) .unit-check-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; }
+:is(.kp-rev, .kp-rev-overlay-root) .unit-check {
+  display: flex; align-items: center; gap: 7px;
+  font-size: 12.5px; color: var(--kp-ink); line-height: 1.45;
+  padding: 3px 0; cursor: pointer;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .unit-check input { accent-color: var(--kp-primary); margin: 0; flex: none; }
+
+:is(.kp-rev, .kp-rev-overlay-root) .mat-check-row { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
+
+:is(.kp-rev, .kp-rev-overlay-root) .start-actions {
+  border-top: 1px solid var(--kp-border);
+  padding-top: 14px;
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; flex-wrap: wrap;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .start-actions-btns { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+
+:is(.kp-rev, .kp-rev-overlay-root) .skeleton-wrap { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+:is(.kp-rev, .kp-rev-overlay-root) .skeleton-bar {
+  height: 12px; border-radius: 6px;
+  background: #EEF2F7;
+  animation: pulseBg 1.1s ease-in-out infinite;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .skeleton-bar:nth-child(2) { width: 82%; }
+:is(.kp-rev, .kp-rev-overlay-root) .skeleton-bar:nth-child(3) { width: 64%; }
+@keyframes pulseBg{ 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+
+:is(.kp-rev, .kp-rev-overlay-root) .spinner {
+  width: 14px; height: 14px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  display: inline-block;
+  animation: spin .75s linear infinite;
+  flex: none;
+}
+@keyframes spin{ to { transform: rotate(360deg); } }
+
+
+:is(.kp-rev, .kp-rev-overlay-root) .today-overview { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+:is(.kp-rev, .kp-rev-overlay-root) .today-overview h2 { margin: 0; font-size: 17px; line-height: 1.4; font-weight: 700; color: var(--kp-ink); letter-spacing: -.01em; }
+
+:is(.kp-rev, .kp-rev-overlay-root) .task-list { display: flex; flex-direction: column; gap: 10px; }
+:is(.kp-rev, .kp-rev-overlay-root) .task-card {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  background: #FFFFFF;
+  border: 1px solid var(--kp-border);
+  border-radius: 14px;
+  padding: 12px 16px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .task-card:hover { border-color: #BFCBFF; box-shadow: 0 2px 10px rgba(15, 23, 42, .06); }
+:is(.kp-rev, .kp-rev-overlay-root) .task-card.is-focus {
+  border-left: 4px solid var(--kp-amber);
+  padding-left: 13px;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .task-num {
+  width: 34px; height: 34px;
+  border-radius: 10px;
+  background: var(--kp-primary-soft);
+  color: var(--kp-primary);
+  font-size: 14px;
+  font-weight: 800;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .task-card.is-focus .task-num { background: var(--kp-amber-soft); color: var(--kp-amber-ink); }
+:is(.kp-rev, .kp-rev-overlay-root) .task-card.is-bonus .task-num { background: var(--kp-surface-muted); color: #475569; }
+:is(.kp-rev, .kp-rev-overlay-root) .task-body { flex: 1; min-width: 0; }
+:is(.kp-rev, .kp-rev-overlay-root) .task-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 5px; }
+:is(.kp-rev, .kp-rev-overlay-root) .task-type-text { font-size: 12px; color: #475569; font-weight: 500; }
+:is(.kp-rev, .kp-rev-overlay-root) .task-title {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.6;
+  font-weight: 600;
+  color: var(--kp-ink);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .task-point { margin: 4px 0 0; font-size: 12.5px; color: #475569; }
+:is(.kp-rev, .kp-rev-overlay-root) .task-reason { margin: 2px 0 0; font-size: 12px; color: #475569; }
+:is(.kp-rev, .kp-rev-overlay-root) .task-side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: none; }
+:is(.kp-rev, .kp-rev-overlay-root) .task-time { font-size: 12px; color: #475569; font-variant-numeric: tabular-nums; white-space: nowrap; }
+:is(.kp-rev, .kp-rev-overlay-root) .task-actions-inline { display: flex; align-items: center; gap: 8px; }
+:is(.kp-rev, .kp-rev-overlay-root) .task-skip-btn {
+  border: 0; background: transparent; padding: 4px 2px;
+  font-size: 12px; color: #475569; text-decoration: underline; text-underline-offset: 3px;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .task-skip-btn:hover { color: var(--kp-ink); }
+
+:is(.kp-rev, .kp-rev-overlay-root) .task-card-done {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  background: var(--kp-surface-subtle);
+  border: 1px solid var(--kp-border);
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 13px;
+  color: #475569;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .task-card-done-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
+:is(.kp-rev, .kp-rev-overlay-root) .done-check {
+  width: 22px; height: 22px; border-radius: 50%;
+  background: var(--kp-green-soft); color: var(--kp-green-ink);
+  display: inline-grid; place-items: center; flex: none;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .task-done-title { color: var(--kp-ink); font-weight: 500; }
+
+:is(.kp-rev, .kp-rev-overlay-root) .today-bottom-bar {
+  position: sticky;
+  bottom: 12px;
+  z-index: 10;
+  display: flex; align-items: center; justify-content: flex-end;
+  gap: 12px; flex-wrap: wrap;
+  padding: 11px 16px;
+  background: #FFFFFF;
+  border: 1px solid var(--kp-border);
+  border-radius: 14px;
+  box-shadow: var(--kp-shadow);
+}
+:is(.kp-rev, .kp-rev-overlay-root) .today-bottom-note { font-size: 13px; color: #475569; display: flex; align-items: center; gap: 8px; }
+
+:is(.kp-rev, .kp-rev-overlay-root) .kp-details-plain { background: #FFFFFF; border: 1px solid var(--kp-border); border-radius: 12px; padding: 12px 16px; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-details-plain summary {
+  cursor: pointer; font-size: 13px; font-weight: 600; color: #334155; list-style: none;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .kp-details-plain summary::-webkit-details-marker { display: none; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-details-plain summary .chev { transition: transform .2s ease; display: inline-flex; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-details-plain[open] summary .chev { transform: rotate(90deg); }
+:is(.kp-rev, .kp-rev-overlay-root) .details-body { padding-top: 10px; margin-top: 10px; border-top: 1px solid var(--kp-border); font-size: 12.5px; color: #475569; line-height: 1.7; }
+:is(.kp-rev, .kp-rev-overlay-root) .details-body ul { margin: 0; padding-left: 18px; }
+
+
+:is(.kp-rev, .kp-rev-overlay-root) .result-card { max-width: 760px; width: 100%; padding: 24px; }
+:is(.kp-rev, .kp-rev-overlay-root) .result-hero { display: flex; align-items: flex-start; gap: 14px; }
+:is(.kp-rev, .kp-rev-overlay-root) .result-icon {
+  width: 42px; height: 42px; border-radius: 50%;
+  background: var(--kp-green-soft); color: var(--kp-green);
+  display: inline-grid; place-items: center; flex: none;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .result-icon.is-rest { background: var(--kp-primary-soft); color: var(--kp-primary); }
+:is(.kp-rev, .kp-rev-overlay-root) .result-hero h2 { margin: 2px 0 4px; font-size: 20px; line-height: 1.3; font-weight: 800; color: var(--kp-ink); letter-spacing: -.01em; }
+:is(.kp-rev, .kp-rev-overlay-root) .result-hero p { margin: 0; font-size: 13.5px; color: #475569; }
+:is(.kp-rev, .kp-rev-overlay-root) .result-stats {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px; margin: 20px 0; padding: 14px 0;
+  border-top: 1px solid var(--kp-border); border-bottom: 1px solid var(--kp-border);
+}
+:is(.kp-rev, .kp-rev-overlay-root) .result-stats dt { font-size: 12px; color: #475569; margin-bottom: 4px; }
+:is(.kp-rev, .kp-rev-overlay-root) .result-stats dd { margin: 0; font-size: 15px; font-weight: 700; color: var(--kp-ink); font-variant-numeric: tabular-nums; }
+:is(.kp-rev, .kp-rev-overlay-root) .progress-plain-list { margin: 0 0 16px; padding-left: 18px; font-size: 13px; color: var(--kp-ink); line-height: 1.8; }
+:is(.kp-rev, .kp-rev-overlay-root) .tomorrow-box { background: #F8FAFC; border-radius: 10px; padding: 12px 14px; margin-bottom: 18px; }
+:is(.kp-rev, .kp-rev-overlay-root) .tomorrow-box-title { font-size: 12px; font-weight: 600; color: #475569; margin-bottom: 4px; }
+:is(.kp-rev, .kp-rev-overlay-root) .tomorrow-box-body { font-size: 13.5px; font-weight: 600; color: var(--kp-ink); }
+:is(.kp-rev, .kp-rev-overlay-root) .result-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+
+:is(.kp-rev, .kp-rev-overlay-root) .section-title-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 2px; }
+:is(.kp-rev, .kp-rev-overlay-root) .section-title-row h2 { margin: 0; font-size: 16px; font-weight: 750; color: var(--kp-ink); }
+
+:is(.kp-rev, .kp-rev-overlay-root) .timeline-wrap { padding: 20px 4px 4px; }
+:is(.kp-rev, .kp-rev-overlay-root) .timeline-cursor-row { position: relative; height: 28px; margin: 0 18px; }
+:is(.kp-rev, .kp-rev-overlay-root) .timeline-today-flag {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  background: var(--kp-primary-soft);
+  color: var(--kp-primary);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .timeline-track-area { position: relative; margin: 0 18px; height: 18px; }
+:is(.kp-rev, .kp-rev-overlay-root) .timeline-track { position: absolute; left: 0; right: 0; top: 7px; height: 3px; background: var(--kp-border); border-radius: 99px; }
+:is(.kp-rev, .kp-rev-overlay-root) .timeline-fill { position: absolute; left: 0; top: 7px; height: 3px; background: var(--kp-primary); border-radius: 999px; }
+:is(.kp-rev, .kp-rev-overlay-root) .timeline-dot {
+  position: absolute; top: 2px;
+  width: 14px; height: 14px; margin-left: -7px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  border: 3px solid var(--kp-border-strong);
+}
+:is(.kp-rev, .kp-rev-overlay-root) .timeline-dot.is-past { background: var(--kp-primary); border-color: var(--kp-primary); }
+:is(.kp-rev, .kp-rev-overlay-root) .timeline-labels { position: relative; height: 42px; margin: 4px 18px 0; }
+:is(.kp-rev, .kp-rev-overlay-root) .timeline-node-label { position: absolute; top: 0; transform: translateX(-50%); text-align: center; white-space: nowrap; }
+:is(.kp-rev, .kp-rev-overlay-root) .timeline-node-label.is-start { transform: none; left: 0 !important; text-align: left; }
+:is(.kp-rev, .kp-rev-overlay-root) .timeline-node-label.is-end { transform: translateX(-100%); left: auto !important; right: 0; text-align: right; }
+:is(.kp-rev, .kp-rev-overlay-root) .timeline-node-name { display: block; font-size: 13px; font-weight: 700; color: var(--kp-ink); }
+:is(.kp-rev, .kp-rev-overlay-root) .timeline-node-date { display: block; font-size: 12px; color: #475569; font-variant-numeric: tabular-nums; }
+:is(.kp-rev, .kp-rev-overlay-root) .timeline-stages {
+  display: flex; justify-content: space-between; gap: 12px;
+  margin: 8px 0 14px; padding-top: 10px;
+  border-top: 1px solid var(--kp-border);
+  font-size: 12.5px; color: #475569;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .timeline-stages strong { color: var(--kp-primary); }
+
+:is(.kp-rev, .kp-rev-overlay-root) .plan-list { display: flex; flex-direction: column; gap: 12px; }
+:is(.kp-rev, .kp-rev-overlay-root) .plan-card { transition: border-color .15s ease, box-shadow .15s ease; }
+:is(.kp-rev, .kp-rev-overlay-root) .plan-card:hover { border-color: #BFCBFF; }
+:is(.kp-rev, .kp-rev-overlay-root) .plan-card.is-highlight { border-color: var(--kp-primary); box-shadow: 0 0 0 3px var(--kp-primary-soft); }
+:is(.kp-rev, .kp-rev-overlay-root) .plan-card-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+:is(.kp-rev, .kp-rev-overlay-root) .plan-card-title-wrap { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+:is(.kp-rev, .kp-rev-overlay-root) .plan-card-title { margin: 0; font-size: 15px; font-weight: 700; color: var(--kp-ink); }
+:is(.kp-rev, .kp-rev-overlay-root) .plan-card-meta { font-size: 12.5px; color: #475569; margin-bottom: 12px; display: flex; align-items: center; flex-wrap: wrap; }
+:is(.kp-rev, .kp-rev-overlay-root) .progress-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+:is(.kp-rev, .kp-rev-overlay-root) .progress-bar { flex: 1 1 160px; height: 6px; background: var(--kp-segment-bg); border-radius: 999px; overflow: hidden; }
+:is(.kp-rev, .kp-rev-overlay-root) .progress-bar-fill { height: 100%; background: var(--kp-primary); border-radius: 999px; }
+:is(.kp-rev, .kp-rev-overlay-root) .progress-text { font-size: 12.5px; color: #475569; font-variant-numeric: tabular-nums; white-space: nowrap; }
+:is(.kp-rev, .kp-rev-overlay-root) .plan-dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; margin: 0; padding-top: 12px; border-top: 1px solid var(--kp-border); }
+:is(.kp-rev, .kp-rev-overlay-root) .plan-dl dt { font-size: 12px; color: #475569; margin-bottom: 3px; }
+:is(.kp-rev, .kp-rev-overlay-root) .plan-dl dd { margin: 0; font-size: 13.5px; color: var(--kp-ink); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+:is(.kp-rev, .kp-rev-overlay-root) .plans-secondary { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 2px; }
+:is(.kp-rev, .kp-rev-overlay-root) .archive-list { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+:is(.kp-rev, .kp-rev-overlay-root) .archive-card {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  background: #FFFFFF; border: 1px solid var(--kp-border); border-radius: 12px;
+  padding: 12px 16px; color: #475569; cursor: pointer; text-align: left; width: 100%;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .archive-card:hover { border-color: var(--kp-border-strong); }
+:is(.kp-rev, .kp-rev-overlay-root) .archive-card-title { font-size: 13.5px; font-weight: 600; color: #475569; }
+
+
+:is(.kp-rev, .kp-rev-overlay-root) .detail-head { display: flex; flex-direction: column; gap: 6px; }
+:is(.kp-rev, .kp-rev-overlay-root) .detail-title-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+:is(.kp-rev, .kp-rev-overlay-root) .detail-title-row h2 { margin: 0; font-size: 20px; line-height: 1.35; font-weight: 800; color: var(--kp-ink); letter-spacing: -.01em; }
+:is(.kp-rev, .kp-rev-overlay-root) .detail-sub { margin: 0; font-size: 13.5px; color: #475569; font-variant-numeric: tabular-nums; }
+:is(.kp-rev, .kp-rev-overlay-root) .detail-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; position: relative; }
+:is(.kp-rev, .kp-rev-overlay-root) .replan-left-text { font-size: 12.5px; color: #475569; font-variant-numeric: tabular-nums; }
+
+:is(.kp-rev, .kp-rev-overlay-root) .kp-dropdown { position: relative; display: inline-block; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-menu {
+  position: absolute;
+  right: 0; top: calc(100% + 6px);
+  min-width: 168px;
+  background: #FFFFFF;
+  border: 1px solid var(--kp-border);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, .14);
+  padding: 5px;
+  z-index: 50;
+  display: flex; flex-direction: column; gap: 2px;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .kp-menu button {
+  display: flex; align-items: center; gap: 8px;
+  width: 100%; text-align: left;
+  border: 0; background: transparent;
+  padding: 8px 10px; border-radius: 7px;
+  font-size: 13px; font-weight: 500; color: var(--kp-ink);
+}
+:is(.kp-rev, .kp-rev-overlay-root) .kp-menu button:hover { background: var(--kp-surface-subtle); }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-menu button.is-danger { color: var(--kp-red-ink); }
+
+:is(.kp-rev, .kp-rev-overlay-root) .inline-confirm-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 11px 14px;
+  background: var(--kp-primary-soft);
+  border: 1px solid #D8E0FF;
+  color: var(--kp-blue-deep);
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 500;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .inline-confirm-bar.is-warn { background: var(--kp-amber-soft); border-color: #FDE68A; color: var(--kp-amber-deep); }
+
+:is(.kp-rev, .kp-rev-overlay-root) .detail-grid { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+
+:is(.kp-rev, .kp-rev-overlay-root) .cal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+:is(.kp-rev, .kp-rev-overlay-root) .cal-month { font-size: 13.5px; font-weight: 700; color: var(--kp-ink); font-variant-numeric: tabular-nums; display: flex; align-items: center; gap: 4px; }
+:is(.kp-rev, .kp-rev-overlay-root) .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+:is(.kp-rev, .kp-rev-overlay-root) .cal-week { text-align: center; font-size: 11.5px; font-weight: 600; color: #475569; padding: 4px 0; }
+:is(.kp-rev, .kp-rev-overlay-root) .cal-day {
+  min-height: 50px;
+  border: 1px solid transparent;
+  background: #FFFFFF;
+  border-radius: 8px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  padding: 4px 2px;
+  font-size: 12.5px; font-weight: 600; color: var(--kp-ink);
+  font-variant-numeric: tabular-nums;
+  transition: background-color .15s ease, border-color .15s ease;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .cal-day:hover { background: #F8FAFC; border-color: var(--kp-border); }
+:is(.kp-rev, .kp-rev-overlay-root) .cal-day.is-other { color: #475569; font-weight: 500; }
+:is(.kp-rev, .kp-rev-overlay-root) .cal-day.is-today { background: var(--kp-primary); color: #FFFFFF; border-color: var(--kp-primary); font-weight: 800; }
+:is(.kp-rev, .kp-rev-overlay-root) .cal-day.is-selected { outline: 2px solid var(--kp-primary); outline-offset: 1px; }
+:is(.kp-rev, .kp-rev-overlay-root) .cal-day.is-selected:not(.is-today) { background: var(--kp-primary-soft); color: var(--kp-primary); border-color: #BFCBFF; }
+:is(.kp-rev, .kp-rev-overlay-root) .cal-day-sub { font-size: 10.5px; font-weight: 500; color: #475569; line-height: 1.1; }
+:is(.kp-rev, .kp-rev-overlay-root) .cal-day.is-today .cal-day-sub { color: #EEF2FF; }
+:is(.kp-rev, .kp-rev-overlay-root) .cal-day-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--kp-green); }
+:is(.kp-rev, .kp-rev-overlay-root) .cal-day.is-today .cal-day-dot { background: #FFFFFF; }
+:is(.kp-rev, .kp-rev-overlay-root) .cal-legend { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; margin-top: 10px; font-size: 12px; color: #475569; }
+:is(.kp-rev, .kp-rev-overlay-root) .legend-item { display: inline-flex; align-items: center; gap: 5px; }
+:is(.kp-rev, .kp-rev-overlay-root) .legend-dot { width: 7px; height: 7px; border-radius: 50%; }
+
+:is(.kp-rev, .kp-rev-overlay-root) .day-task-block { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--kp-border); }
+:is(.kp-rev, .kp-rev-overlay-root) .day-task-block h3 { margin: 0 0 10px; font-size: 14px; font-weight: 700; color: var(--kp-ink); }
+:is(.kp-rev, .kp-rev-overlay-root) .day-task-list { display: flex; flex-direction: column; gap: 8px; }
+:is(.kp-rev, .kp-rev-overlay-root) .day-task-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 9px 11px; background: var(--kp-surface-subtle); border-radius: 8px;
+  font-size: 12.5px;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .day-task-name { color: var(--kp-ink); font-weight: 500; }
+:is(.kp-rev, .kp-rev-overlay-root) .day-task-sub { font-size: 11.5px; color: #475569; margin-top: 2px; }
+
+:is(.kp-rev, .kp-rev-overlay-root) .right-section + .right-section { border-top: 1px solid var(--kp-border); margin-top: 16px; padding-top: 16px; }
+:is(.kp-rev, .kp-rev-overlay-root) .right-section h3 { margin: 0 0 10px; font-size: 14.5px; font-weight: 700; color: var(--kp-ink); }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-list-rows { display: flex; flex-direction: column; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-list-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 9px 0; border-bottom: 1px dashed var(--kp-border);
+}
+:is(.kp-rev, .kp-rev-overlay-root) .kp-list-row:last-child { border-bottom: 0; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-list-row-title { font-size: 13.5px; font-weight: 600; color: var(--kp-ink); }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-list-row-sub { font-size: 12px; color: #475569; margin-top: 2px; }
+
+
+:is(.kp-rev, .kp-rev-overlay-root) .materials-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+:is(.kp-rev, .kp-rev-overlay-root) .filter-pills { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+:is(.kp-rev, .kp-rev-overlay-root) .filter-pill {
+  border: 1px solid transparent; background: transparent; color: #475569;
+  padding: 6px 13px; border-radius: 999px; font-size: 13px; font-weight: 600; min-height: 34px;
+  transition: background-color .15s ease, color .15s ease;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .filter-pill:hover { background: #E9EEF6; color: var(--kp-ink); }
+:is(.kp-rev, .kp-rev-overlay-root) .filter-pill[aria-pressed="true"] { background: var(--kp-primary-soft); color: var(--kp-primary); border-color: #D8E0FF; font-weight: 700; }
+
+:is(.kp-rev, .kp-rev-overlay-root) .materials-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+:is(.kp-rev, .kp-rev-overlay-root) .material-card {
+  background: #FFFFFF; border: 1px solid var(--kp-border); border-radius: 14px;
+  padding: 18px; box-shadow: var(--kp-shadow);
+  display: flex; flex-direction: column; gap: 10px; text-align: left;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .material-card:hover { border-color: #BFCBFF; }
+:is(.kp-rev, .kp-rev-overlay-root) .material-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+:is(.kp-rev, .kp-rev-overlay-root) .material-card-top .kp-badge { flex-shrink: 0; white-space: nowrap; }
+:is(.kp-rev, .kp-rev-overlay-root) .material-card h3 { margin: 0; font-size: 15px; font-weight: 700; color: var(--kp-ink); line-height: 1.4; }
+:is(.kp-rev, .kp-rev-overlay-root) .material-points { margin: 0; font-size: 12.5px; color: #475569; line-height: 1.55; }
+:is(.kp-rev, .kp-rev-overlay-root) .material-foot { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--kp-border); display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: #475569; }
+
+:is(.kp-rev, .kp-rev-overlay-root) .chip-wrap { display: flex; flex-wrap: wrap; gap: 7px; }
+:is(.kp-rev, .kp-rev-overlay-root) .chip-static { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; background: var(--kp-primary-soft); color: var(--kp-primary); font-size: 12px; font-weight: 600; }
+:is(.kp-rev, .kp-rev-overlay-root) .answer-block { background: var(--kp-surface-subtle); border-radius: 10px; padding: 12px 14px; font-size: 13px; color: var(--kp-ink); line-height: 1.7; }
+
+
+:is(.kp-rev, .kp-rev-overlay-root) .session-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+:is(.kp-rev, .kp-rev-overlay-root) .session-progress-wrap { display: flex; align-items: center; gap: 12px; flex: 1; max-width: 440px; min-width: 180px; }
+:is(.kp-rev, .kp-rev-overlay-root) .session-segments { display: flex; gap: 6px; flex: 1; }
+:is(.kp-rev, .kp-rev-overlay-root) .session-seg { flex: 1; height: 6px; border-radius: 99px; background: var(--kp-border); }
+:is(.kp-rev, .kp-rev-overlay-root) .session-seg.is-done { background: var(--kp-primary); }
+:is(.kp-rev, .kp-rev-overlay-root) .session-seg.is-current { background: var(--kp-primary); opacity: .55; }
+:is(.kp-rev, .kp-rev-overlay-root) .session-count { font-size: 13px; font-weight: 600; color: var(--kp-ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+:is(.kp-rev, .kp-rev-overlay-root) .session-card { padding: 22px 24px; }
+:is(.kp-rev, .kp-rev-overlay-root) .session-eyebrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; font-size: 12.5px; color: #475569; font-weight: 600; }
+:is(.kp-rev, .kp-rev-overlay-root) .session-q-title { margin: 0 0 14px; font-size: 18px; line-height: 1.65; font-weight: 600; color: var(--kp-ink); }
+:is(.kp-rev, .kp-rev-overlay-root) .session-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+:is(.kp-rev, .kp-rev-overlay-root) .session-quick { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--kp-border); font-size: 12px; color: #475569; }
+:is(.kp-rev, .kp-rev-overlay-root) .quick-btn {
+  border: 1px solid var(--kp-border); background: #FFFFFF; color: #475569;
+  border-radius: 7px; padding: 3px 9px; font-size: 12px; font-weight: 600;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .quick-btn:hover { border-color: var(--kp-primary); color: var(--kp-primary); }
+
+:is(.kp-rev, .kp-rev-overlay-root) .feedback-box { margin-top: 16px; border-radius: 12px; padding: 14px 16px; border: 1px solid; }
+:is(.kp-rev, .kp-rev-overlay-root) .feedback-correct { background: var(--kp-green-soft); border-color: #BBF7D0; color: var(--kp-green-deep); }
+:is(.kp-rev, .kp-rev-overlay-root) .feedback-partial { background: var(--kp-amber-soft); border-color: #FDE68A; color: var(--kp-amber-deep); }
+:is(.kp-rev, .kp-rev-overlay-root) .feedback-wrong { background: var(--kp-red-soft); border-color: #FECDD3; color: var(--kp-red-deep); }
+:is(.kp-rev, .kp-rev-overlay-root) .feedback-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+:is(.kp-rev, .kp-rev-overlay-root) .feedback-title { font-size: 15px; font-weight: 800; margin: 0; }
+:is(.kp-rev, .kp-rev-overlay-root) .feedback-text { font-size: 13px; margin: 4px 0 0; line-height: 1.6; }
+:is(.kp-rev, .kp-rev-overlay-root) .feedback-box details { margin-top: 10px; font-size: 13px; color: var(--kp-ink); }
+:is(.kp-rev, .kp-rev-overlay-root) .feedback-box details summary { cursor: pointer; font-weight: 600; color: inherit; }
+:is(.kp-rev, .kp-rev-overlay-root) .feedback-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+:is(.kp-rev, .kp-rev-overlay-root) .feedback-ai-btn { border-color: #C7D2FE; color: var(--kp-indigo-ink); background: #FFFFFF; }
+
+
+:is(.kp-rev, .kp-rev-overlay-root) .kp-rev-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: var(--kp-overlay-bg);
+  opacity: 0;
+  transition: opacity .28s ease;
+  display: flex;
+  overflow: hidden;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .kp-rev-backdrop.is-drawer { justify-content: flex-end; align-items: stretch; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-rev-backdrop.is-modal { justify-content: center; align-items: center; padding: 20px; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-rev-backdrop.is-open { opacity: 1; }
+
+:is(.kp-rev, .kp-rev-overlay-root) .kp-rev-drawer {
+  width: min(560px, 100vw);
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: #FFFFFF;
+  border-radius: 16px 0 0 16px;
+  box-shadow: var(--kp-overlay-shadow);
+  transform: translate3d(104%, 0, 0);
+  transition: transform var(--kp-dur-drawer) var(--kp-ease-drawer);
+  outline: none;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .kp-rev-drawer.is-open { transform: translate3d(0, 0, 0); }
+
+:is(.kp-rev, .kp-rev-overlay-root) .kp-rev-modal {
+  width: min(560px, 100%);
+  max-height: min(88dvh, 860px);
+  display: flex;
+  flex-direction: column;
+  background: #FFFFFF;
+  border-radius: 16px;
+  box-shadow: var(--kp-modal-shadow);
+  opacity: 0;
+  transform: translate3d(0, 8px, 0) scale(.985);
+  transition: opacity .2s var(--kp-ease-drawer), transform .2s var(--kp-ease-drawer);
+  outline: none;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .kp-rev-modal.is-open { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+
+:is(.kp-rev, .kp-rev-overlay-root) .d-head {
+  flex: none;
+  padding: 16px 24px 14px;
+  border-bottom: 1px solid var(--kp-border);
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  min-height: 64px;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .d-head-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
+:is(.kp-rev, .kp-rev-overlay-root) .d-head h2 { margin: 0; font-size: 18px; line-height: 1.3; font-weight: 750; color: var(--kp-ink); letter-spacing: -.01em; }
+:is(.kp-rev, .kp-rev-overlay-root) .d-back-btn {
+  display: inline-flex; align-items: center; gap: 8px;
+  border: 0; background: transparent; color: var(--kp-primary);
+  font-size: 13px; font-weight: 600; padding: 5px 8px 5px 0; border-radius: 6px;
+  white-space: nowrap; vertical-align: middle;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .d-back-btn svg { flex: none; display: block; }
+:is(.kp-rev, .kp-rev-overlay-root) .d-back-btn:hover { color: var(--kp-primary-hover); }
+
+:is(.kp-rev, .kp-rev-overlay-root) .d-body {
+  flex: 1; min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px 24px 24px;
+  scroll-padding-top: 16px;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .kp-rev-modal .d-body { padding: 16px 20px; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-rev-modal .d-head { padding: 18px 20px 14px; }
+
+:is(.kp-rev, .kp-rev-overlay-root) .d-foot {
+  flex: none;
+  padding: 12px 24px calc(16px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--kp-border);
+  background: #FFFFFF;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .kp-rev-modal .d-foot { padding: 12px 20px calc(14px + env(safe-area-inset-bottom)); justify-content: flex-end; }
+:is(.kp-rev, .kp-rev-overlay-root) .d-foot-note { font-size: 12px; color: #475569; display: flex; align-items: center; gap: 6px; line-height: 1.45; flex: 1 1 200px; }
+:is(.kp-rev, .kp-rev-overlay-root) .d-foot-btns { display: flex; align-items: center; gap: 8px; flex: none; }
+
+:is(.kp-rev, .kp-rev-overlay-root) .d-section + .d-section { border-top: 1px solid var(--kp-border); margin-top: 20px; padding-top: 20px; }
+:is(.kp-rev, .kp-rev-overlay-root) .d-section h3 { margin: 0 0 12px; font-size: 14px; font-weight: 700; color: var(--kp-ink); display: flex; align-items: center; gap: 4px; }
+:is(.kp-rev, .kp-rev-overlay-root) .d-form-stack { display: flex; flex-direction: column; gap: 14px; }
+:is(.kp-rev, .kp-rev-overlay-root) .d-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+:is(.kp-rev, .kp-rev-overlay-root) .d-days-note { font-size: 12.5px; color: #475569; margin: 0; font-variant-numeric: tabular-nums; }
+:is(.kp-rev, .kp-rev-overlay-root) .d-check-line { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; color: var(--kp-ink); cursor: pointer; }
+:is(.kp-rev, .kp-rev-overlay-root) .d-check-line input { accent-color: var(--kp-primary); margin: 0; }
+
+:is(.kp-rev, .kp-rev-overlay-root) .discard-bar {
+  margin-bottom: 14px;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--kp-amber-soft);
+  border: 1px solid #FDE68A;
+  color: var(--kp-amber-deep);
+  font-size: 12.5px; font-weight: 600;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .discard-bar-btns { display: flex; align-items: center; gap: 6px; }
+:is(.kp-rev, .kp-rev-overlay-root) .discard-bar .kp-btn { background: #FFFFFF; }
+
+:is(.kp-rev, .kp-rev-overlay-root) .panel-anim { animation: panelIn .18s ease both; }
+:is(.kp-rev, .kp-rev-overlay-root) .panel-anim-back { animation: panelBack .18s ease both; }
+@keyframes panelIn{ from { opacity: 0; transform: translate3d(12px, 0, 0); } to { opacity: 1; transform: none; } }
+@keyframes panelBack{ from { opacity: 0; transform: translate3d(-12px, 0, 0); } to { opacity: 1; transform: none; } }
+
+:is(.kp-rev, .kp-rev-overlay-root) .settings-nav {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px;
+  background: var(--kp-segment-bg); border-radius: 10px; padding: 4px;
+  margin-bottom: 20px;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .settings-nav button {
+  border: 0; background: transparent; border-radius: 8px;
+  padding: 7px 4px; font-size: 12.5px; font-weight: 600; color: #475569;
+  white-space: nowrap; transition: background-color .15s ease, color .15s ease;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .settings-nav button[aria-current="true"] { background: #FFFFFF; color: var(--kp-primary); font-weight: 700; box-shadow: 0 1px 3px rgba(15,23,42,.08); }
+
+:is(.kp-rev, .kp-rev-overlay-root) .gs-link-row { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--kp-border); }
+
+:is(.kp-rev, .kp-rev-overlay-root) .d-body > .d-section:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
+
+:is(.kp-rev, .kp-rev-overlay-root) .autonomy-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+:is(.kp-rev, .kp-rev-overlay-root) .autonomy-btn {
+  min-height: 40px; padding: 8px 8px;
+  border: 1px solid var(--kp-input-border); border-radius: 9px;
+  background: #FFFFFF; color: #334155; font-size: 12.5px; font-weight: 600;
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .autonomy-btn:hover { border-color: var(--kp-border-strong); }
+:is(.kp-rev, .kp-rev-overlay-root) .autonomy-btn.is-active { background: var(--kp-primary-soft); border-color: var(--kp-primary); color: var(--kp-primary); font-weight: 700; }
+
+
+:is(.kp-rev, .kp-rev-overlay-root) .agent-list { display: flex; flex-direction: column; gap: 14px; }
+:is(.kp-rev, .kp-rev-overlay-root) .agent-item { border: 1px solid var(--kp-border); border-radius: 12px; padding: 14px; }
+:is(.kp-rev, .kp-rev-overlay-root) .agent-item-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; font-size: 13px; font-weight: 700; color: var(--kp-ink); }
+:is(.kp-rev, .kp-rev-overlay-root) .agent-msg { font-size: 13px; color: #475569; line-height: 1.6; margin-top: 6px; }
+:is(.kp-rev, .kp-rev-overlay-root) .agent-msg strong { color: var(--kp-ink); font-weight: 600; }
+
+
+:is(.kp-rev, .kp-rev-overlay-root) .file-drop {
+  width: 100%;
+  border: 1.5px dashed var(--kp-border-strong);
+  background: #F8FAFC;
+  border-radius: 10px;
+  padding: 18px 14px;
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  color: #334155; font-size: 13px; font-weight: 600;
+  text-align: center;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .file-drop:hover { border-color: var(--kp-primary); background: var(--kp-primary-soft); color: var(--kp-primary); }
+
+
+:is(.kp-rev, .kp-rev-overlay-root) .kp-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 26px;
+  transform: translateX(-50%) translateY(4px);
+  z-index: 1300;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: #1F2937;
+  color: #FFFFFF;
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, .22);
+  max-width: calc(100vw - 32px);
+  width: max-content;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .18s ease, transform .18s ease;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .kp-toast.is-visible { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+
+:is(.kp-rev, .kp-rev-overlay-root) .demo-panel {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  z-index: 900;
+  max-width: calc(100vw - 32px);
+}
+:is(.kp-rev, .kp-rev-overlay-root) .demo-fab {
+  display: inline-flex; align-items: center; gap: 8px;
+  border: 1px solid var(--kp-border-strong);
+  background: #1F2937;
+  color: #FFFFFF;
+  border-radius: 999px;
+  padding: 9px 15px;
+  font-size: 12.5px; font-weight: 600;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, .2);
+}
+:is(.kp-rev, .kp-rev-overlay-root) .demo-fab:hover { background: #111827; }
+:is(.kp-rev, .kp-rev-overlay-root) .demo-fab-dot { width: 7px; height: 7px; border-radius: 50%; background: #86EFAC; }
+
+:is(.kp-rev, .kp-rev-overlay-root) .demo-box {
+  width: min(380px, calc(100vw - 32px));
+  max-height: 70vh;
+  overflow-y: auto;
+  background: #FFFFFF;
+  border: 1px solid var(--kp-border-strong);
+  border-radius: 14px;
+  box-shadow: 0 16px 44px rgba(15, 23, 42, .2);
+  padding: 14px;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .demo-box-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+:is(.kp-rev, .kp-rev-overlay-root) .demo-box-head strong { font-size: 13.5px; color: var(--kp-ink); }
+:is(.kp-rev, .kp-rev-overlay-root) .demo-group-label { font-size: 11.5px; font-weight: 700; color: #475569; margin: 10px 0 6px; }
+:is(.kp-rev, .kp-rev-overlay-root) .demo-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+:is(.kp-rev, .kp-rev-overlay-root) .demo-btn {
+  border: 1px solid var(--kp-border);
+  background: #FFFFFF;
+  color: var(--kp-ink);
+  border-radius: 8px;
+  padding: 7px 9px;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  line-height: 1.35;
+  transition: background-color .15s ease, border-color .15s ease;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .demo-btn:hover { border-color: #BFCBFF; background: #F8FAFF; }
+:is(.kp-rev, .kp-rev-overlay-root) .demo-btn.is-active { border-color: var(--kp-primary); background: var(--kp-primary-soft); color: var(--kp-primary); font-weight: 700; }
+:is(.kp-rev, .kp-rev-overlay-root) .demo-btn small { display: block; font-size: 10.5px; font-weight: 400; color: #475569; margin-top: 1px; }
+:is(.kp-rev, .kp-rev-overlay-root) .demo-view-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--kp-border); font-size: 12px; font-weight: 600; color: #475569; }
+:is(.kp-rev, .kp-rev-overlay-root) .demo-compare { margin-top: 10px; }
+:is(.kp-rev, .kp-rev-overlay-root) .demo-compare summary { font-size: 12px; font-weight: 600; color: #334155; cursor: pointer; }
+:is(.kp-rev, .kp-rev-overlay-root) .demo-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 11.5px; line-height: 1.5; }
+:is(.kp-rev, .kp-rev-overlay-root) .demo-table th, :is(.kp-rev, .kp-rev-overlay-root) .demo-table td { border: 1px solid var(--kp-border); padding: 6px; text-align: left; vertical-align: top; color: var(--kp-ink); }
+:is(.kp-rev, .kp-rev-overlay-root) .demo-table th { background: #F8FAFC; color: #475569; font-weight: 700; }
+
+
+@media (max-width: 1080px){
+  :is(.kp-rev, .kp-rev-overlay-root) .kp-topbar { gap: 12px; padding: 0 16px; }
+  :is(.kp-rev, .kp-rev-overlay-root) .kp-navbtn { padding: 8px 10px; font-size: 12.5px; }
+  :is(.kp-rev, .kp-rev-overlay-root) .kp-brand-sub { display: none; }
+}
+
+@media (max-width: 820px){
+  :is(.kp-rev, .kp-rev-overlay-root) .kp-topbar { flex-wrap: wrap; gap: 0; padding: 8px 14px 0; min-height: 0; }
+  :is(.kp-rev, .kp-rev-overlay-root) .kp-brand { order: 1; }
+  :is(.kp-rev, .kp-rev-overlay-root) .kp-logo { width: 32px; height: 32px; }
+  :is(.kp-rev, .kp-rev-overlay-root) .kp-brand-title { font-size: 15.5px; }
+  :is(.kp-rev, .kp-rev-overlay-root) .kp-brand-sub { display: none; }
+  :is(.kp-rev, .kp-rev-overlay-root) .kp-top-actions { order: 2; margin-left: auto; gap: 4px; }
+  :is(.kp-rev, .kp-rev-overlay-root) .kp-topnav {
+    order: 3; flex: 0 0 100%; width: 100%;
+    margin: 6px -14px 0; padding: 0 14px 8px;
+    overflow-x: auto; gap: 3px; flex-wrap: nowrap;
+    scrollbar-width: none; -webkit-overflow-scrolling: touch;
+  }
+  :is(.kp-rev, .kp-rev-overlay-root) .kp-topnav::-webkit-scrollbar { display: none; }
+  :is(.kp-rev, .kp-rev-overlay-root) .kp-navbtn { flex: none; padding: 7px 11px; font-size: 12.5px; min-height: 38px; }
+
+  :is(.kp-rev, .kp-rev-overlay-root) .kp-shell-inner { padding: 16px 14px 80px; gap: 14px; }
+  :is(.kp-rev, .kp-rev-overlay-root) .page-head h1 { font-size: 22px; }
+  :is(.kp-rev, .kp-rev-overlay-root) .page-head-row { flex-wrap: wrap; }
+  :is(.kp-rev, .kp-rev-overlay-root) .kp-segmented { width: 100%; display: flex; flex: 1 1 100%; }
+  :is(.kp-rev, .kp-rev-overlay-root) .kp-segmented button { flex: 1; text-align: center; padding: 8px 6px; min-height: 40px; font-size: 13px; }
+  :is(.kp-rev, .kp-rev-overlay-root) .kp-segmented button .kp-icon { display: none; }
+  :is(.kp-rev, .kp-rev-overlay-root) .sr-row { grid-template-columns: 1fr; gap: 12px; }
+  :is(.kp-rev, .kp-rev-overlay-root) .sr-row > .sr-field, :is(.kp-rev, .kp-rev-overlay-root) .sr-row .sr-scope-subjects, :is(.kp-rev, .kp-rev-overlay-root) .sr-row .sr-grade { width: 100%; max-width: none; }
+  :is(.kp-rev, .kp-rev-overlay-root) .sr-row-2 .sr-range, :is(.kp-rev, .kp-rev-overlay-root) .sr-row-2 .sr-rhythm, :is(.kp-rev, .kp-rev-overlay-root) .sr-row-2 .sr-rest,
+  :is(.kp-rev, .kp-rev-overlay-root) .sr-row-3 .sr-scope-subjects, :is(.kp-rev, .kp-rev-overlay-root) .sr-row-3 .sr-grade { grid-column: 1; }
+  :is(.kp-rev, .kp-rev-overlay-root) .sr-range-controls { width: 100%; flex-wrap: wrap; }
+  :is(.kp-rev, .kp-rev-overlay-root) .sr-date-input { flex: 1 1 130px; width: auto; }
+  :is(.kp-rev, .kp-rev-overlay-root) .sr-row-2 .stepper button { width: 40px; }
+  :is(.kp-rev, .kp-rev-overlay-root) .sr-row-2 .stepper-val { min-width: 46px; }
+  :is(.kp-rev, .kp-rev-overlay-root) .sr-name-grid { grid-template-columns: 1fr; }
+
+  
+  :is(.kp-rev, .kp-rev-overlay-root) .kp-cycle-bar {
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 10px;
+    row-gap: 2px;
+    padding: 10px 12px;
+  }
+  :is(.kp-rev, .kp-rev-overlay-root) .cb-icon { grid-column: 1; grid-row: 1 / 3; align-self: center; }
+  :is(.kp-rev, .kp-rev-overlay-root) .cb-text { display: contents; }
+  :is(.kp-rev, .kp-rev-overlay-root) .cb-part1 { grid-column: 2; grid-row: 1; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  :is(.kp-rev, .kp-rev-overlay-root) .cb-sep2 { display: none; }
+  :is(.kp-rev, .kp-rev-overlay-root) .cb-part2 { grid-column: 2; grid-row: 2; font-size: 12.5px; color: #475569; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  :is(.kp-rev, .kp-rev-overlay-root) .cb-actions { grid-column: 3; grid-row: 1 / 3; }
+  :is(.kp-rev, .kp-rev-overlay-root) .cb-actions .kp-btn { min-height: 36px; }
+
+  :is(.kp-rev, .kp-rev-overlay-root) .detail-grid, :is(.kp-rev, .kp-rev-overlay-root) .plan-dl, :is(.kp-rev, .kp-rev-overlay-root) .d-grid-2 { grid-template-columns: 1fr; }
+  :is(.kp-rev, .kp-rev-overlay-root) .unit-check-grid { grid-template-columns: 1fr; }
+  :is(.kp-rev, .kp-rev-overlay-root) .kp-card { padding: 16px 14px; }
+  :is(.kp-rev, .kp-rev-overlay-root) .session-card { padding: 16px; }
+  :is(.kp-rev, .kp-rev-overlay-root) .task-card { flex-wrap: wrap; }
+  :is(.kp-rev, .kp-rev-overlay-root) .task-body { flex: 1 1 calc(100% - 50px); }
+  :is(.kp-rev, .kp-rev-overlay-root) .task-side { flex-direction: row; align-items: center; gap: 10px; margin-left: 46px; flex-wrap: wrap; }
+
+  
+  :is(.kp-rev, .kp-rev-overlay-root) .kp-btn-sm { min-height: 38px; }
+  :is(.kp-rev, .kp-rev-overlay-root) .task-skip-btn { min-height: 36px; display: inline-flex; align-items: center; padding: 6px 4px; }
+  :is(.kp-rev, .kp-rev-overlay-root) .stepper { height: 40px; }
+  :is(.kp-rev, .kp-rev-overlay-root) .stepper button { width: 40px; min-width: 40px; height: 40px; min-height: 40px; }
+  :is(.kp-rev, .kp-rev-overlay-root) .day-pill { min-height: 38px; padding: 7px 10px; }
+  :is(.kp-rev, .kp-rev-overlay-root) .filter-pill { min-height: 38px; }
+  :is(.kp-rev, .kp-rev-overlay-root) .kp-toggle { min-height: 36px; }
+
+  :is(.kp-rev, .kp-rev-overlay-root) .today-bottom-bar { position: static; }
+
+  :is(.kp-rev, .kp-rev-overlay-root) .d-body { padding: 14px 16px 20px; }
+  :is(.kp-rev, .kp-rev-overlay-root) .d-head { padding: 14px 16px 12px; }
+  :is(.kp-rev, .kp-rev-overlay-root) .d-foot { padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
+  :is(.kp-rev, .kp-rev-overlay-root) .d-foot-btns { width: 100%; justify-content: flex-end; }
+
+  :is(.kp-rev, .kp-rev-overlay-root) .kp-btn-primary, :is(.kp-rev, .kp-rev-overlay-root) .kp-btn-lg, :is(.kp-rev, .kp-rev-overlay-root) .materials-toolbar .kp-btn { min-height: 40px; }
+  :is(.kp-rev, .kp-rev-overlay-root) .settings-nav button { font-size: 11.5px; padding: 7px 2px; }
+
+  :is(.kp-rev, .kp-rev-overlay-root) .demo-panel { left: 10px; bottom: 10px; }
+  :is(.kp-rev, .kp-rev-overlay-root) .demo-fab { padding: 8px 12px; font-size: 12px; }
+}
+
+@media (max-width: 560px){
+  
+  :is(.kp-rev, .kp-rev-overlay-root) .kp-rev-drawer { width: 100vw; border-radius: 0; border-left: 0; }
+
+  
+  :is(.kp-rev, .kp-rev-overlay-root) .kp-rev-backdrop.is-modal { align-items: flex-end; padding: 0; }
+  :is(.kp-rev, .kp-rev-overlay-root) .kp-rev-modal {
+    width: 100%; max-width: 100%; max-height: 92dvh;
+    border-radius: 16px 16px 0 0;
+    opacity: 1;
+    transform: translate3d(0, 100%, 0);
+    transition: transform .32s var(--kp-ease-drawer);
+  }
+  :is(.kp-rev, .kp-rev-overlay-root) .kp-rev-modal.is-open { transform: translate3d(0, 0, 0); }
+
+  :is(.kp-rev, .kp-rev-overlay-root) .kp-role-opt { padding: 4px 9px; }
+  :is(.kp-rev, .kp-rev-overlay-root) .kind-grid { gap: 6px; }
+  :is(.kp-rev, .kp-rev-overlay-root) .kind-label { padding: 9px 8px; flex-direction: column; gap: 4px; align-items: flex-start; }
+  :is(.kp-rev, .kp-rev-overlay-root) .kind-label input { position: absolute; opacity: 0; }
+  :is(.kp-rev, .kp-rev-overlay-root) .kind-label::before {
+    content: ""; width: 14px; height: 14px; border-radius: 50%;
+    border: 1.5px solid var(--kp-border-strong); background: #FFFFFF; flex: none;
+  }
+  :is(.kp-rev, .kp-rev-overlay-root) .kind-label:has(input:checked)::before { border: 4px solid var(--kp-primary); }
+  :is(.kp-rev, .kp-rev-overlay-root) .result-stats { grid-template-columns: 1fr; gap: 10px; }
+  :is(.kp-rev, .kp-rev-overlay-root) .timeline-labels { margin-left: 8px; margin-right: 8px; }
+
+  
+  :is(.kp-rev, .kp-rev-overlay-root) .pill-group {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 4px;
+    width: 100%;
+  }
+  :is(.kp-rev, .kp-rev-overlay-root) .day-pill { width: 100%; padding: 5px 2px; font-size: 12px; }
+
+  
+  :is(.kp-rev, .kp-rev-overlay-root) .session-top { flex-wrap: nowrap; gap: 10px; }
+  :is(.kp-rev, .kp-rev-overlay-root) .session-top .session-kind-badge { display: none; }
+  :is(.kp-rev, .kp-rev-overlay-root) .session-progress-wrap { min-width: 0; }
+  :is(.kp-rev, .kp-rev-overlay-root) .today-bottom-note { display: none; }
+  :is(.kp-rev, .kp-rev-overlay-root) .today-bottom-bar { justify-content: stretch; }
+  :is(.kp-rev, .kp-rev-overlay-root) .today-bottom-bar .kp-btn { width: 100%; }
+}
+
+@media (max-width: 380px){
+  :is(.kp-rev, .kp-rev-overlay-root) .kind-sub { font-size: 11px; }
+  :is(.kp-rev, .kp-rev-overlay-root) .kind-title { font-size: 12.5px; }
+}
+
+@media (prefers-reduced-motion: reduce){
+  :is(.kp-rev, .kp-rev-overlay-root) *, :is(.kp-rev, .kp-rev-overlay-root) *::before, :is(.kp-rev, .kp-rev-overlay-root) *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 `
 
 function installStyles() {
@@ -7230,18 +13016,6 @@ function apply(ctx) {
   const workbenchStore = createWorkbenchStore()
   // Only disposed when the plugin fiber unloads, never on main-panel switches.
   ctx.effect(() => () => workbenchStore.dispose(), `${ENTRY_NAME}: workbench store`)
-  const openConversation = (prompt) => {
-    try {
-      const workspace = ctx.get('uiWorkspace')
-      if (workspace && typeof workspace.startSession === 'function') {
-        workspace.startSession(undefined, { prompt, whenDraftExists: 'append' })
-      } else if (navigator.clipboard) {
-        navigator.clipboard.writeText(prompt)
-      }
-    } catch (_) {
-      if (navigator.clipboard) navigator.clipboard.writeText(prompt)
-    }
-  }
   // DSH's sidebar only re-reads its Session list on reconnect; ask it to refresh so
   // KidPilot audit sessions (kp-airun_…) appear under the feature workspace promptly.
   const refreshDshSessions = () => {
@@ -7256,7 +13030,7 @@ function apply(ctx) {
   ctx.slots.inject('main', () => ctx.slots.register({
     name: 'main',
     key: PANEL_ID,
-    inject: () => ({ openConversation, workbenchStore, refreshDshSessions }),
+    inject: () => ({ workbenchStore, refreshDshSessions }),
   }, KidPilotApp))
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
     name: 'sidebar.panellist',

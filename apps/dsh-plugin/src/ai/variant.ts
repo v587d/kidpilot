@@ -6,7 +6,8 @@ import { requireMistake } from '../domain.js'
 import { bundledVariantSkillDir } from '../exam-skill.js'
 import { KIDPILOT_INVALID_INPUT, KIDPILOT_MISTAKE_NOT_FOUND, kidpilotError } from '../errors.js'
 import type { CachedVariant, DifficultyLevel, MistakeItemRecord, VariantKnowledgePoint } from '../types.js'
-import { normalizeVariantKnowledgePoints, VARIANT_CURRICULUM_CANDIDATES_FILE } from '../variant-knowledge.js'
+import { normalizeVariantKnowledgePoints } from '../variant-knowledge.js'
+import { readAllowedCanonicalIds } from './curriculum-ids.js'
 import type {
   AiApplyResultContext,
   AiApplyResultOutcome,
@@ -26,7 +27,7 @@ export const VARIANT_RESULT_FILE = 'result.json'
 /** Maximum accepted size of `result.json` (128 KiB). */
 export const VARIANT_MAX_RESULT_BYTES = 128 * 1024
 /** Maximum characters of a stem summary used in run titles and Hub rows. */
-export const VARIANT_STEM_SUMMARY_CHARS = 18
+export const VARIANT_STEM_SUMMARY_CHARS = 48
 
 /** Fixed checklist stages shown in the run panel. */
 export const VARIANT_STAGES = [
@@ -67,7 +68,7 @@ function clampDifficulty(value: unknown, fallback: DifficultyLevel = 3): Difficu
  * Build a short plain-text summary of a stem for run titles and Hub rows.
  * Strips common Markdown/LaTeX markers and collapses whitespace.
  * @param stem - raw question stem.
- * @returns summary of at most `VARIANT_STEM_SUMMARY_CHARS` characters.
+ * @returns summary of at most `VARIANT_STEM_SUMMARY_CHARS` characters, ending with an ellipsis when truncated.
  */
 export function summarizeStem(stem: string): string {
   const plain = String(stem || '')
@@ -76,7 +77,8 @@ export function summarizeStem(stem: string): string {
     .replace(/\s+/g, ' ')
     .trim()
   if (!plain) return '这道错题'
-  return plain.length > VARIANT_STEM_SUMMARY_CHARS ? plain.slice(0, VARIANT_STEM_SUMMARY_CHARS) : plain
+  if (plain.length <= VARIANT_STEM_SUMMARY_CHARS) return plain
+  return `${plain.slice(0, VARIANT_STEM_SUMMARY_CHARS - 1).trimEnd()}…`
 }
 
 /** Parsed, validated input of one variant run. */
@@ -148,9 +150,10 @@ function buildPrompt(options: {
   lines.push(`- 结构化上下文（与下方题目信息一致，可读取）：${join(env.runDir, 'context.json')}`)
   lines.push(`- 结果文件（必须写入）：${join(env.runDir, VARIANT_RESULT_FILE)}`)
   lines.push('- 本次不需要生成任何文件产物、图片或 Word 文档；`artifacts/` 目录保持为空。不要写、改、删本次运行目录以外的任何文件，不要修改 KidPilot 错题本数据，不要安装任何环境。')
+  lines.push('- 只使用本次错题、练习上下文与课标工具返回的数据；不要把无关个人隐私写进题干、答案、解析或进度。')
   lines.push('')
   lines.push('## 出题要求')
-  lines.push(`1. 技能 \`${skillName}\` 的完整说明（SKILL.md 正文）已随系统提示提供；技能目录：${skillDir}（可用 kidpilot_read_file 继续读取其中的 references/ 补充资料，技能目录只读）。请严格遵循该技能的出题原则与自检清单。`)
+  lines.push(`1. 技能 \`${skillName}\` 的完整说明（SKILL.md 正文）已随系统提示提供；技能目录：${skillDir}（只读，可用 kidpilot_read_file 读取其中的文件）。请严格遵循该技能的出题原则与自检清单。`)
   lines.push(`2. 只为下面这一道错题生成 **1 道** 变式题：保持考查的核心知识点与当前错因不变，只更换数字、条件顺序或生活情境；不要照抄原题。`)
   lines.push(`3. 目标难度：${difficulty} 星 —— ${DIFFICULTY_LABELS[difficulty] ?? `${difficulty} 星`}。结果的 difficulty 必须等于 ${difficulty}。`)
   lines.push('4. 题干自洽、条件充分、答案唯一；不使用超纲方法（按上海五四制与题目年级/学期控制）；题干里不能出现答案或解题提示；低年级题干尽量短。')
@@ -182,7 +185,7 @@ function buildPrompt(options: {
   }
   lines.push('')
   lines.push(`## 结果文件 ${VARIANT_RESULT_FILE}（必须严格符合）`)
-  lines.push(`把结果写到 \`${join(env.runDir, VARIANT_RESULT_FILE)}\`。只允许以下字段，不要写注释、代码块围栏或多余说明：`)
+  lines.push(`把结果写到 \`${join(env.runDir, VARIANT_RESULT_FILE)}\`。只允许以下字段，不要写注释、代码块围栏或多余说明（示例仅示意字段格式与粒度，题目、答案和 ID 不可照抄）：`)
   lines.push('```json')
   lines.push(JSON.stringify({
     summary: `已为「${summary}」生成 1 道 ${difficulty} 星变式题`,
@@ -207,7 +210,7 @@ function buildPrompt(options: {
   if (env.progressToolName) {
     lines.push('')
     lines.push('## 关键节点上报（让家长在 KidPilot 里看到进度）')
-    lines.push(`过程中在关键里程碑调用 \`${env.progressToolName}\` 工具上报节点，参数：{ "stage": "analyze|compose|verify|deliver", "title": "简短节点标题", "detail": "可选说明", "status": "running|done|warning|error" }。不要频繁调用；一个任务控制在 3–5 条。`)
+    lines.push(`过程中在关键里程碑调用 \`${env.progressToolName}\` 工具上报节点，参数：{ "stage": "prepare|analyze|compose|verify|deliver", "title": "简短节点标题", "detail": "可选说明", "status": "running|done|warning|error" }。不要频繁调用；一个任务控制在 2–4 条。`)
   }
   lines.push('')
   lines.push('现在开始执行。完成后确保 result.json 已写入。')
@@ -282,39 +285,6 @@ function readRequestedDifficulty(runDir: string): number | null {
   } catch {
     return null
   }
-}
-
-/**
- * Collect canonical topic IDs the agent is allowed to cite for this run:
- * IDs returned by `kidpilot_search_curriculum` (recorded in the run manifest)
- * plus canonical IDs already linked to the source mistake.
- */
-function readAllowedCanonicalIds(runDir: string): Set<string> {
-  const allowed = new Set<string>()
-  try {
-    const raw = readFileSync(join(runDir, 'context.json'), 'utf8').replace(/^\uFEFF/, '')
-    const parsed = JSON.parse(raw) as { mistake?: { canonicalTopicIds?: unknown } }
-    const ids = parsed?.mistake?.canonicalTopicIds
-    if (Array.isArray(ids)) {
-      for (const id of ids) {
-        if (isCanonicalId(id)) allowed.add(id)
-      }
-    }
-  } catch {
-    // context.json is optional in isolated validation tests.
-  }
-  try {
-    const raw = readFileSync(join(runDir, ...VARIANT_CURRICULUM_CANDIDATES_FILE.split('/')), 'utf8').replace(/^\uFEFF/, '')
-    const parsed = JSON.parse(raw) as { topics?: unknown }
-    if (parsed && Array.isArray(parsed.topics)) {
-      for (const topic of parsed.topics) {
-        if (isRecord(topic) && typeof topic.id === 'string' && isCanonicalId(topic.id)) allowed.add(topic.id)
-      }
-    }
-  } catch {
-    // No curriculum search happened in this run.
-  }
-  return allowed
 }
 
 /**

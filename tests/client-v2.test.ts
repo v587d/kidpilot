@@ -163,6 +163,25 @@ function loadClient(options: {
 }
 
 const now = '2026-12-22T08:00:00.000Z'
+const DEFAULT_PREFS_TEST = {
+  confirmBeforeImport: true, dedupThreshold: 0.9, masteryThreshold: 50,
+  enableSvgAnimation: false, enableGeoGebra: false, paperTierLabels: ['基础', '提高', '其他'],
+  reviewPlanSize: 3, reviewPlanMinutes: 10, reviewAutonomy: 'auto', reviewPausedSubjects: [],
+}
+const activePlanForTest = {
+  id: 'rp_1', title: '三年级数学 · 期中复习', kind: 'midterm', subject: '数学', gradeTerm: '三年级上',
+  startDate: '2026-10-20', endDate: '2027-01-08', dailyTasks: 3, dailyMinutes: 10, skipWeekdays: [0],
+  status: 'active', source: 'ai', replanRemaining: 3, canReplan: true, replanCount: 0,
+  coverage: [{ topicId: 'topic_fraction', topicName: '分数的意义', state: 'learning', plannedCount: 1, doneCount: 0, covered: true, hasQuestions: true }],
+  context: { topics: [{ id: 'topic_fraction', name: '分数的意义' }], materials: [] },
+  range: { unitIds: ['u1'], topicIds: ['topic_fraction'] }, sprints: [],
+}
+const activeProgressForTest = {
+  id: 'tp_1', subject: '数学', gradeTerm: '三年级上', status: 'active',
+  dates: { start: '2026-10-20', midterm: '2026-11-04', end: '2027-01-08' },
+  units: [{ chapterId: 'u1', title: '分数的意义', stage: 1, topics: [{ id: 'topic_fraction', name: '分数的意义' }] }],
+  textbook: null, updatedAt: '2026-12-22T08:00:00.000Z',
+}
 const item = {
   id: 'mis_1', shortId: 'A7k2Pq', notebookId: 'nb_default_math', stem: '解方程 $2x+4=10$', wrongAnswer: 'x=2',
   mistakeType: 'calculation', mistakeTypes: ['calculation'], subject: '数学', difficulty: 3, paperTier: '基础', gradeTerm: '七年级上',
@@ -385,6 +404,102 @@ describe('KidPilot v2 client render smoke', () => {
     expect(html).not.toContain('今天新建的这道题')
   })
 
+  it('supports subject filtering and multi-select filters in the notebook', () => {
+    const app = loadClient()
+    const root = app.rootStore()
+    root.states[3] = {
+      notebookCount: 1, mistakeCount: 2, dueCount: 0, masteredCount: 1, reviewingCount: 0, newCount: 1,
+      notebooks: [{ id: 'nb_default_math', name: '数学', subject: 'math', stage: '上海五四制' }],
+    }
+    root.states[2] = { confirmBeforeImport: true, dedupThreshold: 0.9, masteryThreshold: 50, enableSvgAnimation: false, enableGeoGebra: false, paperTierLabels: ['基础', '提高', '其他'] }
+    const mathItem = {
+      ...item, id: 'mis_math', shortId: 'Mat001', stem: '数学基础题', subject: '数学', gradeTerm: '七年级上', paperTier: '基础',
+      mistakeTypes: ['calculation'], mistakeType: 'calculation', topicTags: ['移项'], reviewState: 'mastered', customKnowledgePoints: [],
+    }
+    const englishItem = {
+      ...item, id: 'mis_eng', shortId: 'Eng001', stem: '英语提高题', subject: '英语', gradeTerm: '八年级上', paperTier: '提高',
+      mistakeTypes: ['careless'], mistakeType: 'careless', topicTags: ['时态'], reviewState: 'new', canonicalTopicIds: [], customKnowledgePoints: ['一般现在时'],
+    }
+    app.store.navigate('notebook')
+    app.rerender()
+    const notebook = app.storeOf('NotebookView')
+    notebook.states[0] = [mathItem, englishItem]
+    notebook.states[1] = false
+    notebook.states[6] = { '@author/project:raw_1': '乘法应用题' }
+    let html = app.rerender()
+
+    const triggerLabel = (ariaLabel: string) => {
+      const trigger = app.hostElementsOf('button').find((element) => element.props['aria-label'] === ariaLabel)
+      expect(trigger).toBeTruthy()
+      const value = (trigger!.children as FakeElement[]).find((child) => child.props && child.props.className === 'kp-dd-value')
+      return value ? value.children.join('') : ''
+    }
+    const buttonText = (node: unknown): string => {
+      if (typeof node === 'string' || typeof node === 'number') return String(node)
+      if (Array.isArray(node)) return node.map(buttonText).join('')
+      if (!node || typeof node !== 'object') return ''
+      return buttonText((node as FakeElement).children || [])
+    }
+    const openFilterOptions = (ariaLabel: string) => {
+      const trigger = app.hostElementsOf('button').find((element) => element.props['aria-label'] === ariaLabel)
+      expect(trigger).toBeTruthy()
+      ;(trigger!.props.onClick as () => void)()
+      app.rerender()
+      return app.hostElementsOf('button').filter((element) => element.props.role === 'option' && element.props['aria-multiselectable'] === undefined)
+    }
+
+    expect(triggerLabel('科目')).toBe('全部')
+    expect(html).toContain('数学基础题')
+    expect(html).toContain('英语提高题')
+
+    const fullDefaults = {
+      q: '', gradeTerm: [], subject: [], status: [], tag: [], paperTier: [], mistakeType: [], knowledgePoint: [],
+      sortBy: 'createdAt', createdRange: '',
+    }
+    notebook.states[2] = { ...fullDefaults, subject: ['英语'] }
+    html = app.rerender()
+    expect(html).not.toContain('数学基础题')
+    expect(html).toContain('英语提高题')
+    expect(triggerLabel('科目')).toBe('英语')
+
+    notebook.states[2] = { ...fullDefaults, subject: ['英语', '数学'], mistakeType: ['calculation', 'careless'], tag: ['移项', '时态'], knowledgePoint: ['乘法应用题', '一般现在时'], paperTier: ['基础', '提高'], gradeTerm: ['七年级上', '八年级上'] }
+    html = app.rerender()
+    expect(html).toContain('数学基础题')
+    expect(html).toContain('英语提高题')
+    expect(triggerLabel('科目')).toBe('已选 2 项')
+    expect(triggerLabel('错因')).toBe('已选 2 项')
+
+    const statusOptions = openFilterOptions('状态')
+    const masteredOption = statusOptions.find((element) => buttonText(element) === '已掌握')
+    expect(masteredOption).toBeTruthy()
+    ;(masteredOption!.props.onClick as () => void)()
+    html = app.rerender()
+    expect(notebook.states[2].status).toEqual(['mastered'])
+    expect(triggerLabel('状态')).toBe('已掌握')
+    expect(html).toContain('数学基础题')
+    expect(html).not.toContain('英语提高题')
+    const stillOpenOptions = app.hostElementsOf('button').filter((element) => element.props.role === 'option')
+    const newOption = stillOpenOptions.find((element) => buttonText(element) === '待复习')
+    expect(newOption).toBeTruthy()
+    ;(newOption!.props.onClick as () => void)()
+    html = app.rerender()
+    expect(notebook.states[2].status).toEqual(['mastered', 'new'])
+    expect(triggerLabel('状态')).toBe('已选 2 项')
+    expect(html).toContain('数学基础题')
+    expect(html).toContain('英语提高题')
+
+    notebook.states[2] = { ...fullDefaults }
+    app.rerender()
+    const chip = (text: string) => app.hostElementsOf('button').find((element) => String(element.props.className || '').split(' ').includes('kp-chip') && element.children.includes(text))
+    ;(chip('基础')!.props.onClick as () => void)()
+    app.rerender()
+    ;(chip('提高')!.props.onClick as () => void)()
+    html = app.rerender()
+    expect(notebook.states[2].paperTier).toEqual(['基础', '提高'])
+    expect(html).toContain('数学基础题')
+    expect(html).toContain('英语提高题')
+  })
+
   it('renders all six views and key modals with realistic data and friendly labels', () => {
     const app = loadClient()
     const root = app.rootStore()
@@ -466,7 +581,7 @@ describe('KidPilot v2 client render smoke', () => {
     expect(html).not.toContain('移除先修知识点')
     expect(html).toContain('筛选标签')
     expect(html).not.toContain('还没有筛选标签')
-    expect(html).toContain('方便在错题本中筛选本题。')
+    expect(html).toContain('方便在错题集中筛选本题。')
     expect(html).not.toContain('（# 话题）')
     expect(html).toContain('#一元一次方程')
     expect(html).toContain('raw_1')
@@ -534,11 +649,137 @@ describe('KidPilot v2 client render smoke', () => {
     app.store.navigate('review')
     app.rerender()
     const review = app.storeOf('ReviewView')
-    review.states[0] = { dueCount: 1, items: [item] }
-    review.states[1] = false
+    const activePlan = {
+      id: 'rp_1', title: '三年级数学 · 期中复习', kind: 'midterm', subject: '数学', gradeTerm: '三年级上',
+      startDate: '2026-10-20', endDate: '2027-01-08', dailyTasks: 3, dailyMinutes: 10, skipWeekdays: [0],
+      status: 'active', source: 'ai', replanRemaining: 3, canReplan: true, replanCount: 0,
+      coverage: [{ topicId: 'topic_fraction', topicName: '分数的意义', state: 'learning', plannedCount: 1, doneCount: 0, covered: true, hasQuestions: true }],
+      context: { topics: [{ id: 'topic_fraction', name: '分数的意义' }], materials: [] },
+      sprints: [],
+    }
+    const activeProgress = {
+      id: 'tp_1', subject: '数学', gradeTerm: '三年级上', status: 'active',
+      dates: { start: '2026-10-20', midterm: '2026-11-04', end: '2027-01-08' },
+      units: [{ chapterId: 'u1', title: '分数的意义', stage: 1, topics: [{ id: 'topic_fraction', name: '分数的意义' }] }],
+      textbook: null, updatedAt: '2026-12-22T08:00:00.000Z',
+    }
+    review.states[0] = 'today'
+    review.states[1] = {
+      date: '2026-12-22', badgeCount: 1, totalMinutes: 4, truncatedCount: 0, autoReplanNotice: false,
+      activePlanCount: 1, progressCount: 1, materialCount: 0, role: 'student',
+      plans: [{ planId: 'rp_1', title: '三年级数学 · 期中复习', kind: 'midterm', subject: '数学', endDate: '2027-01-08', daysLeft: 12, itemCount: 1, pendingRequiredCount: 1, totalMinutes: 4, truncated: 0 }],
+      generatingPlans: [],
+      items: [{
+        id: 'pi_1', planId: 'rp_1', planTitle: '三年级数学 · 期中复习', planKind: 'midterm', subject: '数学', gradeTerm: '三年级上',
+        topicId: 'topic_fraction', topicName: '分数的意义', taskKind: 'practice', tier: 'focus', mode: 'solo',
+        reason: '错过一次，今天再稳一稳', reasonCodes: ['practice'], estMinutes: 4, state: 'pending', result: null,
+        planEndDate: '2027-01-08', daysLeft: 12,
+        questions: [{ refKind: 'bank', questionId: 'q1', stem: '把 1 个蛋糕平均分成 4 份，每份是它的几分之几？', choices: [{ key: 'A', text: '1/4' }], knowledgePointIds: ['topic_fraction'] }],
+      }],
+    }
+    review.states[2] = false
+    review.states[4] = [activePlan]
+    review.states[7] = []
+    review.states[10] = [activeProgress]
+    review.states[11] = true
+    review.states[12] = true
     html = app.rerender()
-    expect(html).toContain('今日待复习 1 道')
+    expect(html).toContain('<h1>复习</h1>')
+    expect(html).toContain('今天')
+    expect(html).toContain('计划与周期')
+    expect(html).toContain('材料库')
+    expect(html).toContain('今天 1 个任务')
+    expect(html).toContain('开始今天的复习')
+    expect(html).toContain('期中复习')
+    expect(html).not.toContain('错过一次，今天再稳一稳')
+    expect(html).not.toContain('为什么这样排')
+    expect(html).not.toContain('全部到期题')
+    expect(html).not.toContain('趁记忆还在，轻轻复习一下')
+
+    root.states[1] = 'parent'
+    html = app.rerender()
+    expect(html).toContain('复习设置')
+    expect(html).toContain('错过一次，今天再稳一稳')
+    expect(html).toContain('为什么这样排')
+    expect(html).toContain('修改')
+    root.states[1] = 'student'
+
+    review.states[0] = 'plans'
+    html = app.rerender()
+    expect(html).toContain('复习周期')
+    expect(html).toContain('当前安排')
+    expect(html).toContain('新增学科安排')
+    expect(html).toContain('新建专项安排')
+    expect(html).toContain('三年级数学 · 期中复习')
+    expect(html).toContain('查看详情')
+
+    review.states[0] = 'materials'
+    html = app.rerender()
+    expect(html).toContain('讲义试卷')
+    expect(html).toContain('还没有材料')
+    expect(html).toContain('上传教辅材料')
+
+    review.states[0] = 'today'
+    review.states[1] = { date: '2026-12-22', badgeCount: 0, totalMinutes: 0, truncatedCount: 0, autoReplanNotice: false, activePlanCount: 0, progressCount: 0, materialCount: 0, role: 'student', plans: [], generatingPlans: [], items: [] }
+    review.states[4] = []
+    review.states[10] = []
+    html = app.rerender()
     expect(html).toContain('开始复习')
+    expect(html).toContain('复习类型')
+    expect(html).toContain('日常巩固')
+    expect(html).toContain('自动选中上半部分单元')
+    expect(html).toContain('自动选中全部单元')
+    expect(html).toContain('AI生成复习计划')
+    expect(html).not.toContain('更多选项')
+    expect(html).toContain('日期范围')
+    expect(html).not.toContain('时间范围')
+    expect(html).toContain('每天节奏')
+    expect(html).toContain('跳过周几')
+    expect(html).not.toContain('排除周几')
+    expect(html).not.toContain('计划名称')
+    expect(html).toContain('复习单元')
+    expect(html).toContain('教材和教辅')
+    expect(html).toContain('上传教辅')
+    expect(app.hostElementsOf('span').some((element) => element.props.role === 'img' && String(element.props['aria-label'] || '').includes('复习科目'))).toBe(true)
+    expect(app.hostElementsOf('span').some((element) => element.props.role === 'tooltip' && JSON.stringify(element.children).includes('错题和题库'))).toBe(true)
+    expect(html).not.toContain('选好复习类型和学科，直接排好今天。')
+    expect(html).not.toContain('先花 1 分钟，排好这学期的复习')
+    expect(html).not.toContain('改日期')
+    expect(html).not.toContain('收起日期')
+    const kindRadios = app.hostElementsOf('input').filter((element) => element.props.type === 'radio' && element.props.name === 'start-kind')
+    expect(kindRadios.map((element) => element.props.value)).toEqual(['daily', 'midterm', 'final'])
+    expect(kindRadios[0]!.props.checked).toBe(true)
+    const startCard = app.storeOf('StartReviewCard')
+    for (const kindValue of ['midterm', 'final', 'daily']) {
+      const radio = app.hostElementsOf('input').find((element) => element.props.type === 'radio' && element.props.value === kindValue)!
+      ;(radio.props.onChange as () => void)()
+      app.rerender()
+    }
+    expect(startCard.states[1]).toEqual(['数学'])
+    expect(app.hostElementsOf('input').filter((element) => String(element.props['aria-label'] || '').includes('计划名称'))).toHaveLength(1)
+    const startGradeTrigger = app.hostElementsOf('button').find((element) => element.props['aria-label'] === '年级学期')!
+    expect(startGradeTrigger).toBeTruthy()
+    expect(JSON.stringify(startGradeTrigger.children)).toContain('请选择年级学期')
+    const weekdayTrigger = app.hostElementsOf('button').find((element) => element.props['aria-label'] === '跳过周几')!
+    expect(weekdayTrigger).toBeTruthy()
+    expect(weekdayTrigger.children.some((child) => child && typeof child === 'object' && child.props && String(child.props.className || '').includes('kp-dd-caret'))).toBe(true)
+    expect(startGradeTrigger.children.some((child) => child && typeof child === 'object' && child.props && String(child.props.className || '').includes('kp-dd-caret'))).toBe(true)
+    expect(html).toContain('周日休息')
+    expect(html).toContain('更多科目')
+    expect(html).not.toContain('道德与法治')
+    expect(html).toContain('先选择年级学期，再加载复习单元')
+    const planNameInput = app.hostElementsOf('input').find((element) => element.props['aria-label'] === '数学计划名称')!
+    expect(planNameInput.props.value).toMatch(/^\d{8}复习计划 001$/)
+    const startDateInput = app.hostElementsOf('input').find((element) => element.props['aria-label'] === '开始日期')!
+    const endDateInput = app.hostElementsOf('input').find((element) => element.props['aria-label'] === '结束日期')!
+    expect(startDateInput.props.type).toBe('date')
+    expect(endDateInput.props.type).toBe('date')
+    const today = new Date()
+    const expectedDefaultEnd = today.getMonth() + 1 <= 6 ? `${today.getFullYear()}-06-30` : `${today.getFullYear() + 1}-01-31`
+    expect(startCard.states[4]).toBe(expectedDefaultEnd)
+    ;(startDateInput.props.onChange as (event: unknown) => void)({ target: { value: '2026-12-20' } })
+    html = app.rerender()
+    expect(app.hostElementsOf('input').find((element) => element.props['aria-label'] === '开始日期')!.props.value).toBe('2026-12-20')
 
     app.store.navigate('tags')
     app.rerender()
@@ -586,18 +827,34 @@ describe('KidPilot v2 client render smoke', () => {
     expect(app.rerender()).toContain('保存回填结果')
 
     app.store.navigate('notebook')
-    root.states[7] = { type: 'tutor', item }
-    app.rerender()
-    const tutor = app.storeOf('TutorModal')
-    tutor.states[0] = 'sess_1'
-    tutor.states[1] = { tutorPhase: 'hint_2', attemptCount: 1, maxAttempts: 3, promptHints: ['先移项', '再合并同类项'], unlockedSolution: false }
-    tutor.states[2] = false
+    const smokeTutorRun = {
+      id: 'airun_tutor_smoke', feature: 'tutor', featureTitle: '启发辅导', mode: 'conversation',
+      title: '启发辅导 · A7k2Pq', status: 'waiting_user', createdAt: now, updatedAt: now, sessionId: 'ds_tutor_smoke',
+      input: { mistakeId: 'mis_1', shortId: 'A7k2Pq' }, yields: [], artifacts: [], result: { reply: '先想想移项' }, turnCount: 1,
+      stages: [{ key: 'diagnose', label: '诊断卡点' }, { key: 'guide', label: '启发引导' }, { key: 'review', label: '反馈与巩固' }],
+    }
+    app.store.patch({
+      aiTask: {
+        runId: smokeTutorRun.id, initialRun: smokeTutorRun, collapsed: false,
+        conversation: {
+          shortId: 'A7k2Pq', stem: item.stem, wrongAnswer: 'x=2', phase: 'hint_2', attemptCount: 1, maxAttempts: 3,
+          unlockedSolution: false, promptHints: [], prerequisiteIds: [], canonicalTopicIds: [], turns: [], lastTurnError: null, activeTurn: null,
+        },
+      },
+    })
     html = app.rerender()
     expect(html).toContain('第 2 步线索')
     expect(html).toContain('答案与完整解析暂时收起')
     expect(html).not.toContain('hint_2')
-    tutor.states[1] = { tutorPhase: 'done', attemptCount: 2, maxAttempts: 3, promptHints: [], unlockedSolution: true, standardAnswer: 'x=3', fullSolution: '2x=6' }
+    const smokeConvo = (app.store.getState().aiTask as { conversation: Record<string, unknown> }).conversation
+    const unlockedConvo = {
+      ...smokeConvo, phase: 'done', attemptCount: 2, unlockedSolution: true, standardAnswer: 'x=3', fullSolution: '2x=6',
+    }
+    app.store.updateAiTaskRun(smokeTutorRun, unlockedConvo)
+    app.storeOf('AiRunDrawer').states[8] = unlockedConvo
     expect(app.rerender()).toContain('你独立答对了')
+    app.store.dismissAiTask({ ...smokeTutorRun, status: 'succeeded' })
+    app.rerender()
 
     root.states[7] = { type: 'variant', item }
     app.rerender()
@@ -658,8 +915,8 @@ describe('KidPilot v2 client render smoke', () => {
     expect(app.hostElementsOf('textarea').some((element) => element.props['aria-label'] === '编辑题干')).toBe(true)
     expect(html).toContain('仅修复公式排版')
     expect(html).toContain('重新生成解答（覆盖前确认）')
-    expect(html).toContain('放入错题本（当前题）')
-    expect(html).not.toContain('批量放入错题本')
+    expect(html).toContain('放入错题集（当前题）')
+    expect(html).not.toContain('批量放入错题集')
     expect(html).not.toContain('批量修改全部题目')
     expect(html).not.toContain('全选')
     expect(html).not.toContain('已选')
@@ -797,7 +1054,7 @@ describe('KidPilot v2 client render smoke', () => {
     expect(html).toContain('已识别 1 道题，下一步：核对并确认入库')
     root.states[8] = true
     html = app.rerender()
-    expect(html).toContain('错题本管理')
+    expect(html).toContain('错题集管理')
     expect(html).toContain('导出完整 JSON 备份')
   })
 
@@ -1211,7 +1468,14 @@ describe('KidPilot v2 client render smoke', () => {
     expect(app.hostElementsOf('section').filter((element) => String(element.props.className || '').split(' ')[0] === 'kp-settings-card')).toHaveLength(4)
     expect(html).toContain('判重与掌握')
     expect(html).toContain('本地优先')
+    expect(html).not.toContain('今日复习计划')
+    expect(html).not.toContain('每天做几道')
     expect(html).not.toContain('仅对 KidPilot 生效')
+    root.states[1] = 'parent'
+    html = app.rerender()
+    expect(html).toContain('去复习设置')
+    root.states[1] = 'student'
+    app.rerender()
     const modelSelect = app.hostElementsOf('button').find((element) => element.props['aria-label'] === 'KidPilot AI 模型')
     expect(modelSelect).toBeTruthy()
     expect(String(modelSelect!.props.className)).toContain('kp-dd-trigger')
@@ -1323,10 +1587,10 @@ describe('KidPilot v2 client render smoke', () => {
       ;(app.hostElementsOf('button').find((element) => element.props['aria-label'] === '打开设置')!.props.onClick as () => void)()
       app.rerender()
 
-      const nameInput = app.hostElementsOf('input').find((element) => element.props['aria-label'] === '新错题本名称')!
+      const nameInput = app.hostElementsOf('input').find((element) => element.props['aria-label'] === '新错题集名称')!
       ;(nameInput.props.onChange as (event: unknown) => void)({ target: { value: ' 英语拓展 ' } })
       expect(app.rerender()).toContain('预览：英语拓展')
-      const nameInputAfter = app.hostElementsOf('input').find((element) => element.props['aria-label'] === '新错题本名称')!
+      const nameInputAfter = app.hostElementsOf('input').find((element) => element.props['aria-label'] === '新错题集名称')!
       ;(nameInputAfter.props.onKeyDown as (event: unknown) => void)({ key: 'Enter', preventDefault() {} })
       await vi.waitFor(() => expect(requests.some((entry) => entry.url.endsWith('/notebooks') && entry.method === 'POST')).toBe(true))
       const createReq = requests.find((entry) => entry.url.endsWith('/notebooks'))!
@@ -1400,7 +1664,8 @@ describe('KidPilot v2 client render smoke', () => {
       expect(app.store.getState().aiTask).toEqual({ runId: run.id, initialRun: run, collapsed: false })
       expect(refreshCalls.length).toBeGreaterThanOrEqual(1)
       const hasClass = (tag: string, name: string) => app.hostElementsOf(tag).some((element) => String(element.props.className || '').split(/\s+/).includes(name))
-      expect(html).toContain('错题排版 · 1 道题')
+      expect(html).toContain('1 道题')
+      expect(html).not.toContain('错题排版 · 1 道题')
       expect(html).toContain('AI 正在处理中')
       expect(html).toContain('当前正在执行')
       expect(html).toContain('已整理 1 道错题与完整上下文')
@@ -1711,7 +1976,8 @@ describe('KidPilot v2 client render smoke', () => {
       const html = app.rerender()
       expect(requestedUrls.some((url) => url.includes('/ai/runs?limit=50') && !url.includes('feature='))).toBe(true)
       expect(html).toContain('举一反三')
-      expect(html).toContain('举一反三 · 一元一次方程')
+      expect(html).toContain('一元一次方程')
+      expect(html).not.toContain('举一反三 · 一元一次方程')
       expect(html).toContain('正在生成第 2 道变式题')
       expect(html).toContain('把 2 道错题排成 A4 试卷')
       expect(html).toContain('全部记录 2')
@@ -1727,7 +1993,8 @@ describe('KidPilot v2 client render smoke', () => {
       const activeTab = app.hostElementsOf('button').find((element) => element.props.role === 'tab' && element.children.some((child) => typeof child === 'string' && child.startsWith('进行中')))!
       ;(activeTab.props.onClick as () => void)()
       const activeHtml = app.rerender()
-      expect(activeHtml).toContain('举一反三 · 一元一次方程')
+      expect(activeHtml).toContain('一元一次方程')
+      expect(activeHtml).not.toContain('举一反三 · 一元一次方程')
       expect(activeHtml).not.toContain('把 2 道错题排成 A4 试卷')
       expect(app.store.getState().aiTask).toBeNull()
     } finally {
@@ -2192,6 +2459,1383 @@ describe('KidPilot v2 client render smoke', () => {
       })
     } finally {
       vi.unstubAllGlobals()
+    }
+  })
+})
+
+describe('AI tutor conversation workspace (M2)', () => {
+  const tutorStages = [
+    { key: 'diagnose', label: '诊断卡点' },
+    { key: 'guide', label: '启发引导' },
+    { key: 'review', label: '反馈与巩固' },
+  ]
+
+  const makeTutorRun = (overrides: Record<string, unknown> = {}) => ({
+    id: 'airun_tutor_1', feature: 'tutor', featureTitle: '启发辅导', mode: 'conversation',
+    title: '启发辅导 · A7k2Pq', status: 'waiting_user', createdAt: now, updatedAt: now,
+    sessionId: 'ds_tutor_sess_1', previousSessionIds: [],
+    model: { provider: 'prov', model: 'deepseek-chat' }, modelSource: 'agentDefault',
+    input: { mistakeId: 'mis_1', shortId: 'A7k2Pq', prompt: '陪孩子把 A7k2Pq 这道题想明白' },
+    yields: [{ seq: 1, ts: now, stage: 'diagnose', title: '已定位错因：移项时符号没有变', detail: null, status: 'done' }],
+    result: { summary: '已给出第一步启发', reply: '你先把 2x 看成什么？左边怎样才能只剩它？', turnToken: 'ttok_1' },
+    error: null, artifacts: [], turnCount: 1, activeTurn: null, lastTurnError: null,
+    stages: tutorStages,
+    ...overrides,
+  })
+
+  const makeLockedConvo = (overrides: Record<string, unknown> = {}) => ({
+    tutorSessionId: 'sess_tutor_1', questionKey: 'mistake', shortId: 'A7k2Pq',
+    stem: '解方程 $2x+4=10$', wrongAnswer: 'x=2', phase: 'hint_2', attemptCount: 1, maxAttempts: 3,
+    unlockedSolution: false,
+    // Deliberately include secrets in the fixture while locked: the component must never render them.
+    standardAnswer: 'x=3', fullSolution: '移项得 $2x=6$',
+    prerequisiteIds: ['@author/project:raw_0'], canonicalTopicIds: [],
+    promptHints: ['先看左边的 +4'], activeTurn: null, lastTurnError: null, completedRun: false,
+    turns: [
+      { turnToken: 'ttok_start', action: 'start', studentReplySummary: null, tutorReply: '我们先一起看看哪一步卡住了。', phaseBefore: 'pending', phaseAfter: 'hint_1', source: 'ai' },
+      { turnToken: 'ttok_1', action: 'message', studentReplySummary: '2x=6', tutorReply: '很好，接下来怎样让左边只剩 x？', phaseBefore: 'hint_1', phaseAfter: 'hint_2', source: 'fallback', guardApplied: true },
+    ],
+    ...overrides,
+  })
+
+  const hasClass = (app: ReturnType<typeof loadClient>, tag: string, name: string) =>
+    app.hostElementsOf(tag).some((el) => String(el.props.className || '').split(/\s+/).includes(name))
+
+  const buttonByText = (app: ReturnType<typeof loadClient>, text: string) =>
+    app.hostElementsOf('button').find((el) => el.children.some((child) => child === text || (typeof child === 'string' && child.includes(text))))
+
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+  const stubTutorFetch = (handler: (url: string, method: string, body?: Record<string, unknown>) => unknown) => {
+    const requests: Array<{ url: string; method: string; body?: Record<string, unknown> }> = []
+    vi.stubGlobal('fetch', async (url: string, init?: { method?: string; body?: string }) => {
+      const method = init?.method || 'GET'
+      const body = init?.body ? JSON.parse(init.body) as Record<string, unknown> : undefined
+      requests.push({ url, method, body })
+      const data = handler(url, method, body) || {}
+      return { ok: true, status: 200, json: async () => ({ ok: true, data }) }
+    })
+    return requests
+  }
+
+  it('opens tutor from detail entry in the shared Agent drawer (never a modal) and guards double clicks', async () => {
+    const run = makeTutorRun({ status: 'running' })
+    const requests = stubTutorFetch((url, method) => {
+      if (method === 'POST' && url.includes('/ai/tutor/runs')) return { run, reused: false, tutorSessionId: 'sess_tutor_1' }
+      return {}
+    })
+    try {
+      const source = readFileSync(resolve(fileURLToPath(new URL('..', import.meta.url)), 'apps/dsh-plugin/src/client/index.cjs'), 'utf8')
+      expect(source).not.toContain('function TutorModal')
+      expect(source).not.toContain('/tutor/start')
+      expect(source).not.toContain('/tutor/advance')
+
+      const app = loadClient()
+      app.store.openDetail('mis_1', 'notebook')
+      app.rerender()
+      const detailView = app.storeOf('DetailView')
+      detailView.states[0] = detail
+      detailView.states[1] = false
+      app.rerender()
+
+      const entryBtn = buttonByText(app, '启发辅导')!
+      expect(entryBtn).toBeTruthy()
+      const first = (entryBtn.props.onClick as () => Promise<void>)()
+      const second = (entryBtn.props.onClick as () => Promise<void>)()
+      await Promise.all([first, second])
+      await flush()
+
+      const postCalls = requests.filter((r) => r.method === 'POST' && r.url.endsWith('/ai/tutor/runs'))
+      expect(postCalls).toHaveLength(1)
+      expect(postCalls[0].body).toEqual({ mistakeId: 'mis_1' })
+      const task = app.store.getState().aiTask as { runId: string; collapsed: boolean; initialRun: Record<string, unknown> }
+      expect(task.runId).toBe(run.id)
+      expect(task.collapsed).toBe(false)
+      expect(app.store.getState().view).toBe('detail')
+
+      const html = app.rerender()
+      expect(app.hostElementsOf('div').some((el) => el.props.id === 'kp-ai-run-drawer')).toBe(true)
+      expect(rootModalOf(app)).toBeNull()
+      expect(hasClass(app, 'div', 'kp-modal-backdrop')).toBe(false)
+      expect(html).toContain('老师正在回复')
+      expect(html).toContain('AI 老师正在思考…')
+      expect(html).not.toContain('AI 正在处理中 · 关键节点实时更新')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  function rootModalOf(app: ReturnType<typeof loadClient>) {
+    return (app.rootStore().states[7] as { type?: string } | null) ?? null
+  }
+
+  it('keeps answers out of DOM while locked and renders context, lock, thread, and audit fold', () => {
+    const turnBodies: Array<Record<string, unknown>> = []
+    let turnCounter = 0
+    stubTutorFetch((url, method, body) => {
+      if (method === 'POST' && url.endsWith('/turns')) {
+        turnBodies.push(body || {})
+        turnCounter += 1
+        const action = String(body?.action || 'message')
+        const running = makeTutorRun({
+          status: 'running', turnCount: 1,
+          activeTurn: { turnToken: `ttok_next_${turnCounter}`, turnIndex: 2, action, text: String(body?.text || ''), startedAt: now },
+          lastTurnError: null,
+        })
+        return { run: running, turnToken: `ttok_next_${turnCounter}` }
+      }
+      if (method === 'GET' && url.includes('/events')) {
+        const active = makeTutorRun({ status: 'running' }).activeTurn || {
+          turnToken: `ttok_next_${turnCounter || 1}`, turnIndex: 2, action: 'message', text: '移项试试', startedAt: now,
+        }
+        return { run: makeTutorRun({ status: 'running', activeTurn: active }), nextAfter: 1, conversation: makeLockedConvo({ activeTurn: active, turns: makeLockedConvo().turns }) }
+      }
+      if (method === 'GET' && url.includes('/curriculum/resolve')) {
+        return { items: [{ id: '@author/project:raw_0', name: '有理数加法' }] }
+      }
+      return {}
+    })
+
+    try {
+      const app = loadClient()
+      const run = makeTutorRun()
+      const convo = makeLockedConvo()
+      app.store.patch({ aiTask: { runId: run.id, initialRun: run, collapsed: false, conversation: convo } })
+      let html = app.rerender()
+
+      expect(html).toContain('这道题 · A7k2Pq')
+      expect(html).toContain('当时的作答：x=2')
+      expect(html).toContain('第 1 步思路')
+      expect(html).toContain('第 2 步线索')
+      expect(html).toContain('查看解析')
+      expect(html).toContain('已尝试 1 / 3 次')
+      expect(html).toContain('等你回复')
+      expect(html).toContain('答案与完整解析暂时收起，跟着提示再想一想。')
+      expect(html).toContain('2x=6')
+      expect(html).toContain('安全提示兜底')
+      expect(html).not.toContain('x=3')
+      expect(html).not.toContain('移项得')
+      expect(html).not.toContain('standardAnswer')
+      expect(html).not.toContain('fullSolution')
+      expect(html).not.toContain('去练举一反三')
+      expect(hasClass(app, 'div', 'kp-ai-tutor-lock')).toBe(true)
+      expect(hasClass(app, 'span', 'kp-ai-badge-waiting')).toBe(true)
+      expect(hasClass(app, 'div', 'kp-ai-live-hero')).toBe(false)
+      expect(html).not.toContain('关闭')
+      const allButtons = app.hostElementsOf('button')
+      expect(allButtons.every((b) => !String(b.props.title || '').includes('关闭') && !String(b.props['aria-label'] || '').includes('关闭'))).toBe(true)
+
+      // Folded audit section by default, expandable on demand.
+      const fold = app.hostElementsOf('button').find((el) => String(el.props.className || '').includes('kp-ai-fold-trigger'))!
+      expect(fold.props['aria-expanded']).toBe('false')
+      expect(html).not.toContain('ds_tutor_sess_1')
+      ;(fold.props.onClick as () => void)()
+      const foldHtml = app.rerender()
+      expect(foldHtml).toContain('ds_tutor_sess_1')
+      expect(hasClass(app, 'div', 'kp-ai-stages')).toBe(true)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+    void turnBodies
+  })
+
+  it('sends messages via Enter/button, hint/reveal chips, expands prereq inline, and retries failed turns', async () => {
+    const turnBodies: Array<Record<string, unknown>> = []
+    let turnCounter = 0
+    let failNextTurn = false
+    stubTutorFetch((url, method, body) => {
+      if (method === 'POST' && url.endsWith('/turns')) {
+        turnBodies.push(body || {})
+        if (failNextTurn) {
+          failNextTurn = false
+          throw new Error('模型繁忙')
+        }
+        turnCounter += 1
+        const action = String(body?.action || 'message')
+        const activeTurn = { turnToken: `ttok_live_${turnCounter}`, turnIndex: 3, action, text: String(body?.text || ''), startedAt: now }
+        return { run: makeTutorRun({ status: 'running', activeTurn }), turnToken: activeTurn.turnToken }
+      }
+      if (method === 'GET' && url.includes('/events')) {
+        return {
+          run: makeTutorRun({ status: 'running', activeTurn: { turnToken: 'ttok_live_last', turnIndex: 3, action: 'message', text: '', startedAt: now } }),
+          nextAfter: 2,
+          conversation: makeLockedConvo({ activeTurn: { turnToken: 'ttok_live_last', turnIndex: 3, action: 'message', text: '', startedAt: now } }),
+        }
+      }
+      if (url.includes('/curriculum/resolve')) return { items: [{ id: '@author/project:raw_0', name: '有理数加法' }] }
+      return {}
+    })
+
+    try {
+      const app = loadClient()
+      const run = makeTutorRun()
+      const convo = makeLockedConvo()
+      app.store.patch({ aiTask: { runId: run.id, initialRun: run, collapsed: false, conversation: convo } })
+      app.rerender()
+      const drawer = app.storeOf('AiRunDrawer')
+
+      // Toggle prereq card inline without sending a turn request.
+      ;(buttonByText(app, '看看前置知识点')!.props.onClick as () => void)()
+      const prereqHtml = app.rerender()
+      expect(prereqHtml).toContain('前置知识点')
+      expect(hasClass(app, 'section', 'kp-ai-tutor-prereq')).toBe(true)
+      expect(turnBodies).toHaveLength(0)
+      // Effects are skipped in this harness: simulate /curriculum/resolve result landing in topicNames.
+      const source = readFileSync(resolve(fileURLToPath(new URL('..', import.meta.url)), 'apps/dsh-plugin/src/client/index.cjs'), 'utf8')
+      expect(source).toContain('/curriculum/resolve?ids=')
+      const drawerStoreForTopics = app.storeOf('AiRunDrawer')
+      drawerStoreForTopics.states[14] = { '@author/project:raw_0': '有理数加法' }
+      expect(app.rerender()).toContain('有理数加法')
+      ;(buttonByText(app, '问老师：帮我讲讲先修概念')!.props.onClick as () => void)()
+      await vi.waitFor(() => expect(turnBodies.length).toBe(1))
+      expect(turnBodies[0]).toEqual({ action: 'message', text: '我对这道题用到的前置概念还不太熟，能帮我讲讲最关键的那一个吗？' })
+
+      // Reset to waiting_user with a clean input for keyboard tests.
+      drawer.states[0] = makeTutorRun()
+      drawer.states[8] = makeLockedConvo()
+      drawer.states[10] = null
+      drawer.states[11] = false
+      app.rerender()
+
+      const inputEl = () => app.hostElementsOf('input').find((el) => String(el.props.className || '').includes('kp-ai-tutor-input'))!
+      ;(inputEl().props.onChange as (e: { target: { value: string } }) => void)({ target: { value: '移过去要变号吗？' } })
+      app.rerender()
+      expect(inputEl().props.value).toBe('移过去要变号吗？')
+      ;(inputEl().props.onKeyDown as (e: Record<string, unknown>) => void)({ key: 'Enter', shiftKey: true, preventDefault() {} })
+      expect(turnBodies).toHaveLength(1)
+      ;(inputEl().props.onKeyDown as (e: Record<string, unknown>) => void)({ key: 'Enter', shiftKey: false, preventDefault() {} })
+      await vi.waitFor(() => expect(turnBodies.length).toBe(2))
+      expect(turnBodies[1]).toEqual({ action: 'message', text: '移过去要变号吗？' })
+
+      // Optimistic bubble is shown immediately after sending and input is cleared.
+      expect(app.rerender()).toContain('移过去要变号吗？')
+      expect(drawer.states[9]).toBe('')
+      await flush()
+
+      // hint chip sends action hint; reveal chip sends action reveal.
+      drawer.states[0] = makeTutorRun()
+      drawer.states[8] = makeLockedConvo()
+      drawer.states[10] = null
+      app.rerender()
+      ;(buttonByText(app, '再给点提示')!.props.onClick as () => void)()
+      await vi.waitFor(() => expect(turnBodies.length).toBe(3))
+      expect(turnBodies[2]).toEqual({ action: 'hint' })
+      await flush()
+
+      drawer.states[0] = makeTutorRun()
+      drawer.states[10] = null
+      app.rerender()
+      ;(buttonByText(app, '我想直接看解析')!.props.onClick as () => void)()
+      await vi.waitFor(() => expect(turnBodies.length).toBe(4))
+      expect(turnBodies[3]).toEqual({ action: 'reveal' })
+      await flush()
+
+      // Failure restores input text and surfaces inline error.
+      drawer.states[0] = makeTutorRun()
+      drawer.states[10] = null
+      app.rerender()
+      failNextTurn = true
+      ;(buttonByText(app, '再给点提示')!.props.onClick as () => void)()
+      await vi.waitFor(() => expect(drawer.states[12]).toBeTruthy())
+      expect(app.rerender()).toContain('发送失败')
+
+      // Failed turn retry button re-sends lastTurnError action/text.
+      const failedConvo = makeLockedConvo({
+        lastTurnError: { turnToken: 'ttok_bad', code: 'KIDPILOT_AI_TIMEOUT', message: '这一轮超过 180 秒未完成', action: 'message', text: '我的原话回答' },
+      })
+      drawer.states[0] = makeTutorRun({ status: 'waiting_user', lastTurnError: failedConvo.lastTurnError })
+      drawer.states[8] = failedConvo
+      drawer.states[12] = null
+      app.rerender()
+      expect(app.rerender()).toContain('这句回复没生成成功：这一轮超过 180 秒未完成')
+      ;(buttonByText(app, '重试这一句')!.props.onClick as () => void)()
+      await vi.waitFor(() => expect(turnBodies.length).toBe(6))
+      expect(turnBodies[5]).toEqual({ action: 'message', text: '我的原话回答' })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('hides the thinking row when a stale activeTurn already has its committed reply in turns', () => {
+    const app = loadClient()
+    const activeTurn = { turnToken: 'ttok_committed', turnIndex: 3, action: 'message', text: '我觉得两边减 4', startedAt: now }
+    const committed = {
+      turnToken: 'ttok_committed', action: 'message', studentReplySummary: '我觉得两边减 4',
+      tutorReply: '答对啦，接下来只差最后一步。', phaseBefore: 'hint_1', phaseAfter: 'hint_2', source: 'ai',
+    }
+    const run = makeTutorRun({ status: 'running', activeTurn })
+    const convo = makeLockedConvo({
+      activeTurn,
+      turns: [...makeLockedConvo().turns, committed],
+    })
+    app.store.patch({ aiTask: { runId: run.id, initialRun: run, collapsed: false, conversation: convo }, aiHubOpen: false })
+    const html = app.rerender()
+    expect(html).toContain('答对啦，接下来只差最后一步。')
+    expect(html).not.toContain('AI 老师正在思考…')
+  })
+
+  it('shows busy stop/collapse actions without live hero, unlocks solution and jumps to variant, replays terminal and restarts', async () => {
+    const requests = stubTutorFetch((url, method) => {
+      if (method === 'POST' && url.endsWith('/interrupt')) {
+        return { run: makeTutorRun({ status: 'waiting_user', lastTurnError: { turnToken: 'ttok_x', code: 'KIDPILOT_AI_TURN_INTERRUPTED', message: '已停止本轮思考', action: 'message', text: 'x' } }) }
+      }
+      if (method === 'POST' && url.endsWith('/ai/tutor/runs')) return { run: makeTutorRun({ id: 'airun_tutor_new', status: 'running' }), reused: false }
+      return {}
+    })
+    try {
+      const app = loadClient()
+      const activeTurn = { turnToken: 'ttok_busy', turnIndex: 2, action: 'message', text: '我觉得两边减 4', startedAt: now }
+      const busyRun = makeTutorRun({
+        status: 'running', activeTurn,
+        yields: [{ seq: 2, ts: now, stage: 'guide', title: '正在分析这一步错因', detail: null, status: 'running' }],
+      })
+      const busyConvo = makeLockedConvo({ activeTurn })
+      app.store.patch({ aiTask: { runId: busyRun.id, initialRun: busyRun, collapsed: false, conversation: busyConvo } })
+      let html = app.rerender()
+      expect(html).toContain('AI 老师正在思考…')
+      expect(html).toContain('正在分析这一步错因')
+      expect(html).toContain('停止本轮思考')
+      expect(html).toContain('停止思考')
+      expect(html).toContain('收起后台继续')
+      expect(hasClass(app, 'div', 'kp-ai-live-hero')).toBe(false)
+      expect(html).not.toContain('关闭')
+
+      // Interrupt current turn via footer button.
+      ;(buttonByText(app, '停止本轮思考')!.props.onClick as () => void)()
+      await vi.waitFor(() => expect(requests.some((r) => r.url.endsWith('/interrupt') && r.method === 'POST')).toBe(true))
+
+      // Collapse via backdrop click keeps drawer mounted and aria-hidden.
+      const drawer = app.storeOf('AiRunDrawer')
+      drawer.states[0] = busyRun
+      drawer.states[8] = busyConvo
+      app.rerender()
+      ;(buttonByText(app, '收起后台继续')!.props.onClick as () => void)()
+      app.rerender()
+      expect(app.store.getState().aiTask.collapsed).toBe(true)
+      const collapsedEl = app.hostElementsOf('div').find((el) => el.props.id === 'kp-ai-run-drawer')
+      expect(collapsedEl?.props['aria-hidden']).toBe('true')
+
+      // Unlocked done state shows answer, encouragement, variant chip, and follow-up prompt.
+      const doneConvo = makeLockedConvo({
+        phase: 'done', unlockedSolution: true, attemptCount: 2,
+        turns: [...makeLockedConvo().turns, { turnToken: 'ttok_done', action: 'message', studentReplySummary: '两边减 4 再除以 2，x=3', tutorReply: '完全正确！你自己推出来了。', phaseBefore: 'hint_3', phaseAfter: 'done', source: 'ai' }],
+      })
+      const doneRun = makeTutorRun({ status: 'waiting_user', turnCount: 4 })
+      drawer.states[0] = doneRun
+      drawer.states[8] = doneConvo
+      app.store.expandAiTask()
+      html = app.rerender()
+      expect(html).toContain('你独立答对了，解析已展开')
+      expect(html).toContain('参考答案')
+      expect(html).toContain('x=3')
+      expect(html).toContain('2x=6')
+      expect(html).toContain('现在可以继续问老师没看懂的地方，或者去练一道举一反三。')
+      expect(html).toContain('去练举一反三')
+      expect(html).not.toContain('我想直接看解析')
+      const inputEl = app.hostElementsOf('input').find((el) => String(el.props.className || '').includes('kp-ai-tutor-input'))!
+      expect(inputEl.props.placeholder).toBe('继续追问解析里的问题…')
+      expect(buttonByText(app, '继续提问')).toBeTruthy()
+      expect(html).toContain('已解锁解析')
+
+      // Reveal phase (unlocked but not done) uses reveal title.
+      drawer.states[8] = { ...doneConvo, phase: 'reveal' }
+      expect(app.rerender()).toContain('解析已展开')
+
+      // Variant chip opens VariantDrawer modal and collapses the Agent drawer.
+      drawer.states[8] = doneConvo
+      app.rerender()
+      ;(buttonByText(app, '去练举一反三')!.props.onClick as () => void)()
+      app.rerender()
+      const modal = rootModalOf(app)
+      expect(modal).not.toBeNull()
+      expect(modal!.type).toBe('variant')
+      expect(app.store.getState().aiTask.collapsed).toBe(true)
+      expect(app.storeOf('VariantDrawer')).toBeTruthy()
+      // Close variant modal without triggering refresh side effects.
+      app.rootStore().states[7] = null
+      app.store.patch({ aiTask: null })
+      app.rerender()
+
+      // Terminal state: read-only thread, no input, restart requires confirmation and sends restart:true.
+      const terminalRun = makeTutorRun({ status: 'succeeded', turnCount: 4, completedAt: now })
+      const terminalConvo = { ...doneConvo, completedRun: true }
+      app.store.patch({ aiTask: { runId: terminalRun.id, initialRun: terminalRun, collapsed: false, conversation: terminalConvo } })
+      drawer.states[0] = terminalRun
+      drawer.states[8] = terminalConvo
+      drawer.states[10] = null
+      drawer.states[15] = ''
+      html = app.rerender()
+      expect(html).toContain('已结束')
+      expect(html).toContain('对话与练习记录已保存在错题中')
+      expect(html).toContain('重新发起辅导')
+      expect(html).toContain('完成')
+      expect(app.hostElementsOf('input').some((el) => String(el.props.className || '').includes('kp-ai-tutor-input'))).toBe(false)
+      expect(html).not.toContain('结束辅导')
+      expect(html).toContain('完全正确！你自己推出来了。')
+
+      const confirmMock = vi.fn(() => false)
+      vi.stubGlobal('window', { confirm: confirmMock })
+      const postsBefore = requests.filter((r) => r.method === 'POST' && r.url.endsWith('/ai/tutor/runs')).length
+      ;(buttonByText(app, '重新发起辅导')!.props.onClick as () => void)()
+      await flush()
+      expect(confirmMock).toHaveBeenCalledWith('会保留这次对话记录，并新开一段从头辅导的对话，继续吗？')
+      expect(requests.filter((r) => r.method === 'POST' && r.url.endsWith('/ai/tutor/runs'))).toHaveLength(postsBefore)
+
+      confirmMock.mockReturnValue(true)
+      ;(buttonByText(app, '重新发起辅导')!.props.onClick as () => void)()
+      await vi.waitFor(() => expect(requests.some((r) => r.method === 'POST' && r.url.endsWith('/ai/tutor/runs') && r.body?.restart === true)).toBe(true))
+      await flush()
+      expect(app.store.getState().aiTask.runId).toBe('airun_tutor_new')
+      expect(app.rootStore().states[7]).toBeNull()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('pops AI 老师回复了 notice on background running→waiting_user transition and lists Hub status without counting busy', async () => {
+    const waitingRun = makeTutorRun({ status: 'waiting_user', turnCount: 2, result: { summary: '已回复', reply: '先试试把等号左边的 4 移到右边看看会发生什么？' } })
+    const examBusy = {
+      id: 'airun_exam_busy', feature: 'exam-typeset', featureTitle: '错题排版', title: '错题排版 · 1 道题',
+      status: 'running', createdAt: now, updatedAt: now, input: { mistakeIds: ['mis_1'] },
+      yields: [{ seq: 1, ts: now, stage: 'study', title: '正在整理错题', status: 'running' }], artifacts: [], result: null, stages: [],
+    }
+    stubTutorFetch((url) => {
+      if (url.includes('/ai/runs?')) return { items: [waitingRun, examBusy], total: 2 }
+      return {}
+    })
+    try {
+      const app = loadClient()
+      const busyRun = makeTutorRun({ status: 'running' })
+      app.store.patch({ aiTask: { runId: busyRun.id, initialRun: busyRun, collapsed: true } })
+      let html = app.rerender()
+      expect(hasClass(app, 'div', 'kp-ai-notice')).toBe(false)
+      expect(hasClass(app, 'span', 'kp-agent-blocks')).toBe(true)
+
+      // Background turn completes while drawer is collapsed: notice appears, loading ring stops.
+      app.store.updateAiTaskRun(waitingRun, makeLockedConvo())
+      html = app.rerender()
+      expect(hasClass(app, 'div', 'kp-ai-notice')).toBe(true)
+      expect(hasClass(app, 'div', 'kp-ai-notice-waiting')).toBe(true)
+      expect(html).toContain('AI 老师回复了')
+      expect(html).toContain('先试试把等号左边的 4 移到右边看看会发生什么？')
+      expect(html).toContain('查看并继续回复')
+      expect(hasClass(app, 'span', 'kp-agent-blocks')).toBe(false)
+
+      // Clicking the notice expands the Agent drawer (expandAiTask), not a brand-new route or Hub.
+      ;(buttonByText(app, '查看并继续回复')!.props.onClick as () => void)()
+      html = app.rerender()
+      expect(app.store.getState().aiTask.collapsed).toBe(false)
+      expect(app.store.getState().aiHubOpen).toBe(false)
+      expect(hasClass(app, 'div', 'kp-ai-notice')).toBe(false)
+      expect(html).toContain('这道题 · A7k2Pq')
+
+      // Hub shows one record with 等你回复 badge, reply summary, round count, and active count excludes waiting_user.
+      app.store.openAiHub()
+      app.rerender()
+      const hub = app.storeOf('AgentHubDrawer')
+      hub.states[0] = [waitingRun, examBusy]
+      hub.states[1] = false
+      const hubHtml = app.rerender()
+      expect(hubHtml).toContain('等你回复')
+      expect(hubHtml).toContain('先试试把等号左边的 4 移到右边看看会发生什么？')
+      expect(hubHtml).toContain('陪孩子把 A7k2Pq 这道题想明白')
+      expect(hubHtml).toContain('2 轮对话')
+      expect(hubHtml).toContain('继续对话')
+      expect(hubHtml).toContain('进行中 1')
+      expect(hubHtml).toContain('全部记录 2')
+      expect(hasClass(app, 'span', 'kp-ai-badge-waiting')).toBe(true)
+
+      const activeTab = app.hostElementsOf('button').find((el) => el.props.role === 'tab' && String(el.children[0] || '').startsWith('进行中'))!
+      ;(activeTab.props.onClick as () => void)()
+      const activeHtml = app.rerender()
+      expect(activeHtml).not.toContain('陪孩子把 A7k2Pq 这道题想明白')
+      expect(activeHtml).toContain('把 1 道错题排成 A4 试卷')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('keeps tutor CSS single-scroll and !important guarded against external themes', () => {
+    const source = readFileSync(resolve(fileURLToPath(new URL('..', import.meta.url)), 'apps/dsh-plugin/src/client/index.cjs'), 'utf8')
+    expect(source).toContain('.kp-ai-drawer-body { flex: 1; min-height: 0; overflow-y: auto;')
+    expect(source).toContain('.kp-ai-drawer-title { flex: 1 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;')
+    expect(source).toContain('function aiRunDisplayTitle(run)')
+    expect(source).toContain('h(\'h2\', { className: \'kp-ai-drawer-title\', title: displayTitle }, displayTitle)')
+    expect(source).not.toMatch(/\.kp-ai-tutor-thread\s*\{[^}]*overflow/)
+    expect(source).toMatch(/\.kp-ai-tutor-msg-body\s*\{[^}]*background:\s*#FFFFFF\s*!important;[^}]*color:\s*var\(--kp-ink\)\s*!important;/)
+    expect(source).toMatch(/\.kp-ai-tutor-unlocked\s*\{[^}]*background:\s*#F0FDF4\s*!important;/)
+    expect(source).toMatch(/\.kp-ai-tutor-input\s*\{[^}]*background:\s*#FFFFFF\s*!important;[^}]*color:\s*var\(--kp-ink\)\s*!important;/)
+    expect(source).toContain('.kp-ai-badge-waiting')
+    expect(source).toContain('@media (max-width: 560px)')
+  })
+})
+
+describe('AI study features in the shared Agent drawer', () => {
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
+  const makeFeatureRun = (feature: string, featureTitle: string, result: Record<string, unknown>, input: Record<string, unknown> = {}) => ({
+    id: `airun_${feature.replace('-', '_')}_1`,
+    feature, featureTitle, status: 'succeeded',
+    title: `${featureTitle} · 测试`,
+    createdAt: now, updatedAt: now, startedAt: now, completedAt: now, sessionId: `kp-airun_${feature}_1`,
+    model: { provider: 'prov', model: 'deepseek-chat' }, modelSource: 'agentDefault',
+    input: { mistakeId: 'mis_1', shortId: 'A7k2Pq', prompt: `${featureTitle}请求`, ...input },
+    yields: [], artifacts: [], result, error: null,
+    stages: [{ key: 'prepare', label: '准备' }, { key: 'deliver', label: '完成' }],
+  })
+
+  it('starts topics, prerequisite explanation, mastery, and solution runs from detail/tags without DSH conversation injection', async () => {
+    const requests: Array<{ url: string; method: string; body?: Record<string, unknown> }> = []
+    const runFor = (feature: string) => makeFeatureRun(feature, '测试', {})
+    vi.stubGlobal('fetch', async (url: string, init?: { method?: string; body?: string }) => {
+      const method = init?.method || 'GET'
+      const body = init?.body ? JSON.parse(init.body) as Record<string, unknown> : undefined
+      requests.push({ url, method, body })
+      let data: unknown = {}
+      if (method === 'POST' && url.includes('/ai/topics/runs')) data = { run: runFor('topics') }
+      else if (method === 'POST' && url.includes('/ai/topic-explain/runs')) data = { run: runFor('topic-explain') }
+      else if (method === 'POST' && url.includes('/ai/mastery/runs')) data = { run: runFor('mastery') }
+      else if (method === 'POST' && url.includes('/ai/solution/runs')) data = { run: runFor('solution') }
+      else if (method === 'GET' && url.includes('/curriculum/resolve')) data = { items: [{ id: '@author/project:raw_0', name: '移项' }] }
+      return { ok: true, status: 200, json: async () => ({ ok: true, data }) }
+    })
+    try {
+      const source = readFileSync(resolve(fileURLToPath(new URL('..', import.meta.url)), 'apps/dsh-plugin/src/client/index.cjs'), 'utf8')
+      expect(source).not.toContain('openConversation')
+      expect(source).not.toContain('uiWorkspace')
+      expect(source).not.toContain('mcp__kidpilot__search_topics')
+
+      const app = loadClient()
+      app.rootStore().states[1] = 'parent'
+      app.store.openDetail('mis_1', 'notebook')
+      app.rerender()
+      const detailView = app.storeOf('DetailView')
+      detailView.states[0] = detail
+      detailView.states[1] = false
+      app.rerender()
+
+      const buttonByText = (text: string) => app.hostElementsOf('button').find((el) => el.children.some((child) => child === text || (typeof child === 'string' && child.includes(text))))
+      const clickAndFlush = async (text: string) => {
+        const button = buttonByText(text)
+        expect(button).toBeTruthy()
+        expect(button!.props.disabled).toBeFalsy()
+        ;(button!.props.onClick as () => void)()
+        await flush()
+        app.rerender()
+      }
+
+      await clickAndFlush('AI 判断知识点')
+      expect(requests.find((entry) => entry.url.endsWith('/ai/topics/runs'))).toMatchObject({
+        method: 'POST', body: { mistakeId: 'mis_1' },
+      })
+      expect((app.store.getState().aiTask as { initialRun: { feature: string } }).initialRun.feature).toBe('topics')
+      expect(app.hostElementsOf('div').some((el) => el.props.id === 'kp-ai-run-drawer')).toBe(true)
+
+      await clickAndFlush('AI 讲解先修')
+      expect(requests.find((entry) => entry.url.endsWith('/ai/topic-explain/runs'))).toMatchObject({
+        method: 'POST', body: { mistakeId: 'mis_1' },
+      })
+
+      await clickAndFlush('AI 评估掌握度')
+      expect(requests.find((entry) => entry.url.endsWith('/ai/mastery/runs'))).toMatchObject({
+        method: 'POST', body: { mistakeId: 'mis_1' },
+      })
+
+      await clickAndFlush('重新生成解答')
+      expect(requests.find((entry) => entry.url.endsWith('/ai/solution/runs'))).toMatchObject({
+        method: 'POST', body: { mistakeId: 'mis_1' },
+      })
+
+      // Knowledge tree entry: AI explains the selected tag's prerequisites in the shared drawer.
+      app.store.navigate('tags')
+      app.rerender()
+      const tags = app.storeOf('TagsView')
+      tags.states[1] = [item]
+      tags.states[2] = false
+      tags.states[5] = '一元一次方程'
+      app.rerender()
+      const explainButton = buttonByText('AI 讲解先修知识点')
+      expect(explainButton).toBeTruthy()
+      expect(source).not.toContain('在对话中查看先修知识点')
+      ;(explainButton!.props.onClick as () => void)()
+      await flush()
+      const tagPost = requests.find((entry) => entry.url.endsWith('/ai/topic-explain/runs') && entry.body?.topic === '一元一次方程')
+      expect(tagPost).toMatchObject({
+        method: 'POST',
+        body: {
+          topic: '一元一次方程',
+          canonicalTopicIds: ['@author/project:raw_1'],
+          prerequisiteIds: ['@author/project:raw_0'],
+          subject: '数学',
+          gradeTerm: '七年级上',
+        },
+      })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('shows local textbook source status in the flat start card and cycle drawer', () => {
+    const source = readFileSync(resolve(fileURLToPath(new URL('..', import.meta.url)), 'apps/dsh-plugin/src/client/index.cjs'), 'utf8')
+    expect(source).toContain("const TEXTBOOK_LOCAL_STATUS_LABEL = { ready: '已缓存 Markdown', pdf_only: '已有 PDF，待 OCR', missing: '未找到本地教材', invalid: '本地文件校验失败' }")
+    expect(source).toContain("api('GET', `/curriculum/textbook-source?textbookId=${encodeURIComponent(textbookId)}`)")
+    expect(source).toContain('data.source.official_url')
+    expect(source).toContain('target_pdf_path')
+    expect(source).toContain('data.md_path')
+    expect(source).toContain('data.warnings')
+    expect(source).toContain('RevTextbookSource')
+  })
+
+  it('implements the flat stage-review layout and removes the old wizard flows', () => {
+    const source = readFileSync(resolve(fileURLToPath(new URL('..', import.meta.url)), 'apps/dsh-plugin/src/client/index.cjs'), 'utf8')
+    expect(source).toContain('function StartReviewCard')
+    expect(source).toContain('function ReviewSettingsDrawer')
+    expect(source).toContain('function PlanAddModal')
+    expect(source).toContain('function PlanNewModal')
+    expect(source).toContain('function CycleDrawer')
+    expect(source).not.toContain('function ProgressWizard')
+    expect(source).not.toContain('function PlanWizard')
+    expect(source).not.toContain('先花 1 分钟，排好这学期的复习')
+    expect(source).toContain('.kp-rev .page-head h1')
+    expect(source).toContain('.kp-cycle-bar')
+    expect(source).toContain('.kp-rev-backdrop')
+    expect(source).toContain('.kp-rev-drawer')
+    expect(source).toContain('.kp-rev-modal')
+    expect(source).not.toContain('replanRemaining: true')
+  })
+
+  it('centers the generating hint and opens run progress from the top-right link', async () => {
+    const requests: Array<{ url: string; method?: string }> = []
+    const run = {
+      id: 'airun_review_plan_1', feature: 'review-plan', featureTitle: 'AI 排复习计划', title: '日常巩固 · 数学',
+      status: 'running', createdAt: now, updatedAt: now, startedAt: now, completedAt: null, sessionId: null,
+      model: { provider: 'prov', model: 'model-a' }, modelSource: 'agentDefault',
+      input: { planId: 'rp_gen', mode: 'generate' }, promptVersion: 'review-plan/test',
+      yields: [{ seq: 1, ts: now, stage: 'load', title: '读取学期进度', detail: '正在整理单元与范围', status: 'done' }],
+      artifacts: [], result: null, error: null,
+      stages: [{ key: 'load', label: '读取进度' }, { key: 'compose', label: '编排每日任务' }],
+    }
+    vi.stubGlobal('fetch', async (url: string, init?: { method?: string }) => {
+      requests.push({ url, method: init?.method })
+      if (url.includes('/ai/runs/airun_review_plan_1')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { run } }) }
+      return { ok: true, status: 200, json: async () => ({ ok: true, data: {} }) }
+    })
+    try {
+      const app = loadClient()
+      app.rootStore().states[1] = 'parent'
+      app.store.navigate('review')
+      app.rerender()
+      const review = app.storeOf('ReviewView')
+      review.states[0] = 'today'
+      review.states[1] = {
+        date: '2026-12-29', badgeCount: 0, totalMinutes: 0, truncatedCount: 0, autoReplanNotice: false,
+        activePlanCount: 1, progressCount: 1, materialCount: 0, role: 'parent', plans: [], items: [],
+        generatingPlans: [{ planId: 'rp_gen', title: '日常巩固 · 数学', aiStatus: 'running', pendingAiRunId: run.id }],
+      }
+      review.states[2] = false
+      review.states[3] = null
+      review.states[4] = []
+      review.states[7] = []
+      review.states[10] = [activeProgressForTest]
+      review.states[11] = true
+      review.states[12] = true
+      const html = app.rerender()
+      expect(html).toContain('正在排今天的复习，完成后会自动出现。')
+      const card = app.hostElementsOf('section').find((el) => String(el.props.className || '').includes('kp-sr-generating'))
+      expect(card).toBeTruthy()
+      expect(app.hostElementsOf('div').some((el) => String(el.props.className || '').includes('kp-sr-skel'))).toBe(false)
+      const center = app.hostElementsOf('div').find((el) => String(el.props.className || '').includes('kp-sr-generating-center'))
+      expect(center?.props.role).toBe('status')
+      const link = app.hostElementsOf('button').find((el) => String(el.props.className || '').includes('kp-sr-generating-link'))!
+      expect(link).toBeTruthy()
+      expect(link.children.some((child) => child === '查看进展')).toBe(true)
+      ;(link.props.onClick as () => void)()
+      await vi.waitFor(() => expect(app.store.getState().aiTask?.runId).toBe(run.id))
+      expect(requests.some((entry) => entry.url.endsWith('/ai/runs/airun_review_plan_1') && entry.method === 'GET')).toBe(true)
+      const drawerHtml = app.rerender()
+      expect(drawerHtml).toContain('AI 排复习计划')
+      expect(drawerHtml).toContain('读取学期进度')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('starts review from the flat card, selects units by type, and fans out progress + plan per subject', async () => {
+    const requests: Array<{ url: string; method?: string; body?: Record<string, unknown> }> = []
+    vi.stubGlobal('fetch', async (url: string, init?: { method?: string; body?: string }) => {
+      const body = init?.body ? JSON.parse(init.body) as Record<string, unknown> : undefined
+      requests.push({ url, method: init?.method, body })
+      if (url.includes('/review/progress') && init?.method === 'POST') {
+        return { ok: true, status: 200, json: async () => ({ ok: true, data: { id: body?.subject === '数学' ? 'tp_math' : 'tp_cn', progress: { id: body?.subject === '数学' ? 'tp_math' : 'tp_cn' } } }) }
+      }
+      if (url.includes('/review/plans') && init?.method === 'POST') {
+        return { ok: true, status: 200, json: async () => ({ ok: true, data: { planId: `rp_${body?.progressId}`, plan: { id: `rp_${body?.progressId}`, status: 'generating' }, aiStatus: 'running' } }) }
+      }
+      if (url.includes('/review/today')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { date: '2026-12-22', badgeCount: 0, totalMinutes: 0, truncatedCount: 0, autoReplanNotice: false, activePlanCount: 2, progressCount: 2, materialCount: 0, role: 'parent', plans: [], generatingPlans: [], items: [] } }) }
+      if (url.includes('/review/progress')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { items: [] } }) }
+      if (url.includes('/review/plans')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { items: [] } }) }
+      if (url.includes('/review/materials')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { items: [] } }) }
+      return { ok: true, status: 200, json: async () => ({ ok: true, data: {} }) }
+    })
+    try {
+      const app = loadClient()
+      app.rootStore().states[1] = 'parent'
+      app.store.navigate('review')
+      app.rerender()
+      const review = app.storeOf('ReviewView')
+      review.states[0] = 'today'
+      review.states[1] = { date: '2026-12-22', badgeCount: 0, totalMinutes: 0, truncatedCount: 0, autoReplanNotice: false, activePlanCount: 0, progressCount: 0, materialCount: 0, role: 'parent', plans: [], generatingPlans: [], items: [] }
+      review.states[2] = false
+      review.states[4] = []
+      review.states[7] = []
+      review.states[10] = []
+      review.states[11] = true
+      review.states[12] = true
+      let html = app.rerender()
+      expect(html).toContain('开始复习')
+      expect(html).toContain('AI生成复习计划')
+
+      const start = app.storeOf('StartReviewCard')
+      start.states[2] = '三年级上'
+      start.states[9] = {
+        数学: [{ chapterId: 'u1', title: '分数的意义', order: 0, topics: [{ id: 't1', name: '分数的意义' }] }],
+        语文: [{ chapterId: 'y1', title: '第一单元', order: 0, topics: [{ id: 'y-t1', name: '第一单元' }] }],
+      }
+      start.states[10] = { 数学: ['u1'], 语文: ['y1'] }
+      start.states[11] = { 数学: 'tb1', 语文: '' }
+      start.states[12] = {
+        数学: { key: '数学|三年级上', status: 'ready', books: [{ textbook_id: 'tb1', dataset: 'ds', textbook_title: '数学三上', publisher: '人教版', edition: '1' }] },
+        语文: { key: '语文|三年级上', status: 'ready', books: [] },
+      }
+      app.rerender()
+      expect(html = app.rerender()).toContain('复习单元（1/1）')
+      expect(html).not.toContain('数学单元')
+      // Default is daily (no auto units); switching to midterm selects the first half of loaded units.
+      const midtermRadio = app.hostElementsOf('input').find((element) => element.props.type === 'radio' && element.props.value === 'midterm')!
+      ;(midtermRadio.props.onChange as () => void)()
+      expect(start.states[10]).toMatchObject({ 数学: ['u1'] })
+      start.states[3] = '2026-12-01'
+      start.states[4] = '2026-12-10'
+      app.rerender()
+      const mathNameInput = app.hostElementsOf('input').find((element) => element.props['aria-label'] === '数学计划名称')!
+      expect(mathNameInput.props.value).toBe('20261201复习计划 001')
+      ;(mathNameInput.props.onChange as (event: unknown) => void)({ target: { value: '数学期中冲刺' } })
+      // Subject is required single-select: picking 语文 replaces 数学 instead of adding a second plan.
+      const chineseCheckbox = app.hostElementsOf('input').find((element) => element.props.type === 'checkbox' && element.props.value === '语文')!
+      ;(chineseCheckbox.props.onChange as () => void)()
+      app.rerender()
+      expect(start.states[1]).toEqual(['语文'])
+      expect(start.states[10]).toMatchObject({ 语文: ['y1'] })
+      expect(app.hostElementsOf('input').find((element) => element.props['aria-label'] === '语文计划名称')!.props.value).toBe('20261201复习计划 001')
+      expect(app.hostElementsOf('input').some((element) => element.props['aria-label'] === '数学计划名称')).toBe(false)
+      const mathCheckbox = app.hostElementsOf('input').find((element) => element.props.type === 'checkbox' && element.props.value === '数学')!
+      ;(mathCheckbox.props.onChange as () => void)()
+      app.rerender()
+      expect(start.states[1]).toEqual(['数学'])
+      expect(app.hostElementsOf('input').find((element) => element.props['aria-label'] === '数学计划名称')!.props.value).toBe('数学期中冲刺')
+      const generateButton = app.hostElementsOf('button').find((element) => element.children.some((child) => typeof child === 'string' && child.includes('AI生成复习计划')))!
+      expect(generateButton).toBeTruthy()
+      ;(generateButton.props.onClick as () => void)()
+      await vi.waitFor(() => expect(requests.filter((entry) => entry.url.includes('/review/progress') && entry.method === 'POST')).toHaveLength(1))
+      await vi.waitFor(() => expect(requests.filter((entry) => entry.url.includes('/review/plans') && entry.method === 'POST')).toHaveLength(1))
+      const progressPosts = requests.filter((entry) => entry.url.includes('/review/progress') && entry.method === 'POST')
+      const planPosts = requests.filter((entry) => entry.url.includes('/review/plans') && entry.method === 'POST')
+      expect(progressPosts.map((entry) => entry.body?.subject)).toEqual(['数学'])
+      expect(progressPosts[0]!.body).toMatchObject({ gradeTerm: '三年级上', dates: { start: '2026-12-01', midterm: null, end: '2026-12-10' } })
+      expect(Array.isArray(progressPosts[0]!.body?.units)).toBe(true)
+      expect(progressPosts[0]!.body?.textbook).toMatchObject({ textbookId: 'tb1', dataset: 'ds' })
+      expect(planPosts.map((entry) => entry.body?.kind)).toEqual(['midterm'])
+      expect(planPosts.map((entry) => entry.body?.title)).toEqual(['数学期中冲刺'])
+      expect(planPosts[0]!.body).toMatchObject({
+        progressId: 'tp_math', startDate: '2026-12-01', endDate: '2026-12-10',
+        dailyTasks: 3, dailyMinutes: 10, skipWeekdays: [0], materialIds: [], range: { unitIds: ['u1'] },
+      })
+      expect(planPosts[0]!.body).not.toHaveProperty('replanRemaining')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('remembers the grade term, supports weekday dropdown multiselect, and names each plan', async () => {
+    const requests: Array<{ url: string; method?: string; body?: Record<string, unknown> }> = []
+    let savedPrefs: Record<string, unknown> = Object.assign({}, DEFAULT_PREFS_TEST, { reviewGradeTerm: '' })
+    vi.stubGlobal('fetch', async (url: string, init?: { method?: string; body?: string }) => {
+      const body = init?.body ? JSON.parse(init.body) as Record<string, unknown> : undefined
+      requests.push({ url, method: init?.method, body })
+      if (url.endsWith('/preferences') && init?.method === 'PUT') {
+        savedPrefs = Object.assign({}, savedPrefs, body)
+        return { ok: true, status: 200, json: async () => ({ ok: true, data: savedPrefs }) }
+      }
+      if (url.endsWith('/preferences')) return { ok: true, status: 200, json: async () => ({ ok: true, data: savedPrefs }) }
+      if (url.includes('/review/today')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { date: '2026-12-29', badgeCount: 0, totalMinutes: 0, truncatedCount: 0, autoReplanNotice: false, activePlanCount: 0, progressCount: 0, materialCount: 0, role: 'parent', plans: [], generatingPlans: [], items: [] } }) }
+      if (url.includes('/review/progress')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { items: [] } }) }
+      if (url.includes('/review/plans')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { items: [] } }) }
+      if (url.includes('/review/materials')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { items: [] } }) }
+      return { ok: true, status: 200, json: async () => ({ ok: true, data: {} }) }
+    })
+    const mountEmptyReview = (app: ReturnType<typeof loadClient>) => {
+      app.rootStore().states[1] = 'parent'
+      app.rootStore().states[2] = Object.assign({}, savedPrefs)
+      app.store.navigate('review')
+      app.rerender()
+      const review = app.storeOf('ReviewView')
+      review.states[0] = 'today'
+      review.states[1] = { date: '2026-12-29', badgeCount: 0, totalMinutes: 0, truncatedCount: 0, autoReplanNotice: false, activePlanCount: 0, progressCount: 0, materialCount: 0, role: 'parent', plans: [], generatingPlans: [], items: [] }
+      review.states[2] = false
+      review.states[4] = []
+      review.states[7] = []
+      review.states[10] = []
+      review.states[11] = true
+      review.states[12] = true
+      app.rerender()
+      return app.storeOf('StartReviewCard')
+    }
+    try {
+      const app = loadClient()
+      const start = mountEmptyReview(app)
+      const gradeTrigger = () => app.hostElementsOf('button').find((el) => el.props['aria-label'] === '年级学期')!
+      const gradeText = () => {
+        const trigger = gradeTrigger()
+        const span = (trigger.children as Array<{ props?: { className?: string }; children?: unknown[] }>).find((child) => child && child.props && String(child.props.className || '').includes('kp-dd-value'))
+        return span ? (span.children || []).join('') : ''
+      }
+      expect(gradeText()).toBe('请选择年级学期')
+      const weekdayTrigger = app.hostElementsOf('button').find((el) => el.props['aria-label'] === '跳过周几')!
+      expect(app.rerender()).toContain('周日休息')
+      ;(weekdayTrigger.props.onClick as () => void)()
+      let html = app.rerender()
+      const optionLabel = (el: { children?: unknown[] }) => {
+        const span = (el.children || []).find((child) => child && typeof child === 'object' && (child as { type?: unknown }).type === 'span') as { children?: unknown[] } | undefined
+        return span ? (span.children || []).join('') : ''
+      }
+      const options = app.hostElementsOf('button').filter((el) => el.props.role === 'option')
+      expect(options.map(optionLabel)).toEqual(['周一', '周二', '周三', '周四', '周五', '周六', '周日'])
+      expect(options.find((el) => optionLabel(el) === '周日')!.props['aria-selected']).toBe('true')
+      const saturday = options.find((el) => optionLabel(el) === '周六')!
+      ;(saturday.props.onClick as () => void)()
+      html = app.rerender()
+      expect(start.states[8]).toEqual([0, 6])
+      expect(html).toContain('周六、周日休息')
+      ;(app.hostElementsOf('button').find((el) => el.props['aria-label'] === '跳过周几')!.props.onClick as () => void)()
+      app.rerender()
+
+      const moreTrigger = app.hostElementsOf('button').find((el) => el.props['aria-label'] === '更多科目')!
+      ;(moreTrigger.props.onClick as () => void)()
+      app.rerender()
+      const moreOptions = app.hostElementsOf('button').filter((el) => el.props.role === 'option')
+      expect(moreOptions.map(optionLabel)).toEqual(['道德与法治'])
+      ;(moreOptions[0]!.props.onClick as () => void)()
+      app.rerender()
+      expect(start.states[1]).toEqual(['道德与法治'])
+      const moreTriggerAfter = app.hostElementsOf('button').find((el) => el.props['aria-label'] === '更多科目')!
+      expect(JSON.stringify(moreTriggerAfter.children)).toContain('道德与法治')
+
+      ;(gradeTrigger().props.onClick as () => void)()
+      app.rerender()
+      const gradeOptions = app.hostElementsOf('button').filter((el) => el.props.role === 'option')
+      const gradeOption = gradeOptions.find((el) => optionLabel(el) === '二年级上')!
+      expect(gradeOption).toBeTruthy()
+      ;(gradeOption.props.onClick as () => void)()
+      await vi.waitFor(() => expect(requests.some((entry) => entry.url.endsWith('/preferences') && entry.method === 'PUT' && entry.body?.reviewGradeTerm === '二年级上')).toBe(true))
+      expect(start.states[2]).toBe('二年级上')
+      app.rerender()
+      expect(gradeText()).toBe('二年级上')
+
+      const second = loadClient()
+      mountEmptyReview(second)
+      const secondTrigger = second.hostElementsOf('button').find((el) => el.props['aria-label'] === '年级学期')!
+      expect(JSON.stringify(secondTrigger.children)).toContain('二年级上')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('shows parsed teaching materials per subject and opens the upload modal prefilled for that subject', async () => {
+    const requests: Array<{ url: string; method?: string; body?: Record<string, unknown> }> = []
+    vi.stubGlobal('fetch', async (url: string, init?: { method?: string; body?: string }) => {
+      const body = init?.body ? JSON.parse(init.body) as Record<string, unknown> : undefined
+      requests.push({ url, method: init?.method, body })
+      if (url.includes('/review/progress') && init?.method === 'POST') return { ok: true, status: 200, json: async () => ({ ok: true, data: { id: 'tp_math' } }) }
+      if (url.includes('/review/plans') && init?.method === 'POST') return { ok: true, status: 200, json: async () => ({ ok: true, data: { planId: 'rp_math', plan: { id: 'rp_math', status: 'generating' }, aiStatus: 'running' } }) }
+      if (url.includes('/review/today')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { date: '2026-12-29', badgeCount: 0, totalMinutes: 0, truncatedCount: 0, autoReplanNotice: false, activePlanCount: 0, progressCount: 0, materialCount: 2, role: 'parent', plans: [], generatingPlans: [], items: [] } }) }
+      if (url.includes('/review/progress')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { items: [] } }) }
+      if (url.includes('/review/plans')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { items: [] } }) }
+      if (url.includes('/review/materials')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { items: [] } }) }
+      return { ok: true, status: 200, json: async () => ({ ok: true, data: {} }) }
+    })
+    const material = (id: string, title: string, subject: string) => ({
+      id, title, subject, gradeTerm: '三年级上', kind: 'supplement', text: '', imageRefs: [], required: false, note: null,
+      createdAt: '2026-12-29T00:00:00.000Z', updatedAt: '2026-12-29T00:00:00.000Z',
+      parsed: { version: 1, text: '', title, kind: 'supplement', summary: null, knowledgePoints: [], questions: [], parseRunId: null, status: 'parsed', parsedAt: '2026-12-29T00:00:00.000Z' },
+    })
+    try {
+      const app = loadClient()
+      app.rootStore().states[1] = 'parent'
+      app.rootStore().states[2] = Object.assign({}, DEFAULT_PREFS_TEST, { reviewGradeTerm: '三年级上' })
+      app.store.navigate('review')
+      app.rerender()
+      const review = app.storeOf('ReviewView')
+      review.states[0] = 'today'
+      review.states[1] = { date: '2026-12-29', badgeCount: 0, totalMinutes: 0, truncatedCount: 0, autoReplanNotice: false, activePlanCount: 0, progressCount: 0, materialCount: 2, role: 'parent', plans: [], generatingPlans: [], items: [] }
+      review.states[2] = false
+      review.states[4] = []
+      review.states[7] = [material('m_math', '数学口算教辅', '数学'), material('m_cn', '语文阅读教辅', '语文')]
+      review.states[10] = []
+      review.states[11] = true
+      review.states[12] = true
+      let html = app.rerender()
+      expect(html).toContain('数学口算教辅')
+      expect(html).not.toContain('语文阅读教辅')
+      const uploadMath = app.hostElementsOf('button').find((el) => el.props['aria-label'] === '上传数学教辅')!
+      expect(uploadMath).toBeTruthy()
+      ;(uploadMath.props.onClick as () => void)()
+      app.rerender()
+      const modalSubject = app.hostElementsOf('select').find((el) => el.props['aria-label'] === '学科')!
+      expect(modalSubject.props.value).toBe('数学')
+      expect(app.rerender()).toContain('上传教辅材料')
+
+      // Close the modal by clicking cancel, then check per-subject material selection reaches the plan body.
+      const cancel = app.hostElementsOf('button').find((el) => el.children.includes('取消'))!
+      ;(cancel.props.onClick as () => void)()
+      app.rerender()
+      const start = app.storeOf('StartReviewCard')
+      start.states[3] = '2026-12-29'
+      app.rerender()
+      const materialCheck = app.hostElementsOf('input').find((el) => el.props['aria-label'] === '数学口算教辅')!
+      ;(materialCheck.props.onChange as () => void)()
+      app.rerender()
+      const generate = app.hostElementsOf('button').find((el) => el.children.some((child) => typeof child === 'string' && child.includes('AI生成复习计划')))!
+      ;(generate.props.onClick as () => void)()
+      await vi.waitFor(() => expect(requests.some((entry) => entry.url.includes('/review/plans') && entry.method === 'POST')).toBe(true))
+      const planPost = requests.find((entry) => entry.url.includes('/review/plans') && entry.method === 'POST')!
+      expect(planPost.body).toMatchObject({ kind: 'custom', title: '20261229复习计划 001', materialIds: ['m_math'], skipWeekdays: [0] })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('auto-selects review units by type without changing the date range', async () => {
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (url.includes('/review/today')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { date: '2026-12-29', badgeCount: 0, totalMinutes: 0, truncatedCount: 0, autoReplanNotice: false, activePlanCount: 0, progressCount: 0, materialCount: 0, role: 'parent', plans: [], generatingPlans: [], items: [] } }) }
+      if (url.includes('/review/progress')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { items: [] } }) }
+      if (url.includes('/review/plans')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { items: [] } }) }
+      if (url.includes('/review/materials')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { items: [] } }) }
+      return { ok: true, status: 200, json: async () => ({ ok: true, data: {} }) }
+    })
+    try {
+      const app = loadClient()
+      app.rootStore().states[1] = 'parent'
+      app.store.navigate('review')
+      app.rerender()
+      const review = app.storeOf('ReviewView')
+      review.states[0] = 'today'
+      review.states[1] = { date: '2026-12-29', badgeCount: 0, totalMinutes: 0, truncatedCount: 0, autoReplanNotice: false, activePlanCount: 0, progressCount: 0, materialCount: 0, role: 'parent', plans: [], generatingPlans: [], items: [] }
+      review.states[2] = false
+      review.states[4] = []
+      review.states[7] = []
+      review.states[10] = []
+      review.states[11] = true
+      review.states[12] = true
+      app.rerender()
+      const start = app.storeOf('StartReviewCard')
+      start.states[2] = '三年级上'
+      start.states[9] = {
+        数学: ['u1', 'u2', 'u3', 'u4', 'u5'].map((chapterId, order) => ({ chapterId, title: `单元${order + 1}`, order, topics: [] })),
+      }
+      start.states[10] = { 数学: [] }
+      app.rerender()
+      const initialStart = start.states[3]
+      const initialEnd = start.states[4]
+      const clickKind = (kindValue: string) => {
+        const radio = app.hostElementsOf('input').find((element) => element.props.type === 'radio' && element.props.value === kindValue)!
+        ;(radio.props.onChange as () => void)()
+        app.rerender()
+      }
+      clickKind('midterm')
+      expect(start.states[10]).toEqual({ 数学: ['u1', 'u2', 'u3'] })
+      expect(start.states[3]).toBe(initialStart)
+      expect(start.states[4]).toBe(initialEnd)
+      clickKind('final')
+      expect(start.states[10]).toEqual({ 数学: ['u1', 'u2', 'u3', 'u4', 'u5'] })
+      clickKind('daily')
+      expect(start.states[10]).toEqual({ 数学: [] })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('shows a parent consent for unreviewed bank questions and sends allowUnreviewedQuestions', async () => {
+    const requests: Array<{ url: string; method?: string; body?: Record<string, unknown> }> = []
+    vi.stubGlobal('fetch', async (url: string, init?: { method?: string; body?: string }) => {
+      const body = init?.body ? JSON.parse(init.body) as Record<string, unknown> : undefined
+      requests.push({ url, method: init?.method, body })
+      if (url.includes('/review/progress') && init?.method === 'POST') return { ok: true, status: 200, json: async () => ({ ok: true, data: { id: 'tp_unreviewed' } }) }
+      if (url.includes('/review/plans') && init?.method === 'POST') return { ok: true, status: 200, json: async () => ({ ok: true, data: { planId: 'rp_unreviewed', plan: { id: 'rp_unreviewed', status: 'generating' }, aiStatus: 'running' } }) }
+      if (url.includes('/review/today')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { date: '2026-12-29', badgeCount: 0, totalMinutes: 0, truncatedCount: 0, autoReplanNotice: false, activePlanCount: 1, progressCount: 1, materialCount: 0, role: 'parent', plans: [], generatingPlans: [], items: [] } }) }
+      if (url.includes('/review/progress')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { items: [] } }) }
+      if (url.includes('/review/plans')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { items: [] } }) }
+      if (url.includes('/review/materials')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { items: [] } }) }
+      return { ok: true, status: 200, json: async () => ({ ok: true, data: {} }) }
+    })
+    try {
+      const app = loadClient()
+      app.rootStore().states[1] = 'parent'
+      app.store.navigate('review')
+      app.rerender()
+      const review = app.storeOf('ReviewView')
+      review.states[0] = 'today'
+      review.states[1] = { date: '2026-12-29', badgeCount: 0, totalMinutes: 0, truncatedCount: 0, autoReplanNotice: false, activePlanCount: 0, progressCount: 0, materialCount: 0, role: 'parent', plans: [], generatingPlans: [], items: [] }
+      review.states[2] = false
+      review.states[4] = []
+      review.states[7] = []
+      review.states[10] = []
+      review.states[11] = true
+      review.states[12] = true
+      app.rerender()
+      const start = app.storeOf('StartReviewCard')
+      start.states[2] = '三年级上'
+      start.states[3] = '2026-12-29'
+      start.states[9] = { 数学: [{ chapterId: 'u1', title: '表内乘法', order: 0, topics: [
+        { id: 't_curated', name: '综合运用', questionCount: 4 },
+        { id: 't_draft', name: '乘法口诀', questionCount: 4, caveat: 'inherited_draft' },
+      ] }] }
+      start.states[10] = { 数学: ['u1'] }
+      let html = app.rerender()
+      expect(html).toContain('允许使用待复核知识点的题库题（1 个）')
+      expect(html).toContain('待复核知识点默认不出题：不勾选时可用题库题约 4 道，勾选后约 8 道。')
+      const consent = app.hostElementsOf('input').find((el) => el.props['aria-label'] === '允许使用待复核知识点的题库题')!
+      expect(consent).toBeTruthy()
+      expect(consent.props.checked).toBe(false)
+      ;(consent.props.onChange as (event: unknown) => void)({ target: { checked: true } })
+      app.rerender()
+      expect(app.hostElementsOf('input').find((el) => el.props['aria-label'] === '允许使用待复核知识点的题库题')!.props.checked).toBe(true)
+      const generateButton = app.hostElementsOf('button').find((el) => el.children.some((child) => typeof child === 'string' && child.includes('AI生成复习计划')))!
+      ;(generateButton.props.onClick as () => void)()
+      await vi.waitFor(() => expect(requests.filter((entry) => entry.url.includes('/review/plans') && entry.method === 'POST')).toHaveLength(1))
+      const planPost = requests.find((entry) => entry.url.includes('/review/plans') && entry.method === 'POST')!
+      expect(planPost.body).toMatchObject({ kind: 'custom', title: '20261229复习计划 001', allowUnreviewedQuestions: true, range: { unitIds: ['u1'] } })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('lets a parent delete the leftover cycle progress from the legacy prefilled state', async () => {
+    const requests: Array<{ url: string; method?: string }> = []
+    vi.stubGlobal('fetch', async (url: string, init?: { method?: string }) => {
+      requests.push({ url, method: init?.method })
+      if (url.includes('/review/progress/tp_1') && init?.method === 'DELETE') return { ok: true, status: 200, json: async () => ({ ok: true, data: { deleted: true, id: 'tp_1' } }) }
+      if (url.includes('/review/today')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { date: '2026-12-29', badgeCount: 0, totalMinutes: 0, truncatedCount: 0, autoReplanNotice: false, activePlanCount: 0, progressCount: 0, materialCount: 0, role: 'parent', plans: [], generatingPlans: [], items: [] } }) }
+      if (url.includes('/review/progress')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { items: [] } }) }
+      if (url.includes('/review/plans')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { items: [] } }) }
+      if (url.includes('/review/materials')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { items: [] } }) }
+      return { ok: true, status: 200, json: async () => ({ ok: true, data: {} }) }
+    })
+    try {
+      const app = loadClient()
+      app.rootStore().states[1] = 'parent'
+      app.store.navigate('review')
+      app.rerender()
+      const review = app.storeOf('ReviewView')
+      review.states[0] = 'today'
+      review.states[1] = { date: '2026-12-29', badgeCount: 0, totalMinutes: 0, truncatedCount: 0, autoReplanNotice: false, activePlanCount: 0, progressCount: 1, materialCount: 0, role: 'parent', plans: [], generatingPlans: [], items: [] }
+      review.states[2] = false
+      review.states[3] = null
+      review.states[4] = []
+      review.states[7] = []
+      review.states[10] = [activeProgressForTest]
+      review.states[11] = true
+      review.states[12] = true
+      let html = app.rerender()
+      expect(html).toContain('按这个周期开始复习')
+      const deleteButton = app.hostElementsOf('button').find((el) => el.children.includes('删除周期'))
+      expect(deleteButton).toBeTruthy()
+      ;(deleteButton!.props.onClick as () => void)()
+      html = app.rerender()
+      expect(html).toContain('删除当前周期并回到首次开始状态')
+      const confirmButton = app.hostElementsOf('button').find((el) => el.children.includes('确认删除周期'))!
+      expect(confirmButton).toBeTruthy()
+      ;(confirmButton.props.onClick as () => void)()
+      await vi.waitFor(() => expect(requests.some((entry) => entry.url.endsWith('/review/progress/tp_1') && entry.method === 'DELETE')).toBe(true))
+      await vi.waitFor(() => expect((review.states[1] as { progressCount?: number }).progressCount).toBe(0))
+      html = app.rerender()
+      expect(html).toContain('开始复习')
+      expect(html).not.toContain('按这个周期开始复习')
+      expect(html).not.toContain('待生成')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('keeps module review settings inside a single dialog and saves only review preference fields', async () => {
+    const requests: Array<{ url: string; method?: string; body?: Record<string, unknown> }> = []
+    vi.stubGlobal('fetch', async (url: string, init?: { method?: string; body?: string }) => {
+      const body = init?.body ? JSON.parse(init.body) as Record<string, unknown> : undefined
+      requests.push({ url, method: init?.method, body })
+      if (url.endsWith('/preferences') && init?.method === 'PUT') {
+        return { ok: true, status: 200, json: async () => ({ ok: true, data: Object.assign({}, DEFAULT_PREFS_TEST, body) }) }
+      }
+      if (url.includes('/review/today')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { date: '2026-12-22', badgeCount: 0, totalMinutes: 0, truncatedCount: 0, autoReplanNotice: false, activePlanCount: 1, progressCount: 1, materialCount: 0, role: 'parent', plans: [], generatingPlans: [], items: [] } }) }
+      if (url.includes('/review/progress')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { items: [activeProgressForTest] } }) }
+      if (url.includes('/review/plans')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { items: [activePlanForTest] } }) }
+      if (url.includes('/review/materials')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { items: [] } }) }
+      return { ok: true, status: 200, json: async () => ({ ok: true, data: {} }) }
+    })
+    try {
+      const app = loadClient()
+      const root = app.rootStore()
+      root.states[1] = 'parent'
+      root.states[2] = Object.assign({}, DEFAULT_PREFS_TEST)
+      app.store.navigate('review')
+      app.rerender()
+      const review = app.storeOf('ReviewView')
+      review.states[0] = 'today'
+      review.states[1] = { date: '2026-12-22', badgeCount: 0, totalMinutes: 0, truncatedCount: 0, autoReplanNotice: false, activePlanCount: 1, progressCount: 1, materialCount: 0, role: 'parent', plans: [], generatingPlans: [], items: [] }
+      review.states[2] = false
+      review.states[4] = [activePlanForTest]
+      review.states[7] = []
+      review.states[10] = [activeProgressForTest]
+      review.states[11] = true
+      review.states[12] = true
+      app.rerender()
+      const settingsButton = app.hostElementsOf('button').find((element) => element.props['aria-label'] === '复习设置')!
+      expect(settingsButton).toBeTruthy()
+      ;(settingsButton.props.onClick as () => void)()
+      let html = app.rerender()
+      expect(html).toContain('当前复习周期')
+      expect(html).toContain('以后新安排的默认节奏')
+      expect(html).toContain('参与方式')
+      expect(html).toContain('暂停复习的学科')
+      expect(app.hostElementsOf('div').filter((element) => element.props.role === 'dialog')).toHaveLength(1)
+      const openCycle = app.hostElementsOf('button').find((element) => element.children.some((child) => typeof child === 'string' && child.includes('修改周期')))!
+      ;(openCycle.props.onClick as () => void)()
+      html = app.rerender()
+      expect(html).toContain('返回复习设置')
+      expect(html).toContain('期中日期（必填）')
+      expect(app.hostElementsOf('div').filter((element) => element.props.role === 'dialog')).toHaveLength(1)
+      const back = app.hostElementsOf('button').find((element) => element.props['aria-label'] === '返回复习设置')!
+      ;(back.props.onClick as () => void)()
+      app.rerender()
+      const plus = app.hostElementsOf('button').find((element) => element.props['aria-label'] === '增加每天默认题量')!
+      ;(plus.props.onClick as () => void)()
+      app.rerender()
+      const save = app.hostElementsOf('button').find((element) => element.children.some((child) => typeof child === 'string' && child.includes('保存复习设置')))!
+      ;(save.props.onClick as () => void)()
+      await vi.waitFor(() => expect(requests.some((entry) => entry.url.endsWith('/preferences') && entry.method === 'PUT')).toBe(true))
+      const prefPut = requests.find((entry) => entry.url.endsWith('/preferences') && entry.method === 'PUT')!
+      expect(prefPut.body).toEqual({ reviewPlanSize: 4, reviewPlanMinutes: 10, reviewAutonomy: 'auto', reviewPausedSubjects: [] })
+      expect(prefPut.body).not.toHaveProperty('confirmBeforeImport')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('validates custom plan scope in the single-screen modal and sends range.unitIds', async () => {
+    const requests: Array<{ url: string; method?: string; body?: Record<string, unknown> }> = []
+    vi.stubGlobal('fetch', async (url: string, init?: { method?: string; body?: string }) => {
+      const body = init?.body ? JSON.parse(init.body) as Record<string, unknown> : undefined
+      requests.push({ url, method: init?.method, body })
+      if (url.includes('/review/plans') && init?.method === 'POST') return { ok: true, status: 200, json: async () => ({ ok: true, data: { planId: 'rp_custom', plan: { id: 'rp_custom', status: 'generating' }, aiStatus: 'running' } }) }
+      if (url.includes('/review/today')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { date: '2026-12-22', badgeCount: 0, totalMinutes: 0, truncatedCount: 0, autoReplanNotice: false, activePlanCount: 1, progressCount: 1, materialCount: 0, role: 'parent', plans: [], generatingPlans: [], items: [] } }) }
+      if (url.includes('/review/progress')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { items: [activeProgressForTest] } }) }
+      if (url.includes('/review/plans')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { items: [activePlanForTest] } }) }
+      if (url.includes('/review/materials')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { items: [] } }) }
+      return { ok: true, status: 200, json: async () => ({ ok: true, data: {} }) }
+    })
+    try {
+      const app = loadClient()
+      app.rootStore().states[1] = 'parent'
+      app.store.navigate('review')
+      app.rerender()
+      const review = app.storeOf('ReviewView')
+      review.states[0] = 'plans'
+      review.states[1] = { date: '2026-12-22', badgeCount: 0, totalMinutes: 0, truncatedCount: 0, autoReplanNotice: false, activePlanCount: 1, progressCount: 1, materialCount: 0, role: 'parent', plans: [], generatingPlans: [], items: [] }
+      review.states[2] = false
+      review.states[4] = [activePlanForTest]
+      review.states[7] = []
+      review.states[10] = [activeProgressForTest]
+      review.states[11] = true
+      review.states[12] = true
+      app.rerender()
+      const newButton = app.hostElementsOf('button').find((element) => element.children.some((child) => typeof child === 'string' && child.includes('新建专项安排')))!
+      ;(newButton.props.onClick as () => void)()
+      let html = app.rerender()
+      expect(html).toContain('生成专项安排')
+      const checkboxes = app.hostElementsOf('input').filter((element) => element.props.type === 'checkbox')
+      expect(checkboxes.length).toBeGreaterThan(0)
+      ;(checkboxes[0]!.props.onChange as () => void)()
+      app.rerender()
+      const submit = app.hostElementsOf('button').find((element) => element.children.some((child) => typeof child === 'string' && child.includes('生成专项安排')))!
+      ;(submit.props.onClick as () => void)()
+      html = app.rerender()
+      expect(html).toContain('至少选 1 个复习单元')
+      const checkedAgain = app.hostElementsOf('input').filter((element) => element.props.type === 'checkbox')[0]!
+      ;(checkedAgain.props.onChange as () => void)()
+      app.rerender()
+      const submitAgain = app.hostElementsOf('button').find((element) => element.children.some((child) => typeof child === 'string' && child.includes('生成专项安排')))!
+      ;(submitAgain.props.onClick as () => void)()
+      await vi.waitFor(() => expect(requests.some((entry) => entry.url.includes('/review/plans') && entry.method === 'POST')).toBe(true))
+      const planPost = requests.find((entry) => entry.url.includes('/review/plans') && entry.method === 'POST')!
+      expect(planPost.body).toMatchObject({
+        kind: 'custom', subject: '数学', title: '数学专项练习',
+        range: { unitIds: ['u1'] }, skipWeekdays: [0], materialIds: [],
+      })
+      expect(planPost.body).not.toHaveProperty('replanRemaining')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('renders plan detail calendar rest days and replans without the replanRemaining bypass', async () => {
+    const requests: Array<{ url: string; method?: string; body?: Record<string, unknown> }> = []
+    const planDetail = Object.assign({}, activePlanForTest, {
+      startDate: '2020-01-01', endDate: '2030-12-31',
+      sprints: [{ date: new Date().toISOString().slice(0, 10), items: [{ id: 'pi_1', tier: 'focus', taskKind: 'practice', topicName: '分数的意义', state: 'pending', reason: '今天先稳一稳', estMinutes: 5, questions: [] }] }],
+    })
+    vi.stubGlobal('fetch', async (url: string, init?: { method?: string; body?: string }) => {
+      const body = init?.body ? JSON.parse(init.body) as Record<string, unknown> : undefined
+      requests.push({ url, method: init?.method, body })
+      if (url.includes('/replan')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { plan: Object.assign({}, planDetail, { replanRemaining: 2 }), aiStatus: 'none' } }) }
+      return { ok: true, status: 200, json: async () => ({ ok: true, data: { plan: planDetail } }) }
+    })
+    try {
+      const app = loadClient()
+      app.rootStore().states[1] = 'parent'
+      app.store.navigate('review')
+      app.rerender()
+      const review = app.storeOf('ReviewView')
+      review.states[0] = 'plans'
+      review.states[1] = { date: new Date().toISOString().slice(0, 10), badgeCount: 0, totalMinutes: 0, truncatedCount: 0, autoReplanNotice: false, activePlanCount: 1, progressCount: 1, materialCount: 0, role: 'parent', plans: [], generatingPlans: [], items: [] }
+      review.states[2] = false
+      review.states[4] = [planDetail]
+      review.states[5] = planDetail
+      review.states[6] = 'rp_1'
+      review.states[7] = []
+      review.states[10] = [activeProgressForTest]
+      review.states[11] = true
+      review.states[12] = true
+      let html = app.rerender()
+      expect(html).toContain('返回计划与周期')
+      expect(html).toContain('修改安排')
+      expect(html).toContain('从明天起重排')
+      expect(html).toContain('休')
+      const replanButton = app.hostElementsOf('button').find((element) => element.children.some((child) => typeof child === 'string' && child.includes('从明天起重排')))!
+      ;(replanButton.props.onClick as () => void)()
+      html = app.rerender()
+      expect(html).toContain('只重排明天起的任务，今天不变')
+      const confirm = app.hostElementsOf('button').find((element) => element.children.some((child) => typeof child === 'string' && child.includes('确认重排')))!
+      ;(confirm.props.onClick as () => void)()
+      await vi.waitFor(() => expect(requests.some((entry) => entry.url.includes('/replan'))).toBe(true))
+      const replanReq = requests.find((entry) => entry.url.includes('/replan'))!
+      expect(replanReq.method).toBe('POST')
+      expect(replanReq.body).toEqual({})
+      expect(requests.every((entry) => JSON.stringify(entry.body || {}).indexOf('replanRemaining') < 0)).toBe(true)
+      app.rootStore().states[1] = 'student'
+      html = app.rerender()
+      expect(html).not.toContain('修改安排')
+      expect(html).not.toContain('计划依据')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('adds a subject arrangement from the plans page with the shared cycle dates and rhythm', async () => {
+    const requests: Array<{ url: string; method?: string; body?: Record<string, unknown> }> = []
+    vi.stubGlobal('fetch', async (url: string, init?: { method?: string; body?: string }) => {
+      const body = init?.body ? JSON.parse(init.body) as Record<string, unknown> : undefined
+      requests.push({ url, method: init?.method, body })
+      if (url.includes('/curriculum/study-outline')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { books: [{ textbook_id: 'tb_cn', dataset: 'ds', textbook_title: '语文三上', nodes: [{ chapter_id: 'cn-u1', title: '第一单元', page_start: 1, page_end: 8, topics: [{ id: 'cn-t1', name: '第一单元', question_count: 3 }] }] }] } }) }
+      if (url.includes('/review/progress') && init?.method === 'POST') return { ok: true, status: 200, json: async () => ({ ok: true, data: { id: 'tp_cn', progress: { id: 'tp_cn' } } }) }
+      if (url.includes('/review/plans') && init?.method === 'POST') return { ok: true, status: 200, json: async () => ({ ok: true, data: { planId: 'rp_cn', plan: { id: 'rp_cn', status: 'generating' }, aiStatus: 'running' } }) }
+      if (url.includes('/review/today')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { date: '2026-12-22', badgeCount: 0, totalMinutes: 0, truncatedCount: 0, autoReplanNotice: false, activePlanCount: 2, progressCount: 2, materialCount: 0, role: 'parent', plans: [], generatingPlans: [], items: [] } }) }
+      if (url.includes('/review/progress')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { items: [activeProgressForTest] } }) }
+      if (url.includes('/review/plans')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { items: [activePlanForTest] } }) }
+      if (url.includes('/review/materials')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { items: [] } }) }
+      return { ok: true, status: 200, json: async () => ({ ok: true, data: {} }) }
+    })
+    try {
+      const app = loadClient()
+      app.rootStore().states[1] = 'parent'
+      app.store.navigate('review')
+      app.rerender()
+      const review = app.storeOf('ReviewView')
+      review.states[0] = 'plans'
+      review.states[1] = { date: '2026-12-22', badgeCount: 0, totalMinutes: 0, truncatedCount: 0, autoReplanNotice: false, activePlanCount: 1, progressCount: 1, materialCount: 0, role: 'parent', plans: [], generatingPlans: [], items: [] }
+      review.states[2] = false
+      review.states[4] = [activePlanForTest]
+      review.states[7] = []
+      review.states[10] = [activeProgressForTest]
+      review.states[11] = true
+      review.states[12] = true
+      app.rerender()
+      const addButton = app.hostElementsOf('button').find((element) => element.children.some((child) => typeof child === 'string' && child.includes('新增学科安排')))!
+      expect(addButton).toBeTruthy()
+      ;(addButton.props.onClick as () => void)()
+      let html = app.rerender()
+      expect(html).toContain('会为该学科新建进度与计划')
+      const subjectSelect = app.hostElementsOf('select').find((element) => element.props['aria-label'] === '学科')!
+      expect(subjectSelect).toBeTruthy()
+      expect(Array.isArray(subjectSelect.children) ? subjectSelect.children.length : 0).toBeGreaterThan(0)
+      const submit = app.hostElementsOf('button').find((element) => element.props.className === 'kp-btn kp-btn-primary' && element.children.some((child) => typeof child === 'string' && child.includes('新增学科安排')))!
+      ;(submit.props.onClick as () => void)()
+      await vi.waitFor(() => expect(requests.some((entry) => entry.url.includes('/review/plans') && entry.method === 'POST')).toBe(true))
+      const progressPost = requests.find((entry) => entry.url.includes('/review/progress') && entry.method === 'POST')!
+      const planPost = requests.find((entry) => entry.url.includes('/review/plans') && entry.method === 'POST')!
+      expect(progressPost.body).toMatchObject({ subject: '语文', gradeTerm: '三年级上', dates: { start: '2026-10-20', midterm: '2026-11-04', end: '2027-01-08' } })
+      expect(planPost.body).toMatchObject({ progressId: 'tp_cn', kind: 'midterm', dailyTasks: 3, dailyMinutes: 10, skipWeekdays: [0] })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('renders structured result cards for topics, explanation, mastery, and solution without deliverable wording', () => {
+    const cases: Array<{ run: Record<string, unknown>; expected: string[] }> = [
+      {
+        run: makeFeatureRun('topics', '知识点判断', {
+          summary: '已更新知识点',
+          topicJudgement: {
+            canonicalTopicIds: ['@author/project:raw_1'], customKnowledgePoints: ['去括号'],
+            prerequisiteIds: ['@author/project:raw_0'], rationale: '本题考查一元一次方程，移项是直接先修。',
+          },
+        }),
+        expected: ['知识点判断结果', '直接关联知识点（1）', '先修知识点（1）', '去括号', '移项是直接先修'],
+      },
+      {
+        run: makeFeatureRun('topic-explain', '先修讲解', {
+          summary: '已生成先修讲解',
+          explanation: {
+            markdown: '## 先补哪一节\n先复习移项，再解方程。',
+            citedTopicIds: ['@author/project:raw_1'], followUps: ['先复习移项'],
+          },
+        }),
+        expected: ['先修讲解', '先复习移项', '参考课标知识点', '下一步可以这样练'],
+      },
+      {
+        run: makeFeatureRun('mastery', '掌握度评估', {
+          summary: '已评估掌握度约为 64%',
+          mastery: { masteryProb: 64, confidence: 0.7, reason: '练习有对有错，需要继续巩固。' },
+        }),
+        expected: ['掌握度评估结果', 'AI 评估', '64', '置信度 70%', '需要继续巩固', '间隔复习排期保持不变'],
+      },
+      {
+        run: makeFeatureRun('solution', '重新生成解答', {
+          summary: '已重新生成参考答案与解析',
+          regeneratedSolution: { answer: '63', solution: '先算 $6+7=13$，再算 $30+20+13=63$。' },
+        }),
+        expected: ['重新生成的解答', '参考答案', '63', '分步解析', '已覆盖写入'],
+      },
+    ]
+    for (const entry of cases) {
+      const app = loadClient()
+      app.store.patch({ aiTask: { runId: entry.run.id, initialRun: entry.run, collapsed: false }, aiHubOpen: false })
+      const html = app.rerender()
+      for (const text of entry.expected) expect(html).toContain(text)
+      const titleEl = app.hostElementsOf('h2').find((el) => String(el.props.className || '').includes('kp-ai-drawer-title'))
+      expect(titleEl).toBeTruthy()
+      expect(titleEl!.props.title).toBe('测试')
+      const titleText = Array.isArray(titleEl!.children) ? titleEl!.children.join('') : String(titleEl!.children || '')
+      expect(titleText).toBe('测试')
+      expect(html).not.toContain('交付产物')
+      expect(html).not.toContain('个文件已校验')
+      expect(html).not.toContain('下载 Word')
     }
   })
 })

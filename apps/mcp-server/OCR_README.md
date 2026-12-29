@@ -5,9 +5,9 @@ images or PDFs. It calls a hosted PaddleOCR AI Studio REST API and returns
 normalized text, LaTeX, Markdown, and reading-order blocks.
 
 The AI Studio backend uses the asynchronous job API: it uploads the file as
-`multipart/form-data`, polls the job until `done`/`failed`, downloads the
-returned JSONL pages, and then normalizes the same page/block shapes returned
-by the tools.
+`multipart/form-data` (including `pageRanges` for PDF page ranges when
+requested), polls the job until `done`/`failed`, downloads the returned JSONL
+pages, and then normalizes the same page/block shapes returned by the tools.
 
 The OCR source lives in `apps/mcp-server/src/servers/ocr/`, alongside the
 curriculum server under `apps/mcp-server/src/servers/curriculum/`. It is
@@ -35,7 +35,7 @@ in the server types, including `pageCount`, `fileType`, and `logId`.
 | Tool | Inputs | Behavior |
 | --- | --- | --- |
 | `ocr_health` | `{ response_format? }` | Reports backend, engine, endpoint/token configured booleans (never secret values), existing and missing allowed-directory counts, and capabilities. `ok` is false when the endpoint, token, or an existing allowed directory is missing. Never makes a paid OCR inference request. |
-| `ocr_parse_page` | `{ filePath, enableChart?, useDocUnwarping?, lowContrastHandwriting?, response_format? }` | Validates a local file, runs full-page OCR/PDF parsing, and returns per-page Markdown, blocks, figure crops, warnings, and privacy flags. |
+| `ocr_parse_page` | `{ filePath, enableChart?, useDocUnwarping?, lowContrastHandwriting?, pageRanges?, response_format? }` | Validates a local file, runs full-page OCR/PDF parsing, and returns per-page Markdown, blocks, figure crops, warnings, and privacy flags. For PDFs, optional `pageRanges` (for example `33-34` or `2,4-6`) limits parsing to those pages. |
 | `ocr_recognize_region` | `{ filePath, mode: "ocr" \| "formula" \| "table", response_format? }` | Re-recognizes a pre-cropped local image as plain text, a math formula (LaTeX-friendly), or a table. Use it for low-confidence regions from `ocr_parse_page`. |
 
 Every response has raw page image output disabled (`visualize: false` is forced
@@ -90,7 +90,8 @@ and defaults to the official AI Studio job endpoint
 `https://paddleocr.aistudio-app.com/api/v2/ocr/jobs`. `KIDPILOT_OCR_ALLOWED_DIRS`
 is optional; when omitted, uploads are restricted to
 `<DSH_HOME or ~/.dsh>/storages/kidpilot-uploads`, which the server creates on
-startup.
+startup. To parse a local textbook PDF, add its directory explicitly, e.g.
+`KIDPILOT_OCR_ALLOWED_DIRS=<uploads>,<DSH_HOME>/storages/kidpilot-state/curriculum`.
 
 ### Offline mock mode
 

@@ -499,7 +499,7 @@ describe('KidPilot cross-panel intake state persistence (Plan A)', () => {
         topicTags: '#整式 #合并同类项',
       }))
       app.flush()
-      const saveButton = app.findButton('保存到错题本 →')
+      const saveButton = app.findButton('保存到错题集 →')
       ;(saveButton.props.onClick as () => void)()
       await flushMicrotasks(10)
       app.flush()
@@ -533,7 +533,7 @@ describe('KidPilot cross-panel intake state persistence (Plan A)', () => {
       app.store.setIntakeTab('direct')
       app.store.setDirect((prev) => ({ ...prev, stem: '重复的直接录入题干', wrongAnswer: 'x = 1' }))
       app.flush()
-      const saveButton = app.findButton('保存到错题本 →')
+      const saveButton = app.findButton('保存到错题集 →')
       ;(saveButton.props.onClick as () => void)()
       await flushMicrotasks(10)
       app.flush()

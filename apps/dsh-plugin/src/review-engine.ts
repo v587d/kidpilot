@@ -2,6 +2,7 @@ import type {
   MistakeItemRecord,
   PracticeRecord,
   PracticeResult,
+  ReviewMemoryState,
   ReviewState,
 } from './types.js'
 
@@ -75,6 +76,8 @@ export function estimateMasteryFallback(
 export interface ReviewScheduleUpdate {
   reviewRound: number
   nextReviewAt: string | null
+  /** Present only when the memory scheduler produced this update. */
+  memory?: ReviewMemoryState
 }
 
 /**
@@ -159,4 +162,132 @@ export function endOfLocalDay(now: Date = new Date()): Date {
   const end = new Date(now.getTime())
   end.setHours(23, 59, 59, 999)
   return end
+}
+
+/* ============================================================================
+ * Memory-model scheduler (PRD 今日复习计划 §5.6 / ADR 0006 §2.1)
+ * ========================================================================== */
+
+/** Target recall probability at the next due date. */
+export const DEFAULT_TARGET_RECALL = 0.9
+/** Retention curve factor from the FSRS-style power law: R(t, S) = (1 + F * t / S) ^ -0.5. */
+export const MEMORY_RETENTION_FACTOR = 19 / 81
+/** Upper bound for stability (days) so intervals never explode. */
+export const MAX_MEMORY_STABILITY = 365
+/** Lower bound for stability (days). */
+export const MIN_MEMORY_STABILITY = 1
+
+function clampMemoryStability(value: number): number {
+  if (!Number.isFinite(value)) return MIN_MEMORY_STABILITY
+  return Math.min(MAX_MEMORY_STABILITY, Math.max(MIN_MEMORY_STABILITY, Math.round(value * 100) / 100))
+}
+
+/** Review outcome plus the next memory state after one graded attempt. */
+export interface MemoryScheduleUpdate {
+  reviewRound: number
+  nextReviewAt: string | null
+  memory: ReviewMemoryState
+}
+
+/**
+ * Estimate initial memory state for a record saved before the memory model existed.
+ * Uses the legacy round (interval days) and item difficulty; never resets history.
+ */
+export function initialMemoryFor(
+  item: Pick<MistakeItemRecord, 'reviewRound' | 'nextReviewAt' | 'difficulty'>,
+): ReviewMemoryState {
+  const level = typeof item.difficulty === 'number' && Number.isFinite(item.difficulty)
+    ? Math.max(1, Math.min(5, Math.round(item.difficulty)))
+    : 3
+  const difficulty = Math.max(1, Math.min(10, 4 + level))
+  const round = Math.max(0, Math.min(MAX_REVIEW_ROUND, Math.round(item.reviewRound)))
+  let stability = 1
+  if (round >= MAX_REVIEW_ROUND && item.nextReviewAt === null) stability = 60
+  else if (round >= 1) stability = REVIEW_INTERVAL_DAYS[round - 1] ?? 1
+  return { stability, difficulty, lastReviewedAt: null }
+}
+
+/** Resolve the effective memory state: stored `memory` or a legacy estimate. */
+export function resolveMemory(
+  item: Pick<MistakeItemRecord, 'reviewRound' | 'nextReviewAt' | 'difficulty' | 'memory'>,
+): ReviewMemoryState {
+  const memory = item.memory
+  if (
+    memory
+    && typeof memory.stability === 'number' && Number.isFinite(memory.stability) && memory.stability > 0
+    && typeof memory.difficulty === 'number' && Number.isFinite(memory.difficulty)
+  ) {
+    return {
+      stability: clampMemoryStability(memory.stability),
+      difficulty: Math.max(1, Math.min(10, memory.difficulty)),
+      lastReviewedAt: typeof memory.lastReviewedAt === 'string' ? memory.lastReviewedAt : null,
+    }
+  }
+  return initialMemoryFor(item)
+}
+
+/** Power-law forgetting curve: recall probability after `elapsedDays` at stability `stability`. */
+export function memoryRetrievability(memory: ReviewMemoryState, now: Date, anchorIso?: string | null): number {
+  const anchor = anchorIso ?? memory.lastReviewedAt
+  if (!anchor) return 1
+  const anchorMs = Date.parse(anchor)
+  if (!Number.isFinite(anchorMs)) return 1
+  const elapsedDays = Math.max(0, (now.getTime() - anchorMs) / MS_PER_DAY)
+  const r = Math.pow(1 + MEMORY_RETENTION_FACTOR * elapsedDays / memory.stability, -0.5)
+  return Math.max(0, Math.min(1, r))
+}
+
+/** Days from now until recall probability decays to `target` (default 0.9 => stability days). */
+export function memoryIntervalDays(stability: number, target: number = DEFAULT_TARGET_RECALL): number {
+  const clampedTarget = Math.max(0.5, Math.min(0.99, target))
+  const days = stability / MEMORY_RETENTION_FACTOR * (Math.pow(clampedTarget, -2) - 1)
+  return Math.max(0.5, days)
+}
+
+/**
+ * Compute the next review schedule from the memory state after one attempt.
+ * - `correct`: stability grows (less for hard items, more when overdue), due after the new stability.
+ * - `wrong`: stability collapses toward 1 day, due about 1 day later, round resets to 1.
+ * - `unknown`: schedule and memory unchanged.
+ */
+export function scheduleNextReviewWithMemory(
+  item: Pick<MistakeItemRecord, 'reviewRound' | 'nextReviewAt' | 'difficulty' | 'memory'>,
+  result: PracticeResult,
+  now: Date = new Date(),
+  target: number = DEFAULT_TARGET_RECALL,
+): MemoryScheduleUpdate {
+  const current = resolveMemory(item)
+  const round = Math.max(0, Math.min(MAX_REVIEW_ROUND, item.reviewRound))
+
+  if (result === 'unknown') {
+    return { reviewRound: round, nextReviewAt: item.nextReviewAt, memory: current }
+  }
+
+  const timestamp = now.toISOString()
+
+  if (result === 'wrong') {
+    const stability = clampMemoryStability(Math.min(3, Math.max(MIN_MEMORY_STABILITY, current.stability * 0.3)))
+    const days = Math.max(1, Math.round(memoryIntervalDays(stability, target)))
+    return {
+      reviewRound: 1,
+      nextReviewAt: new Date(now.getTime() + days * MS_PER_DAY).toISOString(),
+      memory: { stability, difficulty: current.difficulty, lastReviewedAt: timestamp },
+    }
+  }
+
+  // result === 'correct'
+  const nextRound = Math.min(MAX_REVIEW_ROUND, round + 1)
+  const dueMs = item.nextReviewAt ? Date.parse(item.nextReviewAt) : Number.NaN
+  const overdueDays = Number.isFinite(dueMs) ? Math.max(0, (now.getTime() - dueMs) / MS_PER_DAY) : 0
+  const retrievability = memoryRetrievability(current, now)
+  let growth = Math.max(1.3, 3.2 - 0.2 * current.difficulty)
+  if (item.nextReviewAt !== null && Number.isFinite(dueMs) && overdueDays > 0) growth *= 1.15
+  else if (round > 0 && retrievability > 0.97) growth *= 0.9
+  const stability = clampMemoryStability(current.stability * growth)
+  const days = Math.max(1, memoryIntervalDays(stability, target))
+  return {
+    reviewRound: nextRound,
+    nextReviewAt: new Date(now.getTime() + days * MS_PER_DAY).toISOString(),
+    memory: { stability, difficulty: current.difficulty, lastReviewedAt: timestamp },
+  }
 }

@@ -14,6 +14,8 @@ export interface OcrParseInput {
   enableChart?: boolean
   useDocUnwarping?: boolean
   lowContrastHandwriting?: boolean
+  /** Optional PDF page ranges passed to the OCR API, e.g. `33-34` or `2,4-6`. */
+  pageRanges?: string
   signal?: AbortSignal
 }
 

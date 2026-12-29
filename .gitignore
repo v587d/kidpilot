@@ -9,3 +9,8 @@ Microsoft/
 *.log
 .DS_Store
 .workbuddy-ai/
+# Local textbook PDFs and OCR cache — never commit or publish
+*.pdf
+textbooks/
+apps/mcp-server/data/curriculum/
+apps/mcp-server/data/local-textbooks/

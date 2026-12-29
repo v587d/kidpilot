@@ -13,7 +13,6 @@ import { buildPaperExamFromSources, type PaperExamSource } from './exam-builder.
 import {
   deriveReviewState,
   estimateMasteryFallback,
-  scheduleNextReview,
 } from './review-engine.js'
 import { normalizeMistakeTypeEntry } from './state-machine.js'
 import type { HomeworkStore } from './store.js'
@@ -321,6 +320,19 @@ export function upsertMistake(
   const masteryProb = normalizeMasteryProb(input.masteryProb)
   const masterySource = masteryProb === null ? null : (normalizeMasterySource(input.masterySource) ?? 'ai')
   const masteryNote = optionalString(input.masteryNote, 'masteryNote', 500)
+  const source = optionalString(input.source, 'source', 80)
+  let origin: MistakeItemRecord['origin']
+  if (isRecord(input.origin)) {
+    if (input.origin.kind !== 'stage-review' || typeof input.origin.planId !== 'string' || !input.origin.planId) {
+      invalidInput('origin must be a stage-review object with planId.')
+    }
+    origin = {
+      kind: 'stage-review',
+      planId: input.origin.planId,
+      ...(typeof input.origin.planItemId === 'string' ? { planItemId: input.origin.planItemId } : {}),
+      ...(typeof input.origin.materialId === 'string' ? { materialId: input.origin.materialId } : {}),
+    }
+  }
   const mergeIfDuplicate = input.mergeIfDuplicate
   if (mergeIfDuplicate !== undefined && typeof mergeIfDuplicate !== 'boolean') {
     invalidInput('mergeIfDuplicate must be a boolean when provided.')
@@ -373,19 +385,17 @@ export function upsertMistake(
       store.addPractice(newPractice)
       const withNew = [...allPractices, newPractice]
       const mastery = estimateMasteryFallback(withNew)
-      const schedule = scheduleNextReview(match.item.reviewRound, 'wrong', now, match.item.nextReviewAt)
       // Never overwrite an existing wrong answer: fill it only when it was empty.
       // A different incoming wrong answer stays on the practice record above.
       const nextWrongAnswer = existingWrongAnswer !== null && existingWrongAnswer.trim().length > 0
         ? existingWrongAnswer
         : (wrongAnswer ?? existingWrongAnswer)
+      // Legacy reviewRound/nextReviewAt/memory fields are read-only and never updated.
       const updated = store.updateMistake(match.item.id, {
         wrongAnswer: nextWrongAnswer,
         masteryProb: mastery,
         masterySource: mastery === null ? null : 'rule',
         masteryNote: mastery === null ? match.item.masteryNote : '规则兜底：按最近练习重新估算',
-        reviewRound: schedule.reviewRound,
-        nextReviewAt: schedule.nextReviewAt,
         updatedAt: timestamp,
       })
       const item = updated ?? match.item
@@ -425,8 +435,10 @@ export function upsertMistake(
     masterySource,
     masteryNote,
     reviewRound: 0,
-    nextReviewAt: timestamp,
+    nextReviewAt: null,
     cachedVariant: null,
+    ...(source ? { source } : {}),
+    ...(origin ? { origin } : {}),
     createdAt: timestamp,
     updatedAt: timestamp,
   }
@@ -525,7 +537,6 @@ export function recordPractice(
     }
   }
 
-  const schedule = scheduleNextReview(item.reviewRound, result as PracticeResult, now, item.nextReviewAt)
   const existingVariants = Array.isArray(item.variants) && item.variants.length > 0
     ? item.variants
     : (item.cachedVariant ? [item.cachedVariant] : [])
@@ -548,12 +559,11 @@ export function recordPractice(
       variants = [manualVariant, ...existingVariants]
     }
   }
+  // Legacy reviewRound/nextReviewAt/memory are no longer written; stage review is plan-driven.
   const updated = store.updateMistake(item.id, {
     masteryProb,
     masterySource,
     masteryNote,
-    reviewRound: schedule.reviewRound,
-    nextReviewAt: schedule.nextReviewAt,
     cachedVariant,
     ...(variants !== item.variants ? { variants } : {}),
     updatedAt: timestamp,

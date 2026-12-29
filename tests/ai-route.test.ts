@@ -83,6 +83,50 @@ function writeVariantResult(request: AiRunnerRequest): void {
   }))
 }
 
+const STUDY_TOPIC_ID = '@xiaoyang111222/cn-math-taxonomy:linear-equation'
+const STUDY_PREREQ_ID = '@xiaoyang111222/cn-math-taxonomy:transposition'
+
+function writeTopicsResult(request: AiRunnerRequest): void {
+  mkdirSync(join(request.runDir, 'work'), { recursive: true })
+  writeFileSync(join(request.runDir, 'work', 'curriculum-topics.json'), JSON.stringify({
+    topics: [{ id: STUDY_TOPIC_ID, name: '一元一次方程的解法' }, { id: STUDY_PREREQ_ID, name: '移项' }],
+  }))
+  writeFileSync(join(request.runDir, 'result.json'), JSON.stringify({
+    summary: '已判断知识点与先修知识点',
+    canonicalTopicIds: [STUDY_TOPIC_ID],
+    customKnowledgePoints: ['去括号'],
+    prerequisiteIds: [STUDY_PREREQ_ID],
+    rationale: '本题考查一元一次方程，移项是直接先修。',
+  }))
+}
+
+function writeTopicExplainResult(request: AiRunnerRequest): void {
+  writeFileSync(join(request.runDir, 'result.json'), JSON.stringify({
+    summary: '已生成先修讲解',
+    markdown: '## 先补哪一节\n先复习移项，再解一元一次方程。',
+    citedTopicIds: [STUDY_TOPIC_ID],
+    followUps: ['先复习移项'],
+  }))
+}
+
+function writeMasteryResult(request: AiRunnerRequest): void {
+  writeFileSync(join(request.runDir, 'result.json'), JSON.stringify({
+    summary: '已评估掌握度约为 64%',
+    masteryProb: 64,
+    confidence: 0.7,
+    reason: '练习记录有对有错，需要继续巩固。',
+  }))
+}
+
+function writeSolutionResult(request: AiRunnerRequest): void {
+  writeFileSync(join(request.runDir, 'result.json'), JSON.stringify({
+    summary: '已重新生成参考答案与解析',
+    answer: '63',
+    solution: '先算 $6+7=13$，再算 $30+20+13=63$。',
+    checks: { answerVerified: true, matchesQuestion: true },
+  }))
+}
+
 const fakeLlm = {
   listProviders: () => [{ id: 'prov', name: 'Prov' }],
   listModels: async () => [{ id: 'model-a', inputModalities: ['text', 'image'] }, { id: 'model-b' }],
@@ -153,6 +197,18 @@ function buildRouteHarness(options: { withFakeRunner?: boolean } = {}): {
         if (request.featureId === 'variant') {
           writeVariantResult(request)
           request.onYield({ stage: 'deliver', title: '变式题已生成', status: 'done' })
+        } else if (request.featureId === 'topics') {
+          writeTopicsResult(request)
+          request.onYield({ stage: 'deliver', title: '知识点已更新', status: 'done' })
+        } else if (request.featureId === 'topic-explain') {
+          writeTopicExplainResult(request)
+          request.onYield({ stage: 'deliver', title: '先修讲解已生成', status: 'done' })
+        } else if (request.featureId === 'mastery') {
+          writeMasteryResult(request)
+          request.onYield({ stage: 'deliver', title: '掌握度评估已更新', status: 'done' })
+        } else if (request.featureId === 'solution') {
+          writeSolutionResult(request)
+          request.onYield({ stage: 'deliver', title: '参考答案与解析已更新', status: 'done' })
         } else {
           writeValidDeliverables(request)
           request.onYield({ stage: 'deliver', title: '产物已就绪', status: 'done' })
@@ -160,6 +216,25 @@ function buildRouteHarness(options: { withFakeRunner?: boolean } = {}): {
         return {
           sessionId: `kp-${request.runId}`,
           done: Promise.resolve({ finalText: '完成' }),
+          async dispose() {},
+        }
+      },
+      async openConversation(convoRequest: import('../apps/dsh-plugin/src/ai/runner.js').AiConversationRequest) {
+        return {
+          get sessionId() { return `kp-${convoRequest.runId}` },
+          async sendTurn(text: string, { signal }: { signal: AbortSignal }) {
+            if (signal.aborted) throw new Error('aborted')
+            const turn = JSON.parse(readFileSync(join(convoRequest.runDir, 'work', 'turn.json'), 'utf8')) as { turnToken: string; action: string }
+            writeFileSync(join(convoRequest.runDir, 'result.json'), JSON.stringify({
+              turnToken: turn.turnToken,
+              summary: turn.action === 'reveal' ? '已准备解析引导' : 'AI 老师回复',
+              reply: turn.action === 'reveal' ? '我们一起对照解析看关键步骤。' : '你先看看题目里的等量关系在哪里？',
+              assessment: turn.action === 'message' && text.includes('做完了') ? 'correct' : 'question',
+              askedForReveal: false,
+            }), 'utf8')
+            return { finalText: 'ok' }
+          },
+          cancelTurn() {},
           async dispose() {},
         }
       },
@@ -380,6 +455,182 @@ describe('KidPilot AI workbench routes', () => {
     const unknownVariant = await call(handler, 'POST', '/kidpilot/api/ai/exam-typeset/runs', { mistakeIds: [], variantMistakeIds: ['no-such-mistake'] })
     expect(unknownVariant.status).toBe(404)
     expect(unknownVariant.json.error.code).toBe('KIDPILOT_MISTAKE_NOT_FOUND')
+  })
+
+  it('runs knowledge-point judgement, prerequisite explanation, mastery assessment, and solution regeneration with write-back', async () => {
+    const { handler, mistakeId } = buildRouteHarness()
+    const waitRun = async (runId: string): Promise<any> => {
+      let finalRun: any = null
+      let terminal = false
+      for (let attempt = 0; attempt < 100 && !terminal; attempt += 1) {
+        const polled = await call(handler, 'GET', `/kidpilot/api/ai/runs/${runId}/events?after=0&waitMs=1500`)
+        finalRun = polled.json.data.run
+        terminal = polled.json.data.terminal === true
+      }
+      expect(terminal).toBe(true)
+      return finalRun
+    }
+
+    const missing = await call(handler, 'POST', '/kidpilot/api/ai/topics/runs', { mistakeId: 'no-such-mistake' })
+    expect(missing.status).toBe(404)
+    const bad = await call(handler, 'POST', '/kidpilot/api/ai/mastery/runs', { mistakeId, extra: true })
+    expect(bad.status).toBe(400)
+
+    const topicsCreated = await call(handler, 'POST', '/kidpilot/api/ai/topics/runs', { mistakeId })
+    expect(topicsCreated.status).toBe(201)
+    expect(topicsCreated.json.data.run).toMatchObject({
+      feature: 'topics', featureTitle: '知识点判断',
+      input: { mistakeId, shortId: 'R1a2B3' },
+    })
+    expect(String(topicsCreated.json.data.run.input.prompt)).toContain('判断知识点与先修知识点')
+    const topicsDone = await waitRun(topicsCreated.json.data.run.id)
+    expect(topicsDone.status).toBe('succeeded')
+    expect(topicsDone.artifacts).toEqual([])
+    expect(topicsDone.result.topicJudgement).toMatchObject({
+      canonicalTopicIds: [STUDY_TOPIC_ID], prerequisiteIds: [STUDY_PREREQ_ID], customKnowledgePoints: ['去括号'],
+    })
+    let detail = await call(handler, 'GET', `/kidpilot/api/mistakes/${mistakeId}?role=parent`)
+    expect(detail.json.data.canonicalTopicIds).toEqual([STUDY_TOPIC_ID])
+    expect(detail.json.data.prerequisiteIds).toEqual([STUDY_PREREQ_ID])
+    expect(detail.json.data.customKnowledgePoints).toEqual(['去括号'])
+
+    const explainCreated = await call(handler, 'POST', '/kidpilot/api/ai/topic-explain/runs', {
+      topic: '一元一次方程的解法', canonicalTopicIds: [STUDY_TOPIC_ID], prerequisiteIds: [STUDY_PREREQ_ID],
+    })
+    expect(explainCreated.status).toBe(201)
+    expect(explainCreated.json.data.run).toMatchObject({
+      feature: 'topic-explain', featureTitle: '先修讲解',
+      input: { topic: '一元一次方程的解法' },
+    })
+    const explainDone = await waitRun(explainCreated.json.data.run.id)
+    expect(explainDone.status).toBe('succeeded')
+    expect(explainDone.result.explanation).toMatchObject({
+      markdown: expect.stringContaining('先复习移项'), citedTopicIds: [STUDY_TOPIC_ID], followUps: ['先复习移项'],
+    })
+
+    const masteryCreated = await call(handler, 'POST', '/kidpilot/api/ai/mastery/runs', { mistakeId })
+    expect(masteryCreated.status).toBe(201)
+    expect(masteryCreated.json.data.run.featureTitle).toBe('掌握度评估')
+    const masteryDone = await waitRun(masteryCreated.json.data.run.id)
+    expect(masteryDone.status).toBe('succeeded')
+    expect(masteryDone.result.mastery).toMatchObject({ masteryProb: 64, confidence: 0.7 })
+    detail = await call(handler, 'GET', `/kidpilot/api/mistakes/${mistakeId}?role=parent`)
+    expect(detail.json.data.masteryProb).toBe(64)
+    expect(detail.json.data.masterySource).toBe('ai')
+    expect(detail.json.data.masteryNote).toContain('需要继续巩固')
+
+    const solutionCreated = await call(handler, 'POST', '/kidpilot/api/ai/solution/runs', { mistakeId })
+    expect(solutionCreated.status).toBe(201)
+    expect(solutionCreated.json.data.run.featureTitle).toBe('重新生成解答')
+    const solutionDone = await waitRun(solutionCreated.json.data.run.id)
+    expect(solutionDone.status).toBe('succeeded')
+    expect(solutionDone.result.regeneratedSolution).toEqual({
+      answer: '63', solution: '先算 $6+7=13$，再算 $30+20+13=63$。',
+    })
+    detail = await call(handler, 'GET', `/kidpilot/api/mistakes/${mistakeId}?role=parent`)
+    expect(detail.json.data.answer).toBe('63')
+    expect(detail.json.data.solution).toContain('30+20+13')
+
+    const all = await call(handler, 'GET', '/kidpilot/api/ai/runs?limit=20')
+    expect(all.json.data.items.map((entry: { feature: string }) => entry.feature)).toEqual(expect.arrayContaining(['topics', 'topic-explain', 'mastery', 'solution']))
+    const filtered = await call(handler, 'GET', '/kidpilot/api/ai/runs?feature=mastery&limit=10')
+    expect(filtered.json.data.items).toHaveLength(1)
+  })
+
+  it('serves multi-turn AI tutor routes with reuse, restart, turn gating, reveal idempotency, interrupt, and complete', async () => {
+    const { handler, mistakeId, runtime } = buildRouteHarness()
+    const missing = await call(handler, 'POST', '/kidpilot/api/ai/tutor/runs', { mistakeId: 'no-such' })
+    expect(missing.status).toBe(404)
+    const badRestart = await call(handler, 'POST', '/kidpilot/api/ai/tutor/runs', { mistakeId, restart: 'yes' })
+    expect(badRestart.status).toBe(400)
+
+    const created = await call(handler, 'POST', '/kidpilot/api/ai/tutor/runs', { mistakeId })
+    expect(created.status).toBe(201)
+    expect(created.json.data.reused).toBe(false)
+    const runId = created.json.data.run.id as string
+    expect(created.json.data.tutorSessionId).toBeTruthy()
+
+    // Reuse the active conversation run instead of spawning duplicates.
+    let idleData: any = null
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      const polled = await call(handler, 'GET', `/kidpilot/api/ai/runs/${runId}/events?after=0&waitMs=500`)
+      idleData = polled.json.data
+      if (idleData.run.status === 'waiting_user' && runtime.activeConversationTurnCount === 0) break
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    }
+    expect(idleData.run.status).toBe('waiting_user')
+    expect(idleData.terminal).toBe(false)
+    expect(idleData.conversation).toBeTruthy()
+    expect(idleData.conversation.unlockedSolution).toBe(false)
+    expect(idleData.conversation).not.toHaveProperty('standardAnswer')
+    expect(idleData.conversation).not.toHaveProperty('fullSolution')
+
+    const reused = await call(handler, 'POST', '/kidpilot/api/ai/tutor/runs', { mistakeId })
+    expect(reused.status).toBe(200)
+    expect(reused.json.data.reused).toBe(true)
+    expect(reused.json.data.run.id).toBe(runId)
+
+    // Invalid turn input rejected with 400.
+    const badTurn = await call(handler, 'POST', `/kidpilot/api/ai/tutor/runs/${runId}/turns`, { action: 'message', text: '' })
+    expect(badTurn.status).toBe(400)
+    const badAction = await call(handler, 'POST', `/kidpilot/api/ai/tutor/runs/${runId}/turns`, { action: 'delete_everything' })
+    expect(badAction.status).toBe(400)
+
+    const sent = await call(handler, 'POST', `/kidpilot/api/ai/tutor/runs/${runId}/turns`, { action: 'message', text: '我做完了，等于 63' })
+    expect(sent.status).toBe(202)
+    expect(sent.json.data.turnToken).toMatch(/^ttok_/)
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      const polled = await call(handler, 'GET', `/kidpilot/api/ai/runs/${runId}/events?after=0&waitMs=500`)
+      idleData = polled.json.data
+      if (idleData.run.status === 'waiting_user' && runtime.activeConversationTurnCount === 0) break
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    }
+    // assessment=correct advances hint_1 -> done (attemptCount=1 < maxAttempts, correct -> done).
+    expect(idleData.conversation.phase).toBe('done')
+    expect(idleData.conversation.unlockedSolution).toBe(true)
+    expect(idleData.conversation.standardAnswer).toBe('63')
+
+    // reveal on a fresh run -> unlocks once, second reveal is a skipped no-op.
+    const restarted = await call(handler, 'POST', '/kidpilot/api/ai/tutor/runs', { mistakeId, restart: true })
+    expect(restarted.status).toBe(201)
+    expect(restarted.json.data.run.id).not.toBe(runId)
+    const oldRunAfterRestart = await call(handler, 'GET', `/kidpilot/api/ai/runs/${runId}`)
+    expect(oldRunAfterRestart.json.data.run.status).toBe('succeeded')
+
+    const run2Id = restarted.json.data.run.id as string
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      const polled = await call(handler, 'GET', `/kidpilot/api/ai/runs/${run2Id}/events?after=0&waitMs=500`)
+      if (polled.json.data.run.status === 'waiting_user' && runtime.activeConversationTurnCount === 0) break
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    }
+    const reveal1 = await call(handler, 'POST', `/kidpilot/api/ai/tutor/runs/${run2Id}/turns`, { action: 'reveal' })
+    expect(reveal1.status).toBe(202)
+    let convo2: any = null
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      const polled = await call(handler, 'GET', `/kidpilot/api/ai/runs/${run2Id}/events?after=0&waitMs=500`)
+      convo2 = polled.json.data.conversation
+      if (convo2.phase === 'reveal' && polled.json.data.run.status === 'waiting_user' && runtime.activeConversationTurnCount === 0) break
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    }
+    expect(convo2.unlockedSolution).toBe(true)
+    const reveal2 = await call(handler, 'POST', `/kidpilot/api/ai/tutor/runs/${run2Id}/turns`, { action: 'reveal' })
+    expect(reveal2.status).toBe(200)
+    expect(reveal2.json.data.skipped).toBe(true)
+
+    // Interrupt on a one-shot run returns 400.
+    const examRun = await call(handler, 'POST', '/kidpilot/api/ai/exam-typeset/runs', { mistakeIds: [mistakeId] })
+    const interruptExam = await call(handler, 'POST', `/kidpilot/api/ai/runs/${examRun.json.data.run.id}/interrupt`, {})
+    expect(interruptExam.status).toBe(400)
+    const idleInterrupt = await call(handler, 'POST', `/kidpilot/api/ai/runs/${run2Id}/interrupt`, {})
+    expect(idleInterrupt.status).toBe(200)
+    expect(idleInterrupt.json.data.run.status).toBe('waiting_user')
+
+    // Complete ends the run without unlocking further or allowing new turns.
+    const completed = await call(handler, 'POST', `/kidpilot/api/ai/tutor/runs/${run2Id}/complete`, {})
+    expect(completed.status).toBe(200)
+    expect(completed.json.data.run.status).toBe('succeeded')
+    const afterComplete = await call(handler, 'POST', `/kidpilot/api/ai/tutor/runs/${run2Id}/turns`, { action: 'message', text: '还能聊吗' })
+    expect(afterComplete.status).toBe(409)
   })
 
   it('mounts the plugin without an agents service, keeps model settings readable, and reports AI runs as unavailable', async () => {

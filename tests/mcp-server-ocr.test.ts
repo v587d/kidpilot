@@ -470,6 +470,26 @@ describe('AI Studio HTTP adapter (async jobs)', () => {
     expect(calls[3]!.init.headers).toBeUndefined()
   })
 
+  it('forwards PDF pageRanges to the AI Studio multipart form', async () => {
+    const { fetchImpl, calls } = mockJobFetch({
+      result: { layoutParsingResults: [{ markdown: { text: '# Page 33' } }] },
+    })
+    const adapter = createAiStudioHttpAdapter({ ...adapterOptions, fetchImpl })
+    const pdfBase64 = Buffer.from('%PDF-1.4\n%%EOF\n', 'latin1').toString('base64')
+    const result = await adapter.parsePage({
+      fileBase64: pdfBase64,
+      fileType: 0,
+      engine: 'vl',
+      pageRanges: '33-34',
+    })
+    expect(result.fileType).toBe(0)
+    expect(result.pages[0]?.markdown).toBe('# Page 33')
+    const form = calls[0]!.init.body as FormData
+    expect(form.get('pageRanges')).toBe('33-34')
+    const file = form.get('file') as File
+    expect(file.name).toBe('upload.pdf')
+  })
+
   it('keeps figure crops from markdown.images as data URLs without embedding them in markdown text', async () => {
     const jpegBase64 = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(64, 7)]).toString('base64')
     const pngDataUrl = `data:image/png;base64,${Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(48, 1)]).toString('base64')}`
@@ -970,6 +990,32 @@ describe('OCR MCP tools over in-memory transport (mock adapter)', () => {
     expect(text).toContain('# OCR parse result')
     expect(text).toContain('Practice worksheet')
     expect(text).not.toContain(PNG_BASE64)
+  })
+
+  it('accepts PDF pageRanges and rejects invalid ranges or non-PDF inputs', async () => {
+    const ranged = await callJson('ocr_parse_page', { filePath: pdfPath, pageRanges: ' 33 - 34 ' })
+    expect(ranged.fileType).toBe(0)
+
+    const badFormat = await client.callTool({
+      name: 'ocr_parse_page',
+      arguments: { filePath: pdfPath, pageRanges: 'abc' },
+    })
+    expect(badFormat.isError).toBe(true)
+    expect(firstText(badFormat)).toContain('[OCR_INVALID_INPUT]')
+
+    const reversed = await client.callTool({
+      name: 'ocr_parse_page',
+      arguments: { filePath: pdfPath, pageRanges: '6-4' },
+    })
+    expect(reversed.isError).toBe(true)
+    expect(firstText(reversed)).toContain('[OCR_INVALID_INPUT]')
+
+    const imageRange = await client.callTool({
+      name: 'ocr_parse_page',
+      arguments: { filePath: pngPath, pageRanges: '1-2' },
+    })
+    expect(imageRange.isError).toBe(true)
+    expect(firstText(imageRange)).toContain('only applies to PDF')
   })
 
   it('recognizes all cropped-region modes in markdown and JSON', async () => {

@@ -1,7 +1,7 @@
 /** Shared contracts for the KidPilot AI workspace runtime. @module */
 
 /** AI features registered in this build. New features append their id here. */
-export const AI_FEATURE_IDS = ['exam-typeset', 'variant'] as const
+export const AI_FEATURE_IDS = ['exam-typeset', 'variant', 'tutor', 'topics', 'topic-explain', 'mastery', 'solution', 'review-plan', 'material-parse'] as const
 
 /** Identifier of one KidPilot AI feature; each feature owns one DSH workspace. */
 export type AiFeatureId = (typeof AI_FEATURE_IDS)[number]
@@ -25,8 +25,32 @@ export interface AiSettings {
   model: AiModelSelection | null
 }
 
-/** Lifecycle of one KidPilot AI run. */
-export type AiRunStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled'
+/** Lifecycle of one KidPilot AI run. `waiting_user` is non-terminal and not busy. */
+export type AiRunStatus = 'queued' | 'running' | 'waiting_user' | 'succeeded' | 'failed' | 'cancelled'
+
+/** Execution shape of a feature/run: one-shot task or multi-turn conversation. */
+export type AiRunMode = 'one-shot' | 'conversation'
+
+/** Trigger kind of one conversation turn. */
+export type AiConversationAction = 'start' | 'message' | 'hint' | 'reveal'
+
+/** Currently executing conversation turn recorded on the run. */
+export interface AiActiveTurn {
+  turnToken: string
+  turnIndex: number
+  action: AiConversationAction
+  text: string
+  startedAt: string
+}
+
+/** Failure of the most recent turn (run stays `waiting_user` for retry). */
+export interface AiLastTurnError {
+  turnToken: string
+  code: string
+  message: string
+  action?: AiConversationAction
+  text?: string
+}
 
 /** Visual/semantic status of a single key-node yield. */
 export type AiYieldStatus = 'running' | 'done' | 'warning' | 'error'
@@ -75,6 +99,13 @@ export interface AiRunRecord {
   feature: AiFeatureId
   title: string
   status: AiRunStatus
+  /** Defaults to `one-shot` when omitted on legacy records. */
+  mode?: AiRunMode
+  /** Number of successfully committed turns (including the opening turn). */
+  turnCount?: number
+  activeTurn?: AiActiveTurn | null
+  lastTurnError?: AiLastTurnError | null
+  previousSessionIds?: string[]
   createdAt: string
   updatedAt: string
   startedAt: string | null
@@ -120,6 +151,21 @@ export interface AiProgressEvent {
 export function isTerminalRunStatus(status: AiRunStatus): boolean {
   return status === 'succeeded' || status === 'failed' || status === 'cancelled'
 }
+
+/** Busy runs occupy an execution slot and show topbar loading (`queued` / `running` only). */
+export function isBusyRunStatus(status: AiRunStatus): boolean {
+  return status === 'queued' || status === 'running'
+}
+
+/** Result of validating one conversation turn's `result.json`. */
+export type AiTurnValidation =
+  | {
+    ok: true
+    summary: string
+    checks: Record<string, unknown> | null
+    data: Record<string, unknown>
+  }
+  | { ok: false; message: string }
 
 /** Result of validating a run's `result.json` and artifact files. */
 export type AiResultValidation =

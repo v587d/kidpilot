@@ -20,8 +20,13 @@ import type {
   NotebookRecord,
   PaperExamRecord,
   PracticeRecord,
+  ReviewAttempt,
+  ReviewMaterial,
+  ReviewPlan,
   StorageBackend,
   StoredHomeworkSession,
+  TermProgress,
+  TopicOverride,
   TutorTurnRecord,
   UserPreferences,
 } from './types.js'
@@ -34,6 +39,11 @@ export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   enableSvgAnimation: false,
   enableGeoGebra: false,
   paperTierLabels: ['基础', '提高', '其他'],
+  reviewPlanSize: 3,
+  reviewPlanMinutes: 10,
+  reviewAutonomy: 'auto',
+  reviewPausedSubjects: [],
+  reviewGradeTerm: '',
 }
 
 const DEFAULT_NOTEBOOK: NotebookRecord = {
@@ -114,6 +124,45 @@ export interface HomeworkStore {
   /** Alias for `savePreferences`. */
   updatePreferences(patch: Partial<UserPreferences>): UserPreferences
 
+  /** List manual term progresses. */
+  listTermProgresses(): TermProgress[]
+  /** Find one term progress by ID. */
+  getTermProgress(id: string): TermProgress | undefined
+  /** Insert or replace one term progress. */
+  saveTermProgress(progress: TermProgress): TermProgress
+  /** Delete one term progress and its derived plans' link is untouched. */
+  deleteTermProgress(id: string): boolean
+
+  /** List first-class stage-review plans. */
+  listReviewPlans(): ReviewPlan[]
+  /** Find one review plan by ID. */
+  getReviewPlan(id: string): ReviewPlan | undefined
+  /** Insert or replace one review plan. */
+  saveReviewPlan(plan: ReviewPlan): ReviewPlan
+  /** Delete one review plan (materials and evidence remain). */
+  deleteReviewPlan(id: string): boolean
+
+  /** List review materials. */
+  listReviewMaterials(): ReviewMaterial[]
+  /** Find one review material by ID. */
+  getReviewMaterial(id: string): ReviewMaterial | undefined
+  /** Insert or replace one review material. */
+  saveReviewMaterial(material: ReviewMaterial): ReviewMaterial
+  /** Delete one review material. */
+  deleteReviewMaterial(id: string): boolean
+
+  /** List answer evidence, optionally for one plan. */
+  listReviewAttempts(planId?: string): ReviewAttempt[]
+  /** Append one answer-evidence record (idempotent by ID). */
+  addReviewAttempt(attempt: ReviewAttempt): ReviewAttempt
+
+  /** List parent topic overrides. */
+  listTopicOverrides(): TopicOverride[]
+  /** Insert or replace (by topicId) one parent override. */
+  saveTopicOverride(override: TopicOverride): TopicOverride
+  /** Delete one parent override by topic ID. */
+  deleteTopicOverride(topicId: string): boolean
+
   /** Export a complete versioned JSON backup. */
   exportBackup(now?: Date): KidPilotBackup
   /** Validate and atomically replace local data from a versioned backup. */
@@ -183,6 +232,13 @@ const PREFERENCE_KEYS = [
   'enableSvgAnimation',
   'enableGeoGebra',
   'paperTierLabels',
+  'reviewPlanSize',
+  'reviewPlanMinutes',
+  'reviewAutonomy',
+  'reviewPausedSubjects',
+  'reviewGradeTerm',
+  /** Legacy preference accepted from older backups/clients and ignored. */
+  'reviewScheduler',
 ] as const
 
 /**
@@ -207,6 +263,11 @@ export function normalizeUserPreferences(
     enableSvgAnimation: source.enableSvgAnimation ?? defaults.enableSvgAnimation,
     enableGeoGebra: source.enableGeoGebra ?? defaults.enableGeoGebra,
     paperTierLabels: [...(source.paperTierLabels ?? defaults.paperTierLabels)],
+    reviewPlanSize: source.reviewPlanSize ?? defaults.reviewPlanSize,
+    reviewPlanMinutes: source.reviewPlanMinutes ?? defaults.reviewPlanMinutes,
+    reviewAutonomy: source.reviewAutonomy ?? defaults.reviewAutonomy,
+    reviewPausedSubjects: [...(source.reviewPausedSubjects ?? defaults.reviewPausedSubjects ?? [])],
+    reviewGradeTerm: source.reviewGradeTerm ?? defaults.reviewGradeTerm ?? '',
   }
   assertBoolean(result.confirmBeforeImport, 'confirmBeforeImport')
   assertBoolean(result.enableSvgAnimation, 'enableSvgAnimation')
@@ -228,6 +289,33 @@ export function normalizeUserPreferences(
     invalidInput('masteryThreshold must be between 30 and 95.')
   }
   if (
+    !Number.isInteger(result.reviewPlanSize)
+    || result.reviewPlanSize < 1
+    || result.reviewPlanSize > 6
+  ) {
+    invalidInput('reviewPlanSize must be an integer from 1 to 6.')
+  }
+  if (
+    !Number.isInteger(result.reviewPlanMinutes)
+    || result.reviewPlanMinutes < 5
+    || result.reviewPlanMinutes > 30
+  ) {
+    invalidInput('reviewPlanMinutes must be an integer from 5 to 30.')
+  }
+  if (result.reviewAutonomy !== 'auto' && result.reviewAutonomy !== 'together' && result.reviewAutonomy !== 'solo') {
+    invalidInput('reviewAutonomy must be auto, together, or solo.')
+  }
+  if (!Array.isArray(result.reviewPausedSubjects)
+    || result.reviewPausedSubjects.length > 30
+    || result.reviewPausedSubjects.some((subject) => typeof subject !== 'string' || subject.trim().length === 0 || subject.length > 40)) {
+    invalidInput('reviewPausedSubjects must be an array of short subject names.')
+  }
+  result.reviewPausedSubjects = [...new Set(result.reviewPausedSubjects.map((subject) => subject.trim()))]
+  if (typeof result.reviewGradeTerm !== 'string' || result.reviewGradeTerm.length > 20) {
+    invalidInput('reviewGradeTerm must be a short string.')
+  }
+  result.reviewGradeTerm = result.reviewGradeTerm.trim()
+  if (
     !Array.isArray(result.paperTierLabels)
     || result.paperTierLabels.length === 0
     || result.paperTierLabels.length > 10
@@ -248,6 +336,13 @@ const BACKUP_KEYS = [
   'exams',
   'preferences',
   'sessions',
+  /** Legacy review-plan snapshot accepted read-only and ignored. */
+  'reviewPlan',
+  'termProgresses',
+  'reviewPlans',
+  'reviewMaterials',
+  'reviewAttempts',
+  'topicOverrides',
 ] as const
 
 const NOTEBOOK_KEYS = ['id', 'name', 'stage', 'subject', 'createdAt'] as const
@@ -256,7 +351,7 @@ const MISTAKE_KEYS = [
   'mistakeTypes', 'subject',
   'difficulty', 'paperTier', 'gradeTerm', 'topicTags', 'canonicalTopicIds', 'customKnowledgePoints', 'prerequisiteIds',
   'gradingSource', 'originalImageRef', 'sourceSessionId', 'masteryProb', 'masterySource',
-  'masteryNote', 'reviewRound', 'nextReviewAt', 'cachedVariant', 'variants', 'createdAt', 'updatedAt',
+  'masteryNote', 'reviewRound', 'nextReviewAt', 'memory', 'cachedVariant', 'variants', 'source', 'origin', 'createdAt', 'updatedAt',
 ] as const
 const PRACTICE_KEYS = [
   'id', 'mistakeId', 'source', 'result', 'variantStem', 'variantAnswer', 'gradingSource',
@@ -312,6 +407,31 @@ function validateBackupArray(
     for (const key of requiredStrings) assertString(entry[key], `${label}[${index}].${key}`)
     return entry
   })
+}
+
+function validateMemoryField(value: unknown, label: string): void {
+  if (!isRecord(value)) invalidInput(`${label} must be an object.`)
+  assertKeys(value, ['stability', 'difficulty', 'lastReviewedAt'], label)
+  if (typeof value.stability !== 'number' || !Number.isFinite(value.stability) || value.stability <= 0) {
+    invalidInput(`${label}.stability must be a positive number.`)
+  }
+  if (typeof value.difficulty !== 'number' || !Number.isFinite(value.difficulty) || value.difficulty < 1 || value.difficulty > 10) {
+    invalidInput(`${label}.difficulty must be between 1 and 10.`)
+  }
+  if (value.lastReviewedAt !== null && typeof value.lastReviewedAt !== 'string') {
+    invalidInput(`${label}.lastReviewedAt must be a string or null.`)
+  }
+}
+
+function validateBackupCollection<T>(value: unknown, label: string, idKey = 'id'): T[] {
+  if (value === undefined || value === null) return []
+  if (!Array.isArray(value)) invalidInput(`${label} must be an array.`)
+  for (const [index, entry] of value.entries()) {
+    if (!isRecord(entry)) invalidInput(`${label}[${index}] must be an object.`)
+    assertString(entry[idKey], `${label}[${index}].${idKey}`)
+    if (entry.id !== undefined) assertString(entry.id, `${label}[${index}].id`)
+  }
+  return value as T[]
 }
 
 /**
@@ -378,6 +498,9 @@ export function validateBackupPayload(payload: unknown): KidPilotBackup {
     if (item.cachedVariant !== null) {
       validateVariantEntry(item.cachedVariant, `mistakes[${index}].cachedVariant`)
     }
+    if (item.memory !== undefined && item.memory !== null) {
+      validateMemoryField(item.memory, `mistakes[${index}].memory`)
+    }
     if (item.variants !== undefined) {
       assertArray(item.variants, `mistakes[${index}].variants`)
       if ((item.variants as unknown[]).length > 50) {
@@ -435,7 +558,13 @@ export function validateBackupPayload(payload: unknown): KidPilotBackup {
   const preferences = normalizeUserPreferences(
     (() => {
       if (!isRecord(payload.preferences)) invalidInput('backup.preferences must be an object.')
-      return payload.preferences as unknown as Partial<UserPreferences>
+      // Backups may carry removed/unknown legacy preference keys; keep only known ones.
+      const known = new Set<string>(PREFERENCE_KEYS)
+      const filtered: Record<string, unknown> = {}
+      for (const [key, value] of Object.entries(payload.preferences)) {
+        if (known.has(key)) filtered[key] = value
+      }
+      return filtered as Partial<UserPreferences>
     })(),
   )
 
@@ -447,8 +576,35 @@ export function validateBackupPayload(payload: unknown): KidPilotBackup {
     assertString(entry.session.sessionId, `sessions[${index}].session.sessionId`)
     assertArray(entry.questions, `sessions[${index}].questions`)
     assertArray(entry.turns, `sessions[${index}].turns`)
+    for (const [turnIndex, turn] of (entry.turns as unknown[]).entries()) {
+      if (!isRecord(turn)) invalidInput(`sessions[${index}].turns[${turnIndex}] must be an object.`)
+      const label = `sessions[${index}].turns[${turnIndex}]`
+      if (turn.turnToken !== undefined) assertString(turn.turnToken, `${label}.turnToken`)
+      if (turn.action !== undefined && turn.action !== 'start' && turn.action !== 'message' && turn.action !== 'hint' && turn.action !== 'reveal') {
+        invalidInput(`${label}.action must be start, message, hint, or reveal.`)
+      }
+      if (turn.tutorReply !== undefined) assertStringOrNull(turn.tutorReply, `${label}.tutorReply`)
+      if (turn.tutorReply !== undefined && turn.tutorReply !== null && turn.tutorReply.length > 4000) {
+        invalidInput(`${label}.tutorReply must be at most 4000 characters.`)
+      }
+      if (turn.source !== undefined && turn.source !== 'ai' && turn.source !== 'fallback') {
+        invalidInput(`${label}.source must be ai or fallback.`)
+      }
+      if (turn.guardApplied !== undefined) assertBoolean(turn.guardApplied, `${label}.guardApplied`)
+    }
     return entry as unknown as StoredHomeworkSession
   })
+
+  const termProgresses = validateBackupCollection<TermProgress>(payload.termProgresses, 'backup.termProgresses')
+  const reviewPlans = validateBackupCollection<ReviewPlan>(payload.reviewPlans, 'backup.reviewPlans')
+  const reviewMaterials = validateBackupCollection<ReviewMaterial>(payload.reviewMaterials, 'backup.reviewMaterials')
+  const reviewAttempts = validateBackupCollection<ReviewAttempt>(payload.reviewAttempts, 'backup.reviewAttempts')
+  const topicOverrides = validateBackupCollection<TopicOverride>(payload.topicOverrides, 'backup.topicOverrides', 'topicId')
+  for (const [index, attempt] of reviewAttempts.entries()) {
+    if (attempt.result !== 'correct' && attempt.result !== 'partial' && attempt.result !== 'wrong') {
+      invalidInput(`backup.reviewAttempts[${index}].result is invalid.`)
+    }
+  }
 
   return {
     schemaVersion: 2,
@@ -459,6 +615,12 @@ export function validateBackupPayload(payload: unknown): KidPilotBackup {
     exams: exams as unknown as PaperExamRecord[],
     preferences,
     sessions,
+    termProgresses,
+    reviewPlans,
+    reviewMaterials,
+    reviewAttempts,
+    topicOverrides,
+    // Legacy `reviewPlan` snapshots are accepted and intentionally ignored.
   }
 }
 
@@ -489,6 +651,16 @@ abstract class BaseHomeworkStore implements HomeworkStore {
   protected abstract writeExamsRaw(rows: PaperExamRecord[]): void
   protected abstract readPreferencesRaw(): UserPreferences | null
   protected abstract writePreferencesRaw(preferences: UserPreferences): void
+  protected abstract readTermProgressesRaw(): TermProgress[] | null
+  protected abstract writeTermProgressesRaw(rows: TermProgress[]): void
+  protected abstract readReviewPlansRaw(): ReviewPlan[] | null
+  protected abstract writeReviewPlansRaw(rows: ReviewPlan[]): void
+  protected abstract readReviewMaterialsRaw(): ReviewMaterial[] | null
+  protected abstract writeReviewMaterialsRaw(rows: ReviewMaterial[]): void
+  protected abstract readReviewAttemptsRaw(): ReviewAttempt[] | null
+  protected abstract writeReviewAttemptsRaw(rows: ReviewAttempt[]): void
+  protected abstract readTopicOverridesRaw(): TopicOverride[] | null
+  protected abstract writeTopicOverridesRaw(rows: TopicOverride[]): void
   protected abstract replaceAllRaw(data: {
     sessions: StoredHomeworkSession[]
     notebooks: NotebookRecord[]
@@ -496,6 +668,11 @@ abstract class BaseHomeworkStore implements HomeworkStore {
     practices: PracticeRecord[]
     exams: PaperExamRecord[]
     preferences: UserPreferences
+    termProgresses: TermProgress[]
+    reviewPlans: ReviewPlan[]
+    reviewMaterials: ReviewMaterial[]
+    reviewAttempts: ReviewAttempt[]
+    topicOverrides: TopicOverride[]
   }): void
 
   listNotebooks(): NotebookRecord[] {
@@ -733,6 +910,119 @@ abstract class BaseHomeworkStore implements HomeworkStore {
     return this.savePreferences(patch)
   }
 
+  listTermProgresses(): TermProgress[] {
+    return cloneJson(this.readTermProgressesRaw() ?? [])
+  }
+
+  getTermProgress(id: string): TermProgress | undefined {
+    const row = this.listTermProgresses().find((entry) => entry.id === id)
+    return row ? cloneJson(row) : undefined
+  }
+
+  saveTermProgress(progress: TermProgress): TermProgress {
+    const rows = this.listTermProgresses()
+    const index = rows.findIndex((entry) => entry.id === progress.id)
+    if (index >= 0) rows[index] = cloneJson(progress)
+    else rows.push(cloneJson(progress))
+    this.writeTermProgressesRaw(rows)
+    return cloneJson(progress)
+  }
+
+  deleteTermProgress(id: string): boolean {
+    const rows = this.listTermProgresses()
+    const next = rows.filter((entry) => entry.id !== id)
+    if (next.length === rows.length) return false
+    this.writeTermProgressesRaw(next)
+    return true
+  }
+
+  listReviewPlans(): ReviewPlan[] {
+    return cloneJson(this.readReviewPlansRaw() ?? [])
+  }
+
+  getReviewPlan(id: string): ReviewPlan | undefined {
+    const row = this.listReviewPlans().find((entry) => entry.id === id)
+    return row ? cloneJson(row) : undefined
+  }
+
+  saveReviewPlan(plan: ReviewPlan): ReviewPlan {
+    const rows = this.listReviewPlans()
+    const index = rows.findIndex((entry) => entry.id === plan.id)
+    if (index >= 0) rows[index] = cloneJson(plan)
+    else rows.push(cloneJson(plan))
+    this.writeReviewPlansRaw(rows)
+    return cloneJson(plan)
+  }
+
+  deleteReviewPlan(id: string): boolean {
+    const rows = this.listReviewPlans()
+    const next = rows.filter((entry) => entry.id !== id)
+    if (next.length === rows.length) return false
+    this.writeReviewPlansRaw(next)
+    return true
+  }
+
+  listReviewMaterials(): ReviewMaterial[] {
+    return cloneJson(this.readReviewMaterialsRaw() ?? [])
+  }
+
+  getReviewMaterial(id: string): ReviewMaterial | undefined {
+    const row = this.listReviewMaterials().find((entry) => entry.id === id)
+    return row ? cloneJson(row) : undefined
+  }
+
+  saveReviewMaterial(material: ReviewMaterial): ReviewMaterial {
+    const rows = this.listReviewMaterials()
+    const index = rows.findIndex((entry) => entry.id === material.id)
+    if (index >= 0) rows[index] = cloneJson(material)
+    else rows.push(cloneJson(material))
+    this.writeReviewMaterialsRaw(rows)
+    return cloneJson(material)
+  }
+
+  deleteReviewMaterial(id: string): boolean {
+    const rows = this.listReviewMaterials()
+    const next = rows.filter((entry) => entry.id !== id)
+    if (next.length === rows.length) return false
+    this.writeReviewMaterialsRaw(next)
+    return true
+  }
+
+  listReviewAttempts(planId?: string): ReviewAttempt[] {
+    const rows = cloneJson(this.readReviewAttemptsRaw() ?? [])
+    return planId === undefined ? rows : rows.filter((entry) => entry.planId === planId)
+  }
+
+  addReviewAttempt(attempt: ReviewAttempt): ReviewAttempt {
+    const rows = this.listReviewAttempts()
+    const existing = rows.find((entry) => entry.id === attempt.id)
+    if (existing) return cloneJson(existing)
+    rows.push(cloneJson(attempt))
+    this.writeReviewAttemptsRaw(rows)
+    return cloneJson(attempt)
+  }
+
+  listTopicOverrides(): TopicOverride[] {
+    return cloneJson(this.readTopicOverridesRaw() ?? [])
+  }
+
+  saveTopicOverride(override: TopicOverride): TopicOverride {
+    const rows = this.listTopicOverrides()
+    const index = rows.findIndex((entry) => entry.topicId === override.topicId)
+    if (index >= 0) rows[index] = cloneJson(override)
+    else rows.push(cloneJson(override))
+    this.writeTopicOverridesRaw(rows)
+    return cloneJson(override)
+  }
+
+  deleteTopicOverride(topicId: string): boolean {
+    const rows = this.listTopicOverrides()
+    const next = rows.filter((entry) => entry.topicId !== topicId)
+    if (next.length === rows.length) return false
+    this.writeTopicOverridesRaw(next)
+    return true
+  }
+
   exportBackup(now: Date = new Date()): KidPilotBackup {
     return {
       schemaVersion: 2,
@@ -743,6 +1033,11 @@ abstract class BaseHomeworkStore implements HomeworkStore {
       exams: this.listExams(),
       preferences: this.getPreferences(),
       sessions: this.listSessions(),
+      termProgresses: this.listTermProgresses(),
+      reviewPlans: this.listReviewPlans(),
+      reviewMaterials: this.listReviewMaterials(),
+      reviewAttempts: this.listReviewAttempts(),
+      topicOverrides: this.listTopicOverrides(),
     }
   }
 
@@ -755,6 +1050,11 @@ abstract class BaseHomeworkStore implements HomeworkStore {
       practices: backup.practices,
       exams: backup.exams,
       preferences: backup.preferences,
+      termProgresses: backup.termProgresses ?? [],
+      reviewPlans: backup.reviewPlans ?? [],
+      reviewMaterials: backup.reviewMaterials ?? [],
+      reviewAttempts: backup.reviewAttempts ?? [],
+      topicOverrides: backup.topicOverrides ?? [],
     })
     return {
       imported: true,
@@ -962,6 +1262,46 @@ export class JsonHomeworkStore extends BaseHomeworkStore {
     this.writeJson(this.collectionPath('preferences.json'), preferences, 'preferences')
   }
 
+  protected readTermProgressesRaw(): TermProgress[] | null {
+    return this.readCollection<TermProgress>('term-progresses.json', 'term progresses')
+  }
+
+  protected writeTermProgressesRaw(rows: TermProgress[]): void {
+    this.writeJson(this.collectionPath('term-progresses.json'), rows, 'term progresses')
+  }
+
+  protected readReviewPlansRaw(): ReviewPlan[] | null {
+    return this.readCollection<ReviewPlan>('review-plans.json', 'review plans')
+  }
+
+  protected writeReviewPlansRaw(rows: ReviewPlan[]): void {
+    this.writeJson(this.collectionPath('review-plans.json'), rows, 'review plans')
+  }
+
+  protected readReviewMaterialsRaw(): ReviewMaterial[] | null {
+    return this.readCollection<ReviewMaterial>('review-materials.json', 'review materials')
+  }
+
+  protected writeReviewMaterialsRaw(rows: ReviewMaterial[]): void {
+    this.writeJson(this.collectionPath('review-materials.json'), rows, 'review materials')
+  }
+
+  protected readReviewAttemptsRaw(): ReviewAttempt[] | null {
+    return this.readCollection<ReviewAttempt>('review-attempts.json', 'review attempts')
+  }
+
+  protected writeReviewAttemptsRaw(rows: ReviewAttempt[]): void {
+    this.writeJson(this.collectionPath('review-attempts.json'), rows, 'review attempts')
+  }
+
+  protected readTopicOverridesRaw(): TopicOverride[] | null {
+    return this.readCollection<TopicOverride>('topic-overrides.json', 'topic overrides')
+  }
+
+  protected writeTopicOverridesRaw(rows: TopicOverride[]): void {
+    this.writeJson(this.collectionPath('topic-overrides.json'), rows, 'topic overrides')
+  }
+
   protected replaceAllRaw(data: {
     sessions: StoredHomeworkSession[]
     notebooks: NotebookRecord[]
@@ -969,6 +1309,11 @@ export class JsonHomeworkStore extends BaseHomeworkStore {
     practices: PracticeRecord[]
     exams: PaperExamRecord[]
     preferences: UserPreferences
+    termProgresses: TermProgress[]
+    reviewPlans: ReviewPlan[]
+    reviewMaterials: ReviewMaterial[]
+    reviewAttempts: ReviewAttempt[]
+    topicOverrides: TopicOverride[]
   }): void {
     try {
       this.persistState(stateFromSessions(data.sessions))
@@ -977,6 +1322,11 @@ export class JsonHomeworkStore extends BaseHomeworkStore {
       this.writePracticesRaw(data.practices)
       this.writeExamsRaw(data.exams)
       this.writePreferencesRaw(data.preferences)
+      this.writeTermProgressesRaw(data.termProgresses)
+      this.writeReviewPlansRaw(data.reviewPlans)
+      this.writeReviewMaterialsRaw(data.reviewMaterials)
+      this.writeReviewAttemptsRaw(data.reviewAttempts)
+      this.writeTopicOverridesRaw(data.topicOverrides)
     } catch (error) {
       if (isKidPilotError(error)) throw error
       throw kidpilotError(KIDPILOT_STORAGE_ERROR, 'Failed to restore KidPilot backup.', error)
@@ -1076,6 +1426,26 @@ export class SqliteHomeworkStore extends BaseHomeworkStore {
         );
         CREATE TABLE IF NOT EXISTS preferences (
           id INTEGER PRIMARY KEY CHECK (id = 1),
+          data TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS term_progresses (
+          id TEXT PRIMARY KEY,
+          data TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS review_plans (
+          id TEXT PRIMARY KEY,
+          data TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS review_materials (
+          id TEXT PRIMARY KEY,
+          data TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS review_attempts (
+          id TEXT PRIMARY KEY,
+          data TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS topic_overrides (
+          topic_id TEXT PRIMARY KEY,
           data TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_mistakes_short_id ON mistakes(short_id);
@@ -1196,6 +1566,66 @@ export class SqliteHomeworkStore extends BaseHomeworkStore {
     }, 'write preferences')
   }
 
+  protected readTermProgressesRaw(): TermProgress[] | null {
+    return this.readRows<TermProgress>('SELECT data FROM term_progresses ORDER BY rowid ASC', 'term progresses')
+  }
+
+  protected writeTermProgressesRaw(rows: TermProgress[]): void {
+    this.runInTransaction(() => {
+      this.db.exec('DELETE FROM term_progresses')
+      const insert = this.db.prepare('INSERT INTO term_progresses (id, data) VALUES (?, ?)')
+      for (const row of rows) insert.run(row.id, JSON.stringify(row))
+    }, 'write term progresses')
+  }
+
+  protected readReviewPlansRaw(): ReviewPlan[] | null {
+    return this.readRows<ReviewPlan>('SELECT data FROM review_plans ORDER BY rowid ASC', 'review plans')
+  }
+
+  protected writeReviewPlansRaw(rows: ReviewPlan[]): void {
+    this.runInTransaction(() => {
+      this.db.exec('DELETE FROM review_plans')
+      const insert = this.db.prepare('INSERT INTO review_plans (id, data) VALUES (?, ?)')
+      for (const row of rows) insert.run(row.id, JSON.stringify(row))
+    }, 'write review plans')
+  }
+
+  protected readReviewMaterialsRaw(): ReviewMaterial[] | null {
+    return this.readRows<ReviewMaterial>('SELECT data FROM review_materials ORDER BY rowid ASC', 'review materials')
+  }
+
+  protected writeReviewMaterialsRaw(rows: ReviewMaterial[]): void {
+    this.runInTransaction(() => {
+      this.db.exec('DELETE FROM review_materials')
+      const insert = this.db.prepare('INSERT INTO review_materials (id, data) VALUES (?, ?)')
+      for (const row of rows) insert.run(row.id, JSON.stringify(row))
+    }, 'write review materials')
+  }
+
+  protected readReviewAttemptsRaw(): ReviewAttempt[] | null {
+    return this.readRows<ReviewAttempt>('SELECT data FROM review_attempts ORDER BY rowid ASC', 'review attempts')
+  }
+
+  protected writeReviewAttemptsRaw(rows: ReviewAttempt[]): void {
+    this.runInTransaction(() => {
+      this.db.exec('DELETE FROM review_attempts')
+      const insert = this.db.prepare('INSERT INTO review_attempts (id, data) VALUES (?, ?)')
+      for (const row of rows) insert.run(row.id, JSON.stringify(row))
+    }, 'write review attempts')
+  }
+
+  protected readTopicOverridesRaw(): TopicOverride[] | null {
+    return this.readRows<TopicOverride>('SELECT data FROM topic_overrides ORDER BY rowid ASC', 'topic overrides')
+  }
+
+  protected writeTopicOverridesRaw(rows: TopicOverride[]): void {
+    this.runInTransaction(() => {
+      this.db.exec('DELETE FROM topic_overrides')
+      const insert = this.db.prepare('INSERT INTO topic_overrides (topic_id, data) VALUES (?, ?)')
+      for (const row of rows) insert.run(row.topicId, JSON.stringify(row))
+    }, 'write topic overrides')
+  }
+
   protected replaceAllRaw(data: {
     sessions: StoredHomeworkSession[]
     notebooks: NotebookRecord[]
@@ -1203,6 +1633,11 @@ export class SqliteHomeworkStore extends BaseHomeworkStore {
     practices: PracticeRecord[]
     exams: PaperExamRecord[]
     preferences: UserPreferences
+    termProgresses: TermProgress[]
+    reviewPlans: ReviewPlan[]
+    reviewMaterials: ReviewMaterial[]
+    reviewAttempts: ReviewAttempt[]
+    topicOverrides: TopicOverride[]
   }): void {
     this.runInTransaction(() => {
       this.db.exec(`
@@ -1214,6 +1649,11 @@ export class SqliteHomeworkStore extends BaseHomeworkStore {
         DELETE FROM practices;
         DELETE FROM exams;
         DELETE FROM preferences;
+        DELETE FROM term_progresses;
+        DELETE FROM review_plans;
+        DELETE FROM review_materials;
+        DELETE FROM review_attempts;
+        DELETE FROM topic_overrides;
       `)
       const insertSession = this.db.prepare('INSERT INTO homework_sessions (session_id, data) VALUES (?, ?)')
       const insertQuestion = this.db.prepare(
@@ -1239,6 +1679,16 @@ export class SqliteHomeworkStore extends BaseHomeworkStore {
       const insertExam = this.db.prepare('INSERT INTO exams (id, data) VALUES (?, ?)')
       for (const row of data.exams) insertExam.run(row.id, JSON.stringify(row))
       this.db.prepare('INSERT INTO preferences (id, data) VALUES (1, ?)').run(JSON.stringify(data.preferences))
+      const insertProgress = this.db.prepare('INSERT INTO term_progresses (id, data) VALUES (?, ?)')
+      for (const row of data.termProgresses) insertProgress.run(row.id, JSON.stringify(row))
+      const insertReviewPlan = this.db.prepare('INSERT INTO review_plans (id, data) VALUES (?, ?)')
+      for (const row of data.reviewPlans) insertReviewPlan.run(row.id, JSON.stringify(row))
+      const insertMaterial = this.db.prepare('INSERT INTO review_materials (id, data) VALUES (?, ?)')
+      for (const row of data.reviewMaterials) insertMaterial.run(row.id, JSON.stringify(row))
+      const insertAttempt = this.db.prepare('INSERT INTO review_attempts (id, data) VALUES (?, ?)')
+      for (const row of data.reviewAttempts) insertAttempt.run(row.id, JSON.stringify(row))
+      const insertOverride = this.db.prepare('INSERT INTO topic_overrides (topic_id, data) VALUES (?, ?)')
+      for (const row of data.topicOverrides) insertOverride.run(row.topicId, JSON.stringify(row))
     }, 'restore backup')
   }
 

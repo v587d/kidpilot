@@ -58,6 +58,12 @@ export interface KidPilotConfig {
   examSkillEnabled?: boolean
   /** Register the bundled `variant-designer` skill with DSH's skill registry; defaults to true. */
   variantSkillEnabled?: boolean
+  /** Per-turn wall-clock timeout for conversation AI runs in milliseconds; defaults to 180000. */
+  aiTurnTimeoutMs?: number
+  /** Idle TTL for pooled conversation agent handles in milliseconds; defaults to 1800000. */
+  aiSessionIdleTtlMs?: number
+  /** Register the bundled `socratic-tutor` skill with DSH's skill registry; defaults to true. */
+  tutorSkillEnabled?: boolean
 }
 
 /** Configuration after defaults and local paths have been resolved. */
@@ -79,6 +85,9 @@ export interface ResolvedKidPilotConfig {
   aiMaxConcurrentRuns: number
   examSkillEnabled: boolean
   variantSkillEnabled: boolean
+  aiTurnTimeoutMs: number
+  aiSessionIdleTtlMs: number
+  tutorSkillEnabled: boolean
 }
 
 /** A question registered when a homework session is created. */
@@ -136,6 +145,16 @@ export interface TutorTurnRecord {
   phaseAfter: TutorPhase
   attemptCount: number
   ts: string
+  /** AI turn token for idempotent multi-turn tutoring commits. */
+  turnToken?: string
+  /** How this tutor turn was triggered. */
+  action?: 'start' | 'message' | 'hint' | 'reveal'
+  /** Teacher reply text of this turn (empty/absent on legacy non-AI records). */
+  tutorReply?: string | null
+  /** Reply source: model-generated or deterministic safe-hint fallback. */
+  source?: 'ai' | 'fallback'
+  /** True when the anti-spoiler guard replaced a leaking model reply. */
+  guardApplied?: boolean
 }
 
 /** Complete persisted state for one homework session. */
@@ -237,7 +256,13 @@ export interface MistakeItemRecord {
   reviewRound: number
   /** ISO timestamp when next review is due; null when graduated or unscheduled. */
   nextReviewAt: string | null
+  /** Memory-model state (stability in days + difficulty 1..10); absent on legacy records. */
+  memory?: ReviewMemoryState
   cachedVariant: CachedVariant | null
+  /** Human-readable origin label, e.g. 阶段复习. Optional. */
+  source?: string
+  /** Structured stage-review origin (plan/material) for auto-collected mistakes. Optional. */
+  origin?: { kind: 'stage-review'; planId: string; planItemId?: string; materialId?: string }
   /** All variants linked to this mistake, newest first; `cachedVariant` mirrors the newest entry. Optional on older records. */
   variants?: CachedVariant[]
   createdAt: string
@@ -286,6 +311,283 @@ export interface PaperExamRecord {
   completedAt: string | null
 }
 
+/** Memory-model state for one mistake: stability in days and item difficulty (1..10). */
+export interface ReviewMemoryState {
+  /** Days until recall probability drops to the target (0.9 by default). */
+  stability: number
+  /** Item difficulty, 1 (easy) to 10 (hard). */
+  difficulty: number
+  /** ISO timestamp of the last graded practice that updated the memory state. */
+  lastReviewedAt: string | null
+}
+
+/** Who runs a review item by default: infer from grade, or parent override. */
+export type ReviewAutonomy = 'auto' | 'together' | 'solo'
+/** Priority tier of one stage-review task. */
+export type ReviewPlanTier = 'focus' | 'core' | 'bonus'
+/** Task kind of one stage-review task. */
+export type PlanTaskKind = 'diagnose' | 'practice' | 'mistake-fix' | 'check'
+/** Who performs a stage-review task. */
+export type ReviewPlanMode = 'together' | 'solo'
+/** Lifecycle of one stage-review task. */
+export type ReviewPlanItemState = 'pending' | 'done' | 'skipped'
+/** Derived knowledge-point state from answer evidence. */
+export type TopicState = 'not_started' | 'learning' | 'consolidating' | 'mastered'
+/** Material category; sources are intentionally not distinguished. */
+export type ReviewMaterialKind = 'supplement' | 'handout' | 'exam' | 'worksheet' | 'notes' | 'other'
+
+/** One knowledge point learning topic inside a term unit snapshot. */
+export interface TermTopic {
+  id: string
+  name: string
+  hasDiagnostic?: boolean
+  questionCount?: number
+  caveat?: string | null
+}
+
+/** One textbook unit inside a term progress snapshot. */
+export interface TermUnit {
+  chapterId: string
+  title: string
+  order: number
+  pageCount?: number
+  questionCount?: number
+  dataNote?: string | null
+  /** 1 or 2; `null` means excluded from review. */
+  stage: 1 | 2 | null
+  topics: TermTopic[]
+}
+
+/** Manually configured term progress for one subject. */
+export interface TermProgress {
+  id: string
+  subject: string
+  gradeTerm: string
+  grade: number | string
+  term: 1 | 2
+  dates: { start: string; midterm: string | null; end: string }
+  textbook?: {
+    dataset?: string
+    textbookId: string
+    title?: string
+    publisher?: string
+    edition?: string
+    volumeLabel?: string
+  } | null
+  units: TermUnit[]
+  status: 'active' | 'archived'
+  createdAt: string
+  updatedAt: string
+}
+
+/** Answer/explanation snapshot stored with a plan question reference. */
+export interface ReviewQuestionSnapshot {
+  stem: string
+  choices?: Array<{ key: string; text: string }>
+  answer: string | null
+  solution: string | null
+  accept?: string[]
+  type?: string
+  knowledgePointIds: string[]
+  required?: boolean
+}
+
+/** One whitelisted question reference inside a plan context or item. */
+export interface QuestionRef extends ReviewQuestionSnapshot {
+  refKind: 'material' | 'bank' | 'mistake'
+  materialId?: string
+  materialQuestionId?: string
+  questionId?: string
+  mistakeId?: string
+  /** Material category label, used only for display. */
+  materialKind?: ReviewMaterialKind
+  materialTitle?: string
+}
+
+/** One task inside a sprint. */
+export interface PlanItem {
+  id: string
+  topicId: string
+  topicName: string
+  taskKind: PlanTaskKind
+  questions: QuestionRef[]
+  tier: ReviewPlanTier
+  mode: ReviewPlanMode
+  reason: string
+  reasonCodes: string[]
+  estMinutes: number
+  state: ReviewPlanItemState
+  result: 'correct' | 'partial' | 'wrong' | null
+  attemptId?: string
+  skippedOnce?: boolean
+}
+
+/** One local calendar day's planned tasks. */
+export interface ReviewSprint {
+  date: string
+  items: PlanItem[]
+}
+
+/** One material question in the immutable plan context snapshot. */
+export interface PlanContextQuestion extends QuestionRef {
+  refKind: 'material'
+  materialId: string
+  materialQuestionId: string
+}
+
+/** One material snapshot in the immutable plan context. */
+export interface PlanContextMaterial {
+  materialId: string
+  version: number
+  title: string
+  kind: ReviewMaterialKind
+  summary: string | null
+  required: boolean
+  note: string | null
+  questions: PlanContextQuestion[]
+  knowledgePoints: Array<{ name: string; canonicalId?: string }>
+}
+
+/** One mistake snapshot in the immutable plan context. */
+export interface PlanContextMistake {
+  mistakeId: string
+  shortId: string
+  topicId: string
+  stem: string
+  wrongAnswer: string | null
+  answer: string | null
+  solution: string | null
+  knowledgePointNames: string[]
+}
+
+/** One in-range topic snapshot stored on a plan context. */
+export interface PlanContextTopic {
+  id: string
+  name: string
+  order: number
+  unitId?: string
+}
+
+/** Immutable plan context snapshot (materials, mistakes, topics, bank candidates). */
+export interface PlanContext {
+  materials: PlanContextMaterial[]
+  mistakes: PlanContextMistake[]
+  topics: PlanContextTopic[]
+  bankQuestions: QuestionRef[]
+  syncedAt: string
+}
+
+/** Phase label over a date range. */
+export interface ReviewPlanPhase {
+  name: string
+  startDate: string
+  endDate: string
+}
+
+/** First-class stage-review plan. */
+export interface ReviewPlan {
+  id: string
+  title: string
+  kind: 'midterm' | 'final' | 'custom'
+  subject: string
+  gradeTerm: string
+  range: { unitIds: string[]; topicIds: string[] }
+  startDate: string
+  endDate: string
+  dailyMinutes: number
+  dailyTasks: number
+  skipWeekdays: number[]
+  status: 'generating' | 'active' | 'completed' | 'archived'
+  /** Paused plans keep data but are excluded from today's plan. */
+  paused?: boolean
+  source?: 'ai' | 'rule'
+  context: PlanContext
+  phases?: ReviewPlanPhase[]
+  sprints: ReviewSprint[]
+  revision: number
+  aiRunId?: string | null
+  replanRunId?: string | null
+  generatedAt?: string | null
+  replannedAt?: string | null
+  replanCount: number
+  replanDate?: string | null
+  autoReplanDate?: string | null
+  autoReplanNotice?: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+/** One answer-evidence record. */
+export interface ReviewAttempt {
+  id: string
+  planId: string
+  planItemId: string
+  topicId: string
+  questionKey?: string
+  refKind: 'material' | 'bank' | 'mistake'
+  questionId?: string
+  materialId?: string
+  materialQuestionId?: string
+  mistakeId?: string
+  result: 'correct' | 'partial' | 'wrong'
+  wrongAnswer?: string | null
+  source: 'material' | 'bank' | 'mistake' | 'manual'
+  practiceId?: string | null
+  ts: string
+}
+
+/** Parent manual override marking a knowledge point as mastered. */
+export interface TopicOverride {
+  topicId: string
+  topicName?: string
+  source: 'parent'
+  createdAt: string
+}
+
+/** One parsed question extracted from a material. */
+export interface MaterialQuestion {
+  id: string
+  stem: string
+  choices?: Array<{ key: string; text: string }>
+  answer?: string | null
+  solution?: string | null
+  accept?: string[]
+  type?: string
+  knowledgePoints: Array<{ name: string; canonicalId?: string }>
+  required: boolean
+}
+
+/** One parsed/edited version of a review material. */
+export interface ReviewMaterialParse {
+  version: number
+  text: string
+  title: string
+  kind: ReviewMaterialKind
+  summary: string | null
+  knowledgePoints: Array<{ name: string; canonicalId?: string }>
+  questions: MaterialQuestion[]
+  parseRunId: string | null
+  status: 'pending' | 'parsing' | 'parsed' | 'failed'
+  parsedAt: string | null
+  error?: string | null
+}
+
+/** User-uploaded or pasted review material. */
+export interface ReviewMaterial {
+  id: string
+  title: string
+  kind: ReviewMaterialKind
+  subject: string
+  gradeTerm: string
+  text: string
+  imageRefs: string[]
+  required: boolean
+  note: string | null
+  parsed: ReviewMaterialParse | null
+  createdAt: string
+  updatedAt: string
+}
+
 /** User-configurable family workflow preferences. */
 export interface UserPreferences {
   confirmBeforeImport: boolean
@@ -296,6 +598,16 @@ export interface UserPreferences {
   enableSvgAnimation: boolean
   enableGeoGebra: boolean
   paperTierLabels: string[]
+  /** Max required items in today's review plan (1..6). Defaults to 3. */
+  reviewPlanSize: number
+  /** Max estimated minutes for today's review plan (5..30). Defaults to 10. */
+  reviewPlanMinutes: number
+  /** Default review mode; `auto` uses grade band (grades 1-2 = together, 3+ = solo). */
+  reviewAutonomy: ReviewAutonomy
+  /** Subjects paused from today's plan (optional; absent on older backups). */
+  reviewPausedSubjects?: string[]
+  /** Last grade term chosen in the review start card; empty means not chosen yet. */
+  reviewGradeTerm?: string
 }
 
 /** Versioned, JSON-serialisable backup of all locally persisted KidPilot data. */
@@ -308,6 +620,14 @@ export interface KidPilotBackup {
   exams: PaperExamRecord[]
   preferences: UserPreferences
   sessions: StoredHomeworkSession[]
+  /** Optional stage-review collections; absent in older backups. */
+  termProgresses?: TermProgress[]
+  reviewPlans?: ReviewPlan[]
+  reviewMaterials?: ReviewMaterial[]
+  reviewAttempts?: ReviewAttempt[]
+  topicOverrides?: TopicOverride[]
+  /** Legacy field accepted read-only and ignored on import. */
+  reviewPlan?: unknown
 }
 
 /** Counts returned after importing a validated backup. */

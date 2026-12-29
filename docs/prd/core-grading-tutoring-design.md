@@ -4,7 +4,7 @@
 - **日期**：2026-12-21
 - **覆盖范围**：上海五四制 K–9（当前内置课标范围）单次作业「拍作业 → OCR → 判题 → 错题归因 → 启发式讲解」完整闭环
 - **宿主挂载**：作为 DeepSeek Harness（dsh）插件，在 **DSH 左侧导航栏新增 `KidPilot` 入口**，点击后在主内容区渲染 KidPilot 工作台
-- **交互原型**：见 `docs/prd/prototype/index.html`（所有交互页面设计统一放在 `prototype/` 目录）
+- **交互原型**：见 `docs/prd/prototype/index.html`（所有交互页面设计统一放在 `docs/prd/prototype/` 目录）
 - **技术底座**：`@v587d/kidpilot-dsh`（混合编排架构 + 本地 `json` 存储）+ `@v587d/kidpilot-curriculum-mcp` + `@v587d/kidpilot-ocr-mcp`
 
 ## 1. 产品目标与用户价值

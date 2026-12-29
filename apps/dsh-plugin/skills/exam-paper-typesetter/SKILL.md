@@ -1,7 +1,6 @@
 ---
 name: exam-paper-typesetter
 description: 将 KidPilot 错题或杂乱 OCR 题目（LaTeX、伪表格、链条方框、emoji 图标、内嵌参考答案、带手写答案的图片链接）排版成可直接打印给小学生做的 A4 纵向 Word 试卷（.docx）。适用于排版试卷、错题重做、生成可打印 Word 练习卷、纯黑字体、题间严格间隔、防跨页断题、自定义图标、表格美化、答案放卷尾；也用于替代旧的 HTML/CSS 排版提示。Triggers on 错题排版, 试卷排版, A4 试卷, 生成试卷 Word, printable exam paper, mistake worksheet docx.
-agent_created: true
 ---
 
 # 错题试卷排版为 A4 Word（exam-paper-typesetter）

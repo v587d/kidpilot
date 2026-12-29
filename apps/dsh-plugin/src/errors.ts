@@ -44,6 +44,16 @@ export const KIDPILOT_AI_RESULT_INVALID = 'KIDPILOT_AI_RESULT_INVALID' as const
 export const KIDPILOT_AI_BUSY = 'KIDPILOT_AI_BUSY' as const
 /** Error code: a validated AI result could not be committed back into KidPilot domain data. */
 export const KIDPILOT_AI_COMMIT_FAILED = 'KIDPILOT_AI_COMMIT_FAILED' as const
+/** Error code: the requested stage-review plan does not exist. */
+export const KIDPILOT_REVIEW_PLAN_NOT_FOUND = 'KIDPILOT_REVIEW_PLAN_NOT_FOUND' as const
+/** Error code: the requested review material does not exist. */
+export const KIDPILOT_REVIEW_MATERIAL_NOT_FOUND = 'KIDPILOT_REVIEW_MATERIAL_NOT_FOUND' as const
+/** Error code: the requested term progress does not exist. */
+export const KIDPILOT_REVIEW_PROGRESS_NOT_FOUND = 'KIDPILOT_REVIEW_PROGRESS_NOT_FOUND' as const
+/** Error code: a conversation run already has a turn being generated. */
+export const KIDPILOT_AI_TURN_BUSY = 'KIDPILOT_AI_TURN_BUSY' as const
+/** Error code: one turn of a conversation run failed (the conversation itself stays resumable). */
+export const KIDPILOT_AI_TURN_FAILED = 'KIDPILOT_AI_TURN_FAILED' as const
 
 /** Stable KidPilot error codes documented in the ADR and README. */
 export type KidPilotErrorCode =
@@ -69,6 +79,11 @@ export type KidPilotErrorCode =
   | typeof KIDPILOT_AI_RESULT_INVALID
   | typeof KIDPILOT_AI_BUSY
   | typeof KIDPILOT_AI_COMMIT_FAILED
+  | typeof KIDPILOT_REVIEW_PLAN_NOT_FOUND
+  | typeof KIDPILOT_REVIEW_MATERIAL_NOT_FOUND
+  | typeof KIDPILOT_REVIEW_PROGRESS_NOT_FOUND
+  | typeof KIDPILOT_AI_TURN_BUSY
+  | typeof KIDPILOT_AI_TURN_FAILED
 
 /** Domain error carrying a stable machine-routable `HarnessError.code`. */
 export class KidPilotError extends HarnessError {

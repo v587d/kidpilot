@@ -111,6 +111,17 @@ describe('npm package split', () => {
     }
   })
 
+  it('excludes local textbook PDFs and curriculum directories from the published curriculum package', () => {
+    const packScript = readFileSync(resolve(repoRoot, 'scripts/mcp-packages.mjs'), 'utf8')
+    expect(packScript).toContain('excludeLocalTextbooks')
+    expect(packScript).toContain('filter: excludeLocalTextbooks')
+    expect(packScript).toMatch(/\\\.pdf\$\/i\.test\(source\)/)
+    expect(packScript).toContain('curriculum(?:')
+    const gitignore = readFileSync(resolve(repoRoot, '.gitignore'), 'utf8')
+    expect(gitignore).toContain('*.pdf')
+    expect(gitignore).toContain('apps/mcp-server/data/curriculum/')
+  })
+
   it('keeps the MCP servers independent from DeepSeek Harness packages', () => {
     const tsconfig = readFileSync(resolve(repoRoot, 'apps/mcp-server/tsconfig.json'), 'utf8')
     expect(tsconfig).not.toContain('dsh-plugin')

@@ -37,6 +37,13 @@ Register it as a local stdio server:
 The package uses its bundled `data/` directory. Set `KIDPILOT_DATA_DIR` only
 when serving an external data directory.
 
+`get_textbook_source` looks for user-provided textbook PDFs and OCR Markdown
+caches in a local textbook directory: `KIDPILOT_TEXTBOOK_DIR` when set,
+otherwise `<DSH_HOME or ~/.dsh>/storages/kidpilot-state/curriculum`. PDFs are
+never bundled or downloaded automatically; missing copies return the official
+source URL, target path, and a personal-study-only notice. See
+[`data/@kidpilot/shj54-textbook-sources/README.md`](data/@kidpilot/shj54-textbook-sources/README.md).
+
 ## Tools
 
 All tools are read-only and support `response_format: "markdown" | "json"`.
@@ -45,7 +52,7 @@ All tools are read-only and support `response_format: "markdown" | "json"`.
 | --- | --- |
 | Discovery | `list_datasets`, `get_data_coverage` |
 | Topics | `search_topics`, `get_topic`, `get_prerequisites` |
-| Textbooks | `get_textbook_contents`, `get_study_outline`, `get_chapter_resources` |
+| Textbooks | `get_textbook_contents`, `get_study_outline`, `get_chapter_resources`, `get_textbook_source` |
 | Questions | `get_questions`, `check_answer` |
 | Standards | `search_standards` |
 
@@ -78,6 +85,8 @@ Bundled data is under [`data/`](data/).
 - `@kidpilot/shj54-textbook-catalog` and
   `@kidpilot/shj54-alignments` provide KidPilot-curated catalog and alignment
   metadata.
+- `@kidpilot/shj54-textbook-sources` lists textbook identities, official URLs,
+  and local placement paths only; it contains no textbook body.
 
 Third-party datasets are CC BY-NC 4.0. KidPilot-curated catalog and alignment
 data are MIT licensed. See [`NOTICE`](NOTICE) and each dataset's `LICENSE`.

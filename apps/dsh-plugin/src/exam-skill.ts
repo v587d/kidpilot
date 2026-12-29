@@ -15,6 +15,12 @@ export const VARIANT_SKILL_NAME = 'variant-designer'
 export const VARIANT_SKILL_PROVIDER = 'kidpilot-bundled-variant'
 /** Bundled skill rank for the variant designer. */
 export const VARIANT_SKILL_RANK = 600
+/** Canonical skill name of the bundled Socratic tutor. */
+export const TUTOR_SKILL_NAME = 'socratic-tutor'
+/** Provider label for the bundled Socratic tutor skill. */
+export const TUTOR_SKILL_PROVIDER = 'kidpilot-bundled-tutor'
+/** Bundled skill rank for the Socratic tutor. */
+export const TUTOR_SKILL_RANK = 600
 
 interface BundledSkillSpec {
   skillName: string
@@ -36,11 +42,20 @@ const EXAM_SKILL_SPEC: BundledSkillSpec = {
 
 const VARIANT_SKILL_SPEC: BundledSkillSpec = {
   skillName: VARIANT_SKILL_NAME,
-  description: '为一道错题设计同知识点、不同数字或情境的变式题，并写出答案与分步解析。',
+  description: '为一道错题设计同知识点、不同数字或情境的变式题，并写出可回代验算的答案与分步解析。当 KidPilot 需要围绕一道错题生成举一反三的变式练习时使用。',
   envVar: 'KIDPILOT_VARIANT_SKILL_DIR',
   bundledDir: () => bundledVariantSkillDir(),
   providerName: VARIANT_SKILL_PROVIDER,
   rank: VARIANT_SKILL_RANK,
+}
+
+const TUTOR_SKILL_SPEC: BundledSkillSpec = {
+  skillName: TUTOR_SKILL_NAME,
+  description: '在多轮对话中用苏格拉底式提问启发孩子自己解开错题，一次只推进一步，忠于题目要求与课本方法，绝不提前剧透答案。当 KidPilot 为一道错题开启启发辅导、需要逐轮引导孩子思考而不是直接讲解时使用。',
+  envVar: 'KIDPILOT_TUTOR_SKILL_DIR',
+  bundledDir: () => bundledTutorSkillDir(),
+  providerName: TUTOR_SKILL_PROVIDER,
+  rank: TUTOR_SKILL_RANK,
 }
 
 interface SkillInvocationPolicy {
@@ -114,6 +129,14 @@ export function bundledExamSkillDir(): string {
  */
 export function bundledVariantSkillDir(): string {
   return fileURLToPath(new URL('../skills/variant-designer', import.meta.url))
+}
+
+/**
+ * Resolve the socratic-tutor Skill directory bundled with the plugin package.
+ * @returns absolute path to `<package>/skills/socratic-tutor`.
+ */
+export function bundledTutorSkillDir(): string {
+  return fileURLToPath(new URL('../skills/socratic-tutor', import.meta.url))
 }
 
 function unquote(value: string): string {
@@ -304,6 +327,16 @@ export function registerExamTypesetSkill(ctx: Context, options: RegisterExamSkil
  */
 export function registerVariantSkill(ctx: Context, options: RegisterExamSkillOptions = {}): void {
   registerBundledSkill(ctx, VARIANT_SKILL_SPEC, options)
+}
+
+/**
+ * Register the bundled `socratic-tutor` skill in memory with DSH's `ctx.skills` registry.
+ * Uses a separate provider so tutoring guidance can be toggled independently.
+ * @param ctx - plugin context.
+ * @param options - optional enablement, directory, or provider-name overrides.
+ */
+export function registerTutorSkill(ctx: Context, options: RegisterExamSkillOptions = {}): void {
+  registerBundledSkill(ctx, TUTOR_SKILL_SPEC, options)
 }
 
 function mountIfAvailable(

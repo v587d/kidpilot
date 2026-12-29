@@ -33,12 +33,61 @@ import {
   KIDPILOT_NOTEBOOK_NOT_FOUND,
   KIDPILOT_OCR_FAILED,
   KIDPILOT_OCR_UNAVAILABLE,
+  KIDPILOT_REVIEW_MATERIAL_NOT_FOUND,
+  KIDPILOT_REVIEW_PLAN_NOT_FOUND,
+  KIDPILOT_REVIEW_PROGRESS_NOT_FOUND,
   kidpilotError,
 } from './errors.js'
 import { buildIntakeDrafts, type BuildIntakeDraftsResult, type IntakeFigure, type IntakeOcrResult } from './intake.js'
-import { deriveReviewState, getDueReviewQueue } from './review-engine.js'
+import { deriveReviewState } from './review-engine.js'
+import {
+  REVIEW_MATERIAL_KINDS,
+  REVIEW_PLAN_HORIZON_DAYS,
+  REVIEW_PLAN_MAX_REPLANS,
+  addDaysKey,
+  buildMaterialSnapshot,
+  buildRuleSchedule,
+  buildScheduleInputForPlan,
+  derivePlanCoverage,
+  deriveReviewMode,
+  deriveStages,
+  deriveTopicState,
+  diffDaysKey,
+  itemQuestionKey,
+  localDateKey,
+  needsReplan,
+  planQuotaFromPreferences,
+  publicQuestion,
+  questionRefKey,
+  replanRemaining,
+  resolveTodayPlan,
+  validatePlanDraft,
+  type RuleScheduleInput,
+} from './review-plan.js'
+import {
+  MAX_MATERIAL_TEXT_CHARS,
+  normalizeKnowledgePoints,
+  normalizeMaterialKind,
+  normalizeMaterialQuestions,
+} from './review-materials.js'
+import type {
+  MaterialQuestion,
+  PlanContext,
+  PlanContextMistake,
+  PlanContextTopic,
+  PlanItem,
+  QuestionRef,
+  ReviewAttempt,
+  ReviewMaterial,
+  ReviewPlan,
+  ReviewSprint,
+  TermProgress,
+  TermUnit,
+  TopicOverride,
+  TopicState,
+} from './types.js'
 import { generateSolution, gradeAnswer, MAX_GRADE_ANSWER_CHARS, MAX_SOLVE_STEM_CHARS, type LlmServiceLike } from './solve.js'
-import { isBuiltinMistakeType, isSolutionUnlocked, normalizeMistakeTypeEntry } from './state-machine.js'
+import { isSolutionUnlocked, normalizeMistakeTypeEntry } from './state-machine.js'
 import {
   computeErrorStats,
   computePracticeStats,
@@ -127,6 +176,9 @@ function statusForCode(code: string | undefined): number {
     case 'KIDPILOT_MISTAKE_NOT_FOUND':
     case 'KIDPILOT_EXAM_NOT_FOUND':
     case 'KIDPILOT_NOTEBOOK_NOT_FOUND':
+    case 'KIDPILOT_REVIEW_PLAN_NOT_FOUND':
+    case 'KIDPILOT_REVIEW_MATERIAL_NOT_FOUND':
+    case 'KIDPILOT_REVIEW_PROGRESS_NOT_FOUND':
     case 'KIDPILOT_AI_RUN_NOT_FOUND':
     case 'KIDPILOT_AI_ARTIFACT_NOT_FOUND':
       return 404
@@ -136,6 +188,7 @@ function statusForCode(code: string | undefined): number {
       return 400
     case 'KIDPILOT_DUPLICATE_DETECTED':
     case 'KIDPILOT_INVALID_STATE_TRANSITION':
+    case 'KIDPILOT_AI_TURN_BUSY':
       return 409
     case 'KIDPILOT_AI_RESULT_INVALID':
       return 422
@@ -644,15 +697,14 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
     for (const item of mistakes) {
       stateDistribution[deriveReviewState(item, practicesByMistake.get(item.id) ?? [], preferences.masteryThreshold)] += 1
     }
-    const due = getDueReviewQueue(mistakes, now)
+    const plans = finalizePlans(now)
+    const today = resolveTodayPlan(plans, deps.store.listReviewAttempts(), preferences, now)
     return {
       notebookCount: deps.store.listNotebooks().length,
       notebooks: deps.store.listNotebooks(),
       mistakeCount: mistakes.length,
       totalMistakes: mistakes.length,
-      dueCount: due.length,
-      dueReviewCount: due.length,
-      todayReviewCount: due.length,
+      reviewBadgeCount: today.badgeCount,
       masteredCount: stateDistribution.mastered,
       reviewingCount: stateDistribution.reviewing,
       newCount: stateDistribution.new,
@@ -729,17 +781,1381 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
     }
   }
 
-  const reviewToday = (url: URL, preferences: UserPreferences): JsonRecord => {
-    const now = new Date()
-    const notebookId = queryString(url, 'notebookId')
-    const items = deps.store.listMistakes().filter((item) => !notebookId || item.notebookId === notebookId)
-    const due = getDueReviewQueue(items, now)
-    const practicesByMistake = groupPractices(deps.store.listPractices())
-    return {
-      dueCount: due.length,
-      items: due.map((item) => safeReviewItem(item, practicesByMistake.get(item.id) ?? [], preferences)),
-      generatedAt: now.toISOString(),
+  /* --------------------- Stage review: shared helpers --------------------- */
+
+  function invalid(message: string): never {
+    throw kidpilotError(KIDPILOT_INVALID_INPUT, message)
+  }
+  const isValidDateKey = (value: string): boolean => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+    const date = new Date(`${value}T00:00:00Z`)
+    return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
+  }
+  const requireDateKey = (value: unknown, label: string): string => {
+    if (typeof value !== 'string' || !isValidDateKey(value.trim())) invalid(`${label} must be a YYYY-MM-DD date.`)
+    return value.trim()
+  }
+  const requestRole = (url: URL): 'parent' | 'student' => queryString(url, 'role') === 'student' ? 'student' : 'parent'
+  const decodeTopicId = (raw: string | undefined): string | undefined => {
+    if (!raw) return undefined
+    try {
+      const value = decodeURIComponent(raw)
+      if (!value || value.length > 200 || value.includes('\\') || value.includes('..') || /[\u0000-\u001f]/.test(value)) return undefined
+      return value
+    } catch {
+      return undefined
     }
+  }
+
+  const parseGradeTerm = (gradeTerm: string): { grade: number | string; term: 1 | 2 } => {
+    const text = gradeTerm.trim()
+    const gradeMatch = /([一二三四五六七八九]|\d{1,2})\s*年级/.exec(text)
+    const chinese: Record<string, number> = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 }
+    const token = gradeMatch?.[1]
+    const grade = token ? (chinese[token] ?? Number(token)) : (/高[一二三]/.test(text) ? text.slice(0, 2) : '未指定')
+    const term: 1 | 2 = /下/.test(text) ? 2 : 1
+    return { grade, term }
+  }
+
+  const normalizeProgressInput = (raw: JsonRecord, existing: TermProgress | undefined, now: Date): TermProgress => {
+    if (!isRecord(raw)) invalid('progress must be an object.')
+    const subject = typeof raw.subject === 'string' ? raw.subject.trim() : (existing?.subject ?? '')
+    if (!subject || subject.length > 40) invalid('subject is required.')
+    const gradeTerm = typeof raw.gradeTerm === 'string' ? raw.gradeTerm.trim() : (existing?.gradeTerm ?? '')
+    if (!gradeTerm || gradeTerm.length > 40) invalid('gradeTerm is required.')
+    const parsedGT = parseGradeTerm(gradeTerm)
+    const grade = raw.grade === undefined ? (existing?.grade ?? parsedGT.grade) : raw.grade
+    if (typeof grade !== 'number' && typeof grade !== 'string') invalid('grade must be a number or string.')
+    const term = raw.term === undefined ? (existing?.term ?? parsedGT.term) : raw.term
+    if (term !== 1 && term !== 2) invalid('term must be 1 or 2.')
+    const rawDates = isRecord(raw.dates) ? raw.dates : existing?.dates
+    if (!rawDates) invalid('dates are required.')
+    const start = requireDateKey(rawDates.start, 'dates.start')
+    const end = requireDateKey(rawDates.end, 'dates.end')
+    const midterm = rawDates.midterm === null || rawDates.midterm === undefined || rawDates.midterm === ''
+      ? null
+      : requireDateKey(rawDates.midterm, 'dates.midterm')
+    if (!(start < end)) invalid('dates.start must be earlier than dates.end.')
+    if (midterm && !(start < midterm && midterm < end)) invalid('dates.midterm must be between start and end.')
+
+    let textbook: TermProgress['textbook']
+    const rawTextbook = raw.textbook === undefined ? existing?.textbook : raw.textbook
+    if (rawTextbook !== undefined && rawTextbook !== null) {
+      if (!isRecord(rawTextbook) || typeof rawTextbook.textbookId !== 'string' || !rawTextbook.textbookId.trim()) {
+        invalid('textbook.textbookId is required when textbook is provided.')
+      }
+      textbook = {
+        textbookId: rawTextbook.textbookId.trim(),
+        ...(typeof rawTextbook.dataset === 'string' ? { dataset: rawTextbook.dataset } : {}),
+        ...(typeof rawTextbook.title === 'string' ? { title: rawTextbook.title } : {}),
+        ...(typeof rawTextbook.publisher === 'string' ? { publisher: rawTextbook.publisher } : {}),
+        ...(typeof rawTextbook.edition === 'string' ? { edition: rawTextbook.edition } : {}),
+        ...(typeof rawTextbook.volumeLabel === 'string' ? { volumeLabel: rawTextbook.volumeLabel } : {}),
+      }
+    } else {
+      textbook = rawTextbook === null ? null : undefined
+    }
+
+    const rawUnits = raw.units === undefined ? existing?.units : raw.units
+    if (rawUnits !== undefined && !Array.isArray(rawUnits)) invalid('units must be an array.')
+    const units: TermUnit[] = []
+    for (const [index, rawUnit] of (rawUnits ?? []).entries()) {
+      if (!isRecord(rawUnit)) invalid(`units[${index}] must be an object.`)
+      const chapterId = typeof rawUnit.chapterId === 'string' ? rawUnit.chapterId.trim() : ''
+      const title = typeof rawUnit.title === 'string' ? rawUnit.title.trim() : ''
+      if (!chapterId || !title) invalid(`units[${index}] requires chapterId and title.`)
+      const stageRaw = rawUnit.stage
+      if (stageRaw !== undefined && stageRaw !== null && stageRaw !== 1 && stageRaw !== 2) {
+        invalid(`units[${index}].stage must be 1, 2, or null.`)
+      }
+      const rawTopics = Array.isArray(rawUnit.topics) ? rawUnit.topics : []
+      const topics: TermUnit['topics'] = []
+      for (const [topicIndex, rawTopic] of rawTopics.entries()) {
+        if (!isRecord(rawTopic)) invalid(`units[${index}].topics[${topicIndex}] must be an object.`)
+        const id = typeof rawTopic.id === 'string' ? rawTopic.id.trim() : ''
+        const name = typeof rawTopic.name === 'string' ? rawTopic.name.trim() : ''
+        if (!id || !name) invalid(`units[${index}].topics[${topicIndex}] requires id and name.`)
+        topics.push({
+          id,
+          name,
+          ...(rawTopic.hasDiagnostic === true ? { hasDiagnostic: true } : {}),
+          ...(typeof rawTopic.questionCount === 'number' && rawTopic.questionCount >= 0 ? { questionCount: rawTopic.questionCount } : {}),
+          ...(typeof rawTopic.caveat === 'string' ? { caveat: rawTopic.caveat } : {}),
+        })
+      }
+      units.push({
+        chapterId,
+        title,
+        order: typeof rawUnit.order === 'number' && Number.isFinite(rawUnit.order) ? rawUnit.order : index,
+        ...(typeof rawUnit.pageCount === 'number' && rawUnit.pageCount >= 0 ? { pageCount: rawUnit.pageCount } : {}),
+        ...(typeof rawUnit.questionCount === 'number' && rawUnit.questionCount >= 0 ? { questionCount: rawUnit.questionCount } : {}),
+        ...(typeof rawUnit.dataNote === 'string' ? { dataNote: rawUnit.dataNote } : {}),
+        ...(rawUnit.dataNote === null ? { dataNote: null } : {}),
+        stage: stageRaw === undefined ? null : stageRaw as 1 | 2 | null,
+        topics,
+      })
+    }
+    units.sort((a, b) => a.order - b.order)
+    // Default stage allocation when stages were omitted: proportional by page weight.
+    const needsAuto = (rawUnits ?? []).some((rawUnit) => isRecord(rawUnit) && rawUnit.stage === undefined)
+    if (needsAuto && units.length > 0 && midterm) {
+      const weights = units.map((unit) => Math.max(1, unit.pageCount ?? 1))
+      const total = weights.reduce((sum, value) => sum + value, 0)
+      let cumulative = 0
+      for (const [index, unit] of units.entries()) {
+        const original = (rawUnits ?? [])[index]
+        if (isRecord(original) && original.stage !== undefined) continue
+        cumulative += weights[index]!
+        unit.stage = cumulative <= total / 2 ? 1 : 2
+      }
+    }
+    if (!midterm) {
+      for (const unit of units) {
+        if (unit.stage === 2) unit.stage = 1
+        if (unit.stage === null || unit.stage === undefined) unit.stage = 1
+      }
+    }
+    if (units.length > 0 && !units.some((unit) => unit.stage !== null)) {
+      invalid('at least one unit must be included in a stage.')
+    }
+    const timestamp = now.toISOString()
+    const progress: TermProgress = {
+      id: existing?.id ?? `tp_${randomUUID()}`,
+      subject,
+      gradeTerm,
+      grade,
+      term,
+      dates: { start, midterm, end },
+      ...(textbook !== undefined ? { textbook } : {}),
+      units,
+      status: existing?.status ?? 'active',
+      createdAt: existing?.createdAt ?? timestamp,
+      updatedAt: timestamp,
+    }
+    return progress
+  }
+
+  const activeProgresses = (): TermProgress[] => deps.store.listTermProgresses().filter((entry) => entry.status === 'active')
+
+  const normalizeMaterialInput = (raw: JsonRecord, existing: ReviewMaterial | undefined, now: Date): ReviewMaterial => {
+    const titleRaw = typeof raw.title === 'string' ? raw.title.trim() : ''
+    const textRaw = typeof raw.text === 'string' ? raw.text : undefined
+    if (textRaw !== undefined && textRaw.length > MAX_MATERIAL_TEXT_CHARS) invalid(`text is too long (max ${MAX_MATERIAL_TEXT_CHARS} characters).`)
+    const fallbackTitle = (textRaw ?? '').trim().split(/\r?\n/)[0]?.slice(0, 40) || '未命名材料'
+    const title = (titleRaw || existing?.title || fallbackTitle).slice(0, 120)
+    const kind = raw.kind === undefined ? (existing?.kind ?? 'supplement') : normalizeMaterialKind(raw.kind)
+    if (raw.kind !== undefined && (typeof raw.kind !== 'string' || !(REVIEW_MATERIAL_KINDS as readonly string[]).includes(raw.kind))) {
+      invalid('kind is invalid.')
+    }
+    const subject = typeof raw.subject === 'string' ? raw.subject.trim().slice(0, 40) : (existing?.subject ?? '')
+    const gradeTerm = typeof raw.gradeTerm === 'string' ? raw.gradeTerm.trim().slice(0, 40) : (existing?.gradeTerm ?? '')
+    const imageRefsRaw = raw.imageRefs === undefined ? (existing?.imageRefs ?? []) : raw.imageRefs
+    if (!Array.isArray(imageRefsRaw)) invalid('imageRefs must be an array.')
+    const imageRefs: string[] = []
+    for (const entry of imageRefsRaw) {
+      if (typeof entry !== 'string' || !UPLOAD_REF_PATTERN.test(entry)) invalid('imageRefs contains an invalid upload reference.')
+      if (!existsSync(join(deps.config.storageDir, 'uploads', entry))) invalid(`Uploaded image "${entry}" was not found.`)
+      if (!imageRefs.includes(entry)) imageRefs.push(entry)
+    }
+    const required = raw.required === undefined ? (existing?.required ?? false) : raw.required
+    if (typeof required !== 'boolean') invalid('required must be a boolean.')
+    const note = raw.note === undefined
+      ? (existing?.note ?? null)
+      : (raw.note === null ? null : (typeof raw.note === 'string' ? (raw.note.trim().slice(0, 200) || null) : invalid('note must be a string or null.')))
+    const text = textRaw === undefined ? (existing?.text ?? '') : textRaw
+    const timestamp = now.toISOString()
+    return {
+      id: existing?.id ?? `rm_${randomUUID()}`,
+      title,
+      kind,
+      subject,
+      gradeTerm,
+      text,
+      imageRefs,
+      required,
+      note,
+      parsed: existing?.parsed ?? null,
+      createdAt: existing?.createdAt ?? timestamp,
+      updatedAt: timestamp,
+    }
+  }
+
+  const stripMaterialForRole = (material: ReviewMaterial, role: 'parent' | 'student'): JsonRecord => {
+    if (role === 'parent') return { ...material }
+    return {
+      ...material,
+      parsed: material.parsed ? {
+        ...material.parsed,
+        questions: material.parsed.questions.map((question) => {
+          const { answer: _answer, solution: _solution, accept: _accept, ...rest } = question
+          return rest
+        }),
+      } : null,
+    }
+  }
+
+  const materialWithRunStatus = (material: ReviewMaterial): ReviewMaterial => {
+    const parsed = material.parsed
+    if (!parsed || parsed.status !== 'parsing' || !parsed.parseRunId) return material
+    if (!deps.ai) {
+      const updated = { ...material, parsed: { ...parsed, status: 'failed' as const, error: 'AI 服务暂时不可用。' } }
+      return deps.store.saveReviewMaterial(updated)
+    }
+    try {
+      const run = deps.ai.runtime.getRunView(parsed.parseRunId)
+      if (run.status === 'failed' || run.status === 'cancelled') {
+        const message = run.error?.message || (run.status === 'cancelled' ? '已取消解析。' : '材料解析没有完成。')
+        const updated = { ...material, parsed: { ...parsed, status: 'failed' as const, error: message } }
+        return deps.store.saveReviewMaterial(updated)
+      }
+      if (run.status === 'succeeded') {
+        // ApplyResult normally persisted the parsed version; if not, surface a retryable failure.
+        const fresh = deps.store.getReviewMaterial(material.id)
+        if (fresh && fresh.parsed && fresh.parsed.parseRunId === parsed.parseRunId && fresh.parsed.status === 'parsing') {
+          const updated = { ...fresh, parsed: { ...fresh.parsed, status: 'failed' as const, error: '解析结果没有写回，请重新解析。' } }
+          return deps.store.saveReviewMaterial(updated)
+        }
+        return fresh ?? material
+      }
+      return material
+    } catch {
+      const updated = { ...material, parsed: { ...parsed, status: 'failed' as const, error: '找不到这次解析记录，请重新解析。' } }
+      return deps.store.saveReviewMaterial(updated)
+    }
+  }
+
+  const triggerMaterialParse = async (materialId: string, textOverride: string | undefined, now: Date): Promise<JsonRecord> => {
+    const material = deps.store.getReviewMaterial(materialId)
+    if (!material) throw kidpilotError(KIDPILOT_REVIEW_MATERIAL_NOT_FOUND, `Material "${materialId}" was not found.`)
+    const text = (textOverride !== undefined ? textOverride : material.text).trim()
+    if (!text) invalid('材料还没有文本：请先 OCR 或手动粘贴文本。')
+    if (text.length > MAX_MATERIAL_TEXT_CHARS) invalid(`text is too long (max ${MAX_MATERIAL_TEXT_CHARS} characters).`)
+    const nowIso = now.toISOString()
+    const prev = material.parsed
+    const baseParsed: ReviewMaterial['parsed'] = {
+      version: prev?.version ?? 0,
+      text,
+      title: prev?.title ?? material.title,
+      kind: prev?.kind ?? material.kind,
+      summary: prev?.summary ?? null,
+      knowledgePoints: prev?.knowledgePoints ?? [],
+      questions: prev?.questions ?? [],
+      parseRunId: prev?.parseRunId ?? null,
+      status: 'parsing',
+      parsedAt: prev?.parsedAt ?? null,
+      error: null,
+    }
+    let updated = deps.store.saveReviewMaterial({
+      ...material,
+      text,
+      parsed: baseParsed,
+      updatedAt: nowIso,
+    })
+    if (!deps.ai) {
+      updated = deps.store.saveReviewMaterial({
+        ...updated,
+        parsed: { ...baseParsed, status: 'failed', error: 'AI 服务暂时不可用，可以先手动编辑文本与题目。' },
+        updatedAt: new Date().toISOString(),
+      })
+      return { material: stripMaterialForRole(updated, 'parent'), aiStatus: 'failed', pendingAiRunId: null, materialRaw: updated }
+    }
+    try {
+      const run = await deps.ai.runtime.createRun('material-parse', {
+        materialId: updated.id,
+        text,
+        subject: updated.subject,
+        gradeTerm: updated.gradeTerm,
+      })
+      updated = deps.store.saveReviewMaterial({
+        ...updated,
+        parsed: { ...baseParsed, parseRunId: run.id, status: 'parsing' },
+        updatedAt: new Date().toISOString(),
+      })
+      return { material: stripMaterialForRole(updated, 'parent'), aiStatus: 'running', pendingAiRunId: run.id, materialRaw: updated }
+    } catch (error) {
+      const message = error instanceof Error && error.message ? error.message : '材料解析没能开始。'
+      updated = deps.store.saveReviewMaterial({
+        ...updated,
+        parsed: { ...baseParsed, status: 'failed', error: message },
+        updatedAt: new Date().toISOString(),
+      })
+      return { material: stripMaterialForRole(updated, 'parent'), aiStatus: 'failed', pendingAiRunId: null, materialRaw: updated }
+    }
+  }
+
+  const ocrMaterialImages = async (material: ReviewMaterial): Promise<string> => {
+    const parseName = 'ocr_parse_page'
+    if (!getExternalTool(`mcp__${deps.config.ocrServerName}__${parseName}`)) {
+      throw kidpilotError(KIDPILOT_OCR_UNAVAILABLE, 'OCR tool is not available. Mount the OCR MCP server or paste text manually.')
+    }
+    const chunks: string[] = []
+    for (const ref of material.imageRefs) {
+      const sourcePath = join(deps.config.storageDir, 'uploads', ref)
+      const stagedPath = join(deps.config.ocrInputDir, ref)
+      const needsStage = resolve(sourcePath) !== resolve(stagedPath)
+      let staged = false
+      try {
+        if (needsStage) {
+          mkdirSync(deps.config.ocrInputDir, { recursive: true })
+          writeFileSync(stagedPath, readFileSync(sourcePath), { mode: 0o600 })
+          staged = true
+        }
+        const value = await executeOcrTool(
+          parseName,
+          { filePath: stagedPath, lowContrastHandwriting: true, response_format: 'json' },
+          deps.config.ocrTimeoutMs,
+        )
+        const ocr = readOcrResult(value)
+        const pages = Array.isArray(ocr.pages) ? ocr.pages : []
+        const pageText = pages.map((page) => page.markdown ?? (page.blocks ?? []).map((block) => block.text ?? '').join('\n')).filter(Boolean).join('\n\n')
+        if (pageText.trim()) chunks.push(pageText.trim())
+      } finally {
+        if (staged) {
+          try { unlinkSync(stagedPath) } catch { /* best-effort cleanup */ }
+        }
+      }
+    }
+    return chunks.join('\n\n')
+  }
+
+  const resolveMaterialTopicId = (
+    point: { name: string; canonicalId?: string },
+    topics: PlanContextTopic[],
+    nextOrder: { value: number },
+  ): string => {
+    const existing = topics.find((topic) => (point.canonicalId && topic.id === point.canonicalId) || topic.name === point.name)
+    if (existing) return existing.id
+    const id = point.canonicalId && isCanonicalId(point.canonicalId) ? point.canonicalId : `custom:${point.name}`
+    topics.push({ id, name: point.name, order: nextOrder.value })
+    nextOrder.value += 1
+    return id
+  }
+
+  const fetchBankQuestionsForContext = async (
+    topics: PlanContextTopic[],
+    progress: TermProgress | undefined,
+    allowUnreviewed: boolean,
+  ): Promise<QuestionRef[]> => {
+    if (topics.length === 0) return []
+    const caveatByTopic = new Map<string, string | null>()
+    for (const unit of progress?.units ?? []) {
+      for (const topic of unit.topics) caveatByTopic.set(topic.id, topic.caveat ?? null)
+    }
+    const canonical = topics.filter((topic) => isCanonicalId(topic.id) && (
+      allowUnreviewed || !caveatByTopic.get(topic.id)
+    ))
+    if (canonical.length === 0) return []
+    const refs: QuestionRef[] = []
+    const seen = new Set<string>()
+    for (let index = 0; index < canonical.length; index += 20) {
+      const chunk = canonical.slice(index, index + 20)
+      try {
+        const value = await executeCurriculumTool('get_questions', {
+          topic_ids: chunk.map((topic) => topic.id),
+          include_answers: true,
+          include_figures: false,
+          limit: 20,
+          response_format: 'json',
+        })
+        const parsed = readCurriculumToolJson(value)
+        const items = isRecord(parsed) && Array.isArray(parsed.items) ? parsed.items : []
+        for (const raw of items) {
+          if (!isRecord(raw) || typeof raw.id !== 'string' || typeof raw.prompt !== 'string') continue
+          const topic = chunk.find((entry) => entry.id === raw.topic_id)
+            ?? chunk.find((entry) => typeof raw.topic_id === 'string' && String(raw.topic_id).endsWith(`:${entry.id.split(':').pop()}`))
+          if (!topic) continue
+          const key = `${raw.id}:${topic.id}`
+          if (seen.has(key)) continue
+          seen.add(key)
+          const choices = Array.isArray(raw.choices)
+            ? raw.choices.filter(isRecord).map((choice) => ({
+              key: typeof choice.key === 'string' ? choice.key : String(choice.key ?? ''),
+              text: typeof choice.text === 'string' ? choice.text : '',
+            })).filter((choice) => choice.key && choice.text)
+            : undefined
+          const answer = raw.answer === undefined || raw.answer === null ? null : String(raw.answer)
+          refs.push({
+            refKind: 'bank',
+            questionId: String(raw.id),
+            stem: raw.prompt,
+            ...(choices && choices.length > 0 ? { choices } : {}),
+            answer,
+            solution: typeof raw.explanation === 'string' ? raw.explanation : null,
+            ...(Array.isArray(raw.accept) ? { accept: raw.accept.map(String) } : {}),
+            ...(typeof raw.type === 'string' ? { type: raw.type } : {}),
+            knowledgePointIds: [topic.id],
+            required: false,
+          })
+        }
+      } catch {
+        // Curriculum MCP is optional; no bank questions simply means material/mistake tasks only.
+      }
+    }
+    return refs
+  }
+
+  interface PlanCreateInput extends JsonRecord {
+    kind?: unknown
+    template?: unknown
+    subject?: unknown
+    gradeTerm?: unknown
+    progressId?: unknown
+    range?: unknown
+    startDate?: unknown
+    endDate?: unknown
+    dailyMinutes?: unknown
+    dailyTasks?: unknown
+    skipWeekdays?: unknown
+    materialIds?: unknown
+    materials?: unknown
+    allowUnreviewedQuestions?: unknown
+    title?: unknown
+  }
+
+  const createReviewPlan = async (raw: PlanCreateInput): Promise<JsonRecord> => {
+    const now = new Date()
+    const todayKey = localDateKey(now)
+    const prefs = deps.store.getPreferences()
+    const kindRaw = raw.kind ?? raw.template
+    const kind: ReviewPlan['kind'] = kindRaw === 'midterm' || kindRaw === 'final' || kindRaw === 'custom' ? kindRaw : invalid('kind must be midterm, final, or custom.')
+    let progress: TermProgress | undefined
+    if (typeof raw.progressId === 'string' && raw.progressId.trim()) {
+      progress = deps.store.getTermProgress(raw.progressId.trim())
+      if (!progress) throw kidpilotError(KIDPILOT_REVIEW_PROGRESS_NOT_FOUND, `Term progress "${raw.progressId}" was not found.`)
+    }
+    const inputSubject = typeof raw.subject === 'string' ? raw.subject.trim() : ''
+    if (!progress && (kind === 'midterm' || kind === 'final' || !inputSubject)) {
+      progress = activeProgresses()
+        .filter((entry) => !inputSubject || entry.subject === inputSubject)
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
+    }
+    if (!progress && kind === 'midterm') invalid('期中复习需要先设置学期进度。')
+    if (!progress && kind === 'final') invalid('期末复习需要先设置学期进度。')
+    const subject = progress && (kind !== 'custom' || !inputSubject) ? progress.subject : (inputSubject || progress?.subject || '')
+    if (!subject) invalid('subject is required.')
+    const gradeTerm = (typeof raw.gradeTerm === 'string' && raw.gradeTerm.trim()) || progress?.gradeTerm || '未指定'
+
+    let defaultStart = todayKey
+    let defaultEnd = addDaysKey(todayKey, 6)
+    if (kind === 'midterm') {
+      if (!progress) invalid('期中复习需要先设置学期进度。')
+      defaultEnd = progress.dates.midterm || progress.dates.end
+    } else if (kind === 'final') {
+      if (!progress) invalid('期末复习需要先设置学期进度。')
+      defaultEnd = progress.dates.end
+    }
+    const startDate = raw.startDate === undefined || raw.startDate === null || raw.startDate === ''
+      ? defaultStart
+      : requireDateKey(raw.startDate, 'startDate')
+    const endDate = raw.endDate === undefined || raw.endDate === null || raw.endDate === ''
+      ? defaultEnd
+      : requireDateKey(raw.endDate, 'endDate')
+    if (!(startDate <= endDate)) invalid('startDate must not be later than endDate.')
+    if (endDate < todayKey) invalid('endDate must not be in the past.')
+    const quota = planQuotaFromPreferences(prefs)
+    let dailyMinutes = raw.dailyMinutes === undefined ? quota.dailyMinutes : Number(raw.dailyMinutes)
+    let dailyTasks = raw.dailyTasks === undefined ? quota.dailyTasks : Number(raw.dailyTasks)
+    if (!Number.isInteger(dailyMinutes) || dailyMinutes < 5 || dailyMinutes > 30) invalid('dailyMinutes must be an integer from 5 to 30.')
+    if (!Number.isInteger(dailyTasks) || dailyTasks < 1 || dailyTasks > 6) invalid('dailyTasks must be an integer from 1 to 6.')
+    const rawSkip = raw.skipWeekdays === undefined ? [] : raw.skipWeekdays
+    if (!Array.isArray(rawSkip)) invalid('skipWeekdays must be an array of weekday numbers.')
+    const skipWeekdays: number[] = []
+    for (const entry of rawSkip) {
+      if (typeof entry !== 'number' || !Number.isInteger(entry) || entry < 0 || entry > 6) invalid('skipWeekdays values must be integers from 0 to 6.')
+      if (!skipWeekdays.includes(entry)) skipWeekdays.push(entry)
+    }
+    skipWeekdays.sort((a, b) => a - b)
+
+    const rawRange = isRecord(raw.range) ? raw.range : {}
+    const rangeUnitIds: string[] = []
+    const rangeTopicIds: string[] = []
+    const asStringArray = (value: unknown, label: string): string[] => {
+      if (value === undefined || value === null) return []
+      if (!Array.isArray(value)) invalid(`${label} must be an array of strings.`)
+      return value.map((entry, index) => {
+        if (typeof entry !== 'string' || !entry.trim()) invalid(`${label}[${index}] must be a non-empty string.`)
+        return entry.trim()
+      })
+    }
+    let unitIdsInput = asStringArray(rawRange.unitIds, 'range.unitIds')
+    let topicIdsInput = asStringArray(rawRange.topicIds, 'range.topicIds')
+    if (progress && unitIdsInput.length === 0 && kind !== 'custom') {
+      if (kind === 'final') {
+        unitIdsInput = progress.units.filter((unit) => unit.stage !== null).map((unit) => unit.chapterId)
+      } else {
+        const midterm = progress.dates.midterm
+        const currentStage: 1 | 2 = midterm && todayKey >= midterm ? 2 : 1
+        unitIdsInput = progress.units.filter((unit) => unit.stage === currentStage).map((unit) => unit.chapterId)
+        if (unitIdsInput.length === 0) unitIdsInput = progress.units.filter((unit) => unit.stage !== null).map((unit) => unit.chapterId)
+      }
+    }
+    const topics: PlanContextTopic[] = []
+    let order = 0
+    const addTopic = (id: string, name: string, unitId?: string): void => {
+      if (topics.some((topic) => topic.id === id)) return
+      topics.push({ id, name, order, ...(unitId ? { unitId } : {}) })
+      order += 1
+    }
+    if (progress) {
+      const chosenUnits = progress.units.filter((unit) => unitIdsInput.includes(unit.chapterId))
+      if (unitIdsInput.length > 0 && chosenUnits.length === 0 && kind !== 'custom') invalid('range.unitIds does not match this term progress.')
+      for (const unit of chosenUnits) {
+        for (const topic of unit.topics) addTopic(topic.id, topic.name, unit.chapterId)
+      }
+      if (chosenUnits.length === 0 && kind !== 'custom' && unitIdsInput.length === 0) {
+        // Template with no units selected: allow empty range only if materials are provided.
+      }
+    }
+    if (progress && topicIdsInput.length > 0) {
+      for (const topicId of topicIdsInput) {
+        const found = progress.units.flatMap((unit) => unit.topics).find((topic) => topic.id === topicId)
+        addTopic(topicId, found?.name ?? topicId, found ? progress.units.find((unit) => unit.topics.includes(found))?.chapterId : undefined)
+      }
+    } else if (progress && unitIdsInput.length > 0) {
+      for (const unit of progress.units.filter((entry) => unitIdsInput.includes(entry.chapterId))) {
+        if (!bitsAllCovered(topics, unit.topics)) for (const topic of unit.topics) addTopic(topic.id, topic.name, unit.chapterId)
+      }
+      for (const topicId of topicIdsInput) {
+        const found = progress.units.flatMap((unit) => unit.topics).find((topic) => topic.id === topicId)
+        addTopic(topicId, found?.name ?? topicId)
+      }
+    } else if (!progress) {
+      for (const topicId of [...unitIdsInput, ...topicIdsInput]) addTopic(topicId, topicId)
+    }
+
+    const materialIdsRequested: string[] = []
+    for (const entry of asStringArray(raw.materialIds, 'materialIds')) if (!materialIdsRequested.includes(entry)) materialIdsRequested.push(entry)
+    if (raw.materials !== undefined) {
+      if (!Array.isArray(raw.materials)) invalid('materials must be an array.')
+      for (const entry of raw.materials) {
+        const id = typeof entry === 'string' ? entry.trim() : (isRecord(entry) && typeof entry.materialId === 'string' ? entry.materialId.trim() : '')
+        if (!id) invalid('materials entries must be material IDs or { materialId }.')
+        if (!materialIdsRequested.includes(id)) materialIdsRequested.push(id)
+      }
+    }
+    const materialsForContext: ReviewMaterial[] = []
+    for (const materialId of materialIdsRequested) {
+      const material = deps.store.getReviewMaterial(materialId)
+      if (!material) throw kidpilotError(KIDPILOT_REVIEW_MATERIAL_NOT_FOUND, `Material "${materialId}" was not found.`)
+      if (!material.parsed || material.parsed.version < 1 || material.parsed.status !== 'parsed') {
+        invalid(`材料「${material.title}」还没有解析完成，不能加入计划。`)
+      }
+      materialsForContext.push(material)
+    }
+    if (kind === 'custom' && topics.length === 0 && materialsForContext.length === 0) {
+      invalid('专项计划需要选择范围或材料。')
+    }
+
+    const nextOrder = { value: order }
+    const pointToTopic = new Map<string, string>()
+    for (const material of materialsForContext) {
+      const points = [...(material.parsed?.knowledgePoints ?? []), ...(material.parsed?.questions ?? []).flatMap((question) => question.knowledgePoints)]
+      for (const point of points) {
+        const key = `${point.canonicalId ?? ''}|${point.name}`
+        if (pointToTopic.has(key)) continue
+        pointToTopic.set(key, resolveMaterialTopicId(point, topics, nextOrder))
+      }
+    }
+    const resolvePoint = (point: { name: string; canonicalId?: string }): string => {
+      const key = `${point.canonicalId ?? ''}|${point.name}`
+      const known = pointToTopic.get(key)
+      if (known) return known
+      const id = resolveMaterialTopicId(point, topics, nextOrder)
+      pointToTopic.set(key, id)
+      return id
+    }
+    const contextMaterials = materialsForContext.map((material) => buildMaterialSnapshot(material, resolvePoint))
+
+    const contextMistakes: PlanContextMistake[] = []
+    const mistakeTopic = (mistake: MistakeItemRecord): string | null => {
+      for (const id of mistake.canonicalTopicIds ?? []) {
+        if (topics.some((topic) => topic.id === id)) return id
+      }
+      const names = new Set([...(mistake.topicTags ?? []), ...(mistake.customKnowledgePoints ?? [])])
+      const byName = topics.find((topic) => names.has(topic.name))
+      return byName?.id ?? null
+    }
+    const perTopicMistakes = new Map<string, number>()
+    for (const mistake of deps.store.listMistakes()) {
+      const topicId = mistakeTopic(mistake)
+      if (!topicId) continue
+      if ((mistake.subject ?? '') && mistake.subject && mistake.subject !== subject && subject !== '数学') {
+        // Prefer same-subject mistakes; keep unknown-subject legacy records eligible.
+        if (mistake.subject !== subject) continue
+      }
+      const practices = deps.store.listPractices(mistake.id)
+      const last = practices[practices.length - 1]
+      if (last && last.result === 'correct') continue
+      const count = perTopicMistakes.get(topicId) ?? 0
+      if (count >= 4) continue
+      perTopicMistakes.set(topicId, count + 1)
+      contextMistakes.push({
+        mistakeId: mistake.id,
+        shortId: mistake.shortId,
+        topicId,
+        stem: mistake.stem,
+        wrongAnswer: mistake.wrongAnswer,
+        answer: mistake.answer,
+        solution: mistake.solution,
+        knowledgePointNames: [topics.find((topic) => topic.id === topicId)?.name ?? topicId],
+      })
+    }
+
+    const bankQuestions = await fetchBankQuestionsForContext(topics, progress, raw.allowUnreviewedQuestions === true)
+    const context: PlanContext = {
+      materials: contextMaterials,
+      mistakes: contextMistakes,
+      topics,
+      bankQuestions,
+      syncedAt: now.toISOString(),
+    }
+
+    const kindLabel = kind === 'midterm' ? '期中复习' : (kind === 'final' ? '期末复习' : '专项训练')
+    const title = (typeof raw.title === 'string' && raw.title.trim() ? raw.title.trim() : `${kindLabel} · ${subject}`).slice(0, 80)
+    const timestamp = now.toISOString()
+    const sameSubjectActive = deps.store.listReviewPlans().filter((plan) => plan.status === 'active' || plan.status === 'generating').filter((plan) => plan.subject === subject)
+    if (kind === 'midterm' || kind === 'final') {
+      if (sameSubjectActive.some((plan) => plan.kind === 'midterm' || plan.kind === 'final')) {
+        invalid('同一学科同时只能有 1 份期中/期末主计划。')
+      }
+    } else if (sameSubjectActive.filter((plan) => plan.kind === 'custom').length >= 2) {
+      invalid('同一学科同时最多 2 份专项计划。')
+    }
+
+    let plan: ReviewPlan = {
+      id: `rp_${randomUUID()}`,
+      title,
+      kind,
+      subject,
+      gradeTerm,
+      range: { unitIds: unitIdsInput, topicIds: topicIdsInput },
+      startDate,
+      endDate,
+      dailyMinutes,
+      dailyTasks,
+      skipWeekdays,
+      status: 'generating',
+      context,
+      sprints: [],
+      revision: 0,
+      aiRunId: null,
+      replanRunId: null,
+      generatedAt: null,
+      replannedAt: null,
+      replanCount: 0,
+      replanDate: null,
+      autoReplanDate: null,
+      autoReplanNotice: false,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    }
+    deps.store.saveReviewPlan(plan)
+
+    const scheduleInput = buildScheduleInputForPlan(plan, deps.store.listReviewAttempts(), deps.store.listTopicOverrides(), prefs, now)
+    if (deps.ai) {
+      try {
+        const run = await deps.ai.runtime.createRun('review-plan', { planId: plan.id, mode: 'generate' })
+        plan = deps.store.saveReviewPlan({ ...plan, aiRunId: run.id, updatedAt: new Date().toISOString() })
+        return {
+          plan: planView(plan, 'parent', new Date()),
+          aiStatus: 'running',
+          pendingAiRunId: run.id,
+          runId: run.id,
+          source: null,
+        }
+      } catch (error) {
+        const message = error instanceof Error && error.message ? error.message : ''
+        const draft = buildRuleSchedule(scheduleInput)
+        plan = deps.store.saveReviewPlan({
+          ...plan,
+          sprints: draft.sprints,
+          phases: draft.phases,
+          status: 'active',
+          source: 'rule',
+          generatedAt: new Date().toISOString(),
+          revision: plan.revision + 1,
+          updatedAt: new Date().toISOString(),
+        })
+        return {
+          plan: planView(plan, 'parent', new Date()),
+          aiStatus: 'failed',
+          pendingAiRunId: null,
+          source: 'rule',
+          ...(message ? { fallbackReason: message } : {}),
+        }
+      }
+    }
+    const draft = buildRuleSchedule(scheduleInput)
+    plan = deps.store.saveReviewPlan({
+      ...plan,
+      sprints: draft.sprints,
+      phases: draft.phases,
+      status: 'active',
+      source: 'rule',
+      generatedAt: new Date().toISOString(),
+      revision: plan.revision + 1,
+      updatedAt: new Date().toISOString(),
+    })
+    return { plan: planView(plan, 'parent', new Date()), aiStatus: 'none', pendingAiRunId: null, source: 'rule' }
+  }
+
+  // Small helper kept local to avoid duplicate topic insertion in plan range assembly.
+  function bitsAllCovered(existing: PlanContextTopic[], unitTopics: Array<{ id: string }>): boolean {
+    return unitTopics.every((topic) => existing.some((entry) => entry.id === topic.id))
+  }
+
+  const planRunInfo = (plan: ReviewPlan): { aiStatus: 'none' | 'running' | 'succeeded' | 'failed'; pendingAiRunId: string | null } => {
+    const runId = plan.replanRunId || (plan.status === 'generating' ? plan.aiRunId : plan.aiRunId) || null
+    if (!runId || !deps.ai) {
+      return {
+        aiStatus: plan.source === 'ai' ? 'succeeded' : (plan.status === 'generating' ? 'failed' : 'none'),
+        pendingAiRunId: null,
+      }
+    }
+    try {
+      const run = deps.ai.runtime.getRunView(runId)
+      if (run.status === 'queued' || run.status === 'running') {
+        return { aiStatus: 'running', pendingAiRunId: run.id }
+      }
+      if (run.status === 'succeeded') return { aiStatus: 'succeeded', pendingAiRunId: null }
+      return { aiStatus: 'failed', pendingAiRunId: null }
+    } catch {
+      return { aiStatus: plan.source === 'ai' ? 'succeeded' : 'none', pendingAiRunId: null }
+    }
+  }
+
+  const planView = (plan: ReviewPlan, role: 'parent' | 'student', now: Date): JsonRecord => {
+    const todayKey = localDateKey(now)
+    const attempts = deps.store.listReviewAttempts(plan.id)
+    const overrides = deps.store.listTopicOverrides()
+    const isParent = role === 'parent'
+    const coverage = derivePlanCoverage(plan, attempts, overrides)
+    const sanitizedSprints = (plan.sprints ?? []).map((sprint) => ({
+      date: sprint.date,
+      expired: sprint.date < todayKey,
+      items: sprint.items.map((item) => ({
+        ...item,
+        expired: sprint.date < todayKey && item.state === 'pending',
+        questions: item.questions.map((question) => isParent ? { ...question } : publicQuestion(question)),
+        ...(isParent ? {} : { reasonCodes: [] }),
+      })),
+    }))
+    const sanitizedContext = {
+      ...plan.context,
+      materials: (plan.context?.materials ?? []).map((material) => ({
+        ...material,
+        questions: material.questions.map((question) => isParent ? { ...question } : publicQuestion(question)),
+      })),
+      ...(isParent ? {} : { mistakes: [], bankQuestions: [] }),
+    }
+    const effectiveReplans = plan.replanDate === todayKey ? plan.replanCount : 0
+    const info = planRunInfo(plan)
+    const base: JsonRecord = {
+      ...plan,
+      context: sanitizedContext,
+      sprints: sanitizedSprints,
+      aiStatus: info.aiStatus,
+      pendingAiRunId: info.pendingAiRunId,
+      replansToday: effectiveReplans,
+      replanRemaining: Math.max(0, REVIEW_PLAN_MAX_REPLANS - effectiveReplans),
+      canReplan: plan.status === 'active' && todayKey < plan.endDate && effectiveReplans < REVIEW_PLAN_MAX_REPLANS,
+      autoReplanNoticeToday: plan.autoReplanNotice === true && plan.autoReplanDate === todayKey,
+      role,
+    }
+    if (!isParent) return base
+    return {
+      ...base,
+      coverage,
+      topicStates: Object.fromEntries(coverage.map((row) => [row.topicId, row.state])),
+      basis: {
+        topics: plan.context?.topics ?? [],
+        materialsCount: plan.context?.materials?.length ?? 0,
+        requiredQuestions: (plan.context?.materials ?? []).flatMap((material) => material.questions).filter((question) => question.required).length,
+        mistakesCount: plan.context?.mistakes?.length ?? 0,
+        bankQuestionsCount: plan.context?.bankQuestions?.length ?? 0,
+        reasonCodes: [...new Set((plan.sprints ?? []).flatMap((sprint) => sprint.items).flatMap((item) => item.reasonCodes))],
+      },
+    }
+  }
+
+  const replanInputForPlan = (plan: ReviewPlan, now: Date): RuleScheduleInput => {
+    const attempts = deps.store.listReviewAttempts(plan.id)
+    const overrides = deps.store.listTopicOverrides()
+    const prefs = deps.store.getPreferences()
+    const base = buildScheduleInputForPlan(plan, attempts, overrides, prefs, now)
+    const doneTopics = new Set((plan.sprints ?? []).flatMap((sprint) => sprint.items).filter((item) => item.state === 'done').map((item) => item.topicId))
+    const context = plan.context
+    const topicStates: Record<string, TopicState> = {}
+    for (const topic of context.topics) topicStates[topic.id] = deriveTopicState(topic.id, attempts, overrides)
+    return {
+      ...base,
+      topicStates,
+      topics: (base.topics ?? [])
+        .filter((topic) => !doneTopics.has(topic.id))
+        .map((topic) => ({ ...topic, state: topicStates[topic.id] ?? topic.state ?? 'not_started' })),
+    }
+  }
+
+  const ruleReplan = (plan: ReviewPlan, now: Date, opts: { auto?: boolean } = {}): ReviewPlan => {
+    const todayKey = localDateKey(now)
+    const input = replanInputForPlan(plan, now)
+    const draft = replanRemaining(plan, input, now)
+    const nowIso = now.toISOString()
+    const effectiveReplans = plan.replanDate === todayKey ? plan.replanCount : 0
+    const next: ReviewPlan = {
+      ...plan,
+      sprints: draft.sprints,
+      phases: draft.phases,
+      status: 'active',
+      source: 'rule',
+      replannedAt: nowIso,
+      replanRunId: null,
+      revision: plan.revision + 1,
+      updatedAt: nowIso,
+      ...(opts.auto
+        ? { autoReplanDate: todayKey, autoReplanNotice: true }
+        : { replanCount: effectiveReplans + 1, replanDate: todayKey }),
+    }
+    return deps.store.saveReviewPlan(next)
+  }
+
+  const finalizePlans = (now: Date = new Date()): ReviewPlan[] => {
+    const todayKey = localDateKey(now)
+    const prefs = deps.store.getPreferences()
+    const attempts = deps.store.listReviewAttempts()
+    const overrides = deps.store.listTopicOverrides()
+    let plans = deps.store.listReviewPlans()
+    for (const stored of plans) {
+      let plan = stored
+      if (plan.status === 'generating') {
+        let runStatus: string | null = null
+        if (plan.aiRunId && deps.ai) {
+          try { runStatus = deps.ai.runtime.getRunView(plan.aiRunId).status } catch { runStatus = 'missing' }
+        }
+        if (!plan.aiRunId || !deps.ai || runStatus === 'failed' || runStatus === 'cancelled' || runStatus === 'missing') {
+          const input = buildScheduleInputForPlan(plan, attempts, overrides, prefs, now)
+          const draft = buildRuleSchedule(input)
+          plan = deps.store.saveReviewPlan({
+            ...plan,
+            sprints: draft.sprints,
+            phases: draft.phases,
+            status: 'active',
+            source: 'rule',
+            generatedAt: now.toISOString(),
+            revision: plan.revision + 1,
+            updatedAt: now.toISOString(),
+          })
+        } else if (runStatus === 'succeeded') {
+          // applyResult should have activated the plan; if the stored copy still says generating, fall back safely.
+          const fresh = deps.store.getReviewPlan(plan.id)
+          if (fresh && fresh.status !== 'generating') plan = fresh
+          else {
+            const input = buildScheduleInputForPlan(plan, attempts, overrides, prefs, now)
+            const draft = buildRuleSchedule(input)
+            plan = deps.store.saveReviewPlan({
+              ...plan,
+              sprints: draft.sprints,
+              phases: draft.phases,
+              status: 'active',
+              source: 'rule',
+              generatedAt: now.toISOString(),
+              revision: plan.revision + 1,
+              updatedAt: now.toISOString(),
+            })
+          }
+        } else {
+          continue
+        }
+      }
+      if (plan.status === 'active' && plan.replanRunId) {
+        let runStatus: string | null = null
+        if (deps.ai) {
+          try { runStatus = deps.ai.runtime.getRunView(plan.replanRunId).status } catch { runStatus = 'missing' }
+        }
+        if (!deps.ai || runStatus === 'failed' || runStatus === 'cancelled' || runStatus === 'missing') {
+          plan = ruleReplan(plan, now)
+        } else if (runStatus === 'succeeded') {
+          const fresh = deps.store.getReviewPlan(plan.id)
+          if (fresh && !fresh.replanRunId) plan = fresh
+          else {
+            plan = deps.store.saveReviewPlan({ ...plan, replanRunId: null, updatedAt: now.toISOString() })
+          }
+        } else {
+          continue
+        }
+      }
+      if (plan.status === 'active') {
+        const allSettled = plan.sprints.length > 0
+          && plan.sprints.every((sprint) => sprint.date <= todayKey && sprint.items.every((item) => item.state !== 'pending'))
+        if (todayKey > plan.endDate || allSettled) {
+          plan = deps.store.saveReviewPlan({ ...plan, status: 'completed', updatedAt: now.toISOString() })
+          continue
+        }
+        const topicStates: Record<string, TopicState> = {}
+        for (const topic of plan.context.topics) topicStates[topic.id] = deriveTopicState(topic.id, attempts, overrides)
+        if (plan.autoReplanDate !== todayKey && needsReplan(plan, now, topicStates)) {
+          plan = ruleReplan(plan, now, { auto: true })
+        }
+      }
+    }
+    return deps.store.listReviewPlans()
+  }
+
+  const progressPayload = (progress: TermProgress, now: Date): JsonRecord => ({
+    ...progress,
+    stages: deriveStages(progress, now),
+  })
+
+  const materialPayload = (material: ReviewMaterial, role: 'parent' | 'student'): JsonRecord => {
+    const freshest = materialWithRunStatus(material)
+    const view = stripMaterialForRole(freshest, role)
+    const usedByPlans = deps.store.listReviewPlans()
+      .filter((plan) => plan.context?.materials?.some((entry) => entry.materialId === freshest.id))
+      .map((plan) => ({ planId: plan.id, title: plan.title, status: plan.status }))
+    const parsing = freshest.parsed?.status === 'parsing'
+    return {
+      ...view,
+      usedByPlans,
+      aiStatus: parsing ? 'running' : (freshest.parsed?.status === 'failed' ? 'failed' : (freshest.parsed?.status === 'parsed' ? 'succeeded' : 'none')),
+      pendingAiRunId: parsing ? freshest.parsed?.parseRunId ?? null : null,
+    }
+  }
+
+  const todayPayload = (role: 'parent' | 'student', now: Date): JsonRecord => {
+    const prefs = deps.store.getPreferences()
+    const plans = finalizePlans(now)
+    const attempts = deps.store.listReviewAttempts()
+    const resolved = resolveTodayPlan(plans, attempts, prefs, now)
+    const publicItems = resolved.items.map((item) => ({
+      ...item,
+      questions: item.questions.map((question) => publicQuestion(question)),
+      ...(role === 'parent' ? {} : { reasonCodes: [] }),
+    }))
+    return {
+      ...resolved,
+      items: publicItems,
+      generatingPlans: plans
+        .filter((plan) => plan.status === 'generating')
+        .map((plan) => {
+          const info = planRunInfo(plan)
+          return { planId: plan.id, title: plan.title, aiStatus: info.aiStatus, pendingAiRunId: info.pendingAiRunId }
+        }),
+      activePlanCount: plans.filter((plan) => plan.status === 'active' || plan.status === 'generating').length,
+      progressCount: activeProgresses().length,
+      materialCount: deps.store.listReviewMaterials().length,
+      role,
+    }
+  }
+
+  const reviewToday = async (url: URL): Promise<JsonRecord> => {
+    const now = new Date()
+    return todayPayload(requestRole(url), now)
+  }
+
+  const locateTodayItem = (itemId: string, now: Date): { plan: ReviewPlan; item: PlanItem; date: string } => {
+    const todayKey = localDateKey(now)
+    for (const plan of deps.store.listReviewPlans()) {
+      for (const sprint of plan.sprints ?? []) {
+        const item = sprint.items.find((entry) => entry.id === itemId)
+        if (!item) continue
+        if (sprint.date !== todayKey) invalid('只能完成今天的任务。')
+        return { plan, item, date: sprint.date }
+      }
+    }
+    invalid(`Review task "${itemId}" was not found.`)
+  }
+
+  const normalizeAnswerText = (value: string): string => value
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/\s+/g, '')
+    .replace(/[。．.!！,，;；：:]+$/g, '')
+
+  const deterministicVerdict = (question: QuestionRef, studentAnswer: string): 'correct' | 'wrong' | null => {
+    if (question.answer === null || question.answer === undefined || !String(question.answer).trim()) return null
+    const submitted = normalizeAnswerText(studentAnswer)
+    if (!submitted) return 'wrong'
+    const accepted = [String(question.answer), ...(question.accept ?? [])].map((entry) => normalizeAnswerText(String(entry))).filter(Boolean)
+    if (accepted.includes(submitted)) return 'correct'
+    if (question.choices && question.choices.length > 0) {
+      for (const candidate of [String(question.answer), ...(question.accept ?? [])]) {
+        const matchedChoice = question.choices.find((choice) => normalizeAnswerText(choice.key) === normalizeAnswerText(candidate) || normalizeAnswerText(choice.text) === normalizeAnswerText(candidate))
+        if (matchedChoice && (submitted === normalizeAnswerText(matchedChoice.key) || submitted === normalizeAnswerText(matchedChoice.text))) return 'correct'
+      }
+      const submittedChoice = question.choices.find((choice) => normalizeAnswerText(choice.key) === submitted || normalizeAnswerText(choice.text) === submitted)
+      if (submittedChoice) return 'wrong'
+    }
+    return 'wrong'
+  }
+
+  const taskAttempts = (planId: string, itemId: string): ReviewAttempt[] =>
+    deps.store.listReviewAttempts(planId).filter((attempt) => attempt.planItemId === itemId)
+
+  const publicItem = (item: PlanItem, role: 'parent' | 'student'): JsonRecord => ({
+    ...item,
+    questions: item.questions.map((question) => role === 'parent' ? { ...question } : publicQuestion(question)),
+    ...(role === 'parent' ? {} : { reasonCodes: [] }),
+  })
+
+  const answerTask = async (
+    itemId: string,
+    input: JsonRecord,
+    role: 'parent' | 'student',
+    now: Date,
+  ): Promise<JsonRecord> => {
+    const { plan, item } = locateTodayItem(itemId, now)
+    const questionIndex = input.questionIndex === undefined ? 0 : Number(input.questionIndex)
+    if (!Number.isInteger(questionIndex) || questionIndex < 0 || questionIndex >= item.questions.length) {
+      invalid('questionIndex is out of range.')
+    }
+    const question = item.questions[questionIndex]!
+    const studentAnswer = typeof input.answer === 'string' ? input.answer.trim() : (typeof input.studentAnswer === 'string' ? input.studentAnswer.trim() : '')
+    const verdictRaw = typeof input.verdict === 'string' ? input.verdict : (typeof input.result === 'string' ? input.result : '')
+    const verdictInput = verdictRaw === 'correct' || verdictRaw === 'partial' || verdictRaw === 'wrong' ? verdictRaw : null
+    if (verdictRaw && !verdictInput) invalid('verdict must be correct, partial, or wrong.')
+    if (!verdictInput && !studentAnswer) invalid('answer is required.')
+    if (studentAnswer.length > 4000) invalid('answer is too long.')
+    const key = questionRefKey(question)
+    const existing = taskAttempts(plan.id, item.id).find((attempt) => attempt.questionKey === key)
+    const allOverrides = deps.store.listTopicOverrides()
+    const buildResponse = (attempt: ReviewAttempt, opts: { idempotent: boolean; gradedBy: string; reason: string; collectedMistakeId?: string | null; wrongCollected: boolean; updatedPlan: ReviewPlan; updatedItem: PlanItem }): JsonRecord => {
+      const attempts = deps.store.listReviewAttempts(opts.updatedPlan.id)
+      const topicState = deriveTopicState(opts.updatedItem.topicId, attempts, allOverrides)
+      const badgeCount = resolveTodayPlan(deps.store.listReviewPlans(), deps.store.listReviewAttempts(), deps.store.getPreferences(), now).badgeCount
+      return {
+        attempt,
+        result: attempt.result,
+        gradedBy: opts.gradedBy,
+        reason: opts.reason,
+        idempotent: opts.idempotent,
+        answer: question.answer,
+        solution: question.solution,
+        answerSource: question.refKind === 'material'
+          ? '答案来自上传材料，请核对'
+          : (question.refKind === 'mistake' ? '答案来自错题本' : '答案来自课标题库'),
+        planItem: publicItem(opts.updatedItem, role),
+        item: publicItem(opts.updatedItem, role),
+        topicId: opts.updatedItem.topicId,
+        topicState,
+        mistakeId: opts.collectedMistakeId ?? question.mistakeId ?? null,
+        wrongCollected: opts.wrongCollected,
+        badgeCount,
+        planRevision: opts.updatedPlan.revision,
+      }
+    }
+
+    if (existing) {
+      return buildResponse(existing, {
+        idempotent: true,
+        gradedBy: 'existing',
+        reason: '这道题已经判定过，保留第一次结果。',
+        wrongCollected: false,
+        updatedPlan: plan,
+        updatedItem: item,
+      })
+    }
+
+    let result: 'correct' | 'partial' | 'wrong'
+    let gradedBy: 'parent' | 'deterministic' | 'ai'
+    let reason = ''
+    if (verdictInput) {
+      result = verdictInput
+      gradedBy = input.gradedBy === 'ai' ? 'ai' : 'parent'
+      reason = typeof input.reason === 'string' ? input.reason.trim().slice(0, 200) : ''
+    } else {
+      const deterministic = deterministicVerdict(question, studentAnswer)
+      if (deterministic) {
+        result = deterministic
+        gradedBy = 'deterministic'
+        reason = deterministic === 'correct' ? '答对了。' : '再检查一下，参考答案在这里。'
+      } else {
+        const llm = deps.getLlm?.()
+        if (!llm || typeof llm.stream !== 'function' || typeof llm.listProviders !== 'function') {
+          throw kidpilotError(KIDPILOT_LLM_UNAVAILABLE, '这道题需要 AI 或家长判定，请让家长点「对 / 差一点 / 错」。')
+        }
+        const graded = await gradeAnswer(
+          llm,
+          {
+            stem: question.stem,
+            studentAnswer,
+            ...(question.answer ? { referenceAnswer: question.answer } : {}),
+          },
+          { timeoutMs: deps.config.llmTimeoutMs, ...(await oneShotModelOptions()) },
+        )
+        result = graded.verdict === 'correct' ? 'correct' : (graded.verdict === 'partial' ? 'partial' : 'wrong')
+        gradedBy = 'ai'
+        reason = graded.reason
+      }
+    }
+
+    const ts = now.toISOString()
+    let practiceId: string | null = null
+    let collectedMistakeId: string | null = null
+    let wrongCollected = false
+    if (question.refKind === 'mistake' && question.mistakeId) {
+      if (deps.store.getMistake(question.mistakeId)) {
+        const practice = recordPractice(deps.store, deps.config, {
+          mistakeId: question.mistakeId,
+          source: 'manual',
+          result: result === 'correct' ? 'correct' : 'wrong',
+          gradingSource: gradedBy === 'ai' ? 'llm_inferred' : undefined,
+          note: result === 'partial'
+            ? `阶段复习 · ${plan.title}（部分正确，按做错记录）`
+            : `阶段复习 · ${plan.title}`,
+        }, now)
+        practiceId = practice.practiceId
+      }
+    } else if (result !== 'correct') {
+      const canonicalTopicIds = [...new Set([item.topicId, ...(question.knowledgePointIds ?? [])].filter(isCanonicalId))]
+      const customPoints = isCanonicalId(item.topicId) ? [] : [item.topicName]
+      try {
+        const created = upsertMistake(deps.store, deps.config, {
+          stem: question.stem,
+          answer: question.answer,
+          solution: question.solution,
+          wrongAnswer: studentAnswer || null,
+          mistakeTypes: ['concept'],
+          subject: plan.subject,
+          gradeTerm: plan.gradeTerm,
+          difficulty: 3,
+          topicTags: [item.topicName],
+          canonicalTopicIds,
+          customKnowledgePoints: customPoints,
+          prerequisiteIds: [],
+          mergeIfDuplicate: true,
+          source: '阶段复习',
+          origin: {
+            kind: 'stage-review',
+            planId: plan.id,
+            planItemId: item.id,
+            ...(question.materialId ? { materialId: question.materialId } : {}),
+          },
+        }, now)
+        collectedMistakeId = created.mistakeId
+        wrongCollected = true
+      } catch {
+        wrongCollected = false
+      }
+    }
+    const attempt: ReviewAttempt = {
+      id: `ra_${randomUUID()}`,
+      planId: plan.id,
+      planItemId: item.id,
+      topicId: item.topicId,
+      questionKey: key,
+      refKind: question.refKind,
+      ...(question.questionId ? { questionId: question.questionId } : {}),
+      ...(question.materialId ? { materialId: question.materialId } : {}),
+      ...(question.materialQuestionId ? { materialQuestionId: question.materialQuestionId } : {}),
+      ...(question.mistakeId ? { mistakeId: question.mistakeId } : {}),
+      result,
+      wrongAnswer: result === 'correct' ? null : (studentAnswer || null),
+      source: question.refKind,
+      ...(practiceId ? { practiceId } : {}),
+      ts,
+    }
+    deps.store.addReviewAttempt(attempt)
+
+    // Update the plan item from all recorded question attempts.
+    const attemptsForItem = taskAttempts(plan.id, item.id)
+    const answeredKeys = new Set(attemptsForItem.map((entry) => entry.questionKey).filter(Boolean))
+    const allAnswered = item.questions.every((entry) => answeredKeys.has(questionRefKey(entry)))
+    const latestResult = attemptsForItem[attemptsForItem.length - 1]?.result ?? result
+    const hasWrong = attemptsForItem.some((entry) => entry.result === 'wrong')
+    const hasPartial = attemptsForItem.some((entry) => entry.result === 'partial')
+    const aggregate: PlanItem['result'] = allAnswered
+      ? (item.questions.every((entry) => taskAttempts(plan.id, item.id).find((a) => a.questionKey === questionRefKey(entry))?.result === 'correct')
+        ? 'correct'
+        : (hasWrong ? 'wrong' : (hasPartial ? 'partial' : latestResult)))
+      : (hasWrong ? 'wrong' : (hasPartial ? 'partial' : 'correct'))
+    const updatedItem: PlanItem = {
+      ...item,
+      state: allAnswered ? 'done' : 'pending',
+      result: allAnswered ? aggregate : item.result,
+      attemptId: attempt.id,
+    }
+    const nowIso = now.toISOString()
+    const nextSprints = plan.sprints.map((sprint) => ({
+      ...sprint,
+      items: sprint.items.map((entry) => entry.id === item.id ? updatedItem : entry),
+    }))
+    let updatedPlan = deps.store.saveReviewPlan({
+      ...plan,
+      sprints: nextSprints,
+      revision: plan.revision + 1,
+      updatedAt: nowIso,
+    })
+    // Complete the plan if every sprint is settled and the last sprint date has passed.
+    const todayKey = localDateKey(now)
+    if (
+      updatedPlan.status === 'active'
+      && updatedPlan.sprints.length > 0
+      && updatedPlan.sprints.every((sprint) => sprint.date <= todayKey && sprint.items.every((entry) => entry.state !== 'pending'))
+    ) {
+      updatedPlan = deps.store.saveReviewPlan({ ...updatedPlan, status: 'completed', updatedAt: nowIso })
+    }
+    return buildResponse(attempt, {
+      idempotent: false,
+      gradedBy,
+      reason,
+      collectedMistakeId,
+      wrongCollected,
+      updatedPlan,
+      updatedItem,
+    })
+  }
+
+  const skipTask = (itemId: string, now: Date): JsonRecord => {
+    const { plan, item } = locateTodayItem(itemId, now)
+    if (item.state !== 'pending') invalid('这个任务已经完成或跳过。')
+    const updatedItem: PlanItem = { ...item, state: 'skipped', skippedOnce: true }
+    const next = deps.store.saveReviewPlan({
+      ...plan,
+      sprints: plan.sprints.map((sprint) => ({
+        ...sprint,
+        items: sprint.items.map((entry) => entry.id === item.id ? updatedItem : entry),
+      })),
+      revision: plan.revision + 1,
+      updatedAt: now.toISOString(),
+    })
+    return {
+      plan: planView(next, 'parent', now),
+      item: publicItem(updatedItem, 'parent'),
+      today: todayPayload('parent', now),
+    }
+  }
+
+  const alternateTask = (itemId: string, now: Date): JsonRecord => {
+    const { plan, item } = locateTodayItem(itemId, now)
+    if (item.state !== 'pending') invalid('这个任务已经完成或跳过，不能换一道。')
+    const usedKeys = new Set<string>()
+    for (const sprint of plan.sprints) {
+      for (const entry of sprint.items) {
+        for (const question of entry.questions) usedKeys.add(questionRefKey(question))
+      }
+    }
+    const backups: QuestionRef[] = []
+    for (const material of plan.context.materials) {
+      for (const question of material.questions) {
+        if ((question.knowledgePointIds ?? []).includes(item.topicId)) backups.push(question)
+      }
+    }
+    for (const bank of plan.context.bankQuestions) {
+      if (bank.refKind === 'bank' && (bank.knowledgePointIds ?? []).includes(item.topicId)) backups.push(bank)
+    }
+    const candidates = backups
+      .filter((question) => !usedKeys.has(questionRefKey(question)))
+      .sort((a, b) => {
+        const priority = (ref: QuestionRef) => ref.refKind === 'material' ? (ref.required ? 0 : 10) : 30
+        return priority(a) - priority(b)
+      })
+    if (candidates.length === 0) {
+      return {
+        swapped: false,
+        available: false,
+        plan: planView(plan, 'parent', now),
+        item: publicItem(item, 'parent'),
+      }
+    }
+    const replacement = candidates[0]!
+    const updatedItem: PlanItem = {
+      ...item,
+      questions: [{ ...replacement }],
+      state: 'pending',
+      result: null,
+      attemptId: undefined,
+      skippedOnce: undefined,
+    }
+    const next = deps.store.saveReviewPlan({
+      ...plan,
+      sprints: plan.sprints.map((sprint) => ({
+        ...sprint,
+        items: sprint.items.map((entry) => entry.id === item.id ? updatedItem : entry),
+      })),
+      revision: plan.revision + 1,
+      updatedAt: now.toISOString(),
+    })
+    return {
+      swapped: true,
+      available: true,
+      plan: planView(next, 'parent', now),
+      item: publicItem(updatedItem, 'parent'),
+    }
+  }
+
+  const requireReviewPlan = (id: string): ReviewPlan => {
+    const plan = deps.store.getReviewPlan(id)
+    if (!plan) throw kidpilotError(KIDPILOT_REVIEW_PLAN_NOT_FOUND, `Review plan "${id}" was not found.`)
+    return plan
+  }
+
+  const syncPlanContext = (plan: ReviewPlan, requestedMaterialIds: string[] | undefined, now: Date): ReviewPlan => {
+    const materialIds = requestedMaterialIds ?? plan.context.materials.map((material) => material.materialId)
+    const topics: PlanContextTopic[] = plan.context.topics.map((topic) => ({ ...topic }))
+    let nextOrder = topics.reduce((max, topic) => Math.max(max, topic.order), -1) + 1
+    const pointToTopic = new Map<string, string>()
+    const resolvePoint = (point: { name: string; canonicalId?: string }): string => {
+      const key = `${point.canonicalId ?? ''}|${point.name}`
+      const known = pointToTopic.get(key)
+      if (known) return known
+      const existing = topics.find((topic) => (point.canonicalId && topic.id === point.canonicalId) || topic.name === point.name)
+      if (existing) {
+        pointToTopic.set(key, existing.id)
+        return existing.id
+      }
+      const id = point.canonicalId && isCanonicalId(point.canonicalId) ? point.canonicalId : `custom:${point.name}`
+      if (!topics.some((topic) => topic.id === id)) {
+        topics.push({ id, name: point.name, order: nextOrder })
+        nextOrder += 1
+      }
+      pointToTopic.set(key, id)
+      return id
+    }
+    const materials: PlanContext['materials'] = []
+    for (const materialId of materialIds) {
+      const material = deps.store.getReviewMaterial(materialId)
+      if (!material) continue // deleted materials drop out on explicit sync
+      if (!material.parsed || material.parsed.version < 1 || material.parsed.status !== 'parsed') continue
+      const points = [...(material.parsed.knowledgePoints ?? []), ...(material.parsed.questions ?? []).flatMap((question) => question.knowledgePoints)]
+      for (const point of points) resolvePoint(point)
+      materials.push(buildMaterialSnapshot(material, resolvePoint))
+    }
+    // Refresh mistakes for context topics.
+    const mistakes: PlanContextMistake[] = []
+    const perTopic = new Map<string, number>()
+    for (const mistake of deps.store.listMistakes()) {
+      let topicId: string | null = null
+      for (const id of mistake.canonicalTopicIds ?? []) {
+        if (topics.some((topic) => topic.id === id)) { topicId = id; break }
+      }
+      if (!topicId) {
+        const names = new Set([...(mistake.topicTags ?? []), ...(mistake.customKnowledgePoints ?? [])])
+        topicId = topics.find((topic) => names.has(topic.name))?.id ?? null
+      }
+      if (!topicId) continue
+      const practices = deps.store.listPractices(mistake.id)
+      const last = practices[practices.length - 1]
+      if (last && last.result === 'correct') continue
+      const count = perTopic.get(topicId) ?? 0
+      if (count >= 4) continue
+      perTopic.set(topicId, count + 1)
+      mistakes.push({
+        mistakeId: mistake.id,
+        shortId: mistake.shortId,
+        topicId,
+        stem: mistake.stem,
+        wrongAnswer: mistake.wrongAnswer,
+        answer: mistake.answer,
+        solution: mistake.solution,
+        knowledgePointNames: [topics.find((topic) => topic.id === topicId)?.name ?? topicId],
+      })
+    }
+    return deps.store.saveReviewPlan({
+      ...plan,
+      context: { ...plan.context, materials, topics, mistakes, syncedAt: now.toISOString() },
+      revision: plan.revision + 1,
+      updatedAt: now.toISOString(),
+    })
   }
 
   const listExams = (): JsonRecord => {
@@ -751,45 +2167,6 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
       }))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     return { items: exams, total: exams.length }
-  }
-
-  const findOrCreateTutorSession = async (item: MistakeItemRecord, restart = false): Promise<string> => {
-    if (!restart) {
-      const existing = deps.store.listSessions()
-        .filter((session) => session.session.sourceMeta?.kind === 'mistake_tutor'
-          && session.session.sourceMeta?.mistakeId === item.id
-          && session.session.status !== 'completed')
-        .sort((a, b) => b.session.updatedAt.localeCompare(a.session.updatedAt))
-      if (existing.length > 0) return existing[0]!.session.sessionId
-    }
-    const created = await runTool('kidpilot_create_homework_session', {
-      title: `启发辅导 · ${item.shortId}`,
-      sourceMeta: { kind: 'mistake_tutor', mistakeId: item.id },
-      questions: [{
-        questionKey: 'mistake',
-        stem: item.stem,
-        studentAnswer: item.wrongAnswer ?? '（未作答）',
-      }],
-    })
-    const sessionId = String(created.sessionId)
-    await runTool('kidpilot_record_question_result', {
-      sessionId,
-      questionKey: 'mistake',
-      isCorrect: false,
-      needsReview: false,
-      gradingSource: item.gradingSource ?? 'llm_inferred',
-      ...(item.mistakeType && isBuiltinMistakeType(item.mistakeType) ? { mistakeType: item.mistakeType } : {}),
-      topicIds: item.canonicalTopicIds,
-      prerequisiteIds: item.prerequisiteIds,
-      ...(item.answer !== null ? { standardAnswer: item.answer } : {}),
-      ...(item.solution !== null ? { fullSolution: item.solution } : {}),
-    })
-    return sessionId
-  }
-
-  const readTutorContext = async (sessionId: string): Promise<JsonRecord> => {
-    const result = await runTool('kidpilot_get_tutor_context', { sessionId, questionKey: 'mistake' })
-    return result
   }
 
   const oneShotModelOptions = async (): Promise<{ provider?: string; model?: string; reasoningEffort?: string }> => {
@@ -1201,6 +2578,79 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
           ok({ run }, 201)
           return
         }
+        if (method === 'POST' && suffix === '/ai/topics/runs') {
+          const run = await requireAi().runtime.createRun('topics', input)
+          ok({ run }, 201)
+          return
+        }
+        if (method === 'POST' && suffix === '/ai/topic-explain/runs') {
+          const run = await requireAi().runtime.createRun('topic-explain', input)
+          ok({ run }, 201)
+          return
+        }
+        if (method === 'POST' && suffix === '/ai/mastery/runs') {
+          const run = await requireAi().runtime.createRun('mastery', input)
+          ok({ run }, 201)
+          return
+        }
+        if (method === 'POST' && suffix === '/ai/solution/runs') {
+          const run = await requireAi().runtime.createRun('solution', input)
+          ok({ run }, 201)
+          return
+        }
+        if (method === 'POST' && suffix === '/ai/tutor/runs') {
+          if (input.restart !== undefined && typeof input.restart !== 'boolean') {
+            throw kidpilotError(KIDPILOT_INVALID_INPUT, 'restart must be a boolean when provided.')
+          }
+          const item = requireMistake(deps.store, input.mistakeId)
+          const { runtime } = requireAi()
+          const activeRuns = runtime.listRunViews('tutor', 100).items
+            .filter((entry) => !isTerminalRunStatus(entry.status) && entry.input.mistakeId === item.id)
+          if (input.restart !== true && activeRuns.length > 0) {
+            const existing = activeRuns[0]!
+            const sessionId = typeof existing.input.sessionId === 'string' ? existing.input.sessionId : ''
+            ok({ run: existing, tutorSessionId: sessionId, questionKey: 'mistake', reused: true })
+            return
+          }
+          for (const oldRun of activeRuns) {
+            await runtime.completeConversationRun(oldRun.id)
+          }
+          const run = await runtime.createConversationRun('tutor', { mistakeId: item.id })
+          const tutorSessionId = typeof run.input.sessionId === 'string' ? run.input.sessionId : ''
+          ok({ run, tutorSessionId, questionKey: 'mistake', reused: false }, 201)
+          return
+        }
+        const tutorTurnsMatch = /^\/ai\/tutor\/runs\/([^/]+)\/turns$/.exec(suffix)
+        if (tutorTurnsMatch && method === 'POST') {
+          const runId = decodeId(tutorTurnsMatch[1])
+          if (!runId) throw kidpilotError(KIDPILOT_INVALID_INPUT, 'Invalid AI run id.')
+          const { runtime } = requireAi()
+          const run = runtime.getRunView(runId)
+          if (run.feature !== 'tutor' || run.mode !== 'conversation') {
+            throw kidpilotError(KIDPILOT_INVALID_INPUT, 'Only tutor conversation runs accept tutoring turns.')
+          }
+          const action = input.action === undefined ? 'message' : input.action
+          if (action === 'reveal' && run.status === 'waiting_user') {
+            const payload = runtime.getConversationPayload(runId)
+            if (payload.phase === 'reveal') {
+              ok({ run, turnToken: null, skipped: true })
+              return
+            }
+          }
+          const { run: nextRun, turnToken } = await runtime.sendConversationTurn(runId, {
+            action,
+            ...(input.text !== undefined ? { text: input.text } : {}),
+          })
+          ok({ run: nextRun, turnToken }, 202)
+          return
+        }
+        const tutorCompleteMatch = /^\/ai\/tutor\/runs\/([^/]+)\/complete$/.exec(suffix)
+        if (tutorCompleteMatch && method === 'POST') {
+          const runId = decodeId(tutorCompleteMatch[1])
+          if (!runId) throw kidpilotError(KIDPILOT_INVALID_INPUT, 'Invalid AI run id.')
+          ok({ run: await requireAi().runtime.completeConversationRun(runId) })
+          return
+        }
         if (method === 'GET' && suffix === '/ai/runs') {
           const featureRaw = (queryString(url, 'feature') ?? '').trim()
           if (featureRaw && !(AI_FEATURE_IDS as readonly string[]).includes(featureRaw)) {
@@ -1226,7 +2676,15 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
             events: run.yields.filter((entry) => entry.seq > after),
             nextAfter: run.yields.length > 0 ? run.yields[run.yields.length - 1]!.seq : after,
             terminal: isTerminalRunStatus(run.status),
+            ...(run.mode === 'conversation' ? { conversation: runtime.getConversationPayload(runId) } : {}),
           })
+          return
+        }
+        const runInterruptMatch = /^\/ai\/runs\/([^/]+)\/interrupt$/.exec(suffix)
+        if (runInterruptMatch && method === 'POST') {
+          const runId = decodeId(runInterruptMatch[1])
+          if (!runId) throw kidpilotError(KIDPILOT_INVALID_INPUT, 'Invalid AI run id.')
+          ok({ run: await requireAi().runtime.interruptConversationTurn(runId) })
           return
         }
         const runCancelMatch = /^\/ai\/runs\/([^/]+)\/cancel$/.exec(suffix)
@@ -1266,6 +2724,43 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
       }
 
       /* ------------------------------ Curriculum ------------------------------ */
+      if (method === 'GET' && suffix === '/curriculum/study-outline') {
+        const subject = (queryString(url, 'subject') ?? '').trim()
+        const gradeRaw = (queryString(url, 'grade') ?? '').trim()
+        const termRaw = (queryString(url, 'term') ?? '').trim()
+        const textbookId = (queryString(url, 'textbookId') ?? '').trim()
+        if (!subject) invalid('subject is required.')
+        const args: JsonRecord = { subject, response_format: 'json' }
+        if (gradeRaw) args.grade = /^\d+$/.test(gradeRaw) ? Number(gradeRaw) : gradeRaw
+        if (termRaw) {
+          const term = Number(termRaw)
+          if (term !== 1 && term !== 2) invalid('term must be 1 or 2.')
+          args.term = term
+        }
+        if (textbookId) args.textbook_id = textbookId
+        const value = await executeCurriculumTool('get_study_outline', args)
+        const parsed = readCurriculumToolJson(value)
+        if (!isRecord(parsed)) throw kidpilotError(KIDPILOT_CURRICULUM_FAILED, '课程数据服务返回的学习大纲格式不正确。')
+        ok({
+          ...parsed,
+          books: Array.isArray(parsed.books) ? parsed.books : [],
+          filters: isRecord(parsed.filters) ? parsed.filters : {},
+          summary: isRecord(parsed.summary) ? parsed.summary : {},
+        })
+        return
+      }
+      if (method === 'GET' && suffix === '/curriculum/textbook-source') {
+        const textbookId = (queryString(url, 'textbookId') ?? '').trim()
+        const chapterId = (queryString(url, 'chapterId') ?? '').trim()
+        if (!textbookId) invalid('textbookId is required.')
+        const args: JsonRecord = { textbook_id: textbookId, response_format: 'json' }
+        if (chapterId) args.chapter_id = chapterId
+        const value = await executeCurriculumTool('get_textbook_source', args)
+        const parsed = readCurriculumToolJson(value)
+        if (!isRecord(parsed)) throw kidpilotError(KIDPILOT_CURRICULUM_FAILED, '课程数据服务返回的本地教材状态格式不正确。')
+        ok(parsed)
+        return
+      }
       if (method === 'GET' && suffix === '/curriculum/topics') {
         const query = (queryString(url, 'query') ?? '').trim()
         const subject = (queryString(url, 'subject') ?? '').trim()
@@ -1696,77 +3191,483 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
         }
       }
 
-      /* --------------------------- Mistake tutor flow ------------------------- */
-      {
-        const match = /^\/mistakes\/([^/]+)\/tutor(?:\/(start|advance))?$/.exec(suffix)
-        if (match) {
-          const id = decodeId(match[1])
-          if (!id) throw kidpilotError(KIDPILOT_INVALID_INPUT, 'Invalid mistake id.')
-          const item = requireMistake(deps.store, id)
-          const action = match[2]
-          if ((method === 'GET' && action === undefined) || (method === 'POST' && action === 'start')) {
-            const requestedSession = action === undefined ? queryString(url, 'sessionId') : (typeof input.sessionId === 'string' ? input.sessionId : undefined)
-            let sessionId: string
-            if (requestedSession) {
-              const session = deps.store.readSession(requestedSession)
-              if (!session || session.session.sourceMeta?.mistakeId !== item.id) {
-                throw kidpilotError(KIDPILOT_INVALID_INPUT, 'sessionId does not belong to this mistake.')
-              }
-              sessionId = requestedSession
-            } else {
-              sessionId = await findOrCreateTutorSession(item, action === 'start' && (input.restart === true || queryBoolean(url, 'restart')))
+      /* --------------------------- Stage review: progress --------------------- */
+      if (method === 'GET' && suffix === '/review/progress') {
+        const now = new Date()
+        const items = deps.store.listTermProgresses().map((progress) => progressPayload(progress, now))
+        ok({ items, progresses: items, total: items.length })
+        return
+      }
+      if (method === 'POST' && suffix === '/review/progress') {
+        const now = new Date()
+        const id = typeof input.id === 'string' ? input.id.trim() : ''
+        const existing = id ? deps.store.getTermProgress(id) : undefined
+        if (id && !existing) throw kidpilotError(KIDPILOT_REVIEW_PROGRESS_NOT_FOUND, `Term progress "${id}" was not found.`)
+        const progress = normalizeProgressInput(input, existing, now)
+        if (progress.status === 'active') {
+          for (const other of deps.store.listTermProgresses()) {
+            if (other.id !== progress.id && other.subject === progress.subject && other.status === 'active') {
+              deps.store.saveTermProgress({ ...other, status: 'archived', updatedAt: now.toISOString() })
             }
-            const context = await readTutorContext(sessionId)
-            ok({ sessionId, questionKey: 'mistake', context })
+          }
+        }
+        const saved = deps.store.saveTermProgress(progress)
+        const payload = progressPayload(saved, now)
+        ok({ ...payload, progress: payload }, existing ? 200 : 201)
+        return
+      }
+      {
+        const progressMatch = /^\/review\/progress\/([^/]+)(?:\/(archive))?$/.exec(suffix)
+        if (progressMatch) {
+          const id = decodeId(progressMatch[1])
+          if (!id) throw kidpilotError(KIDPILOT_INVALID_INPUT, 'Invalid progress id.')
+          const existing = deps.store.getTermProgress(id)
+          if (!existing) throw kidpilotError(KIDPILOT_REVIEW_PROGRESS_NOT_FOUND, `Term progress "${id}" was not found.`)
+          const now = new Date()
+          if (progressMatch[2] === 'archive' && method === 'POST') {
+            const saved = deps.store.saveTermProgress({ ...existing, status: 'archived', updatedAt: now.toISOString() })
+            const payload = progressPayload(saved, now)
+            ok({ ...payload, progress: payload })
             return
           }
-          if (method === 'POST' && action === 'advance') {
-            let sessionId: string
-            if (typeof input.sessionId === 'string' && input.sessionId.length > 0) {
-              const session = deps.store.readSession(input.sessionId)
-              if (!session || session.session.sourceMeta?.mistakeId !== item.id) {
-                throw kidpilotError(KIDPILOT_INVALID_INPUT, 'sessionId does not belong to this mistake.')
-              }
-              sessionId = input.sessionId
-            } else {
-              sessionId = await findOrCreateTutorSession(item)
-            }
-            const outcome = typeof input.outcome === 'string' ? input.outcome : ''
-            const advance = await runTool('kidpilot_advance_tutor_step', {
-              sessionId,
-              questionKey: 'mistake',
-              outcome,
-              ...(typeof input.studentReplySummary === 'string' && input.studentReplySummary.trim().length > 0
-                ? { studentReplySummary: input.studentReplySummary.trim() }
-                : {}),
-            })
-            const context = await readTutorContext(sessionId)
-            let practice: JsonRecord | null = null
-            if (advance.unlockedSolution === true) {
-              const result = outcome === 'correct' ? 'correct' : 'wrong'
-              const note = `辅导会话 ${sessionId} · ${outcome}`
-              const existingPractice = deps.store.listPractices(item.id).find(
-                (entry) => entry.source === 'tutor' && entry.note === note,
-              )
-              if (!existingPractice) {
-                practice = recordPractice(deps.store, deps.config, {
-                  mistakeId: item.id,
-                  source: 'tutor',
-                  result,
-                  note,
-                }) as unknown as JsonRecord
+          if (progressMatch[2] === undefined && method === 'GET') {
+            ok({ ...progressPayload(existing, now), progress: progressPayload(existing, now) })
+            return
+          }
+          if (progressMatch[2] === undefined && method === 'PATCH') {
+            const merged = isRecord(input.dates) ? { ...input, dates: { ...existing.dates, ...input.dates } } : input
+            const progress = normalizeProgressInput(merged, existing, now)
+            if (progress.status === 'active') {
+              for (const other of deps.store.listTermProgresses()) {
+                if (other.id !== progress.id && other.subject === progress.subject && other.status === 'active') {
+                  deps.store.saveTermProgress({ ...other, status: 'archived', updatedAt: now.toISOString() })
+                }
               }
             }
-            ok({ sessionId, questionKey: 'mistake', transition: advance, context, practice })
+            const saved = deps.store.saveTermProgress(progress)
+            const payload = progressPayload(saved, now)
+            ok({ ...payload, progress: payload })
+            return
+          }
+          if (progressMatch[2] === undefined && method === 'DELETE') {
+            const deleted = deps.store.deleteTermProgress(id)
+            ok({ deleted, id })
             return
           }
         }
       }
 
-      /* ------------------------------ Review queue ---------------------------- */
-      if (method === 'GET' && suffix === '/review/today') {
-        ok(reviewToday(url, deps.store.getPreferences()))
+      /* ---------------------------- Stage review: plans ----------------------- */
+      if (method === 'GET' && suffix === '/review/plans') {
+        const now = new Date()
+        const role = requestRole(url)
+        const plans = finalizePlans(now)
+          .slice()
+          .sort((a, b) => {
+            const rank = (plan: ReviewPlan) => plan.status === 'active' ? 0 : (plan.status === 'generating' ? 1 : 2)
+            return rank(a) - rank(b) || b.updatedAt.localeCompare(a.updatedAt)
+          })
+        const items = plans.map((plan) => planView(plan, role, now))
+        ok({
+          items,
+          plans: items,
+          total: items.length,
+          activeCount: plans.filter((plan) => plan.status === 'active' || plan.status === 'generating').length,
+          date: localDateKey(now),
+        })
         return
+      }
+      if (method === 'POST' && suffix === '/review/plans') {
+        const result = await createReviewPlan(input)
+        const plan = result.plan as JsonRecord | undefined
+        ok({ ...result, planId: typeof plan?.id === 'string' ? plan.id : null }, 201)
+        return
+      }
+      {
+        const replanMatch = /^\/review\/plans\/([^/]+)\/(replan|pause|resume|archive|sync-context)$/.exec(suffix)
+        if (replanMatch && method === 'POST') {
+          const id = decodeId(replanMatch[1])
+          if (!id) throw kidpilotError(KIDPILOT_INVALID_INPUT, 'Invalid plan id.')
+          const action = replanMatch[2]
+          let plan = requireReviewPlan(id)
+          const now = new Date()
+          const todayKey = localDateKey(now)
+          if (action === 'pause' || action === 'resume') {
+            if (plan.status === 'archived') invalid('已归档的计划不能暂停或恢复。')
+            const saved = deps.store.saveReviewPlan({ ...plan, paused: action === 'pause', updatedAt: now.toISOString() })
+            ok({ plan: planView(saved, 'parent', now) })
+            return
+          }
+          if (action === 'archive') {
+            const saved = deps.store.saveReviewPlan({ ...plan, status: 'archived', paused: false, replanRunId: null, updatedAt: now.toISOString() })
+            ok({ plan: planView(saved, 'parent', now) })
+            return
+          }
+          if (action === 'sync-context') {
+            const materialIds = input.materialIds === undefined ? undefined : (() => {
+              if (!Array.isArray(input.materialIds)) invalid('materialIds must be an array.')
+              return input.materialIds.map((entry) => {
+                if (typeof entry !== 'string' || !entry.trim()) invalid('materialIds entries must be strings.')
+                return entry.trim()
+              })
+            })()
+            let updated = syncPlanContext(plan, materialIds, now)
+            if (input.replan === true && updated.status === 'active' && todayKey < updated.endDate) {
+              updated = ruleReplan(updated, now)
+            }
+            ok({ plan: planView(updated, 'parent', now) })
+            return
+          }
+          // replan
+          if (plan.status !== 'active') invalid('只有进行中的计划可以重排剩余。')
+          if (todayKey >= plan.endDate) invalid('没有可重排的剩余天数。')
+          const effectiveReplans = plan.replanDate === todayKey ? plan.replanCount : 0
+          if (effectiveReplans >= REVIEW_PLAN_MAX_REPLANS) invalid(`今天手动重排已满 ${REVIEW_PLAN_MAX_REPLANS} 次。`)
+          const wantsAi = input.mode !== 'rule' && Boolean(deps.ai)
+          if (wantsAi && deps.ai) {
+            try {
+              const run = await deps.ai.runtime.createRun('review-plan', { planId: plan.id, mode: 'replan' })
+              plan = deps.store.saveReviewPlan({ ...plan, replanRunId: run.id, updatedAt: new Date().toISOString() })
+              ok({ plan: planView(plan, 'parent', now), aiStatus: 'running', pendingAiRunId: run.id, runId: run.id })
+              return
+            } catch (error) {
+              const message = error instanceof Error && error.message ? error.message : ''
+              const next = ruleReplan(plan, now)
+              ok({
+                plan: planView(next, 'parent', now),
+                aiStatus: 'failed',
+                pendingAiRunId: null,
+                source: 'rule',
+                ...(message ? { fallbackReason: message } : {}),
+              })
+              return
+            }
+          }
+          const next = ruleReplan(plan, now)
+          ok({ plan: planView(next, 'parent', now), aiStatus: 'none', pendingAiRunId: null, source: 'rule' })
+          return
+        }
+      }
+      {
+        const planMatch = /^\/review\/plans\/([^/]+)$/.exec(suffix)
+        if (planMatch) {
+          const id = decodeId(planMatch[1])
+          if (!id) throw kidpilotError(KIDPILOT_INVALID_INPUT, 'Invalid plan id.')
+          const role = requestRole(url)
+          const now = new Date()
+          if (method === 'GET') {
+            finalizePlans(now)
+            const plan = requireReviewPlan(id)
+            ok({ plan: planView(plan, role, now) })
+            return
+          }
+          if (method === 'DELETE') {
+            requireReviewPlan(id)
+            const deleted = deps.store.deleteReviewPlan(id)
+            ok({ deleted, id })
+            return
+          }
+          if (method === 'PATCH') {
+            let plan = requireReviewPlan(id)
+            if (plan.status === 'archived') invalid('已归档的计划是只读的。')
+            const nowIso = now.toISOString()
+            let materialChanged = false
+            let requestedMaterialIds: string[] | undefined
+            if (input.materialIds !== undefined || input.materials !== undefined) {
+              const ids: string[] = []
+              const collect = (value: unknown): void => {
+                if (value === undefined) return
+                if (!Array.isArray(value)) invalid('materialIds must be an array.')
+                for (const entry of value) {
+                  const materialId = typeof entry === 'string' ? entry.trim() : (isRecord(entry) && typeof entry.materialId === 'string' ? entry.materialId.trim() : '')
+                  if (!materialId) invalid('materialIds entries must be material IDs.')
+                  if (!ids.includes(materialId)) ids.push(materialId)
+                }
+              }
+              collect(input.materialIds)
+              collect(input.materials)
+              requestedMaterialIds = ids
+              materialChanged = true
+            }
+            if (materialChanged) plan = syncPlanContext(plan, requestedMaterialIds, now)
+            const patch: Partial<ReviewPlan> = {}
+            if (input.title !== undefined) {
+              if (typeof input.title !== 'string' || !input.title.trim() || input.title.trim().length > 80) invalid('title must be 1–80 characters.')
+              patch.title = input.title.trim()
+            }
+            if (input.startDate !== undefined) patch.startDate = requireDateKey(input.startDate, 'startDate')
+            if (input.endDate !== undefined) patch.endDate = requireDateKey(input.endDate, 'endDate')
+            if (input.dailyMinutes !== undefined) {
+              const value = Number(input.dailyMinutes)
+              if (!Number.isInteger(value) || value < 5 || value > 30) invalid('dailyMinutes must be an integer from 5 to 30.')
+              patch.dailyMinutes = value
+            }
+            if (input.dailyTasks !== undefined) {
+              const value = Number(input.dailyTasks)
+              if (!Number.isInteger(value) || value < 1 || value > 6) invalid('dailyTasks must be an integer from 1 to 6.')
+              patch.dailyTasks = value
+            }
+            if (input.skipWeekdays !== undefined) {
+              if (!Array.isArray(input.skipWeekdays)) invalid('skipWeekdays must be an array.')
+              const days: number[] = []
+              for (const entry of input.skipWeekdays) {
+                if (typeof entry !== 'number' || !Number.isInteger(entry) || entry < 0 || entry > 6) invalid('skipWeekdays values must be integers from 0 to 6.')
+                if (!days.includes(entry)) days.push(entry)
+              }
+              patch.skipWeekdays = days.sort((a, b) => a - b)
+            }
+            if (input.range !== undefined) {
+              if (!isRecord(input.range)) invalid('range must be an object.')
+              const unitIds = Array.isArray(input.range.unitIds) ? input.range.unitIds.map(String) : plan.range.unitIds
+              const topicIds = Array.isArray(input.range.topicIds) ? input.range.topicIds.map(String) : plan.range.topicIds
+              patch.range = { unitIds, topicIds }
+            }
+            const nextDates = { startDate: patch.startDate ?? plan.startDate, endDate: patch.endDate ?? plan.endDate }
+            if (!(nextDates.startDate <= nextDates.endDate)) invalid('startDate must not be later than endDate.')
+            const todayKey = localDateKey(now)
+            let updated: ReviewPlan = {
+              ...plan,
+              ...patch,
+              revision: plan.revision + 1,
+              updatedAt: nowIso,
+            }
+            if (Object.keys(patch).length > 0 || materialChanged) {
+              updated = deps.store.saveReviewPlan(updated)
+            }
+            if ((input.replanRemaining === true || input.replanNow === true) && updated.status === 'active' && todayKey < updated.endDate) {
+              updated = ruleReplan(updated, now)
+            }
+            ok({ plan: planView(updated, 'parent', now) })
+            return
+          }
+        }
+      }
+
+      /* --------------------------- Stage review: today ------------------------ */
+      if (method === 'GET' && suffix === '/review/today') {
+        ok(await reviewToday(url))
+        return
+      }
+      {
+        const itemMatch = /^\/review\/items\/([^/]+)\/(answer|skip|alternate)$/.exec(suffix)
+        if (itemMatch && method === 'POST') {
+          const itemId = decodeId(itemMatch[1])
+          if (!itemId) throw kidpilotError(KIDPILOT_INVALID_INPUT, 'Invalid task id.')
+          const now = new Date()
+          const role = requestRole(url)
+          if (itemMatch[2] === 'answer') ok(await answerTask(itemId, input, role, now))
+          else if (itemMatch[2] === 'skip') ok(skipTask(itemId, now))
+          else ok(alternateTask(itemId, now))
+          return
+        }
+      }
+      {
+        const topicOverrideMatch = /^\/review\/topics\/([^/]+)\/override$/.exec(suffix)
+        if (topicOverrideMatch && (method === 'POST' || method === 'DELETE')) {
+          const topicId = decodeTopicId(topicOverrideMatch[1])
+          if (!topicId) throw kidpilotError(KIDPILOT_INVALID_INPUT, 'Invalid topic id.')
+          const now = new Date()
+          if (method === 'DELETE' || input.mastered === false) {
+            const deleted = deps.store.deleteTopicOverride(topicId)
+            ok({ topicId, overridden: false, deleted })
+            return
+          }
+          const topicName = typeof input.topicName === 'string' ? input.topicName.trim().slice(0, 80) : undefined
+          const override: TopicOverride = {
+            topicId,
+            ...(topicName ? { topicName } : {}),
+            source: 'parent',
+            createdAt: typeof input.createdAt === 'string' && input.createdAt ? input.createdAt : now.toISOString(),
+          }
+          const saved = deps.store.saveTopicOverride(override)
+          const state = deriveTopicState(topicId, deps.store.listReviewAttempts(), deps.store.listTopicOverrides())
+          ok({ topicId, overridden: true, override: saved, state })
+          return
+        }
+      }
+
+      /* ------------------------- Stage review: materials ---------------------- */
+      if (method === 'GET' && suffix === '/review/materials') {
+        const role = requestRole(url)
+        const subject = queryString(url, 'subject')
+        const kind = queryString(url, 'kind')
+        const q = queryString(url, 'q')?.toLowerCase()
+        const items = deps.store.listReviewMaterials()
+          .filter((material) => !subject || material.subject === subject)
+          .filter((material) => !kind || material.kind === kind)
+          .filter((material) => {
+            if (!q) return true
+            const haystack = [material.title, material.text, material.parsed?.title ?? '', material.parsed?.summary ?? ''].join('\n').toLowerCase()
+            return haystack.includes(q)
+          })
+          .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+          .map((material) => materialPayload(material, role))
+        ok({ items, total: items.length })
+        return
+      }
+      if (method === 'POST' && suffix === '/review/materials') {
+        const now = new Date()
+        let material = normalizeMaterialInput(input, undefined, now)
+        if (!material.text.trim() && material.imageRefs.length === 0) invalid('材料需要文本或图片。')
+        material = deps.store.saveReviewMaterial(material)
+        let outcome: JsonRecord = { material: stripMaterialForRole(material, 'parent'), aiStatus: 'none', pendingAiRunId: null }
+        if (input.parse !== false) {
+          if (material.text.trim()) {
+            outcome = await triggerMaterialParse(material.id, material.text, now)
+          } else {
+            try {
+              const ocrText = await ocrMaterialImages(material)
+              if (!ocrText.trim()) throw kidpilotError(KIDPILOT_OCR_FAILED, 'OCR returned no text.')
+              material = deps.store.saveReviewMaterial({ ...material, text: ocrText, updatedAt: new Date().toISOString() })
+              outcome = await triggerMaterialParse(material.id, ocrText, now)
+            } catch (error) {
+              const message = error instanceof Error && error.message ? error.message : 'OCR 失败。'
+              material = deps.store.saveReviewMaterial({
+                ...material,
+                parsed: {
+                  version: 0,
+                  text: '',
+                  title: material.title,
+                  kind: material.kind,
+                  summary: null,
+                  knowledgePoints: [],
+                  questions: [],
+                  parseRunId: null,
+                  status: 'failed',
+                  parsedAt: null,
+                  error: message,
+                },
+                updatedAt: new Date().toISOString(),
+              })
+              outcome = { material: stripMaterialForRole(material, 'parent'), aiStatus: 'failed', pendingAiRunId: null, error: message }
+            }
+          }
+        }
+        const raw = outcome.materialRaw
+        void raw
+        ok({
+          material: outcome.material,
+          aiStatus: outcome.aiStatus,
+          pendingAiRunId: outcome.pendingAiRunId,
+          ...(typeof outcome.error === 'string' ? { error: outcome.error } : {}),
+        }, 201)
+        return
+      }
+      {
+        const parseMatch = /^\/review\/materials\/([^/]+)\/parse$/.exec(suffix)
+        if (parseMatch && method === 'POST') {
+          const id = decodeId(parseMatch[1])
+          if (!id) throw kidpilotError(KIDPILOT_INVALID_INPUT, 'Invalid material id.')
+          const existing = deps.store.getReviewMaterial(id)
+          if (!existing) throw kidpilotError(KIDPILOT_REVIEW_MATERIAL_NOT_FOUND, `Material "${id}" was not found.`)
+          const now = new Date()
+          let material = existing
+          let textOverride: string | undefined = typeof input.text === 'string' ? input.text : undefined
+          if (typeof input.title === 'string' && input.title.trim()) {
+            material = deps.store.saveReviewMaterial({ ...material, title: input.title.trim().slice(0, 120), updatedAt: now.toISOString() })
+          }
+          if (textOverride !== undefined) {
+            if (textOverride.length > MAX_MATERIAL_TEXT_CHARS) invalid(`text is too long (max ${MAX_MATERIAL_TEXT_CHARS} characters).`)
+            material = deps.store.saveReviewMaterial({ ...material, text: textOverride, updatedAt: now.toISOString() })
+          } else if ((input.ocr === true || !material.text.trim()) && material.imageRefs.length > 0) {
+            try {
+              const ocrText = await ocrMaterialImages(material)
+              if (!ocrText.trim()) throw kidpilotError(KIDPILOT_OCR_FAILED, 'OCR returned no text.')
+              textOverride = ocrText
+              material = deps.store.saveReviewMaterial({ ...material, text: ocrText, updatedAt: new Date().toISOString() })
+            } catch (error) {
+              const message = error instanceof Error && error.message ? error.message : 'OCR 失败。'
+              const prev = material.parsed
+              material = deps.store.saveReviewMaterial({
+                ...material,
+                parsed: {
+                  version: prev?.version ?? 0,
+                  text: prev?.text ?? '',
+                  title: prev?.title ?? material.title,
+                  kind: prev?.kind ?? material.kind,
+                  summary: prev?.summary ?? null,
+                  knowledgePoints: prev?.knowledgePoints ?? [],
+                  questions: prev?.questions ?? [],
+                  parseRunId: prev?.parseRunId ?? null,
+                  status: 'failed',
+                  parsedAt: prev?.parsedAt ?? null,
+                  error: message,
+                },
+                updatedAt: new Date().toISOString(),
+              })
+              ok({ material: stripMaterialForRole(material, 'parent'), aiStatus: 'failed', pendingAiRunId: null, error: message })
+              return
+            }
+          }
+          const outcome = await triggerMaterialParse(material.id, textOverride ?? material.text, now)
+          ok({
+            material: outcome.material,
+            aiStatus: outcome.aiStatus,
+            pendingAiRunId: outcome.pendingAiRunId,
+          })
+          return
+        }
+      }
+      {
+        const materialMatch = /^\/review\/materials\/([^/]+)$/.exec(suffix)
+        if (materialMatch) {
+          const id = decodeId(materialMatch[1])
+          if (!id) throw kidpilotError(KIDPILOT_INVALID_INPUT, 'Invalid material id.')
+          const existing = deps.store.getReviewMaterial(id)
+          if (!existing) throw kidpilotError(KIDPILOT_REVIEW_MATERIAL_NOT_FOUND, `Material "${id}" was not found.`)
+          const role = requestRole(url)
+          if (method === 'GET') {
+            ok({ material: materialPayload(existing, role) })
+            return
+          }
+          if (method === 'DELETE') {
+            const deleted = deps.store.deleteReviewMaterial(id)
+            ok({ deleted, id })
+            return
+          }
+          if (method === 'PATCH') {
+            const now = new Date()
+            const nowIso = now.toISOString()
+            let material = normalizeMaterialInput(input, existing, now)
+            const hasManualParsed = ['text', 'questions', 'knowledgePoints', 'summary'].some((key) => key in input)
+            if (hasManualParsed) {
+              const prev = material.parsed
+              const text = typeof input.text === 'string' ? input.text : (prev?.text ?? material.text)
+              if (text.length > MAX_MATERIAL_TEXT_CHARS) invalid(`text is too long (max ${MAX_MATERIAL_TEXT_CHARS} characters).`)
+              const questionsResult = normalizeMaterialQuestions(input.questions !== undefined ? input.questions : (prev?.questions ?? []))
+              if (!questionsResult.ok) invalid(questionsResult.message)
+              const pointsResult = normalizeKnowledgePoints(input.knowledgePoints !== undefined ? input.knowledgePoints : (prev?.knowledgePoints ?? []))
+              if (!pointsResult.ok) invalid(pointsResult.message)
+              let summary = prev?.summary ?? null
+              if (input.summary !== undefined) {
+                if (input.summary !== null && typeof input.summary !== 'string') invalid('summary must be a string or null.')
+                summary = typeof input.summary === 'string' ? (input.summary.trim().slice(0, 500) || null) : null
+              }
+              const parsedTitle = prev?.title ?? material.title
+              const parsedKind = prev?.kind ?? material.kind
+              material = {
+                ...material,
+                text,
+                parsed: {
+                  version: (prev?.version ?? 0) + 1,
+                  text,
+                  title: parsedTitle,
+                  kind: parsedKind,
+                  summary,
+                  knowledgePoints: pointsResult.points,
+                  questions: questionsResult.questions,
+                  parseRunId: null,
+                  status: 'parsed',
+                  parsedAt: nowIso,
+                  error: null,
+                },
+              }
+            }
+            const saved = deps.store.saveReviewMaterial({ ...material, updatedAt: nowIso })
+            ok({ material: materialPayload(saved, role) })
+            return
+          }
+        }
       }
 
       /* -------------------------------- Statistics ---------------------------- */

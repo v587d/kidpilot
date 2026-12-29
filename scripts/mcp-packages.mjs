@@ -36,6 +36,11 @@ function requireFiles(files) {
 
 // Smoke scripts import the dev-only MCP client, so they are not shipped.
 const excludeSmoke = (source) => !/[\\/]smoke\.(?:js|d\.ts|js\.map)$/.test(source)
+// Local textbook PDFs and OCR caches must never be published, even if ignored by git.
+const excludeLocalTextbooks = (source) =>
+  !/[\\/]curriculum(?:[\\/]|$)/.test(source) &&
+  !/[\\/]local-textbooks(?:[\\/]|$)/.test(source) &&
+  !/\.pdf$/i.test(source)
 
 function createCurriculumStagingDir() {
   const libDir = resolve(packageDir, 'lib')
@@ -56,7 +61,7 @@ function createCurriculumStagingDir() {
     filter: excludeSmoke,
   })
   cpSync(resolve(libDir, 'shared'), join(staging, 'lib/shared'), { recursive: true })
-  cpSync(dataDir, join(staging, 'data'), { recursive: true })
+  cpSync(dataDir, join(staging, 'data'), { recursive: true, filter: excludeLocalTextbooks })
   cpSync(resolve(packageDir, 'README.md'), join(staging, 'README.md'))
   cpSync(resolve(packageDir, 'LICENSE'), join(staging, 'LICENSE'))
   cpSync(resolve(packageDir, 'NOTICE'), join(staging, 'NOTICE'))

@@ -1,6 +1,6 @@
 /** KidPilot AI runtime: workspaces, runs, key-node yields, artifacts, and audit sessions. @module */
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import {
   KIDPILOT_AI_ARTIFACT_NOT_FOUND,
@@ -8,28 +8,40 @@ import {
   KIDPILOT_AI_COMMIT_FAILED,
   KIDPILOT_AI_RESULT_INVALID,
   KIDPILOT_AI_RUN_NOT_FOUND,
+  KIDPILOT_AI_TURN_BUSY,
+  KIDPILOT_AI_TURN_FAILED,
   KIDPILOT_AI_UNAVAILABLE,
+  KIDPILOT_INVALID_INPUT,
+  KIDPILOT_INVALID_STATE_TRANSITION,
   KIDPILOT_STORAGE_ERROR,
   KidPilotError,
   kidpilotError,
 } from '../errors.js'
 import type { HomeworkStore } from '../store.js'
 import type { ResolvedKidPilotConfig } from '../types.js'
-import type { AiFeatureDefinition, AiPrepareEnv } from './feature.js'
-import type { AiAgentRunner, AiAgentSession, AiRunnerRequest } from './runner.js'
+import type { AiFeatureDefinition, AiPrepareDeps, AiPrepareEnv, AiPreparedTurn } from './feature.js'
+import type {
+  AiAgentRunner,
+  AiAgentSession,
+  AiConversationHandle,
+  AiRunnerRequest,
+} from './runner.js'
 import type { AiStateStore } from './store.js'
 import type { ResolvedAiModel } from './model.js'
 import {
   AI_ROUTE_BASE,
+  isBusyRunStatus,
   isTerminalRunStatus,
   type AiArtifactKind,
   type AiArtifactRecord,
   type AiArtifactView,
+  type AiConversationAction,
   type AiFeatureId,
   type AiModelSelection,
   type AiProgressEvent,
   type AiRunRecord,
   type AiRunView,
+  type AiTurnValidation,
   type AiYieldRecord,
 } from './types.js'
 
@@ -73,6 +85,29 @@ interface RunPaths {
   workDir: string
 }
 
+interface ActiveConversationTurn {
+  controller: AbortController
+  turnToken: string
+  turnIndex: number
+  action: AiConversationAction
+  text: string
+  handle: AiConversationHandle | null
+  interruptRequested: boolean
+  timedOut: boolean
+  completeRequested: boolean
+  cancelRunRequested: boolean
+}
+
+interface PooledConversation {
+  handle: AiConversationHandle
+  lastUsedAt: number
+}
+
+interface NormalizedTurnRequest {
+  action: 'message' | 'hint' | 'reveal'
+  text: string
+}
+
 const DEFAULT_WAIT_MS = 20_000
 const MAX_WAIT_MS = 30_000
 const TOOL_YIELD_DEDUPE_MS = 6_000
@@ -101,11 +136,17 @@ function errorCodeOf(error: unknown, fallback: string): string {
 export class AiRuntime {
   private readonly deps: AiRuntimeDeps
   private readonly active = new Map<string, ActiveRun>()
+  private readonly activeTurns = new Map<string, ActiveConversationTurn>()
+  private readonly conversationPool = new Map<string, PooledConversation>()
   private readonly waiters = new Map<string, Set<() => void>>()
+  private readonly conversationSweepTimer: ReturnType<typeof setInterval>
+  private disposed = false
 
   constructor(deps: AiRuntimeDeps) {
     this.deps = deps
     this.recoverInterruptedRuns()
+    this.conversationSweepTimer = setInterval(() => this.sweepConversationPool(), 60_000)
+    this.conversationSweepTimer.unref?.()
   }
 
   /**
@@ -122,6 +163,37 @@ export class AiRuntime {
     }
     for (const run of runs) {
       if (isTerminalRunStatus(run.status)) continue
+      if (run.mode === 'conversation' || run.feature === 'tutor') {
+        if (run.status === 'waiting_user') continue
+        try {
+          const now = isoNow()
+          const action = run.activeTurn?.action
+          this.pushYield(run, {
+            stage: 'agent',
+            title: '上次回复在 KidPilot 重载时中断',
+            detail: '对话记录已保留，可重发或继续提问',
+            status: 'warning',
+          }, now)
+          this.deps.state.saveRun({
+            ...run,
+            mode: 'conversation',
+            status: 'waiting_user',
+            activeTurn: null,
+            updatedAt: now,
+            lastTurnError: {
+              turnToken: run.activeTurn?.turnToken ?? `ttok_${randomUUID()}`,
+              code: 'KIDPILOT_AI_TURN_INTERRUPTED',
+              message: '上次回复在 KidPilot 重载时中断，对话记录已保留，可重发或继续提问。',
+              ...(action ? { action } : {}),
+              ...(run.activeTurn?.text ? { text: run.activeTurn.text } : {}),
+            },
+          })
+          this.notify(run.id)
+        } catch (error) {
+          this.deps.log?.('warn', `kidpilot: could not recover conversation run ${run.id}: ${error instanceof Error ? error.message : String(error)}`)
+        }
+        continue
+      }
       try {
         const now = isoNow()
         this.pushYield(run, {
@@ -255,6 +327,693 @@ export class AiRuntime {
       this.deps.log?.('error', `kidpilot: AI run ${runId} crashed: ${error instanceof Error ? error.message : String(error)}`)
     })
     return this.toView(record)
+  }
+
+  /**
+   * Create a multi-turn `conversation` run and start its opening turn in the background.
+   * The run settles in `waiting_user` (not a terminal status) once a turn is committed.
+   */
+  async createConversationRun(featureId: string, rawInput: unknown): Promise<AiRunView> {
+    const feature = this.deps.features[featureId]
+    if (!feature || feature.mode !== 'conversation') {
+      throw kidpilotError(KIDPILOT_INVALID_INPUT, `"${featureId}" is not a multi-turn conversation AI feature.`)
+    }
+    this.assertConversationSupport(feature)
+    const runner = this.deps.getRunner()
+    if (!runner || typeof runner.openConversation !== 'function') {
+      throw kidpilotError(KIDPILOT_AI_UNAVAILABLE, '当前 DSH 没有可用的多轮 AI 会话服务（openConversation），无法开始启发辅导。')
+    }
+    if (this.disposed) {
+      throw kidpilotError(KIDPILOT_AI_UNAVAILABLE, 'KidPilot AI runtime 已关闭。')
+    }
+    if (this.active.size + this.activeTurns.size >= this.deps.config.aiMaxConcurrentRuns) {
+      throw kidpilotError(
+        KIDPILOT_AI_BUSY,
+        `同时运行的 KidPilot AI 任务已达上限（${this.deps.config.aiMaxConcurrentRuns} 个），请稍后再试。`,
+      )
+    }
+    const preference = this.deps.state.getSettings().model
+    const resolved = await this.deps.resolveModel(preference)
+    if (!resolved) {
+      throw kidpilotError(KIDPILOT_AI_UNAVAILABLE, '当前 DSH 没有可用的文本模型，请先登录或配置模型后再试。')
+    }
+    const runId = `airun_${randomUUID()}`
+    const paths = this.requirePaths(feature.id, runId)
+    let canonicalWorkspace = paths.workspaceDir
+    try {
+      mkdirSync(paths.workspaceDir, { recursive: true })
+      canonicalWorkspace = realpathSync(paths.workspaceDir)
+    } catch {
+      canonicalWorkspace = paths.workspaceDir
+    }
+    const env: AiPrepareEnv = {
+      runId,
+      featureId: feature.id,
+      workspaceDir: canonicalWorkspace,
+      runDir: paths.runDir,
+      artifactsDir: paths.artifactsDir,
+      storageDir: this.deps.storageDir,
+      workspaceTitle: feature.workspaceTitle,
+      progressToolName: runner.progressToolName,
+    }
+    const prepared = feature.prepare(rawInput, this.aiDeps(), env)
+    try {
+      mkdirSync(paths.artifactsDir, { recursive: true })
+      mkdirSync(paths.workDir, { recursive: true })
+      writeFileSync(join(paths.runDir, 'context.json'), `${JSON.stringify(prepared.context, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 })
+      writeFileSync(join(paths.runDir, 'task.md'), `${prepared.prompt}\n`, { encoding: 'utf8', mode: 0o600 })
+    } catch (error) {
+      throw kidpilotError(KIDPILOT_STORAGE_ERROR, 'Failed to prepare the KidPilot conversation run directory.', error)
+    }
+    await this.registerWorkspaceSafe(canonicalWorkspace, feature.workspaceTitle)
+
+    const now = isoNow()
+    const record: AiRunRecord = {
+      id: runId,
+      feature: feature.id,
+      mode: 'conversation',
+      title: prepared.title,
+      status: 'queued',
+      createdAt: now,
+      updatedAt: now,
+      startedAt: null,
+      completedAt: null,
+      sessionId: null,
+      model: resolved.selection,
+      modelSource: resolved.source,
+      input: prepared.input,
+      promptVersion: prepared.promptVersion,
+      yields: [],
+      artifacts: [],
+      result: null,
+      error: null,
+      turnCount: 0,
+      activeTurn: null,
+      lastTurnError: null,
+      previousSessionIds: [],
+    }
+    for (const event of prepared.initialYields) this.pushYield(record, event, now)
+    this.deps.state.createRun(record)
+    this.notify(runId)
+    try {
+      this.startConversationTurn(record.id, feature, runner, 'start', '', { action: 'start', text: '' })
+    } catch (error) {
+      this.failRun(runId, errorCodeOf(error, 'KIDPILOT_AI_FAILED'), error instanceof Error ? error.message : String(error))
+      throw error
+    }
+    return this.getRunView(runId)
+  }
+
+  /** Queue one student-triggered turn (`message` / `hint` / `reveal`) and return immediately. */
+  async sendConversationTurn(runId: string, rawTurn: unknown): Promise<{ run: AiRunView; turnToken: string }> {
+    const record = this.getRecordOrThrow(runId)
+    if (record.mode !== 'conversation') {
+      throw kidpilotError(KIDPILOT_INVALID_INPUT, `AI run "${runId}" is not a conversation run.`)
+    }
+    if (isTerminalRunStatus(record.status)) {
+      throw kidpilotError(KIDPILOT_INVALID_STATE_TRANSITION, '本次辅导已经结束，不能再发送新消息；可以重新发起一段辅导。')
+    }
+    if (isBusyRunStatus(record.status) || this.activeTurns.has(runId)) {
+      throw kidpilotError(KIDPILOT_AI_TURN_BUSY, '老师正在回复上一条，请稍等或先停止本轮思考。')
+    }
+    const input = this.normalizeTurnRequest(rawTurn)
+    const feature = this.deps.features[record.feature]
+    if (!feature) throw kidpilotError(KIDPILOT_INVALID_INPUT, `Unknown KidPilot AI feature "${record.feature}".`)
+    const runner = this.deps.getRunner()
+    if (!runner || typeof runner.openConversation !== 'function') {
+      throw kidpilotError(KIDPILOT_AI_UNAVAILABLE, '当前 DSH 没有可用的多轮 AI 会话服务。')
+    }
+    return this.startConversationTurn(runId, feature, runner, input.action, input.text, { action: input.action, text: input.text })
+  }
+
+  /** Cancel only the in-flight turn of a conversation run; session and history stay alive. */
+  async interruptConversationTurn(runId: string): Promise<AiRunView> {
+    const record = this.getRecordOrThrow(runId)
+    if (record.mode !== 'conversation') {
+      throw kidpilotError(KIDPILOT_INVALID_INPUT, `AI run "${runId}" is not a conversation run; use /cancel for one-shot runs.`)
+    }
+    if (isTerminalRunStatus(record.status)) return this.getRunView(runId)
+    const entry = this.activeTurns.get(runId)
+    if (!entry) {
+      if (isBusyRunStatus(record.status)) {
+        const turnToken = record.activeTurn?.turnToken ?? `ttok_${randomUUID()}`
+        const now = isoNow()
+        this.pushYield(record, { stage: 'guide', title: '已停止本轮思考', detail: '对话进度已保留，可以继续提问', status: 'warning' }, now)
+        this.deps.state.saveRun({
+          ...record,
+          status: 'waiting_user',
+          activeTurn: null,
+          lastTurnError: {
+            turnToken,
+            code: 'KIDPILOT_AI_TURN_INTERRUPTED',
+            message: '已停止本轮思考，对话进度已保留，可以继续提问。',
+            ...(record.activeTurn ? { action: record.activeTurn.action, text: record.activeTurn.text } : {}),
+          },
+          updatedAt: now,
+        })
+        this.notify(runId)
+      }
+      return this.getRunView(runId)
+    }
+    entry.interruptRequested = true
+    try {
+      entry.controller.abort(new Error('KidPilot turn interrupted.'))
+    } catch {
+      // Best-effort abort.
+    }
+    const handle = entry.handle ?? this.conversationPool.get(runId)?.handle ?? null
+    if (handle) {
+      try {
+        await handle.cancelTurn()
+      } catch {
+        // Best-effort cancel.
+      }
+    }
+    return this.getRunView(runId)
+  }
+
+  /** End the conversation run (`succeeded`) without unlocking the solution or rolling back data. */
+  async completeConversationRun(runId: string): Promise<AiRunView> {
+    const record = this.getRecordOrThrow(runId)
+    if (record.mode !== 'conversation') {
+      throw kidpilotError(KIDPILOT_INVALID_INPUT, `AI run "${runId}" is not a conversation run.`)
+    }
+    if (isTerminalRunStatus(record.status)) return this.getRunView(runId)
+    const entry = this.activeTurns.get(runId)
+    if (entry) {
+      entry.completeRequested = true
+      try {
+        entry.controller.abort(new Error('KidPilot conversation completed.'))
+      } catch {
+        // Best-effort abort.
+      }
+      if (this.activeTurns.get(runId) === entry) this.activeTurns.delete(runId)
+    }
+    const pooledBefore = this.conversationPool.get(runId)?.handle ?? null
+    await this.disposePooledConversation(runId)
+    if (entry?.handle && entry.handle !== pooledBefore) {
+      try { await entry.handle.dispose() } catch { /* best-effort */ }
+    }
+    const now = isoNow()
+    this.pushYield(record, { stage: 'review', title: '本次辅导已结束', detail: '对话与练习记录已保存', status: 'done' }, now)
+    this.deps.state.saveRun({
+      ...record,
+      status: 'succeeded',
+      completedAt: now,
+      updatedAt: now,
+      activeTurn: null,
+      error: null,
+    })
+    this.notify(runId)
+    return this.getRunView(runId)
+  }
+
+  /** Feature-built conversation payload for `/events` (answer fields gated by `unlockedSolution`). */
+  getConversationPayload(runId: string): Record<string, unknown> {
+    const record = this.getRecordOrThrow(runId)
+    const feature = this.deps.features[record.feature]
+    if (!feature?.conversationView || (record.mode !== 'conversation' && feature.mode !== 'conversation')) {
+      throw kidpilotError(KIDPILOT_INVALID_INPUT, `AI run "${runId}" does not expose a conversation payload.`)
+    }
+    return feature.conversationView({
+      runId,
+      run: this.toView(record),
+      input: record.input,
+      deps: this.aiDeps(),
+    })
+  }
+
+  /** Number of currently executing conversation turns (used for concurrency cap diagnostics). */
+  get activeConversationTurnCount(): number {
+    return this.activeTurns.size
+  }
+
+  /**
+   * Evict idle pooled conversation handles after `aiSessionIdleTtlMs` so they can be resumed later.
+   * Runs synchronously against `activeTurns` so a turn about to start never races disposal.
+   * @returns number of handles evicted.
+   */
+  sweepConversationPool(now = Date.now()): number {
+    const ttl = this.deps.config.aiSessionIdleTtlMs
+    let evicted = 0
+    for (const [runId, pooled] of [...this.conversationPool.entries()]) {
+      if (this.activeTurns.has(runId)) continue
+      if (now - pooled.lastUsedAt < ttl) continue
+      this.conversationPool.delete(runId)
+      evicted += 1
+      void pooled.handle.dispose().catch((error) => {
+        this.deps.log?.('warn', `kidpilot: idle conversation dispose failed for ${runId}: ${error instanceof Error ? error.message : String(error)}`)
+      })
+    }
+    return evicted
+  }
+
+  private aiDeps(): AiPrepareDeps {
+    return { store: this.deps.store, config: this.deps.config }
+  }
+
+  private assertConversationSupport(feature: AiFeatureDefinition): void {
+    if (!feature.prepareTurn || !feature.validateTurnResult || !feature.applyTurnResult || !feature.buildTurnRepairMessage) {
+      throw kidpilotError(KIDPILOT_AI_UNAVAILABLE, `AI feature "${feature.id}" does not implement the conversation contract.`)
+    }
+  }
+
+  private normalizeTurnRequest(rawTurn: unknown): NormalizedTurnRequest {
+    if (!rawTurn || typeof rawTurn !== 'object' || Array.isArray(rawTurn)) {
+      throw kidpilotError(KIDPILOT_INVALID_INPUT, 'Turn body must be a JSON object.')
+    }
+    const raw = rawTurn as Record<string, unknown>
+    for (const key of Object.keys(raw)) {
+      if (key !== 'action' && key !== 'text') {
+        throw kidpilotError(KIDPILOT_INVALID_INPUT, `Unsupported turn field "${key}".`)
+      }
+    }
+    const action = raw.action === undefined ? 'message' : raw.action
+    if (action !== 'message' && action !== 'hint' && action !== 'reveal') {
+      throw kidpilotError(KIDPILOT_INVALID_INPUT, 'action must be "message", "hint", or "reveal".')
+    }
+    if (raw.text !== undefined && typeof raw.text !== 'string') {
+      throw kidpilotError(KIDPILOT_INVALID_INPUT, 'text must be a string.')
+    }
+    const trimmed = typeof raw.text === 'string' ? raw.text.trim() : ''
+    if (action === 'message') {
+      if (!trimmed || trimmed.length > 2000 || /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(trimmed)) {
+        throw kidpilotError(KIDPILOT_INVALID_INPUT, 'message 的 text 必须是 1–2000 字的有效文本。')
+      }
+      return { action, text: trimmed }
+    }
+    const fallback = action === 'hint' ? '还是没懂，再给点提示' : '我想直接看解析'
+    const text = trimmed || fallback
+    if (text.length > 2000) throw kidpilotError(KIDPILOT_INVALID_INPUT, 'text 长度不能超过 2000 字。')
+    return { action, text }
+  }
+
+  private readBusinessPhase(sessionId: string, questionKey: string): string {
+    if (!sessionId) return ''
+    try {
+      const data = this.deps.store.readSession(sessionId)
+      const question = data?.questions.find((entry) => entry.questionKey === questionKey) ?? data?.questions[0]
+      return question?.tutorPhase ?? ''
+    } catch {
+      return ''
+    }
+  }
+
+  private startConversationTurn(
+    runId: string,
+    feature: AiFeatureDefinition,
+    runner: AiAgentRunner,
+    action: AiConversationAction,
+    text: string,
+    rawTurn: unknown,
+  ): { run: AiRunView; turnToken: string } {
+    if (this.active.size + this.activeTurns.size >= this.deps.config.aiMaxConcurrentRuns) {
+      throw kidpilotError(KIDPILOT_AI_BUSY, `同时运行的 KidPilot AI 任务已达上限（${this.deps.config.aiMaxConcurrentRuns} 个），请稍后再试。`)
+    }
+    const record = this.getRecordOrThrow(runId)
+    if (isTerminalRunStatus(record.status)) {
+      throw kidpilotError(KIDPILOT_INVALID_STATE_TRANSITION, '本次辅导已经结束。')
+    }
+    const turnToken = `ttok_${randomUUID()}`
+    const turnIndex = (record.turnCount ?? 0) + 1
+    const businessSessionId = typeof record.input.sessionId === 'string' ? record.input.sessionId : ''
+    const questionKey = typeof record.input.questionKey === 'string' ? record.input.questionKey : 'mistake'
+    const preparedTurn: AiPreparedTurn = feature.prepareTurn!({ ...((rawTurn && typeof rawTurn === 'object') ? rawTurn as Record<string, unknown> : {}), action, ...(text ? { text } : {}) }, {
+      runId,
+      turnToken,
+      turnIndex,
+      action,
+      text,
+      businessSessionId,
+      phaseBefore: this.readBusinessPhase(businessSessionId, questionKey),
+      runDir: this.requirePaths(feature.id, runId).runDir,
+    }, this.aiDeps())
+
+    const now = isoNow()
+    const entry: ActiveConversationTurn = {
+      controller: new AbortController(),
+      turnToken,
+      turnIndex,
+      action,
+      text,
+      handle: null,
+      interruptRequested: false,
+      timedOut: false,
+      completeRequested: false,
+      cancelRunRequested: false,
+    }
+    this.activeTurns.set(runId, entry)
+    const paths = this.requirePaths(feature.id, runId)
+    try {
+      writeFileSync(join(paths.workDir, 'turn.json'), `${JSON.stringify({
+        turnToken,
+        turnIndex,
+        action,
+        ...(preparedTurn.contextUpdate ?? {}),
+      }, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 })
+      rmSync(join(paths.runDir, 'result.json'), { force: true })
+    } catch (error) {
+      if (this.activeTurns.get(runId) === entry) this.activeTurns.delete(runId)
+      throw kidpilotError(KIDPILOT_STORAGE_ERROR, 'Failed to prepare the turn files for conversation run.', error)
+    }
+
+    this.patchRun(runId, {
+      status: 'running',
+      startedAt: record.startedAt ?? now,
+      activeTurn: { turnToken, turnIndex, action, text: clip(text, 500), startedAt: now },
+      lastTurnError: null,
+      error: null,
+    })
+    const startTitle = action === 'start'
+      ? 'AI 老师正在读题，准备开场引导'
+      : action === 'hint' ? 'AI 老师正在换角度想提示'
+        : action === 'reveal' ? 'AI 老师正在准备解析引导'
+          : '正在分析孩子的回复'
+    this.appendYield(runId, { stage: action === 'start' ? 'diagnose' : 'guide', title: startTitle, detail: null, status: 'running' })
+    this.notify(runId)
+
+    void this.executeConversationTurn(runId, feature, runner, entry, preparedTurn.prompt).catch((error) => {
+      this.deps.log?.('error', `kidpilot: conversation turn crashed for ${runId}: ${error instanceof Error ? error.message : String(error)}`)
+      if (!this.disposed) {
+        this.finishConversationTurnFailure(runId, entry, errorCodeOf(error, KIDPILOT_AI_TURN_FAILED), error instanceof Error ? error.message : String(error), '这一轮回复没有生成成功')
+      }
+      if (this.activeTurns.get(runId) === entry) this.activeTurns.delete(runId)
+      this.notify(runId)
+    })
+    return { run: this.getRunView(runId), turnToken }
+  }
+
+  private async executeConversationTurn(
+    runId: string,
+    feature: AiFeatureDefinition,
+    runner: AiAgentRunner,
+    entry: ActiveConversationTurn,
+    prompt: string,
+  ): Promise<void> {
+    const paths = this.requirePaths(feature.id, runId)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const signal = entry.controller.signal
+    const aborted = (): boolean =>
+      this.disposed
+      || entry.cancelRunRequested
+      || entry.completeRequested
+      || entry.interruptRequested
+      || entry.timedOut
+      || signal.aborted
+      || isTerminalRunStatus(this.deps.state.getRun(runId)?.status ?? 'succeeded')
+
+    try {
+      const record = this.getRecordOrThrow(runId)
+      const model = record.model
+      if (!model) {
+        this.finishConversationTurnFailure(runId, entry, KIDPILOT_AI_UNAVAILABLE, '没有可用的模型配置。', '这一轮回复没有生成成功')
+        return
+      }
+
+      timer = setTimeout(() => {
+        entry.timedOut = true
+        try { entry.controller.abort(new Error('KidPilot conversation turn timed out.')) } catch { /* best-effort */ }
+        const handle = entry.handle ?? this.conversationPool.get(runId)?.handle
+        if (handle) {
+          try { void Promise.resolve(handle.cancelTurn()).catch(() => { /* best-effort */ }) } catch { /* best-effort */ }
+        }
+      }, this.deps.config.aiTurnTimeoutMs)
+      timer.unref?.()
+
+      let handle = this.conversationPool.get(runId)?.handle ?? null
+      if (handle) {
+        const pooled = this.conversationPool.get(runId)!
+        pooled.lastUsedAt = Date.now()
+        entry.handle = handle
+      } else {
+        const transcriptSeed = feature.buildTranscriptSeed?.({ runId, input: record.input, deps: this.aiDeps() }) ?? null
+        handle = await runner.openConversation!({
+          runId,
+          featureId: feature.id,
+          title: record.title,
+          skillName: feature.skillName,
+          workspaceDir: paths.workspaceDir,
+          runDir: paths.runDir,
+          artifactsDir: paths.artifactsDir,
+          model,
+          initialSessionId: `kp-${runId}`,
+          resumeSessionId: record.sessionId,
+          transcriptSeed,
+          onYield: (event) => {
+            if (!isTerminalRunStatus(this.deps.state.getRun(runId)?.status ?? 'succeeded')) {
+              this.appendYieldDeduped(runId, event, 1_500)
+            }
+          },
+          onToolActivity: (toolName, phase, detail) => {
+            const event = feature.describeToolActivity?.(toolName, phase, detail)
+            if (event && !isTerminalRunStatus(this.deps.state.getRun(runId)?.status ?? 'succeeded')) {
+              this.appendYieldDeduped(runId, event, TOOL_YIELD_DEDUPE_MS)
+            }
+          },
+          getAgentContext: () => {
+            const live = this.deps.state.getRun(runId)
+            return feature.agentContextView?.({
+              runId,
+              input: live?.input ?? record.input,
+              deps: this.aiDeps(),
+            }) ?? {}
+          },
+        })
+        entry.handle = handle
+        this.conversationPool.set(runId, { handle, lastUsedAt: Date.now() })
+        if (handle.sessionId && handle.sessionId !== record.sessionId) {
+          const previousSessionIds = [...(record.previousSessionIds ?? [])]
+          if (record.sessionId && !previousSessionIds.includes(record.sessionId)) previousSessionIds.push(record.sessionId)
+          this.patchRun(runId, { sessionId: handle.sessionId, previousSessionIds })
+        }
+      }
+
+      if (this.disposed) return
+      if (entry.cancelRunRequested || this.deps.state.getRun(runId)?.status === 'cancelled') {
+        this.finalizeCancelled(runId)
+        return
+      }
+      if (entry.completeRequested) {
+        if (!isTerminalRunStatus(this.deps.state.getRun(runId)?.status ?? 'succeeded')) await this.completeConversationRun(runId)
+        return
+      }
+      if (entry.interruptRequested || entry.timedOut || signal.aborted) {
+        this.finishAbortedConversationTurn(runId, entry)
+        return
+      }
+
+      // In case an interrupt arrived while `openConversation` was still resolving.
+      if (entry.interruptRequested) {
+        this.finishAbortedConversationTurn(runId, entry)
+        return
+      }
+
+      const sendPrompt = async (text: string): Promise<void> => {
+        rmSync(join(paths.runDir, 'result.json'), { force: true })
+        await handle.sendTurn(text, { signal })
+      }
+
+      try {
+        await handle.sendTurn(prompt, { signal })
+      } catch (error) {
+        if (aborted()) {
+          this.finishAbortedConversationTurn(runId, entry)
+          return
+        }
+        this.finishConversationTurnFailure(runId, entry, errorCodeOf(error, KIDPILOT_AI_TURN_FAILED), error instanceof Error ? error.message : String(error), '这一轮回复没有生成成功')
+        return
+      }
+      if (aborted()) {
+        this.finishAbortedConversationTurn(runId, entry)
+        return
+      }
+
+      let validation: AiTurnValidation = feature.validateTurnResult!(paths.runDir, { turnToken: entry.turnToken, turnIndex: entry.turnIndex })
+      if (!validation.ok) {
+        this.appendYield(runId, { stage: 'guide', title: '本轮结果校验未通过，请 AI 修正', detail: clip(validation.message, 180), status: 'warning' })
+        try {
+          await sendPrompt(feature.buildTurnRepairMessage!(validation.message, entry.turnToken))
+        } catch {
+          // Re-validation below decides whether repair succeeded.
+        }
+        if (aborted()) {
+          this.finishAbortedConversationTurn(runId, entry)
+          return
+        }
+        validation = feature.validateTurnResult!(paths.runDir, { turnToken: entry.turnToken, turnIndex: entry.turnIndex })
+      }
+
+      let guardStillFailing = false
+      if (validation.ok && feature.checkTurnSafety) {
+        const checkSafety = (data: Record<string, unknown>) => feature.checkTurnSafety!({
+          runId,
+          turnToken: entry.turnToken,
+          action: entry.action,
+          input: record.input,
+          result: { summary: validation.ok ? validation.summary : '', ...data },
+          deps: this.aiDeps(),
+        })
+        const firstCheck = checkSafety(validation.data)
+        if (!firstCheck.ok) {
+          this.appendYield(runId, {
+            stage: 'guide',
+            title: '提示语检查未通过，请 AI 换一种引导说法',
+            detail: '已请求老师不提前透露答案地重写本轮回复',
+            status: 'warning',
+          })
+          try {
+            await sendPrompt(feature.buildTurnRepairMessage!(firstCheck.message, entry.turnToken))
+          } catch {
+            // Checked by re-validation below.
+          }
+          if (aborted()) {
+            this.finishAbortedConversationTurn(runId, entry)
+            return
+          }
+          const afterRepair = feature.validateTurnResult!(paths.runDir, { turnToken: entry.turnToken, turnIndex: entry.turnIndex })
+          if (afterRepair.ok) {
+            validation = afterRepair
+            if (!checkSafety(afterRepair.data).ok) guardStillFailing = true
+          } else {
+            // Validation failed after the safety rewrite: fall back to original validation if still on disk? Keep failing safely.
+            validation = afterRepair
+          }
+        }
+      }
+
+      if (aborted()) {
+        this.finishAbortedConversationTurn(runId, entry)
+        return
+      }
+      if (!validation.ok) {
+        this.finishConversationTurnFailure(runId, entry, KIDPILOT_AI_RESULT_INVALID, validation.message, '这一轮回复没有生成成功')
+        return
+      }
+
+      let outcome
+      try {
+        outcome = await feature.applyTurnResult!({
+          runId,
+          featureId: feature.id,
+          turnToken: entry.turnToken,
+          turnIndex: entry.turnIndex,
+          action: entry.action,
+          text: entry.text,
+          input: record.input,
+          result: { summary: validation.summary, checks: validation.checks, ...validation.data },
+          ...(guardStillFailing ? { forceSafeFallback: true } : {}),
+          deps: this.aiDeps(),
+        })
+      } catch (error) {
+        this.finishConversationTurnFailure(runId, entry, errorCodeOf(error, KIDPILOT_AI_COMMIT_FAILED), error instanceof Error && error.message ? error.message : '辅导进度保存失败。', '这一轮回复没有保存成功')
+        return
+      }
+
+      const latest = this.deps.state.getRun(runId)
+      if (!latest || isTerminalRunStatus(latest.status) || entry.cancelRunRequested || entry.completeRequested) {
+        if (entry.cancelRunRequested && latest && !isTerminalRunStatus(latest.status)) this.finalizeCancelled(runId)
+        return
+      }
+
+      if (outcome.guardApplied) {
+        this.pushYield(latest, { stage: 'guide', title: '已拦截一次过早剧透，已换成安全提示', detail: null, status: 'warning' }, isoNow())
+      }
+      if (outcome.warning) {
+        this.pushYield(latest, { stage: 'review', title: '本轮结果已保存，但有提醒', detail: clip(outcome.warning, 300), status: 'warning' }, isoNow())
+      }
+      const turnMilestoneStage = outcome.unlockedSolution ? 'review' : (entry.action === 'start' ? 'diagnose' : 'guide')
+      this.pushYield(latest, { stage: turnMilestoneStage, title: outcome.resultSummary, detail: null, status: 'done' }, isoNow())
+      // Persist the committed turn and the settled waiting_user status together so
+      // no long-poll waiter can observe a reply that is already in turns while the
+      // run still reports running/activeTurn (which would keep "thinking" showing).
+      this.deps.state.saveRun({
+        ...latest,
+        status: 'waiting_user',
+        activeTurn: null,
+        lastTurnError: null,
+        turnCount: (latest.turnCount ?? 0) + (outcome.alreadyCommitted ? 0 : 1),
+        sessionId: handle.sessionId ?? latest.sessionId,
+        result: {
+          summary: outcome.resultSummary,
+          reply: outcome.reply,
+          phaseAfter: outcome.phaseAfter,
+          attemptCount: outcome.attemptCount,
+          unlockedSolution: outcome.unlockedSolution,
+          turnToken: entry.turnToken,
+          ...(outcome.data ?? {}),
+        },
+        error: null,
+        updatedAt: isoNow(),
+      })
+      const pooled = this.conversationPool.get(runId)
+      if (pooled && pooled.handle === handle) pooled.lastUsedAt = Date.now()
+      this.notify(runId)
+    } catch (error) {
+      if (entry.cancelRunRequested) this.finalizeCancelled(runId)
+      else if (aborted()) this.finishAbortedConversationTurn(runId, entry)
+      else this.finishConversationTurnFailure(runId, entry, errorCodeOf(error, KIDPILOT_AI_TURN_FAILED), error instanceof Error ? error.message : String(error), '这一轮回复没有生成成功')
+    } finally {
+      if (timer) clearTimeout(timer)
+      if (this.activeTurns.get(runId) === entry) this.activeTurns.delete(runId)
+      const pooled = this.conversationPool.get(runId)
+      if (pooled && entry.handle && pooled.handle === entry.handle) pooled.lastUsedAt = Date.now()
+      this.notify(runId)
+    }
+  }
+
+  private finishAbortedConversationTurn(runId: string, entry: ActiveConversationTurn): void {
+    if (this.disposed) return
+    if (entry.cancelRunRequested) {
+      this.finalizeCancelled(runId)
+      return
+    }
+    if (entry.completeRequested) return
+    if (entry.timedOut) {
+      const seconds = Math.max(1, Math.round(this.deps.config.aiTurnTimeoutMs / 1000))
+      this.finishConversationTurnFailure(runId, entry, 'KIDPILOT_AI_TIMEOUT', `这一轮回复超过 ${seconds} 秒未完成，已停止且未修改辅导进度，可以重试。`, '本轮回复超时，对话进度未变')
+      return
+    }
+    this.finishConversationTurnFailure(runId, entry, 'KIDPILOT_AI_TURN_INTERRUPTED', '已停止本轮思考，之前的对话和辅导进度都已保留，可以换个说法继续。', '已停止本轮思考')
+  }
+
+  private finishConversationTurnFailure(runId: string, entry: ActiveConversationTurn, code: string, message: string, title: string): void {
+    if (this.disposed) return
+    const record = this.deps.state.getRun(runId)
+    if (!record || isTerminalRunStatus(record.status)) return
+    const now = isoNow()
+    this.pushYield(record, {
+      stage: 'guide',
+      title,
+      detail: clip(message, 300),
+      status: code === 'KIDPILOT_AI_TURN_INTERRUPTED' || code === 'KIDPILOT_AI_TIMEOUT' ? 'warning' : 'error',
+    }, now)
+    this.deps.state.saveRun({
+      ...record,
+      status: 'waiting_user',
+      updatedAt: now,
+      activeTurn: null,
+      lastTurnError: {
+        turnToken: entry.turnToken,
+        code,
+        message: clip(message, 300),
+        action: entry.action,
+        text: clip(entry.text, 500),
+      },
+      error: null,
+    })
+    this.notify(runId)
+    this.deps.log?.('warn', `kidpilot: conversation turn ${entry.turnToken} on ${runId} returned to waiting_user (${code}): ${message}`)
+  }
+
+  private async disposePooledConversation(runId: string): Promise<void> {
+    const pooled = this.conversationPool.get(runId)
+    if (!pooled) return
+    this.conversationPool.delete(runId)
+    try {
+      await pooled.handle.dispose()
+    } catch (error) {
+      this.deps.log?.('warn', `kidpilot: pooled conversation dispose failed for ${runId}: ${error instanceof Error ? error.message : String(error)}`)
+    }
   }
 
   private async registerWorkspaceSafe(directory: string, title: string): Promise<void> {
@@ -543,6 +1302,7 @@ export class AiRuntime {
       status: 'cancelled',
       completedAt: now,
       updatedAt: now,
+      activeTurn: record.mode === 'conversation' ? null : record.activeTurn,
       error: { code: 'KIDPILOT_AI_CANCELLED', message: '运行已取消。' },
     })
     this.notify(runId)
@@ -575,8 +1335,17 @@ export class AiRuntime {
       url: `${AI_ROUTE_BASE}/ai/artifacts/${encodeURIComponent(artifact.id)}/content`,
       downloadUrl: `${AI_ROUTE_BASE}/ai/artifacts/${encodeURIComponent(artifact.id)}/content?download=1`,
     }))
+    const isConversation = record.mode === 'conversation' || feature?.mode === 'conversation'
     return {
       ...record,
+      ...(isConversation
+        ? {
+            mode: 'conversation' as const,
+            turnCount: record.turnCount ?? 0,
+            activeTurn: record.activeTurn ?? null,
+            lastTurnError: record.lastTurnError ?? null,
+          }
+        : {}),
       featureTitle: feature?.title ?? record.feature,
       stages: feature?.stages ? feature.stages.map((stage) => ({ ...stage })) : [],
       artifacts,
@@ -666,6 +1435,24 @@ export class AiRuntime {
   async cancelRun(runId: string): Promise<AiRunView> {
     const record = this.getRecordOrThrow(runId)
     if (isTerminalRunStatus(record.status)) return this.toView(record)
+    if (record.mode === 'conversation') {
+      const turn = this.activeTurns.get(runId)
+      if (turn) {
+        turn.cancelRunRequested = true
+        try { turn.controller.abort(new Error('KidPilot conversation cancelled.')) } catch { /* best-effort */ }
+        if (this.activeTurns.get(runId) === turn) this.activeTurns.delete(runId)
+        try {
+          const pooled = this.conversationPool.get(runId)
+          if (pooled) await pooled.handle.cancelTurn()
+          else if (turn.handle) await turn.handle.cancelTurn()
+        } catch { /* best-effort */ }
+      }
+      await this.disposePooledConversation(runId)
+      const latest = this.deps.state.getRun(runId)
+      if (latest && !isTerminalRunStatus(latest.status)) this.finalizeCancelled(runId)
+      this.notify(runId)
+      return this.getRunView(runId)
+    }
     const entry = this.active.get(runId)
     if (entry) {
       entry.cancelRequested = true
@@ -739,8 +1526,23 @@ export class AiRuntime {
     })
   }
 
-  /** Cancel every active run and release waiters; called when the plugin unloads. */
+  /** Cancel every active run, dispose pooled conversations, and release waiters on plugin unload. */
   dispose(): void {
+    this.disposed = true
+    clearInterval(this.conversationSweepTimer)
+    for (const [runId, turn] of this.activeTurns) {
+      turn.cancelRunRequested = true
+      try { turn.controller.abort(new Error('KidPilot plugin disposed.')) } catch { /* best-effort */ }
+      try {
+        if (turn.handle) void Promise.resolve(turn.handle.cancelTurn()).catch(() => { /* best-effort */ })
+      } catch { /* best-effort */ }
+      this.notify(runId)
+    }
+    this.activeTurns.clear()
+    for (const pooled of this.conversationPool.values()) {
+      try { void pooled.handle.dispose().catch(() => { /* best-effort */ }) } catch { /* best-effort */ }
+    }
+    this.conversationPool.clear()
     for (const [runId, entry] of this.active) {
       entry.cancelRequested = true
       try {

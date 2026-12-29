@@ -9,13 +9,17 @@ import { Context } from '@deepseek-ai/cordis'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import {
   bundledExamSkillDir,
+  bundledTutorSkillDir,
   bundledVariantSkillDir,
   EXAM_SKILL_NAME,
   EXAM_SKILL_PROVIDER,
   EXAM_SKILL_RANK,
   parseExamSkillMarkdown,
   registerExamTypesetSkill,
+  registerTutorSkill,
   registerVariantSkill,
+  TUTOR_SKILL_NAME,
+  TUTOR_SKILL_PROVIDER,
   VARIANT_SKILL_NAME,
   VARIANT_SKILL_PROVIDER,
 } from '../apps/dsh-plugin/src/exam-skill.js'
@@ -84,6 +88,7 @@ describe('bundled exam-paper-typesetter skill registration', () => {
     expect(parsed.name).toBe(EXAM_SKILL_NAME)
     expect(parsed.description).not.toContain('<')
     expect(parsed.description).not.toContain('>')
+    expect(parsed.description.length).toBeLessThanOrEqual(1024)
     expect(parsed.body.startsWith('---')).toBe(false)
     expect(parsed.body).toContain('build_exam.py')
     expect(parsed.body).toContain('绝不安装')
@@ -262,25 +267,75 @@ describe('bundled exam-paper-typesetter skill registration', () => {
     const storageDir = makeTempDir()
 
     const fiber = await ctx.plugin(plugin, { storageDir, examSkillEnabled: true })
-    expect(mock.providers.size).toBe(2)
+    expect(mock.providers.size).toBe(3)
     expect(mock.providers.has(EXAM_SKILL_PROVIDER)).toBe(true)
     expect(mock.providers.has(VARIANT_SKILL_PROVIDER)).toBe(true)
+    expect(mock.providers.has(TUTOR_SKILL_PROVIDER)).toBe(true)
     await fiber.dispose()
     expect(mock.providers.size).toBe(0)
 
     const second = await ctx.plugin(plugin, { storageDir, examSkillEnabled: false })
-    expect(mock.providers.size).toBe(1)
+    expect(mock.providers.size).toBe(2)
     expect(mock.providers.has(VARIANT_SKILL_PROVIDER)).toBe(true)
+    expect(mock.providers.has(TUTOR_SKILL_PROVIDER)).toBe(true)
     await second.dispose()
 
-    const third = await ctx.plugin(plugin, { storageDir, examSkillEnabled: false, variantSkillEnabled: false })
+    const third = await ctx.plugin(plugin, {
+      storageDir, examSkillEnabled: false, variantSkillEnabled: false, tutorSkillEnabled: false,
+    })
     expect(mock.providers.size).toBe(0)
     await third.dispose()
 
-    const fourth = await ctx.plugin(plugin, { storageDir, examSkillEnabled: false, variantSkillEnabled: true })
+    const fourth = await ctx.plugin(plugin, {
+      storageDir, examSkillEnabled: false, variantSkillEnabled: true, tutorSkillEnabled: false,
+    })
     expect(mock.providers.size).toBe(1)
     expect(mock.providers.has(VARIANT_SKILL_PROVIDER)).toBe(true)
     await fourth.dispose()
+    expect(mock.providers.size).toBe(0)
+
+    const fifth = await ctx.plugin(plugin, { storageDir, tutorSkillEnabled: true })
+    expect(mock.providers.has(TUTOR_SKILL_PROVIDER)).toBe(true)
+    await fifth.dispose()
+    expect(mock.providers.size).toBe(0)
+  })
+
+  it('registers the bundled socratic-tutor skill in memory with anti-spoiler and tool rules', async () => {
+    const skillDir = bundledTutorSkillDir()
+    const raw = readFileSync(join(skillDir, 'SKILL.md'), 'utf8')
+    const parsed = parseExamSkillMarkdown(raw, { name: TUTOR_SKILL_NAME, description: 'tutor' })
+    expect(parsed.name).toBe(TUTOR_SKILL_NAME)
+    expect(parsed.description).toContain('启发辅导')
+    expect(parsed.description.length).toBeLessThanOrEqual(1024)
+    expect(parsed.body).toContain('result.json')
+    expect(parsed.body).toContain('kidpilot_get_tutor_state')
+    expect(parsed.body).toContain('unlockedSolution')
+    expect(parsed.body).toContain('turnToken')
+    expect(parsed.body).toContain('题目指定了算理')
+    expect(parsed.body).toContain('不嘴硬')
+    expect(parsed.body).toContain('每轮工作流程')
+    expect(parsed.body).toContain('1–60 字')
+    expect(parsed.body).toContain('1–800 字')
+    expect(parsed.body).toContain('个人隐私')
+
+    const ctx = new Context()
+    const mock = createMockRegistry()
+    ctx.provide('skills', mock as never)
+    registerTutorSkill(ctx, { enabled: true })
+    expect(mock.providers.size).toBe(1)
+    const provider = mock.providers.get(TUTOR_SKILL_PROVIDER)!
+    expect(provider).toBeDefined()
+    const candidates = await provider.list()
+    expect(candidates).toHaveLength(1)
+    expect(candidates[0]).toMatchObject({
+      name: TUTOR_SKILL_NAME,
+      provider: TUTOR_SKILL_PROVIDER,
+      invocation: { modelInvocable: true, userInvocable: true },
+    })
+    const def = await provider.get(candidates[0]!)
+    expect(String(def!.content)).toContain('启发')
+    expect(def!.resourceBase).toEqual({ kind: 'directory', path: skillDir })
+    await ctx.fiber.dispose()
     expect(mock.providers.size).toBe(0)
   })
 
@@ -291,8 +346,13 @@ describe('bundled exam-paper-typesetter skill registration', () => {
     expect(parsed.name).toBe(VARIANT_SKILL_NAME)
     expect(parsed.description).not.toContain('<')
     expect(parsed.description).not.toContain('>')
+    expect(parsed.description).toContain('变式练习')
+    expect(parsed.description.length).toBeLessThanOrEqual(1024)
     expect(parsed.body).toContain('result.json')
     expect(parsed.body).toContain('同知识点')
+    expect(parsed.body).toContain('隐私')
+    expect(parsed.body).toContain('context.json')
+    expect(parsed.body).not.toContain('references/')
 
     const ctx = new Context()
     const mock = createMockRegistry()

@@ -37,6 +37,8 @@ export interface AgentToolScope {
   getTool?: (name: string) => unknown
   emit: (event: AiProgressEvent) => void
   log?: (message: string) => void
+  /** Live feature-built state snapshot for read-only tools (e.g. `kidpilot_get_tutor_state`). */
+  getAgentContext?: () => Record<string, unknown>
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -68,7 +70,7 @@ export function resolveAgentReadPath(scope: AgentToolScope, raw: string): { abso
     const skillRoot = resolve(scope.skillDir)
     if (candidate === skillRoot || isInside(skillRoot, candidate)) return { absolute: candidate, inSkill: true }
   }
-  throw new Error('只能读取本次运行目录或技能目录内的文件；请使用相对运行目录的路径（如 work/exam_spec.json、result.json、references/input-schema.md）。')
+  throw new Error('只能读取本次运行目录或技能目录内的文件；请使用相对运行目录的路径（如 result.json）或技能目录内的路径（如 SKILL.md）。')
 }
 
 /**
@@ -77,6 +79,8 @@ export function resolveAgentReadPath(scope: AgentToolScope, raw: string): { abso
  * @param raw - path argument from the model.
  * @returns absolute path inside the run directory.
  */
+const RESULT_ONLY_FEATURES = new Set(['tutor', 'topics', 'topic-explain', 'solution', 'mastery', 'review-plan', 'material-parse'])
+
 export function resolveAgentWritePath(scope: AgentToolScope, raw: string): string {
   const text = raw.trim()
   if (!text || text.length > 600) throw new Error('path 不能为空，且长度不能超过 600 个字符。')
@@ -84,6 +88,9 @@ export function resolveAgentWritePath(scope: AgentToolScope, raw: string): strin
   const candidate = isAbsolute(text) ? resolve(text) : resolve(root, text)
   if (candidate === root || !isInside(root, candidate)) {
     throw new Error('只能写入本次运行目录内的文件；请使用相对运行目录的路径（如 result.json、work/exam_spec.json、artifacts/...）。')
+  }
+  if (scope.featureId && RESULT_ONLY_FEATURES.has(scope.featureId) && toLabelPath(root, candidate) !== 'result.json') {
+    throw new Error(scope.featureId === 'tutor' ? '启发辅导只允许写入运行目录下的 result.json。' : '本次任务只允许写入运行目录下的 result.json。')
   }
   return candidate
 }
@@ -257,6 +264,8 @@ function imageOutputSchema(): Record<string, unknown> {
 }
 
 const CURRICULUM_SEARCH_TOOL = 'mcp__kidpilot__search_topics'
+const CURRICULUM_TOPIC_TOOL = 'mcp__kidpilot__get_topic'
+const CURRICULUM_PREREQ_TOOL = 'mcp__kidpilot__get_prerequisites'
 const CURRICULUM_SUBJECT_ALIASES: Record<string, string> = {
   '数学': 'math',
   '语文': 'chinese',
@@ -310,16 +319,16 @@ interface ExecutableToolLike {
   execute?: (args: Record<string, unknown>, exec: { signal: AbortSignal }) => unknown
 }
 
-function resolveCurriculumSearchTool(scope: AgentToolScope): ExecutableToolLike | undefined {
+function resolveCurriculumTool(scope: AgentToolScope, toolName: string): ExecutableToolLike | undefined {
   try {
-    const direct = scope.getTool?.(CURRICULUM_SEARCH_TOOL) as ExecutableToolLike | undefined
+    const direct = scope.getTool?.(toolName) as ExecutableToolLike | undefined
     if (direct && typeof direct.execute === 'function') return direct
   } catch {
     // Fall through to the tools service.
   }
   try {
     const service = scope.getService('tools') as { get?: (name: string) => unknown } | undefined
-    const tool = service && typeof service.get === 'function' ? service.get(CURRICULUM_SEARCH_TOOL) as ExecutableToolLike | undefined : undefined
+    const tool = service && typeof service.get === 'function' ? service.get(toolName) as ExecutableToolLike | undefined : undefined
     if (tool && typeof tool.execute === 'function') return tool
   } catch {
     // Curriculum tooling is optional.
@@ -394,6 +403,40 @@ function recordCurriculumCandidates(scope: AgentToolScope, items: CurriculumTopi
   writeFileSync(file, JSON.stringify({ updatedAt: new Date().toISOString(), topics: Array.from(byId.values()) }, null, 2), { encoding: 'utf8', mode: 0o600 })
 }
 
+function recordCurriculumToolTopics(scope: AgentToolScope, entries: unknown[]): void {
+  const items: CurriculumTopicCandidate[] = []
+  for (const entry of entries) {
+    if (!isRecord(entry)) continue
+    const topic = projectCurriculumTopic(entry)
+    if (isCanonicalId(topic.id) && topic.name.length > 0) items.push(topic)
+  }
+  recordCurriculumCandidates(scope, items)
+}
+
+function curriculumUnavailableHint(featureId: string | undefined): string {
+  if (featureId === 'tutor') return '课程数据服务暂不可用：直接用自己清楚、准确的话给孩子解释概念即可，不要编造 canonicalId。'
+  if (featureId === 'topics') return '课程数据服务暂不可用：不要编造 canonicalId；canonicalTopicIds 与 prerequisiteIds 留空，在 rationale 里说明无法核对课标，只给出 customKnowledgePoints。'
+  if (featureId === 'topic-explain') return '课程数据服务暂不可用：用自己准确的知识为孩子讲解，不要编造 canonicalId，citedTopicIds 留空。'
+  return '无法核对课标知识点：请把 variant.knowledgePoints 写成自定义知识点（只写 name，不写 canonicalId），不要编造 canonicalId。'
+}
+
+function curriculumEmptyHint(featureId: string | undefined): string {
+  if (featureId === 'tutor') return '没有匹配的课标知识点：可以换关键词再搜；仍找不到时直接用自己的话解释概念即可。'
+  if (featureId === 'topics') return '没有匹配的课标知识点：可以换关键词、去掉或放宽 subject/grade 再搜；仍找不到时把概念写成 customKnowledgePoints，不要编造 canonicalId。'
+  if (featureId === 'topic-explain') return '没有匹配的课标知识点：可以换关键词再搜；仍找不到时直接用自己的话讲解，citedTopicIds 留空。'
+  return '没有匹配的课标知识点：可以换关键词、去掉或放宽 subject/grade 再搜；仍找不到合适知识点时，把 variant.knowledgePoints 写成自定义知识点（只写 name，不写 canonicalId）。'
+}
+
+function resultSubmissionCopy(featureId: string | undefined): { title: string; detail: string } {
+  if (featureId === 'tutor') return { title: '已提交本轮辅导结果', detail: '等待 KidPilot 校验并更新辅导进度' }
+  if (featureId === 'variant') return { title: '已提交变式题结果 result.json', detail: '等待 KidPilot 校验并保存到这道错题' }
+  if (featureId === 'topics') return { title: '已提交知识点判断结果 result.json', detail: '等待 KidPilot 校验并写回知识点' }
+  if (featureId === 'topic-explain') return { title: '已提交先修讲解结果 result.json', detail: '等待 KidPilot 校验并生成讲解' }
+  if (featureId === 'solution') return { title: '已提交解答生成结果 result.json', detail: '等待 KidPilot 校验并更新参考答案' }
+  if (featureId === 'mastery') return { title: '已提交掌握度评估结果 result.json', detail: '等待 KidPilot 校验并写回掌握度' }
+  return { title: '已写入交付清单 result.json', detail: '等待 KidPilot 校验产物' }
+}
+
 /**
  * Register the scoped KidPilot toolset on one agent context.
  * @param agentCtx - the agent-scoped Cordis context (supports `tools.register`).
@@ -402,13 +445,34 @@ function recordCurriculumCandidates(scope: AgentToolScope, items: CurriculumTopi
  */
 export function registerKidPilotAgentTools(agentCtx: AgentToolContextLike, scope: AgentToolScope): string[] {
   const names: string[] = []
-  const variantOnly = scope.featureId === 'variant'
-  const progressStages = ['prepare', 'study', 'analyze', 'compose', 'build', 'verify', 'deliver']
+  const featureId = scope.featureId
+  const isExam = !featureId || featureId === 'exam-typeset'
+  const isVariant = featureId === 'variant'
+  const isTutor = featureId === 'tutor'
+  const isTopics = featureId === 'topics'
+  const isTopicExplain = featureId === 'topic-explain'
+  const isSolution = featureId === 'solution'
+  const isMastery = featureId === 'mastery'
+  const usesCurriculum = isVariant || isTutor || isTopics || isTopicExplain
+  const usesCurriculumDetail = isTopics || isTopicExplain
+  const progressStages = isTutor
+    ? ['diagnose', 'guide', 'review']
+    : isTopics
+      ? ['prepare', 'search', 'judge', 'deliver']
+      : isTopicExplain
+        ? ['prepare', 'research', 'explain', 'deliver']
+        : isSolution
+          ? ['prepare', 'solve', 'verify', 'deliver']
+          : isMastery
+            ? ['prepare', 'analyze', 'evaluate', 'deliver']
+            : ['prepare', 'study', 'analyze', 'compose', 'build', 'verify', 'deliver']
+  const progressFallback = isTutor ? 'guide' : isTopics ? 'judge' : isTopicExplain ? 'explain' : isSolution ? 'solve' : isMastery ? 'evaluate' : 'study'
   const register = (tool: ToolDefinition): void => {
     agentCtx.tools.register(tool)
     names.push(tool.name)
   }
 
+  if (isExam || isVariant) {
   register(defineTool({
     name: 'kidpilot_list_files',
     description: 'List files and folders inside the current KidPilot run directory. Paths are relative to the run directory; use "" or omit path for the run root.',
@@ -443,9 +507,9 @@ export function registerKidPilotAgentTools(agentCtx: AgentToolContextLike, scope
 
   register(defineTool({
     name: 'kidpilot_read_file',
-    description: 'Read a UTF-8 text file from the current run directory or the read-only exam skill directory (for SKILL.md references). Relative paths resolve against the run directory.',
+    description: 'Read a UTF-8 text file from the current run directory or the read-only skill directory (for SKILL.md and bundled references when present). Relative paths resolve against the run directory.',
     parameters: {
-      path: { type: 'string', required: true, description: 'Relative path in the run directory (e.g. work/exam_spec.json, artifacts/build_report.json) or in the skill directory (e.g. references/input-schema.md); absolute paths inside those roots are also accepted.' },
+      path: { type: 'string', required: true, description: 'Relative path in the run directory (e.g. work/exam_spec.json, artifacts/build_report.json, result.json) or in the skill directory (e.g. SKILL.md, references/input-schema.md); absolute paths inside those roots are also accepted.' },
       offset: { type: 'number', description: 'Optional 1-based first line to return.' },
       limit: { type: 'number', description: 'Optional maximum number of lines to return (default 400).' },
     },
@@ -471,10 +535,15 @@ export function registerKidPilotAgentTools(agentCtx: AgentToolContextLike, scope
       return `${header}${slice}${suffix}`
     },
   }))
+  }
 
   register(defineTool({
     name: 'kidpilot_write_file',
-    description: 'Create or overwrite a UTF-8 text file inside the current run directory (parents are created). Use this for work/exam_spec.json and result.json.',
+    description: isExam
+      ? 'Create or overwrite a UTF-8 text file inside the current run directory (parents are created). Use this for work/exam_spec.json and result.json.'
+      : featureId && RESULT_ONLY_FEATURES.has(featureId)
+        ? 'Create or overwrite a UTF-8 text file inside the current run directory (parents are created). This task only permits result.json.'
+        : 'Create or overwrite a UTF-8 text file inside the current run directory (parents are created). Use this for result.json.',
     parameters: {
       path: { type: 'string', required: true, description: 'Path relative to the run directory, e.g. work/exam_spec.json or result.json. Must stay inside the run directory.' },
       content: { type: 'string', required: true, description: 'Complete new file content (UTF-8).' },
@@ -493,10 +562,11 @@ export function registerKidPilotAgentTools(agentCtx: AgentToolContextLike, scope
       const rel = toLabelPath(resolve(scope.runDir), absolute)
       const name = basename(absolute).toLowerCase()
       if (name === 'result.json') {
+        const copy = resultSubmissionCopy(featureId)
         scope.emit({
-          stage: 'deliver',
-          title: variantOnly ? '已提交变式题结果 result.json' : '已写入交付清单 result.json',
-          detail: variantOnly ? '等待 KidPilot 校验并保存到这道错题' : '等待 KidPilot 校验产物',
+          stage: isTutor ? 'guide' : 'deliver',
+          title: copy.title,
+          detail: copy.detail,
           status: 'done',
         })
       } else if (absolute.startsWith(resolve(scope.artifactsDir) + sep)) {
@@ -512,7 +582,7 @@ export function registerKidPilotAgentTools(agentCtx: AgentToolContextLike, scope
     name: 'kidpilot_report_progress',
     description: 'Report one key milestone to the KidPilot run panel. Call sparingly at meaningful stages only (stage starts/completions), never for every small step.',
     parameters: {
-      stage: { type: 'string', required: true, enum: progressStages, description: 'Checklist stage of this run (e.g. study, compose, build, verify, deliver for exam typesetting; prepare, analyze, compose, verify, deliver for variant design).' },
+      stage: { type: 'string', required: true, enum: progressStages, description: `Checklist stage of this run; allowed stages: ${progressStages.join(' / ')}.` },
       title: { type: 'string', required: true, description: 'Short child/parent-friendly headline (<= 60 chars).' },
       detail: { type: 'string', description: 'Optional short explanation (<= 200 chars).' },
       status: { type: 'string', enum: ['running', 'done', 'warning', 'error'], description: 'Status of this node; defaults to done.' },
@@ -522,7 +592,7 @@ export function registerKidPilotAgentTools(agentCtx: AgentToolContextLike, scope
       render: (_args: unknown, value: unknown) => [{ type: 'text', text: String(value ?? '') }],
     },
     async execute(args: { stage: string; title: string; detail?: string; status?: string }) {
-      const stage = progressStages.includes(String(args.stage)) ? String(args.stage) : 'study'
+      const stage = progressStages.includes(String(args.stage)) ? String(args.stage) : progressFallback
       const title = String(args.title ?? '').trim().slice(0, 60) || '处理中'
       const detail = typeof args.detail === 'string' && args.detail.trim() ? args.detail.trim().slice(0, 200) : null
       const status = ['running', 'done', 'warning', 'error'].includes(String(args.status)) ? String(args.status) as AiProgressEvent['status'] : 'done'
@@ -531,9 +601,23 @@ export function registerKidPilotAgentTools(agentCtx: AgentToolContextLike, scope
     },
   }))
 
-  if (variantOnly) register(defineTool({
+  if (isTutor) register(defineTool({
+    name: 'kidpilot_get_tutor_state',
+    description: 'Read the live tutoring state of the current mistake (phase, attemptCount, unlockedSolution, stem, wrong answer, recent dialogue). Reference answer and full solution are returned ONLY when unlockedSolution is true.',
+    parameters: {},
+    output: {
+      schema: { type: 'string' },
+      render: (_args: unknown, value: unknown) => [{ type: 'text', text: String(value ?? '') }],
+    },
+    async execute() {
+      const state = scope.getAgentContext ? scope.getAgentContext() : {}
+      return JSON.stringify(state, null, 2)
+    },
+  }))
+
+  if (usesCurriculum) register(defineTool({
     name: 'kidpilot_search_curriculum',
-    description: 'Search KidPilot curriculum (MCP) knowledge topics and return canonical IDs (@author/project:raw_id) with names, subject, grade, domain and chapter. Use it before filling variant.knowledgePoints so knowledge points come from the official curriculum; when no suitable topic matches, mark the knowledge point as custom by omitting canonicalId.',
+    description: 'Search KidPilot curriculum (MCP) knowledge topics and return canonical IDs (@author/project:raw_id) with names, subject, grade, domain and chapter. Use it before selecting, judging or explaining knowledge points; never fabricate canonical IDs.',
     parameters: {
       query: { type: 'string', description: 'Keywords to match, e.g. 一元一次方程 去分母. Space-separated terms are combined with AND.' },
       subject: { type: 'string', description: 'Optional subject: math / chinese / english / biology or 数学 / 语文 / 英语 / 生物.' },
@@ -551,13 +635,13 @@ export function registerKidPilotAgentTools(agentCtx: AgentToolContextLike, scope
       const grade = curriculumGradeOf(args.grade)
       const limit = typeof args.limit === 'number' && Number.isFinite(args.limit) ? Math.max(1, Math.min(20, Math.trunc(args.limit))) : 8
       const offset = typeof args.offset === 'number' && Number.isFinite(args.offset) ? Math.max(0, Math.trunc(args.offset)) : 0
-      const tool = resolveCurriculumSearchTool(scope)
+      const tool = resolveCurriculumTool(scope, CURRICULUM_SEARCH_TOOL)
       if (!tool || typeof tool.execute !== 'function') {
         return JSON.stringify({
           available: false,
           items: [],
           reason: '课程数据服务未挂载（mcp__kidpilot__search_topics 不可用）。',
-          hint: '无法核对课标知识点：请把 variant.knowledgePoints 写成自定义知识点（只写 name，不写 canonicalId），不要编造 canonicalId。',
+          hint: curriculumUnavailableHint(featureId),
         }, null, 2)
       }
       const searchArgs: Record<string, unknown> = { response_format: 'json', limit, offset }
@@ -584,7 +668,7 @@ export function registerKidPilotAgentTools(agentCtx: AgentToolContextLike, scope
           items,
         }
         if (items.length === 0) {
-          payload.hint = '没有匹配的课标知识点：可以换关键词、去掉或放宽 subject/grade 再搜；仍找不到合适知识点时，把 variant.knowledgePoints 写成自定义知识点（只写 name，不写 canonicalId）。'
+          payload.hint = curriculumEmptyHint(featureId)
         }
         return JSON.stringify(payload, null, 2)
       } catch (error) {
@@ -592,13 +676,151 @@ export function registerKidPilotAgentTools(agentCtx: AgentToolContextLike, scope
           available: false,
           items: [],
           reason: error instanceof Error ? error.message : String(error),
-          hint: '课程数据服务检索失败：请把 variant.knowledgePoints 写成自定义知识点（只写 name，不写 canonicalId），不要编造 canonicalId。',
+          hint: curriculumUnavailableHint(featureId),
         }, null, 2)
       }
     },
   }))
 
-  if (!variantOnly) register(defineTool({
+  if (usesCurriculumDetail) register(defineTool({
+    name: 'kidpilot_get_curriculum_topic',
+    description: 'Read one curriculum topic detail by canonical ID: description, mastery criteria, diagnostic question, tutoring notes, direct prerequisites, dependents and standards summary. Use it to verify a knowledge point and its direct prerequisites before writing a judgement or explanation.',
+    parameters: {
+      topic_id: { type: 'string', required: true, description: 'Canonical topic ID (@author/project:raw_id) returned by kidpilot_search_curriculum.' },
+    },
+    output: {
+      schema: { type: 'string' },
+      render: (_args: unknown, value: unknown) => [{ type: 'text', text: String(value ?? '') }],
+    },
+    async execute(args: { topic_id?: string }) {
+      const topicId = typeof args.topic_id === 'string' ? args.topic_id.trim().slice(0, 200) : ''
+      if (!topicId) return JSON.stringify({ available: false, reason: 'topic_id 不能为空。' })
+      const tool = resolveCurriculumTool(scope, CURRICULUM_TOPIC_TOOL)
+      if (!tool || typeof tool.execute !== 'function') {
+        return JSON.stringify({ available: false, reason: '课程数据服务未挂载（mcp__kidpilot__get_topic 不可用）。', hint: curriculumUnavailableHint(featureId) }, null, 2)
+      }
+      try {
+        const value = await tool.execute({ topic_id: topicId, response_format: 'json' }, { signal: new AbortController().signal })
+        const parsed = parseCurriculumToolJson(value)
+        if (!isRecord(parsed)) throw new Error('课程数据服务返回的知识点详情格式不正确。')
+        if (parsed.alias === true) {
+          return JSON.stringify({ available: true, alias: true, ...parsed }, null, 2)
+        }
+        const id = typeof parsed.id === 'string' ? parsed.id : topicId
+        if (!isCanonicalId(id)) throw new Error('课程数据服务返回的知识点 ID 不是规范 ID。')
+        const prerequisites = Array.isArray(parsed.prerequisites) ? parsed.prerequisites.filter(isRecord).map((entry) => ({
+          id: typeof entry.id === 'string' ? entry.id : '',
+          ...(typeof entry.name === 'string' ? { name: entry.name } : {}),
+          ...(typeof entry.strength === 'string' ? { strength: entry.strength } : {}),
+          ...(typeof entry.reason === 'string' ? { reason: entry.reason } : {}),
+        })).filter((entry) => isCanonicalId(entry.id)) : []
+        const dependents = Array.isArray(parsed.dependents) ? parsed.dependents.filter(isRecord).map((entry) => ({
+          id: typeof entry.id === 'string' ? entry.id : '',
+          ...(typeof entry.name === 'string' ? { name: entry.name } : {}),
+          ...(typeof entry.strength === 'string' ? { strength: entry.strength } : {}),
+        })).filter((entry) => isCanonicalId(entry.id)).slice(0, 12) : []
+        const selfRecord: Record<string, unknown> = {
+          id,
+          name: typeof parsed.name === 'string' ? parsed.name : '',
+          subject: parsed.subject,
+          grade: parsed.grade,
+          semester: parsed.semester,
+          domain: parsed.domain,
+          chapter: parsed.chapter,
+          type: parsed.type,
+          description: parsed.description,
+        }
+        recordCurriculumToolTopics(scope, [selfRecord, ...prerequisites, ...dependents])
+        const description = typeof parsed.description === 'string' && parsed.description.length > 800
+          ? `${parsed.description.slice(0, 800)}…`
+          : (typeof parsed.description === 'string' ? parsed.description : '')
+        const payload: Record<string, unknown> = {
+          available: true,
+          id,
+          name: selfRecord.name,
+          subject: selfRecord.subject ?? '',
+          grade: selfRecord.grade ?? '',
+          semester: selfRecord.semester ?? '',
+          domain: selfRecord.domain ?? '',
+          chapter: selfRecord.chapter ?? '',
+          type: selfRecord.type ?? '',
+          ...(description ? { description } : {}),
+          masteryCriteria: Array.isArray(parsed.mastery_criteria) ? parsed.mastery_criteria.slice(0, 8) : [],
+          ...(parsed.diagnostic_question !== undefined ? { diagnosticQuestion: parsed.diagnostic_question } : {}),
+          ...(parsed.tutoring !== undefined ? { tutoring: parsed.tutoring } : {}),
+          prerequisites,
+          dependents,
+          questionCount: typeof parsed.question_count === 'number' ? parsed.question_count : null,
+        }
+        return JSON.stringify(payload, null, 2)
+      } catch (error) {
+        return JSON.stringify({
+          available: false,
+          reason: error instanceof Error ? error.message : String(error),
+          hint: curriculumUnavailableHint(featureId),
+        }, null, 2)
+      }
+    },
+  }))
+
+  if (usesCurriculumDetail) register(defineTool({
+    name: 'kidpilot_get_curriculum_prerequisites',
+    description: 'Traverse curriculum prerequisite or dependent edges for one topic (within its own dataset) and return nodes with canonical IDs, edges with strength/reason, roots and a prerequisites-first learning order.',
+    parameters: {
+      topic_id: { type: 'string', required: true, description: 'Canonical topic ID returned by kidpilot_search_curriculum.' },
+      direction: { type: 'string', enum: ['prerequisites', 'dependents', 'both'], description: 'Which edges to traverse; defaults to prerequisites.' },
+      depth: { type: 'number', description: 'Maximum hops to traverse (1-4, default 1).' },
+      strength: { type: 'string', enum: ['hard', 'soft', 'all'], description: 'Filter edges by dependency strength; defaults to all.' },
+    },
+    output: {
+      schema: { type: 'string' },
+      render: (_args: unknown, value: unknown) => [{ type: 'text', text: String(value ?? '') }],
+    },
+    async execute(args: { topic_id?: string; direction?: string; depth?: number; strength?: string }) {
+      const topicId = typeof args.topic_id === 'string' ? args.topic_id.trim().slice(0, 200) : ''
+      if (!topicId) return JSON.stringify({ available: false, reason: 'topic_id 不能为空。' })
+      const direction = args.direction === 'dependents' || args.direction === 'both' ? args.direction : 'prerequisites'
+      const depth = typeof args.depth === 'number' && Number.isFinite(args.depth) ? Math.max(1, Math.min(4, Math.trunc(args.depth))) : 1
+      const strength = args.strength === 'hard' || args.strength === 'soft' ? args.strength : 'all'
+      const tool = resolveCurriculumTool(scope, CURRICULUM_PREREQ_TOOL)
+      if (!tool || typeof tool.execute !== 'function') {
+        return JSON.stringify({ available: false, reason: '课程数据服务未挂载（mcp__kidpilot__get_prerequisites 不可用）。', hint: curriculumUnavailableHint(featureId) }, null, 2)
+      }
+      try {
+        const value = await tool.execute({ topic_id: topicId, direction, depth, strength, response_format: 'json' }, { signal: new AbortController().signal })
+        const parsed = parseCurriculumToolJson(value)
+        if (!isRecord(parsed)) throw new Error('课程数据服务返回的先修图谱格式不正确。')
+        const nodes = Array.isArray(parsed.nodes) ? parsed.nodes.filter(isRecord).map((entry) => ({
+          id: typeof entry.id === 'string' ? entry.id : '',
+          ...(typeof entry.name === 'string' ? { name: entry.name } : {}),
+          ...(typeof entry.depth === 'number' ? { depth: entry.depth } : {}),
+          ...(entry.missing === true ? { missing: true } : {}),
+        })).filter((entry) => isCanonicalId(entry.id)) : []
+        recordCurriculumToolTopics(scope, nodes)
+        const payload: Record<string, unknown> = {
+          available: true,
+          topic: isRecord(parsed.topic) ? parsed.topic : { id: topicId },
+          direction,
+          depth,
+          strength,
+          nodes,
+          edges: Array.isArray(parsed.edges) ? parsed.edges.filter(isRecord).slice(0, 80) : [],
+          roots: Array.isArray(parsed.roots) ? parsed.roots.filter(isRecord).slice(0, 20) : [],
+          ...(Array.isArray(parsed.learning_order) ? { learning_order: parsed.learning_order.slice(0, 60) } : {}),
+          ...(parsed.truncated === true ? { truncated: true } : {}),
+        }
+        return JSON.stringify(payload, null, 2)
+      } catch (error) {
+        return JSON.stringify({
+          available: false,
+          reason: error instanceof Error ? error.message : String(error),
+          hint: curriculumUnavailableHint(featureId),
+        }, null, 2)
+      }
+    },
+  }))
+
+  if (isExam) register(defineTool({
     name: 'kidpilot_build_exam',
     description: 'Build and render the exam from work/exam_spec.json using the bundled exam-paper-typesetter skill scripts. Runs Word generation, static validation, real pagination preview rendering, and returns build_report.json plus preview image paths. Never installs anything.',
     parameters: {
@@ -653,7 +875,7 @@ export function registerKidPilotAgentTools(agentCtx: AgentToolContextLike, scope
     },
   }))
 
-  if (!variantOnly) register(defineTool({
+  if (isExam) register(defineTool({
     name: 'kidpilot_view_image',
     description: 'View an image file (PNG/JPEG/WebP/GIF) with your vision capability: rendered exam preview pages, original uploaded question photos, or generated diagrams. The image is downscaled automatically when needed. Requires an image-capable model.',
     parameters: {

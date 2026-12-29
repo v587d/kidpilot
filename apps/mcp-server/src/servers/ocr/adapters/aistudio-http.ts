@@ -553,6 +553,7 @@ export class AiStudioHttpAdapter implements OcrAdapter {
       fileBase64: input.fileBase64,
       fileType: input.fileType,
       optionalPayload,
+      pageRanges: input.pageRanges,
       signal: input.signal,
     })
     return {
@@ -602,10 +603,18 @@ export class AiStudioHttpAdapter implements OcrAdapter {
     fileBase64: string
     fileType: 0 | 1
     optionalPayload: Record<string, unknown>
+    pageRanges?: string
     signal?: AbortSignal
   }): Promise<{ pages: OcrPageResult[]; warnings: string[]; logId?: string }> {
     const model = this.model ?? MODEL_BY_ENGINE[input.engine]
-    const jobId = await this.submitJob(input.fileBase64, input.fileType, model, input.optionalPayload, input.signal)
+    const jobId = await this.submitJob(
+      input.fileBase64,
+      input.fileType,
+      model,
+      input.optionalPayload,
+      input.signal,
+      input.pageRanges,
+    )
     const deadline = Date.now() + this.pollTimeoutMs
     let data: JsonRecord
     while (true) {
@@ -659,10 +668,12 @@ export class AiStudioHttpAdapter implements OcrAdapter {
     model: string,
     optionalPayload: Record<string, unknown>,
     externalSignal?: AbortSignal,
+    pageRanges?: string,
   ): Promise<string> {
     const form = new FormData()
     form.append('model', model)
     form.append('optionalPayload', JSON.stringify(optionalPayload))
+    if (pageRanges) form.append('pageRanges', pageRanges)
     const bytes = Buffer.from(fileBase64, 'base64')
     const file = uploadFileInfo(fileBase64, fileType)
     form.append('file', new Blob([bytes], { type: file.mimeType }), file.fileName)

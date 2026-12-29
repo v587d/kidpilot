@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
+import { resolveTextbookDir } from './local-textbook.js'
 import type {
   AliasEntry,
   AliasTarget,
@@ -658,13 +659,20 @@ function loadCatalog(dataDir: string): CatalogFile {
 }
 
 /** Loads every catalog dataset into memory and resolves canonical IDs. */
+export interface DataStoreOptions {
+  /** Local textbook corpus directory; defaults to `KIDPILOT_TEXTBOOK_DIR` or the DSH storage path. */
+  textbookDir?: string
+}
+
 export class DataStore {
   readonly dataDir: string
+  readonly textbookDir: string
   readonly datasets: Dataset[]
   private readonly datasetAliases: Map<string, Dataset>
 
-  constructor(dataDir: string) {
+  constructor(dataDir: string, options: DataStoreOptions = {}) {
     this.dataDir = dataDir
+    this.textbookDir = options.textbookDir ?? resolveTextbookDir()
     const catalog = loadCatalog(dataDir)
     this.datasets = catalog.datasets.map((entry, index) => loadDataset(entry, index, dataDir))
     this.datasetAliases = new Map()
@@ -896,6 +904,6 @@ export class DataStore {
 }
 
 /** Load all datasets from the data directory; throws loudly on malformed data. */
-export function loadDataStore(dataDir: string): DataStore {
-  return new DataStore(dataDir)
+export function loadDataStore(dataDir: string, options: DataStoreOptions = {}): DataStore {
+  return new DataStore(dataDir, options)
 }

@@ -244,9 +244,9 @@ These datasets are independent of the third-party topic datasets above and do
 not merge or rewrite them; the MCP study tools join them at query time and keep
 every source's canonical ID, license, and status visible.
 
-### `@kidpilot/shj54-textbook-catalog` (MIT, grade 2 term 1)
+### `@kidpilot/shj54-textbook-catalog` (MIT, grade 2 terms 1–2)
 
-`catalog.json` contains 4 textbook volumes / 92 catalog nodes:
+`catalog.json` contains 6 textbook volumes / 153 catalog nodes:
 
 | `textbook_id` | Subject | Volume | Nodes | TOC source |
 | --- | --- | --- | ---: | --- |
@@ -254,11 +254,17 @@ every source's canonical ID, license, and status visible.
 | `official-shj54-math-g2-vol1` | math | 二年级上册（五·四学制） | 7 | 国家中小学智慧教育平台印刷目录（经 EduGraph catalog-supplements 对照） |
 | `official-shj54-chinese-g2-vol1` | chinese | 二年级上册（五·四学制） | 51 | 同上；含 8 单元、23 篇课文、8 个语文园地、快乐读书吧及识字表/写字表/词语表附录节点 |
 | `official-shj54-politics-g2-vol1` | politics | 二年级上册（五·四学制） | 20 | 同上；4 单元 16 课 |
+| `official-shj54-math-g2-vol2` | math | 二年级下册（五·四学制） | 6 | 国家中小学智慧教育平台印刷目录（经 EduGraph catalog-supplements 对照） |
+| `official-shj54-chinese-g2-vol2` | chinese | 二年级下册（五·四学制） | 55 | 同上；含 8 单元、24 篇课文、8 个语文园地及识字表/写字表/词语表附录节点 |
 
 English grade 2 term 1 follows the Shanghai Air Classroom TOC: Starter, Unit
 1–10, IPA (1)–(3). The EduGraph Oxford Shanghai 2A reference TOC is **not**
-used for this grade. No textbook body, images, cover art, or video content is
-bundled.
+used for this grade; grade 2 English is not on the national platform, so no
+grade 2 term 2 English catalog is bundled yet. No textbook body, images, cover
+art, or video content is bundled. Math and Chinese books record
+`pdf_page_offset` (platform `ebook_mapping.front_page`) so printed pages can be
+converted to PDF physical pages: `pdf_page = printed_page + pdf_page_offset`
+(math 7, Chinese 5).
 
 ### `@kidpilot/shj54-alignments` (MIT, grade 2 term 1)
 
@@ -291,3 +297,16 @@ term 1 only; English/math/chinese/politics (science and arts not included);
 morality & law has catalog only; Chinese appendices (识字表/写字表/词语表)
 are explicit gaps; studyhard English units u6/u10 need content revision and
 the rest remain pending final textbook confirmation.
+
+### `@kidpilot/shj54-textbook-sources` (MIT, metadata only)
+
+This directory is not a curriculum dataset and is not registered in
+`data/catalog.json`. It records textbook identity, official source URL, ISBN,
+expected page count, and local placement path for the six grade 2 term 1–2
+volumes (math and Chinese terms 1–2, plus term 1 English and morality & law). It contains no PDF body, cover, or OCR text. Local PDFs and OCR caches
+live outside the repository by default
+(`<DSH_HOME or ~/.dsh>/storages/kidpilot-state/curriculum`, override with
+`KIDPILOT_TEXTBOOK_DIR`); `get_textbook_source` reports local status and paths
+or returns obtain guidance without downloading anything. See
+`@kidpilot/shj54-textbook-sources/README.md` and
+`docs/dev/0008-local-textbook-corpus.md`.

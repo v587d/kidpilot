@@ -7,7 +7,7 @@ import { normalizeModelSelection } from './model.js'
 import type { AiFeatureId, AiRunRecord, AiSettings } from './types.js'
 
 const RUN_ID_PATTERN = /^airun_[A-Za-z0-9-]{8,80}$/
-const RUN_STATUSES = ['queued', 'running', 'succeeded', 'failed', 'cancelled'] as const
+const RUN_STATUSES = ['queued', 'running', 'waiting_user', 'succeeded', 'failed', 'cancelled'] as const
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)

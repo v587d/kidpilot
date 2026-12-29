@@ -46,11 +46,11 @@ dsh plugin --profile web add @v587d/kidpilot-dsh
 重启 `dsh web`，然后在侧边栏打开 **KidPilot**。插件提供：
 
 - 图片或文本录入错题
-- 错题本和启发式辅导
-- 间隔复习和练习记录
+- 错题集和启发式辅导
+- 学习阶段复习计划：手动设定学期进度与阶段、上传教辅材料并固化为计划上下文、AI 排期或规则兜底生成逐日 sprint、按答题证据派生知识点状态、今日任务会话、答错自动收进错题集与材料库
 - 课程与先修知识点查询
 - 统计和可打印试卷
-- 在 KidPilot 内完成的 AI 试卷排版与 AI 举一反三（变式生成与练习）：常驻 Agent 入口、跨功能交互记录、关键节点进度、可下载的 Word 交付文件或结构化结果卡，变式题可加入试卷排版（[AI 工作区运行时](docs/dev/0003-ai-workspace-runtime.md)、[AI 产品与 Agent 交互基线](docs/dev/0004-ai-product-decisions.md)）
+- 在 KidPilot 内完成的 AI 试卷排版、AI 举一反三（变式生成与练习）、多轮 AI 启发辅导、知识点/先修判断与讲解、掌握度评估、重新生成解答、AI 复习计划与教辅材料解析编排：常驻 Agent 入口、跨功能交互记录、右上角统一 Agent 窗口内的关键节点进度或多轮对话、未解锁前严格隐藏的答案门控、可下载的 Word 交付文件或结构化结果卡，变式题可加入试卷排版（[AI 工作区运行时](docs/dev/0003-ai-workspace-runtime.md)、[AI 产品与 Agent 交互基线](docs/dev/0004-ai-product-decisions.md)）
 - 本地 JSON 或 SQLite 状态，以及备份和恢复
 
 插件包会自动挂载课程 MCP。启用 OCR 的配置方式见[插件文档](apps/dsh-plugin/README.md)。

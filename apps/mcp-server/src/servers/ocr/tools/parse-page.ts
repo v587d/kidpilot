@@ -10,6 +10,7 @@ import {
 import type { OcrAdapter } from '../adapters/interface.js'
 import type { OcrConfig } from '../config.js'
 import { loadValidatedFile } from '../security.js'
+import { CodedError } from '../../../shared/errors.js'
 import type { OcrParseResult } from '../types.js'
 import { ocrAnnotations, ocrErrorResult } from './common.js'
 
@@ -65,6 +66,21 @@ function limitWarning(result: OcrParseResult, format: Format): OcrParseResult {
   }
 }
 
+
+function normalizePageRanges(raw: string): string {
+  const normalized = raw.replace(/\s+/g, '')
+  if (!/^\d+(?:--?\d+)?(?:,\d+(?:--?\d+)?)*$/.test(normalized)) {
+    throw new CodedError('OCR_INVALID_INPUT', 'pageRanges must look like "33-34", "2,4-6", or "2--2".')
+  }
+  for (const part of normalized.split(',')) {
+    const singleDash = /^(\d+)-(\d+)$/.exec(part)
+    if (singleDash && Number(singleDash[1]) > Number(singleDash[2])) {
+      throw new CodedError('OCR_INVALID_INPUT', `pageRanges start page must not exceed end page: "${part}".`)
+    }
+  }
+  return normalized
+}
+
 /** Register `ocr_parse_page`. */
 export function registerParsePageTools(
   server: McpServer,
@@ -94,6 +110,13 @@ export function registerParsePageTools(
           .boolean()
           .optional()
           .describe('Lower layout threshold for low-contrast handwriting.'),
+        pageRanges: z
+          .string()
+          .trim()
+          .min(1)
+          .max(200)
+          .optional()
+          .describe('Optional PDF page ranges sent to the OCR API, e.g. "33-34" or "2,4-6" (PDF only).'),
         response_format: responseFormatSchema,
       }),
       annotations: ocrAnnotations,
@@ -105,6 +128,10 @@ export function registerParsePageTools(
           config.allowedDirs,
           config.maxImageBytes,
         )
+        const pageRanges = args.pageRanges ? normalizePageRanges(args.pageRanges) : undefined
+        if (pageRanges && file.fileType !== 0) {
+          throw new CodedError('OCR_INVALID_INPUT', 'pageRanges only applies to PDF files.')
+        }
         const result = await adapter.parsePage({
           fileBase64: file.base64,
           fileType: file.fileType,
@@ -112,6 +139,7 @@ export function registerParsePageTools(
           enableChart: args.enableChart,
           useDocUnwarping: args.useDocUnwarping,
           lowContrastHandwriting: args.lowContrastHandwriting,
+          pageRanges,
           signal: ctx.mcpReq.signal,
         })
         const bounded = limitWarning(result, args.response_format)
