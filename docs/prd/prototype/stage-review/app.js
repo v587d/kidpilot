@@ -1281,7 +1281,7 @@
   function renderModuleHead(isSession) {
     var tabs = [
       { key: 'today', label: '今天', icon: 'review' },
-      { key: 'plans', label: '计划与周期', icon: 'calendar' },
+      { key: 'plans', label: '计划', icon: 'calendar' },
       { key: 'materials', label: '材料库', icon: 'book' }
     ];
     var currentTab = isSession ? 'today' : state.tab;
@@ -1415,7 +1415,7 @@
 
       + '<fieldset class="kp-fieldset"><legend>复习类型</legend><div class="kind-grid">' + kindHtml + '</div></fieldset>'
 
-      + '<fieldset class="kp-fieldset" id="start-subject-fieldset"><legend>复习科目（至少选 1 科）' + helpBtn('复习科目', '错题和题库会自动补题，材料不是必须的。') + '</legend>'
+      + '<fieldset class="kp-fieldset" id="start-subject-fieldset"><legend>复习科目' + helpBtn('复习科目', '错题和题库会自动补题，材料不是必须的。') + '</legend>'
       + '<div class="subject-pills">' + subjHtml + '</div></fieldset>'
 
       + '<div class="start-summary-rows">'
@@ -1610,7 +1610,7 @@
     return out;
   }
 
-  /* ==================== 计划与周期 ==================== */
+  /* ==================== 计划 ==================== */
   function renderTimelineCard() {
     var c = state.cycle;
     var startIso = c.startDate;
@@ -1769,7 +1769,7 @@
       : '<span class="kp-badge kp-badge-primary">进行中</span>';
     var specialBadge = plan.isSpecial ? '<span class="kp-badge kp-badge-grey">专项</span>' : '';
 
-    var out = '<button type="button" class="kp-linkbtn kp-linkbtn-dark" data-action="back-to-plans">' + icon('arrow-left', 15) + '返回计划与周期</button>'
+    var out = '<button type="button" class="kp-linkbtn kp-linkbtn-dark" data-action="back-to-plans">' + icon('arrow-left', 15) + '返回计划</button>'
       + '<div class="detail-head"><div class="detail-title-row"><h2>' + esc(plan.title) + '</h2>' + statusBadge + specialBadge + '</div>'
       + '<p class="detail-sub">' + esc(plan.subject) + ' · ' + esc(fmtRange(plan.startDate, plan.endDate)) + ' · 每天 ' + plan.dailyTasks + ' 题 / ' + plan.dailyMinutes + ' 分钟</p></div>'
       + cycBar;
@@ -2043,7 +2043,7 @@
     { key: 'rest', label: '今天休息', group: '今天与入门' },
     { key: 'fallback', label: 'AI失败规则兜底', group: '今天与入门' },
     { key: 'today-student', label: '学生视角今日', group: '今天与入门' },
-    { key: 'plans', label: '计划与周期', group: '计划与材料' },
+    { key: 'plans', label: '计划', group: '计划与材料' },
     { key: 'plan-detail', label: '计划详情 L2', group: '计划与材料' },
     { key: 'plan-new', label: '新建专项弹窗', group: '计划与材料' },
     { key: 'materials', label: '材料库', group: '计划与材料' },

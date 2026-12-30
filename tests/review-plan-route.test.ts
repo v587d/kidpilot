@@ -160,6 +160,9 @@ describe('stage review routes (学习阶段复习计划)', () => {
     expect(today.json.data.badgeCount).toBe(2)
     expect(JSON.stringify(today.json.data)).not.toContain('"answer":"3/4"')
     expect(JSON.stringify(today.json.data)).not.toContain('"solution"')
+    const parentToday = await invoke(handler, 'GET', '/kidpilot/api/review/today?role=parent')
+    expect(parentToday.status).toBe(200)
+    expect(JSON.stringify(parentToday.json.data)).toContain('"answer":"3/4"')
     const overview = await invoke(handler, 'GET', '/kidpilot/api/overview')
     expect(overview.json.data.reviewBadgeCount).toBe(2)
     expect(overview.json.data).not.toHaveProperty('dueCount')
@@ -178,6 +181,10 @@ describe('stage review routes (学习阶段复习计划)', () => {
     expect(retry.status).toBe(200)
     expect(retry.json.data.idempotent).toBe(true)
     expect(retry.json.data.result).toBe('wrong')
+    const activityAfterAnswer = await invoke(handler, 'GET', '/kidpilot/api/review/activity?weeks=2')
+    expect(activityAfterAnswer.status).toBe(200)
+    expect(activityAfterAnswer.json.data.days).toHaveLength(14)
+    expect(activityAfterAnswer.json.data.kindTotals.answer).toBe(1)
     const mistakes = await invoke(handler, 'GET', '/kidpilot/api/mistakes')
     expect(mistakes.json.data.items.some((item: any) => item.id === wrong.json.data.mistakeId && item.source === '阶段复习')).toBe(true)
     const backup1 = await invoke(handler, 'GET', '/kidpilot/api/backup/export')
@@ -199,6 +206,39 @@ describe('stage review routes (学习阶段复习计划)', () => {
     // Repeated skip is rejected.
     const skipAgain = await invoke(handler, 'POST', `/kidpilot/api/review/items/${other.id}/skip?role=student`, {})
     expect(skipAgain.status).toBe(400)
+  })
+
+  it('records review execution activity for logins and task starts with daily dedupe', async () => {
+    const { handler } = await setup()
+    const login = await invoke(handler, 'POST', '/kidpilot/api/review/activity?role=student', { kind: 'login' })
+    expect(login.status).toBe(201)
+    expect(login.json.data.recorded).toBe(true)
+    expect(login.json.data.activity).toMatchObject({ kind: 'login', date: TODAY, role: 'student' })
+    const loginAgain = await invoke(handler, 'POST', '/kidpilot/api/review/activity?role=parent', { kind: 'login' })
+    expect(loginAgain.status).toBe(200)
+    expect(loginAgain.json.data.recorded).toBe(false)
+
+    const badKind = await invoke(handler, 'POST', '/kidpilot/api/review/activity', { kind: 'answer' })
+    expect(badKind.status).toBe(400)
+    const badStart = await invoke(handler, 'POST', '/kidpilot/api/review/activity', { kind: 'task_start' })
+    expect(badStart.status).toBe(400)
+
+    const start = await invoke(handler, 'POST', '/kidpilot/api/review/activity?role=student', { kind: 'task_start', planId: 'rp_1', planItemId: 'pi_1' })
+    expect(start.status).toBe(201)
+    expect(start.json.data.activity).toMatchObject({ kind: 'task_start', planId: 'rp_1', planItemId: 'pi_1' })
+    const startAgain = await invoke(handler, 'POST', '/kidpilot/api/review/activity', { kind: 'task_start', planId: 'rp_1', planItemId: 'pi_1' })
+    expect(startAgain.status).toBe(200)
+    expect(startAgain.json.data.recorded).toBe(false)
+    const startOther = await invoke(handler, 'POST', '/kidpilot/api/review/activity', { kind: 'task_start', planItemId: 'pi_2' })
+    expect(startOther.json.data.recorded).toBe(true)
+
+    const heatmap = await invoke(handler, 'GET', '/kidpilot/api/review/activity?weeks=2')
+    expect(heatmap.status).toBe(200)
+    expect(heatmap.json.data.weeks).toBe(2)
+    expect(heatmap.json.data.days).toHaveLength(14)
+    expect(heatmap.json.data.todayCount).toBe(3)
+    expect(heatmap.json.data.kindTotals).toEqual({ login: 1, task_start: 2, answer: 0, print: 0 })
+    expect(heatmap.json.data.currentStreak).toBe(1)
   })
 
   it('protects today from edits/replan/sync, enforces replan limits, and keeps material context snapshots immutable until sync', async () => {
@@ -343,6 +383,7 @@ describe('stage review routes (学习阶段复习计划)', () => {
     expect(exported.json.data.termProgresses).toEqual([])
     expect(exported.json.data.reviewMaterials).toEqual([])
     expect(exported.json.data.reviewAttempts).toEqual([])
+    expect(exported.json.data.reviewActivities).toEqual([])
     expect(exported.json.data.topicOverrides).toEqual([])
 
     // Topic override marks mastered and can roll back on later evidence / be removed.

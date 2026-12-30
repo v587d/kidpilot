@@ -68,6 +68,7 @@ function badInput(message: string): never {
 interface ExamTypesetInput {
   mistakeIds: string[]
   variantMistakeIds: string[]
+  reviewQuestions: ReviewPrintQuestion[]
   title: string | null
 }
 
@@ -75,6 +76,18 @@ interface ExamTypesetInput {
 interface ExamTypesetVariant {
   mistake: MistakeItemRecord
   variant: CachedVariant
+}
+
+/** One snapshot question printed from the today review list. */
+interface ReviewPrintQuestion {
+  id: string
+  stem: string
+  choices: Array<{ key: string; text: string }>
+  answer: string | null
+  solution: string | null
+  subject: string | null
+  gradeTerm: string | null
+  topicName: string | null
 }
 
 function parseIdList(raw: unknown, label: string): string[] {
@@ -90,22 +103,75 @@ function parseIdList(raw: unknown, label: string): string[] {
   return ids
 }
 
+function parseOptionalText(raw: unknown, label: string, maxLength: number): string | null {
+  if (raw === undefined || raw === null) return null
+  if (typeof raw !== 'string') badInput(`${label} 必须是字符串。`)
+  const trimmed = raw.trim()
+  if (trimmed.length > maxLength) badInput(`${label} 不能超过 ${maxLength} 个字符。`)
+  return trimmed || null
+}
+
+function parseReviewQuestions(raw: unknown): ReviewPrintQuestion[] {
+  if (!Array.isArray(raw)) badInput('questions 必须是题目列表。')
+  const questions: ReviewPrintQuestion[] = []
+  const seen = new Set<string>()
+  for (const [index, entry] of raw.entries()) {
+    const label = `questions[${index}]`
+    if (!isRecord(entry)) badInput(`${label} 必须是对象。`)
+    for (const key of Object.keys(entry)) {
+      if (!['id', 'stem', 'choices', 'answer', 'solution', 'subject', 'gradeTerm', 'topicName'].includes(key)) {
+        badInput(`${label} 不支持的字段：${key}`)
+      }
+    }
+    const id = parseOptionalText(entry.id, `${label}.id`, 120)
+    if (!id) badInput(`${label}.id 不能为空。`)
+    if (seen.has(id)) badInput(`questions 中存在重复的题目 ID：${id}`)
+    seen.add(id)
+    const stem = parseOptionalText(entry.stem, `${label}.stem`, 8000)
+    if (!stem) badInput(`${label}.stem 不能为空。`)
+    let choices: Array<{ key: string; text: string }> = []
+    if (entry.choices !== undefined && entry.choices !== null) {
+      if (!Array.isArray(entry.choices) || entry.choices.length > 8) badInput(`${label}.choices 必须是最多 8 项的选项数组。`)
+      choices = entry.choices.map((choice, choiceIndex) => {
+        if (!isRecord(choice)) badInput(`${label}.choices[${choiceIndex}] 必须是对象。`)
+        const key = parseOptionalText(choice.key, `${label}.choices[${choiceIndex}].key`, 20)
+        const text = parseOptionalText(choice.text, `${label}.choices[${choiceIndex}].text`, 500)
+        if (!key || !text) badInput(`${label}.choices[${choiceIndex}] 需要非空的 key 和 text。`)
+        return { key, text }
+      })
+    }
+    questions.push({
+      id,
+      stem,
+      choices,
+      answer: parseOptionalText(entry.answer, `${label}.answer`, 4000),
+      solution: parseOptionalText(entry.solution, `${label}.solution`, 4000),
+      subject: parseOptionalText(entry.subject, `${label}.subject`, 80),
+      gradeTerm: parseOptionalText(entry.gradeTerm, `${label}.gradeTerm`, 80),
+      topicName: parseOptionalText(entry.topicName, `${label}.topicName`, 120),
+    })
+  }
+  return questions
+}
+
 function parseInput(
   raw: unknown,
   deps: AiPrepareDeps,
-): { input: ExamTypesetInput; mistakes: MistakeItemRecord[]; variants: ExamTypesetVariant[] } {
+): { input: ExamTypesetInput; mistakes: MistakeItemRecord[]; variants: ExamTypesetVariant[]; reviewQuestions: ReviewPrintQuestion[] } {
   if (!isRecord(raw)) badInput('请求内容必须是对象。')
   for (const key of Object.keys(raw)) {
-    if (!['mistakeIds', 'variantMistakeIds', 'title'].includes(key)) badInput(`不支持的字段：${key}`)
+    if (!['mistakeIds', 'variantMistakeIds', 'questions', 'title'].includes(key)) badInput(`不支持的字段：${key}`)
   }
-  if (!Array.isArray(raw.mistakeIds)) badInput('mistakeIds 必须是错题 ID 列表。')
-  const mistakeIds = parseIdList(raw.mistakeIds, 'mistakeIds')
+  const mistakeIds = raw.mistakeIds === undefined || raw.mistakeIds === null
+    ? []
+    : parseIdList(raw.mistakeIds, 'mistakeIds')
   const variantMistakeIds = raw.variantMistakeIds === undefined || raw.variantMistakeIds === null
     ? []
     : parseIdList(raw.variantMistakeIds, 'variantMistakeIds')
-  if (mistakeIds.length === 0 && variantMistakeIds.length === 0) badInput('请至少选择一道错题。')
-  if (mistakeIds.length + variantMistakeIds.length > EXAM_TYPESET_MAX_MISTAKES) {
-    badInput(`一次最多排版 ${EXAM_TYPESET_MAX_MISTAKES} 道错题。`)
+  const reviewQuestions = raw.questions === undefined || raw.questions === null ? [] : parseReviewQuestions(raw.questions)
+  if (mistakeIds.length === 0 && variantMistakeIds.length === 0 && reviewQuestions.length === 0) badInput('请至少选择一道题。')
+  if (mistakeIds.length + variantMistakeIds.length + reviewQuestions.length > EXAM_TYPESET_MAX_MISTAKES) {
+    badInput(`一次最多排版 ${EXAM_TYPESET_MAX_MISTAKES} 道题。`)
   }
   let title: string | null = null
   if (raw.title !== undefined && raw.title !== null) {
@@ -123,7 +189,7 @@ function parseInput(
     }
     return { mistake, variant }
   })
-  return { input: { mistakeIds, variantMistakeIds, title }, mistakes, variants }
+  return { input: { mistakeIds, variantMistakeIds, reviewQuestions, title }, mistakes, variants, reviewQuestions }
 }
 
 function isoNow(): string {
@@ -165,15 +231,19 @@ function buildPrompt(options: {
   context: Record<string, unknown>
   mistakes: MistakeItemRecord[]
   variants: ExamTypesetVariant[]
+  reviewQuestions: ReviewPrintQuestion[]
   gradeTerms: string[]
   subjects: string[]
   skillName: string
   skillDir: string
 }): string {
-  const { env, title, context, mistakes, variants, gradeTerms, subjects, skillName, skillDir } = options
-  const totalCount = mistakes.length + variants.length
+  const { env, title, context, mistakes, variants, reviewQuestions, gradeTerms, subjects, skillName, skillDir } = options
+  const totalCount = mistakes.length + variants.length + reviewQuestions.length
+  const practiceOnly = mistakes.length === 0 && variants.length === 0 && reviewQuestions.length > 0
   const lines: string[] = []
-  lines.push('# 任务：把 KidPilot 错题排版成可打印的 A4 Word 试卷')
+  lines.push(practiceOnly
+    ? '# 任务：把 KidPilot 今日复习题排版成可打印的 A4 Word 练习卷'
+    : '# 任务：把 KidPilot 错题排版成可打印的 A4 Word 试卷')
   lines.push('')
   lines.push('你是 KidPilot 的「试卷排版老师」，正在 KidPilot 的 AI 工作区中独立完成本次任务。请完整、自主地做完：不要向用户提问，不要等待确认，不要把文件路径当作最终交付——必须把文件真正写到指定目录并登记清单。')
   lines.push('')
@@ -192,9 +262,13 @@ function buildPrompt(options: {
   lines.push('   - 本环境没有通用 shell：用 `kidpilot_write_file` 把排版 spec 写到 `work/exam_spec.json`，用 `kidpilot_build_exam` 生成 Word 并渲染逐页预览（等价于运行技能的 `exam.mjs build ... --render --render-student`，会自动发现本机已有的 Python 与 LibreOffice，不会安装任何东西）；随后用 `kidpilot_read_file` 读 `artifacts/build_report.json`，用 `kidpilot_view_image` 查看预览页。')
   lines.push('   - 首轮审阅后若发现跨页断题、孤立题、图片或留白问题：修改 `work/exam_spec.json`（例如设置 `page_break_before`、调整版式参数）后再次调用 `kidpilot_build_exam`，直到验收通过。不要把过程文件写进技能目录。')
   lines.push('2. 按 Skill 的标准流程工作：整理 `exam_spec.json` → 检查题目图片（必须实际看图后再决定是否嵌入）→ 生成原生可编辑 Word（.docx）→ 静态校验 → 真实分页渲染 → 用读图工具逐页查看渲染图，确认无跨页断题、无裁切、无乱码 → 修正后交付。不要用 Markdown 或 HTML 充当最终试卷。')
-  lines.push(variants.length > 0
-    ? `3. 本批共 ${totalCount} 道题（原错题 ${mistakes.length} 道，举一反三变式题 ${variants.length} 道）：年级学期「${gradeTerms.join('、') || '见各题标注'}」，科目「${subjects.join('、') || '见各题标注'}」，标题「${title}」。`
-    : `3. 本批错题共 ${mistakes.length} 道：年级学期「${gradeTerms.join('、') || '见各题标注'}」，科目「${subjects.join('、') || '见各题标注'}」，标题「${title}」。`)
+  const batchParts = [`原错题 ${mistakes.length} 道`, `举一反三变式题 ${variants.length} 道`]
+  if (reviewQuestions.length > 0) batchParts.push(`复习练习题 ${reviewQuestions.length} 道`)
+  if (mistakes.length === 0 && variants.length === 0) {
+    lines.push(`3. 本批练习共 ${totalCount} 道题：年级学期「${gradeTerms.join('、') || '见各题标注'}」，科目「${subjects.join('、') || '见各题标注'}」，标题「${title}」。`)
+  } else {
+    lines.push(`3. 本批共 ${totalCount} 道题（${batchParts.join('，')}）：年级学期「${gradeTerms.join('、') || '见各题标注'}」，科目「${subjects.join('、') || '见各题标注'}」，标题「${title}」。`)
+  }
   lines.push('4. 纸张与颜色：A4 纵向（210mm × 297mm），所有文字、边框、填空线一律纯黑（#000000），不使用灰色、浅灰或灰底纹。')
   lines.push('5. 版面：题目之间间隔清晰；每道题完整落在同一页内，绝不能跨页断题（宁可留白）；题号 1 到 N 连续；填空长度匹配答案长度；表格美观；emoji 图标映射成黑白打印清晰的几何图形。')
   lines.push('6. 保真与答案：保持原题内容不变，不漏题、不擅自改数字或合并不同考点的题；参考答案统一放在卷尾独立部分；学生卷不得含任何答案、解析或核对说明；发现 OCR 漏字/错字或原答案笔误时写入《核对说明》（提醒家长留存，不发给孩子）。原题没有参考答案时，按 Skill 规则标注 `answer_origin: "ai_inferred"` 并在核对说明中提醒家长复核。')
@@ -237,8 +311,10 @@ function buildPrompt(options: {
     lines.push(`过程中在关键里程碑调用 \`${env.progressToolName}\` 工具上报节点，参数：{ "stage": "study|compose|build|verify|deliver", "title": "简短节点标题", "detail": "可选说明", "status": "running|done|warning|error" }。不要频繁调用；阶段开始时可用 running，完成时用 done，发现问题或修正时用 warning。至少覆盖：开始研读题目与原图 → 完成 exam_spec 编排 → Word 已生成 → 开始逐页渲染验收 → 修正完成（如有） → 全部产物就绪。`)
   }
   lines.push('')
-  lines.push(`## 本批错题（共 ${mistakes.length} 道，按顺序）`)
   const contextItems = Array.isArray(context.mistakes) ? context.mistakes as Array<Record<string, unknown>> : []
+  if (mistakes.length > 0) {
+    lines.push(`## 本批错题（共 ${mistakes.length} 道，按顺序）`)
+  }
   contextItems.forEach((entry, index) => {
     const item = mistakes[index]!
     lines.push('')
@@ -275,6 +351,25 @@ function buildPrompt(options: {
       if (variant.runId) lines.push(`来源运行：${variant.runId}`)
     })
   }
+  if (reviewQuestions.length > 0) {
+    lines.push('')
+    lines.push(`## 本批复习练习题（共 ${reviewQuestions.length} 道，按顺序接在已有题目之后）`)
+    reviewQuestions.forEach((question, questionIndex) => {
+      const order = mistakes.length + variants.length + questionIndex + 1
+      lines.push('')
+      lines.push(`### 第 ${order} 题（今日复习练习）`)
+      lines.push('题干：')
+      lines.push(question.stem)
+      if (question.choices.length > 0) {
+        lines.push('选项：')
+        for (const choice of question.choices) lines.push(`${choice.key}. ${choice.text}`)
+      }
+      const meta = [question.gradeTerm, question.subject, question.topicName].filter(Boolean).join(' · ')
+      if (meta) lines.push(`年级/科目/知识点：${meta}`)
+      if (question.answer) lines.push(`参考答案（仅辅助，按 Skill 核对）：${question.answer}`)
+      if (question.solution) lines.push(`解析：${question.solution}`)
+    })
+  }
   lines.push('')
   lines.push('现在开始执行。完成后确保 `result.json` 已写入，且所有交付物都在交付目录中。')
   return lines.join('\n')
@@ -301,12 +396,19 @@ function contextVariant(entry: ExamTypesetVariant, order: number): Record<string
 }
 
 function prepare(rawInput: unknown, deps: AiPrepareDeps, env: AiPrepareEnv): AiPreparedRun {
-  const { input, mistakes, variants } = parseInput(rawInput, deps)
-  const totalCount = mistakes.length + variants.length
+  const { input, mistakes, variants, reviewQuestions } = parseInput(rawInput, deps)
+  const totalCount = mistakes.length + variants.length + reviewQuestions.length
   const allItems: MistakeItemRecord[] = [...mistakes, ...variants.map((entry) => entry.mistake)]
-  const gradeTerms = Array.from(new Set(allItems.map((item) => item.gradeTerm).filter(Boolean)))
-  const subjects = Array.from(new Set(allItems.map((item) => item.subject || '').filter(Boolean)))
-  const title = input.title ?? `错题排版 · ${totalCount} 道题`
+  const gradeTerms = Array.from(new Set([
+    ...allItems.map((item) => item.gradeTerm),
+    ...reviewQuestions.map((question) => question.gradeTerm || ''),
+  ].filter(Boolean)))
+  const subjects = Array.from(new Set([
+    ...allItems.map((item) => item.subject || ''),
+    ...reviewQuestions.map((question) => question.subject || ''),
+  ].filter(Boolean)))
+  const practiceOnly = allItems.length === 0 && reviewQuestions.length > 0
+  const title = input.title ?? (practiceOnly ? `练习排版 · ${totalCount} 道题` : `错题排版 · ${totalCount} 道题`)
   const context: Record<string, unknown> = {
     feature: env.featureId,
     runId: env.runId,
@@ -314,10 +416,22 @@ function prepare(rawInput: unknown, deps: AiPrepareDeps, env: AiPrepareEnv): AiP
     createdAt: isoNow(),
     title,
     uploadsDir: join(env.storageDir, 'uploads'),
-    summary: { count: totalCount, mistakeCount: mistakes.length, variantCount: variants.length, gradeTerms, subjects },
+    summary: { count: totalCount, mistakeCount: mistakes.length, variantCount: variants.length, reviewQuestionCount: reviewQuestions.length, gradeTerms, subjects },
     paperTierLabels: deps.store.getPreferences().paperTierLabels,
     mistakes: mistakes.map((item, index) => contextMistake(item, index, env.storageDir)),
     variants: variants.map((entry, index) => contextVariant(entry, mistakes.length + index)),
+    reviewQuestions: reviewQuestions.map((question, index) => ({
+      order: allItems.length + index + 1,
+      kind: 'review',
+      id: question.id,
+      stem: question.stem,
+      choices: question.choices,
+      answer: question.answer,
+      solution: question.solution,
+      subject: question.subject,
+      gradeTerm: question.gradeTerm,
+      topicName: question.topicName,
+    })),
   }
   const rawSkillDir = process.env.KIDPILOT_EXAM_SKILL_DIR?.trim()
   const skillDir = rawSkillDir ? resolve(rawSkillDir) : bundledExamSkillDir()
@@ -327,6 +441,7 @@ function prepare(rawInput: unknown, deps: AiPrepareDeps, env: AiPrepareEnv): AiP
     context,
     mistakes,
     variants,
+    reviewQuestions,
     gradeTerms,
     subjects,
     skillName: examTypesetFeature.skillName ?? 'exam-paper-typesetter',
@@ -334,6 +449,7 @@ function prepare(rawInput: unknown, deps: AiPrepareDeps, env: AiPrepareEnv): AiP
   })
   const persistedInput: Record<string, unknown> = { mistakeIds: input.mistakeIds, title: input.title }
   if (input.variantMistakeIds.length > 0) persistedInput.variantMistakeIds = input.variantMistakeIds
+  if (reviewQuestions.length > 0) persistedInput.questions = reviewQuestions
   return {
     input: persistedInput,
     title,
@@ -343,12 +459,16 @@ function prepare(rawInput: unknown, deps: AiPrepareDeps, env: AiPrepareEnv): AiP
     initialYields: [
       {
         stage: 'prepare',
-        title: variants.length > 0
-          ? `已整理 ${mistakes.length} 道错题与 ${variants.length} 道变式题`
-          : `已整理 ${mistakes.length} 道错题与完整上下文`,
-        detail: variants.length > 0
-          ? `任务、题目、变式题与交付要求已准备就绪`
-          : '任务、题目、原图与交付要求已准备就绪',
+        title: practiceOnly
+          ? `已整理 ${reviewQuestions.length} 道今日复习题与完整上下文`
+          : variants.length > 0
+            ? `已整理 ${mistakes.length} 道错题与 ${variants.length} 道变式题`
+            : `已整理 ${mistakes.length} 道错题与完整上下文`,
+        detail: practiceOnly
+          ? '题目、参考答案与交付要求已准备就绪'
+          : variants.length > 0
+            ? `任务、题目、变式题与交付要求已准备就绪`
+            : '任务、题目、原图与交付要求已准备就绪',
         status: 'done',
       },
     ],

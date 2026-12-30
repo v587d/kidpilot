@@ -151,11 +151,18 @@ function runSharedSuite(label: string, createStore: (dir: string) => HomeworkSto
       store.addPractice(makePractice())
       store.addPractice(makePractice({ id: 'pr_2', result: 'wrong', ts: '2026-12-22T02:00:00.000Z' }))
       store.createExam(makeExam())
+      const activity = {
+        id: 'ract_1', kind: 'print' as const, ts: '2026-12-22T03:00:00.000Z', date: '2026-12-22', questionCount: 2,
+      }
+      store.addReviewActivity(activity)
+      store.addReviewActivity(activity)
+      expect(store.listReviewActivities()).toHaveLength(1)
       const backup = store.exportBackup(new Date('2026-12-22T04:00:00.000Z'))
       expect(backup.schemaVersion).toBe(2)
       expect(backup.mistakes).toHaveLength(1)
       expect(backup.practices).toHaveLength(2)
       expect(backup.exams).toHaveLength(1)
+      expect(backup.reviewActivities).toHaveLength(1)
 
       expect(store.deleteMistake('mis_1')).toBe(true)
       expect(store.listMistakes()).toHaveLength(0)
@@ -168,6 +175,7 @@ function runSharedSuite(label: string, createStore: (dir: string) => HomeworkSto
       expect(store.getMistake('mis_1')?.shortId).toBe('A7k2Pq')
       expect(store.listPractices('mis_1')).toHaveLength(2)
       expect(store.getExam('exam_1')?.title).toBe('错题练习')
+      expect(store.listReviewActivities()).toHaveLength(1)
     } finally {
       store.close()
     }

@@ -71,7 +71,7 @@ describe('npm package split', () => {
   it('ships the DSH bundle patch and plugin docs/license', () => {
     const plugin = readJson<PackageManifest>('apps/dsh-plugin/package.json')
     const patchPath = resolve(repoRoot, 'apps/dsh-plugin/cordis.patch.yml')
-    const patch = readFileSync(patchPath, 'utf8')
+    const patch = readFileSync(patchPath, 'utf8').replace(/\r\n?/g, '\n')
     expect(plugin.dsh?.bundle?.patch).toBe('./cordis.patch.yml')
     expect(existsSync(patchPath)).toBe(true)
     expect(patch).toContain(`name: '${plugin.name}'`)
@@ -108,6 +108,16 @@ describe('npm package split', () => {
       'assets/exam-spec.example.json',
     ]) {
       expect(existsSync(resolve(skillRoot, rel))).toBe(true)
+    }
+  })
+
+  it('documents the DSH OCR MCP profile row and token setup in both root READMEs', () => {
+    for (const name of ['README.md', 'README.zh-CN.md']) {
+      const readme = readFileSync(resolve(repoRoot, name), 'utf8')
+      expect(readme).toContain('<a id="enable-ocr"></a>')
+      expect(readme).toContain("name: '@deepseek-ai/dsh-mcp-client'")
+      expect(readme).toContain('serverName: kidpilot_ocr')
+      expect(readme).toContain('PADDLE_OCR_TOKEN')
     }
   })
 

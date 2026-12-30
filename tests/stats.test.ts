@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildActivityHeatmap,
+  buildReviewActivityStats,
   computeErrorStats,
   computePracticeStats,
 } from '../apps/dsh-plugin/src/stats.js'
@@ -8,6 +9,8 @@ import type {
   MistakeItemRecord,
   NotebookRecord,
   PracticeRecord,
+  ReviewActivity,
+  ReviewAttempt,
 } from '../apps/dsh-plugin/src/types.js'
 
 const notebooks: NotebookRecord[] = [
@@ -136,5 +139,54 @@ describe('practice statistics and heatmap', () => {
     expect(stats.repeatedWrong[0]?.mistakeId).toBe('m2')
     expect(stats.repeatedWrong[0]?.wrongCount).toBe(2)
     expect(stats.heatmap).toHaveLength(182)
+  })
+})
+
+describe('review execution heatmap', () => {
+  const localTs = (day: number, hour = 10) => new Date(2026, 11, day, hour, 0, 0).toISOString()
+  const activity = (id: string, kind: ReviewActivity['kind'], day: number, extra: Partial<ReviewActivity> = {}): ReviewActivity => ({
+    id, kind, ts: localTs(day), date: `2026-12-${String(day).padStart(2, '0')}`, ...extra,
+  })
+  const attempt = (id: string, day: number): ReviewAttempt => ({
+    id, planId: 'rp_1', planItemId: 'pi_1', topicId: 't1', result: 'correct', refKind: 'bank', source: 'bank', ts: localTs(day),
+  })
+
+  it('counts login, task starts, answers and prints, applying per-day dedupe and streaks', () => {
+    const activities = [
+      activity('a1', 'login', 28), activity('a2', 'login', 28),
+      activity('a3', 'login', 29), activity('a4', 'login', 30),
+      activity('a5', 'task_start', 30, { planItemId: 'pi_1' }),
+      activity('a6', 'task_start', 30, { planItemId: 'pi_1' }),
+      activity('a7', 'task_start', 30, { planItemId: 'pi_2' }),
+      activity('a8', 'task_start', 29, { planItemId: 'pi_1' }),
+      activity('a9', 'print', 30, { questionCount: 2 }),
+      activity('a10', 'print', 30, { questionCount: 1 }),
+    ]
+    const attempts = [attempt('ra1', 29), attempt('ra2', 30)]
+    const stats = buildReviewActivityStats(activities, attempts, { now: new Date(2026, 11, 30, 12, 0, 0), weeks: 53 })
+    expect(stats.days).toHaveLength(371)
+    expect(stats.today).toBe('2026-12-30')
+    expect(stats.days[0]!.date).toBe('2025-12-29')
+    expect(stats.days[stats.days.length - 1]!.date).toBe('2027-01-03')
+    const todayCell = stats.days.find((day) => day.date === '2026-12-30')!
+    expect(todayCell.count).toBe(6)
+    expect(todayCell.level).toBe(3)
+    expect(todayCell.kinds).toEqual({ login: 1, task_start: 2, answer: 1, print: 2 })
+    expect(stats.kindTotals).toEqual({ login: 3, task_start: 3, answer: 2, print: 2 })
+    expect(stats.totalCount).toBe(10)
+    expect(stats.activeDays).toBe(3)
+    expect(stats.todayCount).toBe(6)
+    expect(stats.currentStreak).toBe(3)
+    expect(stats.longestStreak).toBe(3)
+    expect(stats.rangeLabel).toBe('近一年')
+  })
+
+  it('keeps a current streak alive through yesterday and caps at 53 weeks', () => {
+    const activities = [activity('a1', 'login', 28), activity('a2', 'login', 29)]
+    const stats = buildReviewActivityStats(activities, [], { now: new Date(2026, 11, 30, 9, 0, 0), weeks: 99 })
+    expect(stats.weeks).toBe(53)
+    expect(stats.todayCount).toBe(0)
+    expect(stats.currentStreak).toBe(2)
+    expect(stats.days.every((day) => ['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03'].includes(day.date) ? day.count === 0 : true)).toBe(true)
   })
 })

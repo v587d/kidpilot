@@ -28,7 +28,7 @@ dsh web --patch ./apps/dsh-plugin/cordis.patch.yml
 - Image or text intake with editable drafts and optional OCR
 - Mistake records, duplicate detection, tags, causes, and source images
 - Multi-turn AI Socratic tutoring in the shared Agent drawer with anti-spoiler answer gating and practice write-back
-- Stage-review plans and practice history: manual term progress and stages, AI-arranged or rule-fallback daily sprints, uploaded teaching materials parsed into a frozen plan context, knowledge-point state derived from answer evidence, today's task session (摸底/练习/错题回炉/复测), wrong-answer collection into the mistake notebook, parent edits/replan/report, and material library
+- Stage-review plans and practice history: manual term progress and stages, AI-arranged or rule-fallback daily sprints, uploaded teaching materials parsed into a frozen plan context, knowledge-point state derived from answer evidence, today's task session (摸底/练习/错题回炉/复测), wrong-answer collection into the mistake notebook, parent edits/replan/report, material library, and a `计划` execution heatmap counting daily logins, task starts, answered questions, and print runs
 - Curriculum topics and prerequisite chains through the curriculum MCP
 - Error and practice statistics
 - Printable A4 exams with result backfill
@@ -114,11 +114,12 @@ conversation. The runtime lives in `src/ai/`.
 Current features:
 
 - `exam-typeset` — A4 Word exam typesetting. Notebook multi-select starts the
-  run; mistakes that already have a generated variant can also be added via
-  **加入变式题** (`variantMistakeIds`), which appends the variant question after
-  the original mistakes. Exam items record `kind`/`sourceRunId`, and result
-  backfill accepts an item `order` so variant rows are recorded as variant
-  practice without overwriting `cachedVariant`.
+  run; today's review list can start it from **打印练习** with selected question
+  snapshots (`questions`). Mistakes that already have a generated variant can
+  also be added via **加入变式题** (`variantMistakeIds`), which appends the
+  variant question after the original mistakes. Exam items record
+  `kind`/`sourceRunId`, and result backfill accepts an item `order` so variant
+  rows are recorded as variant practice without overwriting `cachedVariant`.
 - `variant` — AI variant generation (举一反三) for one mistake. Opens the right
   practice drawer (`VariantDrawer`) with difficulty 1–5 (defaults to the
   mistake difficulty), creates a run via `POST /ai/variant/runs`, writes the
@@ -250,10 +251,11 @@ Base64 data from state and backups.
 
 ## OCR
 
-OCR is opt-in. Mount `@v587d/kidpilot-ocr-mcp` in the profile patch before using
-image recognition. It sends selected images or PDFs to the configured PaddleOCR
-AI Studio endpoint. The OCR server and its environment variables are documented
-in [`../mcp-server/OCR_README.md`](../mcp-server/OCR_README.md).
+OCR is opt-in. Mount `@v587d/kidpilot-ocr-mcp` in the profile patch and configure
+`PADDLE_OCR_TOKEN` before using image recognition; see [Enable OCR](../../README.md#enable-ocr)
+for the profile patch and token setup. It sends selected images or PDFs to the
+configured PaddleOCR AI Studio endpoint. The OCR server and its environment
+variables are documented in [`../mcp-server/OCR_README.md`](../mcp-server/OCR_README.md).
 
 ## Exam paper skill
 
@@ -305,7 +307,7 @@ The authenticated workbench route is `/kidpilot/api`. Main endpoints include:
 - `GET /backup/export` and `POST /backup/import`
 - `POST /intake/recognize`, `POST /intake/recognize-region`, `POST /intake/solve`
 - `GET|PUT /ai/model` — model catalog, DSH default, KP preference, effective route
-- `POST /ai/exam-typeset/runs` — start an in-KidPilot exam typesetting run (`mistakeIds`, optional `variantMistakeIds`, optional `title`)
+- `POST /ai/exam-typeset/runs` — start an in-KidPilot exam typesetting run (`mistakeIds`, optional `variantMistakeIds`, optional `questions` snapshots from today's review list, optional `title`)
 - `POST /ai/variant/runs` — start a variant generation run (`{ mistakeId, difficulty? }`)
 - `POST /ai/topics/runs` — judge knowledge points and prerequisites (`{ mistakeId }`) and write them back
 - `POST /ai/topic-explain/runs` — generate a prerequisite explanation (`{ mistakeId }` or `{ topic, canonicalTopicIds?, prerequisiteIds?, subject?, gradeTerm? }`)

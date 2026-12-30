@@ -536,6 +536,25 @@ export interface ReviewAttempt {
   ts: string
 }
 
+/** Stored review-module interaction used by the execution heatmap. */
+export type ReviewActivityKind = 'login' | 'task_start' | 'print'
+
+/** One review-module execution event persisted for heatmap statistics. */
+export interface ReviewActivity {
+  id: string
+  kind: ReviewActivityKind
+  /** Server timestamp in ISO-8601 form. */
+  ts: string
+  /** Server-local calendar day (`YYYY-MM-DD`) used for daily deduplication. */
+  date: string
+  /** Role active when the event was recorded. */
+  role?: 'parent' | 'student'
+  planId?: string
+  planItemId?: string
+  /** Number of questions included in a print run. */
+  questionCount?: number
+}
+
 /** Parent manual override marking a knowledge point as mastered. */
 export interface TopicOverride {
   topicId: string
@@ -625,6 +644,8 @@ export interface KidPilotBackup {
   reviewPlans?: ReviewPlan[]
   reviewMaterials?: ReviewMaterial[]
   reviewAttempts?: ReviewAttempt[]
+  /** Optional review activity events for the execution heatmap; absent in older backups. */
+  reviewActivities?: ReviewActivity[]
   topicOverrides?: TopicOverride[]
   /** Legacy field accepted read-only and ignored on import. */
   reviewPlan?: unknown

@@ -3,7 +3,6 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { Context } from '@deepseek-ai/cordis'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
@@ -213,9 +212,39 @@ describe('bundled exam-paper-typesetter skill registration', () => {
     expect(existsSync(cacheRoot)).toBe(false)
   })
 
-  it('pure-Node tar.gz extractor handles files and rejects path traversal', async () => {
-    const mod = (await import(pathToFileURL(join(bundledExamSkillDir(), 'scripts', 'setup_runtime.mjs')).href)) as {
-      extractTarGzBuffer(buffer: Buffer, destDir: string): number
+  it('pure-Node tar.gz extractor handles files and rejects path traversal', () => {
+    const script = join(bundledExamSkillDir(), 'scripts', 'setup_runtime.mjs')
+    const runExtract = (archiveBytes: Buffer, dest: string): { count?: number; error?: string } => {
+      const archive = join(makeTempDir(), 'input.tar.gz')
+      writeFileSync(archive, archiveBytes)
+      // Import through a child Node process: Vitest's vite-node runner executes
+      // the module with vm.Script, which rejects the script's leading shebang.
+      const res = spawnSync(
+        process.execPath,
+        [
+          '--input-type=module',
+          '-e',
+          [
+            "import { readFileSync } from 'node:fs'",
+            "import { pathToFileURL } from 'node:url'",
+            'const [scriptPath, gzPath, destDir] = process.argv.slice(2)',
+            'const mod = await import(pathToFileURL(scriptPath).href)',
+            'try {',
+            '  const count = mod.extractTarGzBuffer(readFileSync(gzPath), destDir)',
+            '  process.stdout.write(JSON.stringify({ count }))',
+            '} catch (error) {',
+            "  process.stdout.write(JSON.stringify({ error: String(error && error.message ? error.message : error) }))",
+            '}',
+          ].join('\n'),
+          'extract-test',
+          script,
+          archive,
+          dest,
+        ],
+        { encoding: 'utf8', timeout: 30000 },
+      )
+      expect(res.status, res.stderr).toBe(0)
+      return JSON.parse(res.stdout) as { count?: number; error?: string }
     }
     const header = (name: string, size: number, type = '0'): Buffer => {
       const h = Buffer.alloc(512)
@@ -241,7 +270,7 @@ describe('bundled exam-paper-typesetter skill registration', () => {
       Buffer.alloc(1024),
     ])
     const dest = join(makeTempDir(), 'extract')
-    expect(mod.extractTarGzBuffer(gzipSync(tar), dest)).toBe(2)
+    expect(runExtract(gzipSync(tar), dest)).toEqual({ count: 2 })
     expect(readFileSync(join(dest, 'pkg', 'hello.txt'), 'utf8')).toBe('hi')
 
     const evil = Buffer.from('nope')
@@ -251,7 +280,7 @@ describe('bundled exam-paper-typesetter skill registration', () => {
       pad(evil.length),
       Buffer.alloc(1024),
     ])
-    expect(() => mod.extractTarGzBuffer(gzipSync(evilTar), join(makeTempDir(), 'evil'))).toThrow(/Unsafe tar entry/)
+    expect(runExtract(gzipSync(evilTar), join(makeTempDir(), 'evil')).error).toMatch(/Unsafe tar entry/)
   })
 
   it('mounts and disposes through full plugin apply with examSkillEnabled flag and HMR reload', async () => {

@@ -53,7 +53,34 @@ Restart `dsh web`, then open **KidPilot** in the sidebar. The plugin provides:
 - in-KidPilot AI exam typesetting, AI variant generation (举一反三), multi-turn Socratic AI tutoring (启发辅导), knowledge-point/prerequisite judgement and explanation, mastery assessment, reference-answer regeneration, and the stage-review plan and material-parse orchestrators (复习计划 / 教辅材料解析), all with a permanent Agent entry, cross-feature interaction history, key-node progress or multi-turn conversation in the shared Agent drawer, answer-gated hints until unlock, downloadable Word deliverables or structured result cards, and optional variants added to exam papers ([AI workspace runtime](docs/dev/0003-ai-workspace-runtime.md), [AI product and Agent UX baseline](docs/dev/0004-ai-product-decisions.md))
 - local JSON or SQLite state with backup and restore
 
-The curriculum MCP is mounted by the plugin bundle. To enable OCR, add the OCR MCP row described in the [plugin guide](apps/dsh-plugin/README.md).
+The curriculum MCP is mounted by the plugin bundle. OCR is off by default; enable it as described below when needed.
+
+<a id="enable-ocr"></a>
+### Enable OCR (optional)
+
+The OCR MCP is not mounted by the plugin bundle. When enabled, selected images or PDFs are sent to the configured OCR service.
+
+1. Get a `PADDLE_OCR_TOKEN` from [PaddleOCR AI Studio](https://aistudio.baidu.com/paddleocr).
+2. Add the OCR MCP row to your DSH profile's `cordis.patch.yml` (default `~/.dsh/profiles/web/cordis.patch.yml`):
+
+   ```yaml
+   - insert:
+       - id: mcp-kidpilot-ocr
+         name: '@deepseek-ai/dsh-mcp-client'
+         config:
+           serverName: kidpilot_ocr
+           transport: stdio
+           command: npx
+           args: ['-y', '@v587d/kidpilot-ocr-mcp@latest']
+           env:
+             BACKEND: aistudio
+             PADDLE_OCR_ENGINE: vl
+             PADDLE_OCR_TOKEN: !!js process.env.PADDLE_OCR_TOKEN
+   ```
+
+3. Set `PADDLE_OCR_TOKEN` in the environment before starting `dsh web`, or write the token directly into `env.PADDLE_OCR_TOKEN` (never commit it). After restarting, open KidPilot's image upload view and click **Check again** (「重新检查」).
+
+The default allowed upload directory is `<DSH_HOME or ~/.dsh>/storages/kidpilot-uploads`, which matches the plugin's staging directory. Set `KIDPILOT_OCR_ALLOWED_DIRS` to allow other directories. See the [OCR guide](apps/mcp-server/OCR_README.md) for all environment variables.
 
 ## Development
 

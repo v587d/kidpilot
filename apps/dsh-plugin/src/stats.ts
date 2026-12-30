@@ -4,6 +4,8 @@ import type {
   MistakeType,
   NotebookRecord,
   PracticeRecord,
+  ReviewActivity,
+  ReviewAttempt,
   ReviewState,
 } from './types.js'
 
@@ -78,6 +80,36 @@ export interface HeatmapDay {
   date: string
   count: number
   level: 0 | 1 | 2 | 3 | 4
+}
+
+/** Execution kinds counted by the review-module activity heatmap. */
+export const REVIEW_EXECUTION_KINDS = ['login', 'task_start', 'answer', 'print'] as const
+
+/** One execution kind in the review activity heatmap. */
+export type ReviewExecutionKind = typeof REVIEW_EXECUTION_KINDS[number]
+
+/** One day cell in the review execution heatmap. */
+export interface ReviewActivityDay {
+  date: string
+  count: number
+  level: 0 | 1 | 2 | 3 | 4
+  kinds: Record<ReviewExecutionKind, number>
+}
+
+/** Review-module execution statistics for the `计划` page heatmap. */
+export interface ReviewActivityStats {
+  weeks: number
+  today: string
+  startDate: string
+  endDate: string
+  rangeLabel: string
+  totalCount: number
+  activeDays: number
+  todayCount: number
+  currentStreak: number
+  longestStreak: number
+  kindTotals: Record<ReviewExecutionKind, number>
+  days: ReviewActivityDay[]
 }
 
 /** Repeated-wrong ranking row. */
@@ -472,6 +504,157 @@ export function computePracticeStats(
     activeDays: activeDayKeys.size,
     heatmap: buildActivityHeatmap(scopedPractices, { now, weeks: 26 }),
     repeatedWrong: repeatedWrong.slice(0, 10),
+  }
+}
+
+function emptyExecutionKinds(): Record<ReviewExecutionKind, number> {
+  return { login: 0, task_start: 0, answer: 0, print: 0 }
+}
+
+/** Monday-based local week start for heatmap columns. */
+function startOfLocalWeek(date: Date): Date {
+  const value = startOfLocalDay(date)
+  const offset = (value.getDay() + 6) % 7
+  value.setDate(value.getDate() - offset)
+  return value
+}
+
+function addDaysToLocalDay(date: Date, days: number): Date {
+  const value = new Date(date.getTime())
+  value.setDate(value.getDate() + days)
+  return value
+}
+
+function isNextLocalDay(previousKey: string, nextKey: string): boolean {
+  const [py, pm, pd] = previousKey.split('-').map(Number)
+  const [ny, nm, nd] = nextKey.split('-').map(Number)
+  if (!py || !pm || !pd || !ny || !nm || !nd) return false
+  const previous = new Date(py, pm - 1, pd)
+  const next = new Date(ny, nm - 1, nd)
+  return localDateKey(addDaysToLocalDay(previous, 1)) === localDateKey(next)
+}
+
+function heatLevel(count: number): 0 | 1 | 2 | 3 | 4 {
+  return count >= 8 ? 4 : count >= 5 ? 3 : count >= 3 ? 2 : count >= 1 ? 1 : 0
+}
+
+/**
+ * Build the review execution heatmap from stored interaction events plus answer evidence.
+ * Login counts at most once per day and `task_start` at most once per task per day;
+ * each review attempt counts as one completed answer and each print event as one print.
+ * @param activities - stored login / task_start / print events.
+ * @param attempts - review answer-evidence records (historical answers included).
+ * @param options - clock and visible week count (defaults to 53 weeks, capped at 53).
+ * @returns daily cells, totals, kind breakdowns, active days and streaks.
+ */
+export function buildReviewActivityStats(
+  activities: readonly ReviewActivity[],
+  attempts: readonly ReviewAttempt[],
+  options: { now?: Date; weeks?: number } = {},
+): ReviewActivityStats {
+  const now = options.now ?? new Date()
+  const weeks = Math.max(1, Math.min(53, Math.floor(options.weeks ?? 53)))
+  const today = startOfLocalDay(now)
+  const weekStart = startOfLocalWeek(today)
+  const start = addDaysToLocalDay(weekStart, -(weeks - 1) * 7)
+  const end = addDaysToLocalDay(weekStart, 6)
+
+  const byDate = new Map<string, Record<ReviewExecutionKind, number>>()
+  const totalFor = (key: string): Record<ReviewExecutionKind, number> => {
+    let counts = byDate.get(key)
+    if (!counts) {
+      counts = emptyExecutionKinds()
+      byDate.set(key, counts)
+    }
+    return counts
+  }
+  const add = (key: string, kind: ReviewExecutionKind, amount = 1): void => {
+    if (amount <= 0) return
+    totalFor(key)[kind] += amount
+  }
+
+  const loginDays = new Set<string>()
+  const startedTasks = new Set<string>()
+  for (const activity of activities) {
+    const date = new Date(activity.ts)
+    if (!Number.isFinite(date.getTime())) continue
+    const key = localDateKey(date)
+    if (activity.kind === 'login') {
+      if (loginDays.has(key)) continue
+      loginDays.add(key)
+      add(key, 'login')
+    } else if (activity.kind === 'task_start') {
+      const taskKey = `${key}|${activity.planItemId || '*'}`
+      if (startedTasks.has(taskKey)) continue
+      startedTasks.add(taskKey)
+      add(key, 'task_start')
+    } else if (activity.kind === 'print') {
+      add(key, 'print')
+    }
+  }
+  for (const attempt of attempts) {
+    const date = new Date(attempt.ts)
+    if (!Number.isFinite(date.getTime())) continue
+    add(localDateKey(date), 'answer')
+  }
+
+  const dayCount = (date: Date): number => {
+    const counts = byDate.get(localDateKey(date))
+    return counts ? REVIEW_EXECUTION_KINDS.reduce((sum, kind) => sum + counts[kind], 0) : 0
+  }
+
+  const kindTotals = emptyExecutionKinds()
+  const days: ReviewActivityDay[] = []
+  let totalCount = 0
+  let activeDays = 0
+  for (let cursor = new Date(start.getTime()); cursor.getTime() <= end.getTime(); cursor = addDaysToLocalDay(cursor, 1)) {
+    const key = localDateKey(cursor)
+    const counts = byDate.get(key) || emptyExecutionKinds()
+    const count = REVIEW_EXECUTION_KINDS.reduce((sum, kind) => sum + counts[kind], 0)
+    if (count > 0) {
+      activeDays += 1
+      totalCount += count
+      for (const kind of REVIEW_EXECUTION_KINDS) kindTotals[kind] += counts[kind]
+    }
+    days.push({ date: key, count, level: heatLevel(count), kinds: counts })
+  }
+
+  const todayCount = dayCount(today)
+  let streakCursor = today
+  if (dayCount(streakCursor) === 0) streakCursor = addDaysToLocalDay(streakCursor, -1)
+  let currentStreak = 0
+  while (dayCount(streakCursor) > 0) {
+    currentStreak += 1
+    streakCursor = addDaysToLocalDay(streakCursor, -1)
+  }
+
+  const activeKeys = [...byDate.entries()]
+    .filter(([, counts]) => REVIEW_EXECUTION_KINDS.some((kind) => counts[kind] > 0))
+    .map(([key]) => key)
+    .sort()
+  let longestStreak = 0
+  let running = 0
+  let previousKey = ''
+  for (const key of activeKeys) {
+    if (previousKey && isNextLocalDay(previousKey, key)) running += 1
+    else running = 1
+    if (running > longestStreak) longestStreak = running
+    previousKey = key
+  }
+
+  return {
+    weeks,
+    today: localDateKey(today),
+    startDate: localDateKey(start),
+    endDate: localDateKey(end),
+    rangeLabel: weeks >= 52 ? '近一年' : `近 ${weeks} 周`,
+    totalCount,
+    activeDays,
+    todayCount,
+    currentStreak,
+    longestStreak,
+    kindTotals,
+    days,
   }
 }
 

@@ -26,6 +26,7 @@ const STYLE_ATTR = 'data-kidpilot-v2-css'
 const KATEX_STYLE_ATTR = 'data-kidpilot-katex-css'
 const ROUTE = '/kidpilot'
 const API_BASE = `${ROUTE}/api`
+const OCR_SETUP_DOC_URL = 'https://github.com/v587d/kidpilot/blob/main/README.zh-CN.md#enable-ocr'
 const DEFAULT_MAX_UPLOAD_IMAGE_BYTES = 50 * 1024 * 1024
 const DEFAULT_MAX_INTAKE_IMAGES = 200
 
@@ -735,7 +736,7 @@ function humanError(error) {
   if (code === 'KIDPILOT_DUPLICATE_DETECTED') return '发现相似题目，请先选择合并为原题的新一次做错记录，或仍作为新题保存。'
   if (code === 'KIDPILOT_INVALID_INPUT' || code === 'KIDPILOT_INVALID_CANONICAL_ID') return `内容校验未通过：${error.message || '请检查填写内容。'}`
   if (code === 'KIDPILOT_MISTAKE_NOT_FOUND' || code === 'KIDPILOT_EXAM_NOT_FOUND' || code === 'KIDPILOT_SESSION_NOT_FOUND') return '这条记录可能已被删除或移动，请刷新页面后重试。'
-  if (code === 'KIDPILOT_OCR_UNAVAILABLE') return '自动识别暂不可用：可以先用「手动输入」或「直接录入」补录这道题；如需自动识别，请让管理员在 DSH 中启用 OCR 识别服务并配置访问密钥（PADDLE_OCR_TOKEN）。'
+  if (code === 'KIDPILOT_OCR_UNAVAILABLE') return '自动识别暂不可用：可以先用「手动输入」或「直接录入」补录这道题；如需自动识别，请在 DSH 中挂载 KidPilot OCR MCP 服务并配置访问密钥（PADDLE_OCR_TOKEN）。'
   if (code === 'KIDPILOT_OCR_FAILED') {
     const detail = error.details && error.details.ocrMessage ? String(error.details.ocrMessage).replace(/[。.]$/, '') : ''
     return detail
@@ -2752,13 +2753,13 @@ function IntakeView({ ctx, active, store }) {
       ? `自动识别已就绪${ocrHealth && (ocrHealth.engine || ocrHealth.backend) ? ` · ${[ocrHealth.engine, ocrHealth.backend].filter(Boolean).join(' / ')}` : ''}`
       : ocrReady
         ? (ocrHealth && ocrHealth.tokenConfigured === false
-            ? '自动识别还差一步：还没有填写 OCR 访问密钥（PADDLE_OCR_TOKEN）。请让管理员在 DSH 的凭据文件或 .env 中补上后重启。'
+            ? '自动识别还差一步：还没有配置 OCR 访问密钥（PADDLE_OCR_TOKEN）。请在 DSH 的 OCR MCP 配置或环境变量中补上后重启。'
             : ocrHealth && ocrHealth.endpointConfigured === false
-              ? '自动识别还差一步：还没有配置识别服务地址（PADDLE_JOB_URL）。请让管理员检查 OCR 配置后重试。'
+              ? '自动识别还差一步：识别服务地址（PADDLE_JOB_URL）无效。请检查 DSH 的 OCR MCP 配置后重试。'
               : ocrHealth && Number(ocrHealth.missingAllowedDirsCount) > 0
-                ? '自动识别还差一步：图片暂存目录不可用。请让管理员检查 KIDPILOT_OCR_ALLOWED_DIRS 或目录权限后重试。'
-                : '自动识别服务已连接，但配置还不完整，暂时不能识别图片。请让管理员检查 OCR 配置后重试。')
-        : '自动识别还没有开启，图片不会自动转成文字。你仍然可以用「手动输入」或「直接录入」；如需自动识别，请让管理员在 DSH 中启用 OCR 识别服务（需要配置 PADDLE_OCR_TOKEN）。'
+                ? '自动识别还差一步：图片暂存目录不可用。请检查 KIDPILOT_OCR_ALLOWED_DIRS 指向的目录是否存在且可写。'
+                : '自动识别服务已连接，但配置不完整，暂时无法识别图片。请检查 DSH 的 OCR MCP 配置后重试。')
+        : '自动识别还没有开启，图片不会自动转成文字。你仍然可以用「手动输入」或「直接录入」；如需自动识别，请在 DSH 中挂载 KidPilot OCR MCP 服务并配置 PADDLE_OCR_TOKEN。'
 
   return h('section', { className: 'kp-view kp-intake' },
     h('div', { className: 'kp-hero' },
@@ -2801,6 +2802,7 @@ function IntakeView({ ctx, active, store }) {
           h('div', { className: 'kp-ai-callout-copy' },
             h('strong', null, ocrHealthy ? '图片添加后自动进行 AI 识别' : (!intakeConfig ? '正在检查自动识别服务…' : (ocrReady ? '自动识别还差一步' : '自动识别未开启'))),
             h('p', null, ocrStatusText)),
+          intakeConfig && !ocrHealthy ? h('a', { className: 'kp-btn kp-btn-soft', href: OCR_SETUP_DOC_URL, target: '_blank', rel: 'noopener noreferrer' }, '查看配置说明') : null,
           intakeConfig && !ocrHealthy ? h('button', { type: 'button', className: 'kp-btn kp-btn-soft', onClick: () => { void store.loadIntakeConfig(true) } }, '重新检查') : null),
         images.length > 0 ? h('div', { className: 'kp-intake-batch' },
           h('div', { className: 'kp-intake-batch-head' },
@@ -4029,7 +4031,7 @@ const SR_TASK_LABEL = { diagnose: '摸底', practice: '练习', 'mistake-fix': '
 const SR_TIER_LABEL = { focus: '今日主攻', core: '必做', bonus: '加餐' }
 const SR_PLAN_KIND_LABEL = { midterm: '期中复习', final: '期末复习', custom: '专项训练', daily: '日常巩固' }
 const SR_PLAN_STATUS_LABEL = { generating: '生成中', active: '进行中', completed: '已完成', archived: '已归档' }
-const TEXTBOOK_LOCAL_STATUS_LABEL = { ready: '已缓存 Markdown', pdf_only: '已有 PDF，待 OCR', missing: '未找到本地教材', invalid: '本地文件校验失败' }
+const TEXTBOOK_LOCAL_STATUS_LABEL = { ready: '已缓存 Markdown', pdf_only: '已有 PDF，待 OCR', missing: '暂未找到', invalid: '本地文件校验失败' }
 const SR_MATERIAL_KIND_LABEL = { supplement: '教辅材料', handout: '讲义/复习提纲', exam: '试卷', worksheet: '作业/专项练习', notes: '课本/笔记', other: '其他' }
 const SR_TOPIC_STATE_LABEL = { not_started: '未开始', learning: '学习中', consolidating: '巩固中', mastered: '已掌握' }
 const SR_REF_LABEL = { material: '教辅材料 / 材料', bank: '课标题库', mistake: '你的错题' }
@@ -4294,6 +4296,21 @@ function srTextbookLabel(book) {
   return `${title}${book.publisher ? ` · ${book.publisher}` : ''}${book.edition !== undefined && book.edition !== null ? ` · ${book.edition}` : ''}`
 }
 
+function srTextbookSourceNote(subject, book) {
+  if (!book) return ''
+  const title = String(book.title || book.textbook_title || '').trim()
+  const sep = title.lastIndexOf(' · ')
+  const candidate = sep >= 0 ? title.slice(sep + 3).trim() : title
+  const name = candidate && /(年级|册|学期)/.test(candidate)
+    ? candidate
+    : (book.volume_label ? String(book.volume_label) : (candidate || String(book.textbook_title || '')))
+  const publisher = book.publisher ? String(book.publisher).trim() : ''
+  const editionText = String(book.edition !== undefined && book.edition !== null ? book.edition : (book.published_at || '')).trim()
+  const yearMatch = /(\d{4})/.exec(editionText)
+  const year = yearMatch ? yearMatch[1] : editionText
+  return `复习单元来自：${[subject, name, publisher, year].filter(Boolean).join(' · ')}`
+}
+
 function srMaterialReady(material) {
   const parsed = material && material.parsed
   return Boolean(parsed && parsed.status === 'parsed' && Number(parsed.version) >= 1)
@@ -4318,8 +4335,7 @@ function srDeriveCycle(progresses, plans, prefs) {
   if (mainPlan) kind = mainPlan.kind
   else if (primary && primary.dates && primary.dates.midterm) kind = 'midterm'
   else if (basePlan && basePlan.kind === 'final') kind = 'final'
-  const title = kind === 'midterm' ? '期中复习' : (kind === 'final' ? '期末复习'
-    : (activePlans.some((p) => String(p.title || '').includes('日常巩固')) ? '日常巩固' : '专项训练'))
+  const title = kind === 'midterm' ? '期中复习' : (kind === 'final' ? '期末复习' : '日常巩固')
   const subjects = activeProgresses.length
     ? activeProgresses.map((p) => p.subject).filter((s, i, arr) => s && arr.indexOf(s) === i)
     : activePlans.map((p) => p.subject).filter((s, i, arr) => s && arr.indexOf(s) === i)
@@ -4495,10 +4511,10 @@ function RevTextbookSource({ textbookId }) {
   let detail = ''
   if (data.local_status === 'ready') detail = data.md_path || `${(data.md_files || []).length} 个 Markdown 文件`
   else if (data.local_status === 'pdf_only') detail = data.pdf_path || ''
-  else if (data.local_status === 'missing') detail = data.source && data.source.target_pdf_path ? `放到 ${data.source.target_pdf_path}` : ''
+  else if (data.local_status === 'missing') detail = data.source && data.source.target_pdf_path ? `如需读取全文，可将 PDF 放到 ${data.source.target_pdf_path}` : ''
   else if (Array.isArray(data.warnings) && data.warnings[0]) detail = data.warnings[0]
   return h('span', { className: 'kp-sub' },
-    `本地教材：${label}${detail ? ` · ${detail}` : ''}`,
+    `本地 PDF/OCR：${label}${detail ? ` · ${detail}` : ''}`,
     data.local_source && data.source && data.source.official_url
       ? h('a', { href: data.source.official_url, target: '_blank', rel: 'noopener noreferrer', style: { marginLeft: '6px' } }, '官方来源')
       : null)
@@ -4522,7 +4538,7 @@ function RevTextbookSelect({ value, books, existing, onChange, ariaLabel, disabl
 
 /* ----------------------------- Start review card --------------------------- */
 
-function StartReviewCard({ ctx, progresses, materials, legacy, cycle, onRefresh, onOpenCycleDrawer, onUpload, onWarmup }) {
+function StartReviewCard({ ctx, progresses, legacy, cycle, onRefresh, onCreated, onOpenCycleDrawer, onWarmup, modal, onClose }) {
   const activeProgresses = (progresses || []).filter((p) => p && p.status === 'active')
   const initProgresses = legacy ? activeProgresses : []
   const initialSubjects = legacy && initProgresses.length
@@ -4537,11 +4553,9 @@ function StartReviewCard({ ctx, progresses, materials, legacy, cycle, onRefresh,
   const initialExam = legacy && cycle && cycle.examDate ? cycle.examDate : (initialKind === 'midterm' ? srAddDays(srTodayKey(), 7) : '')
   const initUnits = {}
   const initSelected = {}
-  const initTextbooks = {}
   initProgresses.forEach((p) => {
     initUnits[p.subject] = Array.isArray(p.units) ? p.units.slice() : []
     initSelected[p.subject] = (p.units || []).map((u) => u.chapterId)
-    initTextbooks[p.subject] = p.textbook && p.textbook.textbookId ? p.textbook.textbookId : ''
   })
 
   const [kind, setKind] = useState(initialKind)
@@ -4555,10 +4569,8 @@ function StartReviewCard({ ctx, progresses, materials, legacy, cycle, onRefresh,
   const [skipWeekdays, setSkipWeekdays] = useState(Array.isArray(cycle && cycle.skipWeekdays) ? cycle.skipWeekdays.slice() : [0])
   const [unitLists, setUnitLists] = useState(initUnits)
   const [selectedUnits, setSelectedUnits] = useState(initSelected)
-  const [textbooks, setTextbooks] = useState(initTextbooks)
   const [catalogs, setCatalogs] = useState({})
   const [catalogRetry, setCatalogRetry] = useState(0)
-  const [materialIds, setMaterialIds] = useState([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [partial, setPartial] = useState({})
@@ -4596,10 +4608,6 @@ function StartReviewCard({ ctx, progresses, materials, legacy, cycle, onRefresh,
             if (legacy && existing.length > 0) return prev
             return Object.assign({}, prev, { [subject]: srUnitsForKindSelection(kindRef.current, units) })
           })
-          setTextbooks((prev) => {
-            if (Object.prototype.hasOwnProperty.call(prev, subject)) return prev
-            return Object.assign({}, prev, { [subject]: first ? first.textbook_id : '' })
-          })
         })
         .catch((err) => {
           if (cancelled) return
@@ -4612,7 +4620,6 @@ function StartReviewCard({ ctx, progresses, materials, legacy, cycle, onRefresh,
   if (!ctx) return null
   const isLegacy = Boolean(legacy)
   const isParent = ctx.role === 'parent'
-  const parsedMaterials = (materials || []).filter(srMaterialReady)
   const planSubjects = subjects.filter((subject, index, list) => subject && list.indexOf(subject) === index)
 
   const toggleSubject = (subject) => {
@@ -4627,7 +4634,6 @@ function StartReviewCard({ ctx, progresses, materials, legacy, cycle, onRefresh,
     setGradeTerm(value)
     setUnitLists({})
     setSelectedUnits({})
-    setTextbooks({})
     setCatalogs({})
     setError('')
     api('PUT', '/preferences', { reviewGradeTerm: value })
@@ -4660,9 +4666,6 @@ function StartReviewCard({ ctx, progresses, materials, legacy, cycle, onRefresh,
   const clearUnits = (subject) => {
     setSelectedUnits((prev) => Object.assign({}, prev, { [subject]: [] }))
   }
-  const toggleMaterial = (id) => {
-    setMaterialIds((prev) => prev.indexOf(id) >= 0 ? prev.filter((m) => m !== id) : prev.concat([id]))
-  }
   const defaultPlanName = (subject) => {
     const datePart = String(startDate || srTodayKey()).replace(/[^0-9]/g, '')
     const index = Math.max(0, planSubjects.indexOf(subject))
@@ -4672,8 +4675,6 @@ function StartReviewCard({ ctx, progresses, materials, legacy, cycle, onRefresh,
     const custom = planNames[subject]
     return custom !== undefined && String(custom).trim() ? String(custom).trim() : defaultPlanName(subject)
   }
-  const subjectMaterialReady = (subject) => parsedMaterials.some((m) => m.subject === subject && materialIds.indexOf(m.id) >= 0)
-
   const validate = () => {
     if (planSubjects.length === 0) return '至少选 1 个学科再生成'
     if (!gradeTerm) return '请选择年级学期'
@@ -4684,10 +4685,7 @@ function StartReviewCard({ ctx, progresses, materials, legacy, cycle, onRefresh,
       const named = planNames[subject]
       if (named !== undefined && !String(named).trim()) return `请为「${subject}」填写计划名称`
       const selected = selectedUnits[subject] || []
-      const catalog = catalogs[subject]
-      if (selected.length === 0 && !subjectMaterialReady(subject)) {
-        if (kind === 'daily' || !catalog || catalog.status === 'ready') return `请为「${subject}」至少选 1 个复习单元，或选择一份已解析教辅`
-      }
+      if (selected.length === 0) return `请为「${subject}」至少选 1 个复习单元`
     }
     return ''
   }
@@ -4716,11 +4714,6 @@ function StartReviewCard({ ctx, progresses, materials, legacy, cycle, onRefresh,
         if (!progressId) {
           const existing = activeProgresses.find((p) => p.subject === subject) || null
           const units = (unitLists[subject] || []).filter((u) => (selectedUnits[subject] || []).indexOf(u.chapterId) >= 0)
-          const catalog = catalogs[subject]
-          const books = (catalog && catalog.books) || []
-          const tbId = textbooks[subject]
-          const book = books.find((b) => String(b.textbook_id) === String(tbId))
-          const textbook = book ? srTextbookFromBook(book) : (existing && existing.textbook && existing.textbook.textbookId === tbId ? existing.textbook : null)
           const unitPayload = units.map((unit, index) => ({
             chapterId: unit.chapterId,
             title: unit.title,
@@ -4740,7 +4733,6 @@ function StartReviewCard({ ctx, progresses, materials, legacy, cycle, onRefresh,
             subject,
             gradeTerm,
             dates,
-            ...(textbook ? { textbook } : {}),
             units: unitPayload,
           })
           progressId = (saved && (saved.id || (saved.progress && saved.progress.id))) || ''
@@ -4750,7 +4742,6 @@ function StartReviewCard({ ctx, progresses, materials, legacy, cycle, onRefresh,
         }
         const isDaily = kind === 'daily'
         const unitIds = (unitLists[subject] || []).filter((u) => (selectedUnits[subject] || []).indexOf(u.chapterId) >= 0).map((u) => u.chapterId)
-        const subjectMaterialIds = materialIds.filter((id) => parsedMaterials.some((m) => m.id === id && m.subject === subject))
         const planBody = {
           progressId,
           kind: isDaily ? 'custom' : kind,
@@ -4760,7 +4751,7 @@ function StartReviewCard({ ctx, progresses, materials, legacy, cycle, onRefresh,
           dailyMinutes: Number(dailyMinutes),
           dailyTasks: Number(dailyTasks),
           skipWeekdays: skipWeekdays.slice().sort((a, b) => a - b),
-          materialIds: subjectMaterialIds,
+          materialIds: [],
           ...(allowUnreviewed && isParent ? { allowUnreviewedQuestions: true } : {}),
         }
         if (unitIds.length > 0) planBody.range = { unitIds }
@@ -4773,6 +4764,7 @@ function StartReviewCard({ ctx, progresses, materials, legacy, cycle, onRefresh,
       if (typeof onRefresh === 'function') await onRefresh()
       ctx.showToast(planSubjects.length > 1 ? `已为 ${planSubjects.length} 个学科排好今天的复习` : '今天的复习排好了')
       if (typeof ctx.refreshAll === 'function') ctx.refreshAll()
+      if (typeof onCreated === 'function') onCreated()
     } catch (err) {
       setLoading(false)
       setPartial(Object.assign({}, nextPartial))
@@ -4792,29 +4784,30 @@ function StartReviewCard({ ctx, progresses, materials, legacy, cycle, onRefresh,
   } else {
     const mainLabel = 'AI生成复习计划'
     actions = h(React.Fragment, null,
-      h('span', { className: 'kp-sub' }, invalidMsg || '错题和题库自动兜底，教辅材料可选'),
+      h('span', { className: 'kp-sub' }, invalidMsg || '错题和题库自动补题'),
       h('div', { className: 'start-actions-btns' },
         isLegacy && isParent ? h('button', { type: 'button', className: 'kp-btn kp-btn-lg', disabled: loading, onClick: onOpenCycleDrawer }, '修改周期') : null,
         h('button', {
           type: 'button', className: 'kp-btn kp-btn-primary kp-btn-lg',
-          disabled: loading,
+          disabled: loading || Boolean(invalidMsg),
           'aria-busy': loading ? 'true' : undefined,
           onClick: () => void submit(),
         }, loading ? h('span', { className: 'spinner', 'aria-hidden': 'true' }) : h(Icon, { name: 'sparkles', size: 15 }), loading ? '正在生成复习计划…' : mainLabel)))
   }
 
-  return h('section', { className: 'kp-card start-card', 'aria-labelledby': 'start-card-title' },
-    h('h2', { id: 'start-card-title', className: 'kp-sr-only' }, title),
-    h('section', { className: 'sr-section sr-top-names', 'aria-label': '计划名称' },
+  const nameFields = (placeholder) => planSubjects.map((subject) => h('label', { key: subject, className: 'sr-name-field' },
+    planSubjects.length > 1 ? h('span', { className: 'sr-name-subject' }, subject) : null,
+    h('input', {
+      className: 'kp-input', value: planNames[subject] !== undefined ? planNames[subject] : defaultPlanName(subject),
+      maxLength: 60, 'aria-label': `${subject}计划名称`, ...(placeholder ? { placeholder } : {}),
+      onChange: (e) => { setError(''); setPlanNames((prev) => Object.assign({}, prev, { [subject]: e.target.value })) },
+    })))
+  const headerNames = planSubjects.length === 0 ? null : h('div', { className: 'kp-create-plan-names' }, nameFields('计划名称'))
+  const body = [
+    modal ? null : h('section', { className: 'sr-section sr-top-names', 'aria-label': '计划名称' },
       planSubjects.length === 0
         ? h('span', { className: 'kp-sub' }, '先选择至少 1 个复习科目。')
-        : h('div', { className: 'sr-name-grid' }, planSubjects.map((subject) => h('label', { key: subject, className: 'sr-name-field' },
-          planSubjects.length > 1 ? h('span', { className: 'sr-name-subject' }, subject) : null,
-          h('input', {
-            className: 'kp-input', value: planNames[subject] !== undefined ? planNames[subject] : defaultPlanName(subject),
-            maxLength: 60, 'aria-label': `${subject}计划名称`,
-            onChange: (e) => { setError(''); setPlanNames((prev) => Object.assign({}, prev, { [subject]: e.target.value })) },
-          }))))),
+        : h('div', { className: 'sr-name-grid' }, nameFields())),
     h('fieldset', { className: 'kp-fieldset' },
       h('legend', null, '复习类型'),
       h('div', { className: 'kind-grid' },
@@ -4843,7 +4836,7 @@ function StartReviewCard({ ctx, progresses, materials, legacy, cycle, onRefresh,
         h(RevWeekdaySelect, { value: skipWeekdays, onChange: (next) => { setError(''); setSkipWeekdays(next) }, disabled: loading, ariaLabel: '跳过周几' }))),
     h('div', { className: 'sr-row sr-row-3' },
       h('fieldset', { className: 'kp-fieldset sr-scope-subjects', id: 'start-subject-fieldset' },
-        h('legend', null, '复习科目（至少选 1 科）', h(RevHelp, { label: '复习科目', tip: '错题和题库会自动补题，材料不是必须的。' })),
+        h('legend', null, '复习科目', h(RevHelp, { label: '复习科目', tip: '错题和题库会自动补题。' })),
         h('div', { className: 'subject-pills' },
           SR_PRIMARY_SUBJECTS.map((subject) => {
             const on = subjects.indexOf(subject) >= 0
@@ -4872,59 +4865,51 @@ function StartReviewCard({ ctx, progresses, materials, legacy, cycle, onRefresh,
             const units = unitLists[subject] || []
             const chosen = selectedUnits[subject] || []
             const catalog = catalogs[subject]
+            const unitBooks = (catalog && catalog.books) || []
+            const selectedBook = unitBooks[0] || null
             return h('div', { key: subject, className: 'unit-box' },
               (units.length > 0 || chosen.length > 0) ? h('div', { className: 'unit-box-head sr-unit-box-head' },
                 h('span', { className: 'sr-unit-actions' },
                   units.length > 0 ? h('button', { type: 'button', className: 'kp-linkbtn', style: { fontSize: '12px' }, onClick: () => selectAllUnits(subject) }, '全选') : null,
-                  chosen.length > 0 ? h('button', { type: 'button', className: 'kp-linkbtn', style: { fontSize: '12px' }, onClick: () => clearUnits(subject) }, '清空') : null)) : null,
+                  chosen.length > 0 ? h('button', { type: 'button', className: 'kp-linkbtn', style: { fontSize: '12px' }, onClick: () => clearUnits(subject) }, '清空') : null),
+                selectedBook && units.length > 0 ? h('span', { className: 'kp-sub sr-unit-source' }, srTextbookSourceNote(subject, selectedBook)) : null) : null,
               catalog && catalog.status === 'loading' && units.length === 0 ? h('span', { className: 'kp-sub' }, '正在加载课程目录…') : null,
               catalog && catalog.status === 'error' && units.length === 0
                 ? h('div', { className: 'kp-sub' }, `${catalog.error || '课程目录加载失败'} `,
                   h('button', { type: 'button', className: 'kp-linkbtn', onClick: () => { setCatalogs((prev) => { const next = Object.assign({}, prev); delete next[subject]; return next }); setCatalogRetry((v) => v + 1) } }, '重试'))
                 : null,
-              catalog && catalog.status === 'ready' && units.length === 0 ? h('span', { className: 'kp-sub' }, '未找到该学科 / 年级学期的教材目录，可上传教辅材料。') : null,
-              units.length > 0 ? h('div', { className: 'unit-check-grid' }, units.map((unit) => h('label', { key: unit.chapterId, className: 'unit-check' },
-                h('input', { type: 'checkbox', checked: chosen.indexOf(unit.chapterId) >= 0, onChange: () => toggleUnit(subject, unit.chapterId) }),
-                h('span', null, unit.title)))) : null)
+              catalog && catalog.status === 'ready' && units.length === 0 ? h('span', { className: 'kp-sub' }, '未找到该学科 / 年级学期的教材目录。') : null,
+              units.length > 0 ? h('div', { className: 'sr-unit-scroll' },
+                h('div', { className: 'unit-check-grid' }, units.map((unit) => h('label', { key: unit.chapterId, className: 'unit-check' },
+                  h('input', { type: 'checkbox', checked: chosen.indexOf(unit.chapterId) >= 0, onChange: () => toggleUnit(subject, unit.chapterId) }),
+                  h('span', null, unit.title))))) : null)
           }))),
-    h('section', { className: 'sr-section', 'aria-label': '教材和教辅' },
-      h('div', { className: 'sr-section-head' }, h('span', { className: 'sr-field-label' }, '教材和教辅')),
-      planSubjects.length === 0
-        ? h('span', { className: 'kp-sub' }, '先选择至少 1 个复习科目。')
-        : h('div', { className: 'd-form-stack', style: { gap: '10px' } }, planSubjects.map((subject) => {
-          const catalog = catalogs[subject]
-          const books = (catalog && catalog.books) || []
-          const existing = activeProgresses.find((p) => p.subject === subject)
-          const subjectMaterials = parsedMaterials.filter((m) => m.subject === subject)
-          return h('div', { key: subject, className: 'unit-box sr-book-box' },
-            h('div', { className: 'sr-book-row' },
-              h(RevTextbookSelect, {
-                value: textbooks[subject],
-                books,
-                existing: existing && existing.textbook ? srTextbookLabel(existing.textbook) : '',
-                ariaLabel: `${subject}教材`,
-                disabled: loading,
-                onChange: (value) => setTextbooks((prev) => Object.assign({}, prev, { [subject]: value })),
-              })),
-            textbooks[subject] ? h(RevTextbookSource, { textbookId: textbooks[subject] }) : null,
-            h('div', { className: 'sr-teach-row' },
-              h('span', { className: 'sr-book-label' }, '教辅'),
-              h('div', { className: 'sr-teach-materials' },
-                subjectMaterials.length > 0
-                  ? h('div', { className: 'mat-check-row' }, subjectMaterials.map((material) => h('label', { key: material.id, className: 'unit-check' },
-                    h('input', { type: 'checkbox', 'aria-label': material.title, checked: materialIds.indexOf(material.id) >= 0, onChange: () => toggleMaterial(material.id) }),
-                    h('span', null, material.title))))
-                  : h('span', { className: 'kp-sub' }, '暂无已解析教辅')),
-              h('button', {
-                type: 'button', className: 'kp-btn kp-btn-sm', disabled: loading, 'aria-label': `上传${subject}教辅`,
-                onClick: () => { if (typeof onUpload === 'function') onUpload(subject, gradeTerm) },
-              }, h(Icon, { name: 'upload', size: 14 }), '上传教辅')))
-        }))),
     h(RevUnreviewedConsent, { stats: unreviewedStats, checked: allowUnreviewed, onChange: setAllowUnreviewed, isParent }),
     error ? h('div', { className: 'kp-note kp-note-red', id: 'start-error', role: 'alert' }, h('div', { className: 'kp-note-left' }, h(Icon, { name: 'alert', size: 16 }), h('span', null, error))) : null,
     h('div', { className: 'start-actions' }, actions),
     loading ? h('div', { className: 'skeleton-wrap', 'aria-hidden': 'true' },
-      h('div', { className: 'skeleton-bar' }), h('div', { className: 'skeleton-bar' }), h('div', { className: 'skeleton-bar' })) : null)
+      h('div', { className: 'skeleton-bar' }), h('div', { className: 'skeleton-bar' }), h('div', { className: 'skeleton-bar' })) : null,
+  ]
+  if (modal) {
+    return h(RevModalFrame, { title: '创建复习计划', onClose, wide: true, headerExtra: headerNames },
+      h('div', { className: 'kp-create-plan-body' }, body))
+  }
+  return h('section', { className: 'kp-card start-card', 'aria-labelledby': 'start-card-title' },
+    h('h2', { id: 'start-card-title', className: 'kp-sr-only' }, title),
+    body)
+}
+
+/** Modal that reuses the fresh-Today plan setup form from the 计划 page. */
+function CreatePlanModal({ ctx, progresses, onClose, onRefresh }) {
+  return h(StartReviewCard, {
+    ctx, progresses,
+    legacy: false,
+    cycle: null,
+    onRefresh,
+    onCreated: onClose,
+    modal: true,
+    onClose,
+  })
 }
 
 /* ------------------------- Cycle fields / drawer --------------------------- */
@@ -5016,22 +5001,19 @@ async function revSaveCycle(ctx, draft, cycle, progresses, plans, targetPlanId) 
       }
       return next
     })
-    const tbId = draft.textbooks ? draft.textbooks[subject] : undefined
-    const choices = (draft.bookChoices && draft.bookChoices[subject]) || []
-    const chosenBook = choices.find((b) => b && b.textbookId === tbId) || null
     const body = {
       ...(progress ? { id: progress.id } : {}),
       subject,
       gradeTerm: draft.gradeTerm,
       dates,
       units,
-      ...(chosenBook ? { textbook: chosenBook } : (tbId === '' ? { textbook: null } : (progress && progress.textbook ? { textbook: progress.textbook } : {}))),
     }
     await api('POST', '/review/progress', body)
     for (const plan of subjectPlans) {
       const isMain = plan.kind === 'midterm' || plan.kind === 'final'
       const isTarget = targetPlanId && plan.id === targetPlanId
-      if (!isMain && !isTarget) continue
+      // Cycle edits apply to every active plan; plan-detail edits touch only that plan.
+      if (targetPlanId ? !isTarget : false) continue
       const patch = {
         startDate: draft.startDate,
         endDate: draft.endDate,
@@ -5151,7 +5133,7 @@ function CycleFields({ draft, setDraft, progresses, cycle, onGradeTermChange }) 
         h('label', { className: 'd-check-line' },
           h('input', { type: 'checkbox', checked: Boolean(draft.syncDefault), onChange: (e) => set({ syncDefault: e.target.checked }) }),
           '同时设为以后默认',
-          h(RevHelp, { label: '同时设为以后默认', tip: '不勾选：只改当前安排。勾选后：同时更新「复习设置」里的新安排默认题量和时长。' })))),
+          h(RevHelp, { label: '同时设为以后默认', tip: '不勾选：只改当前计划。勾选后：同时更新「复习设置」里的新计划默认题量和时长。' })))),
     h('section', { className: 'd-section' },
       h('h3', null, '复习哪些'),
       h('div', { className: 'd-form-stack' },
@@ -5160,9 +5142,6 @@ function CycleFields({ draft, setDraft, progresses, cycle, onGradeTermChange }) 
           const all = (draft.allUnits && draft.allUnits[subject]) || []
           const chosen = (draft.selectedUnits && draft.selectedUnits[subject]) || []
           const catalog = catalogs[subject]
-          const progress = activeProgresses.find((p) => p.subject === subject)
-          const books = (catalog && catalog.books) || []
-          const existingLabel = progress && progress.textbook ? srTextbookLabel(progress.textbook) : ''
           return h('div', { key: subject, className: 'unit-box' },
             h('div', { className: 'unit-box-head' },
               h('span', null, `${subject}（${chosen.length}/${all.length}）`),
@@ -5175,17 +5154,7 @@ function CycleFields({ draft, setDraft, progresses, cycle, onGradeTermChange }) 
             catalog && catalog.status === 'ready' && all.length === 0 ? h('span', { className: 'kp-sub' }, '没有找到该学科 / 年级学期的教材目录单元。') : null,
             all.length > 0 ? h('div', { className: 'unit-check-grid' }, all.map((unit) => h('label', { key: unit.chapterId, className: 'unit-check' },
               h('input', { type: 'checkbox', checked: chosen.indexOf(unit.chapterId) >= 0, onChange: () => toggleUnit(subject, unit.chapterId) }),
-              h('span', null, unit.title)))) : null,
-            h('div', { style: { marginTop: '8px' } },
-              h('label', { className: 'kp-label' }, `${subject}教材`),
-              h(RevTextbookSelect, {
-                value: draft.textbooks ? draft.textbooks[subject] : undefined,
-                books,
-                existing: existingLabel,
-                ariaLabel: `${subject}教材`,
-                onChange: (value) => setDraft((prev) => Object.assign({}, prev, { textbooks: Object.assign({}, prev.textbooks || {}, { [subject]: value }) })),
-              }),
-              draft.textbooks && draft.textbooks[subject] ? h(RevTextbookSource, { textbookId: draft.textbooks[subject] }) : null))
+              h('span', null, unit.title)))) : null)
         }))))
 }
 
@@ -5259,6 +5228,7 @@ function CycleDrawer({ ctx, cycle, progresses, plans, title, targetPlan, onClose
   useEffect(() => () => { if (closeTimerRef.current) clearTimeout(closeTimerRef.current) }, [])
   const invalidMsg = revValidateCycleDraft(draft)
   const dirty = JSON.stringify(draft) !== initialJsonRef.current
+  const isPlanEdit = Boolean(targetPlan && targetPlan.id)
   const doClose = () => {
     if (closing) return
     setClosing(true)
@@ -5278,7 +5248,9 @@ function CycleDrawer({ ctx, cycle, progresses, plans, title, targetPlan, onClose
       if (typeof onSaved === 'function') await onSaved()
       if (typeof ctx.refreshAll === 'function') ctx.refreshAll()
       if (typeof onRefresh === 'function') await onRefresh()
-      ctx.showToast(draft.syncDefault ? '已保存新安排与默认节奏，明天起生效' : '已保存，新安排明天起生效，今天不变')
+      ctx.showToast(isPlanEdit
+        ? '已保存，这份计划从明天起生效，今天不变'
+        : (draft.syncDefault ? '已保存周期与新计划默认节奏，明天起生效' : '已保存周期，明天起生效，今天不变'))
       doClose()
     } catch (err) {
       setError(humanError(err))
@@ -5306,7 +5278,7 @@ function CycleDrawer({ ctx, cycle, progresses, plans, title, targetPlan, onClose
     }
   }
   const footer = h(React.Fragment, null,
-    h('span', { className: 'd-foot-note' }, h(Icon, { name: 'info', size: 14 }), h('span', null, '保存后新安排明天生效，今天不变')),
+    h('span', { className: 'd-foot-note' }, h(Icon, { name: 'info', size: 14 }), h('span', null, isPlanEdit ? '保存后这份计划从明天起生效，今天不变' : '保存后周期与计划从明天起生效，今天不变')),
     h('div', { className: 'd-foot-btns' },
       h('button', { type: 'button', className: 'kp-btn', disabled: saving || closing, onClick: requestClose }, '取消'),
       h('button', { type: 'button', className: 'kp-btn kp-btn-primary', disabled: saving || closing || Boolean(invalidMsg), onClick: () => void save() }, saving ? h('span', { className: 'spinner', 'aria-hidden': 'true' }) : null, saving ? '保存中…' : '保存')))
@@ -5444,7 +5416,7 @@ function ReviewSettingsDrawer({ ctx, prefs, cycle, progresses, plans, initialPan
           h('div', null, h('button', { type: 'button', className: 'kp-btn kp-btn-soft', disabled: saving, onClick: () => { const next = makeCycleDraft(cycle, progresses, plans, prefs); cycleInitialRef.current = JSON.stringify(next); setCycleDraft(next); setPanel('cycle'); setError(''); setConfirmDiscard(false) } }, h(Icon, { name: 'calendar', size: 15 }), '修改周期')))
           : h('p', { className: 'kp-sub', style: { margin: 0 } }, '还没有进行中的复习周期。')),
       h('section', { className: 'd-section' },
-        h('h3', null, '以后新安排的默认节奏', h(RevHelp, { label: '新安排默认节奏', tip: '只影响以后新建的安排，不会改动当前正在进行的复习周期。' })),
+        h('h3', null, '以后新计划的默认节奏', h(RevHelp, { label: '新计划默认节奏', tip: '只影响以后新建的计划，不会改动当前正在进行的复习周期。' })),
         h('div', { className: 'd-form-stack' },
           h('div', { className: 'stepper-row' },
             h('span', { className: 'stepper-label' }, '每天默认题量'),
@@ -5480,7 +5452,7 @@ function ReviewSettingsDrawer({ ctx, prefs, cycle, progresses, plans, initialPan
   let footer = null
   if (panel === 'cycle') {
     footer = h(React.Fragment, null,
-      h('span', { className: 'd-foot-note' }, h(Icon, { name: 'info', size: 14 }), h('span', null, '保存后新安排明天生效，今天不变')),
+      h('span', { className: 'd-foot-note' }, h(Icon, { name: 'info', size: 14 }), h('span', null, '保存后新计划明天生效，今天不变')),
       h('div', { className: 'd-foot-btns' },
         h('button', { type: 'button', className: 'kp-btn', disabled: saving, onClick: () => { setPanel('root'); setError('') } }, '返回'),
         h('button', { type: 'button', className: 'kp-btn kp-btn-primary', disabled: saving || Boolean(cycleInvalid), onClick: () => void saveCyclePanel() }, saving ? h('span', { className: 'spinner', 'aria-hidden': 'true' }) : null, saving ? '保存中…' : '保存')))
@@ -5504,7 +5476,7 @@ function ReviewSettingsDrawer({ ctx, prefs, cycle, progresses, plans, initialPan
 
 /* ------------------------------ Modals ------------------------------------ */
 
-function RevModalFrame({ title, onClose, closeDisabled, children, footer }) {
+function RevModalFrame({ title, onClose, closeDisabled, children, footer, wide, headerExtra }) {
   const entered = useSlideTransition(true)
   const dialogRef = useRef(null)
   const restoreFocusRef = useRef(null)
@@ -5548,233 +5520,14 @@ function RevModalFrame({ title, onClose, closeDisabled, children, footer }) {
     h('div', { className: 'kp-rev-overlay-root' },
       h('div', { className: cx('kp-rev-backdrop', 'is-modal', entered ? 'is-open' : ''), role: 'presentation' },
         h('div', {
-          ref: dialogRef, className: cx('kp-rev-modal', entered ? 'is-open' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': title, tabIndex: -1,
+          ref: dialogRef, className: cx('kp-rev-modal', wide ? 'kp-rev-modal-wide' : '', entered ? 'is-open' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': title, tabIndex: -1,
           onKeyDown: onModalKeyDown,
         },
         h('div', { className: 'd-head' },
-          h('div', { className: 'd-head-left' }, h('h2', null, title)),
+          h('div', { className: cx('d-head-left', headerExtra ? 'has-extra' : '') }, h('h2', null, title), headerExtra || null),
           onClose ? h('button', { type: 'button', className: 'kp-icon-btn', disabled: Boolean(closeDisabled), 'aria-label': `关闭${title}`, onClick: () => { if (!closeDisabled) onClose() } }, h(Icon, { name: 'close', size: 18 })) : null),
         h('div', { className: 'd-body' }, children),
         footer ? h('div', { className: 'd-foot' }, footer) : null))))
-}
-
-function PlanAddModal({ ctx, cycle, progresses, onClose, onSaved }) {
-  const activeProgresses = (progresses || []).filter((p) => p && p.status === 'active')
-  const usedSubjects = cycle && Array.isArray(cycle.subjects) ? cycle.subjects : activeProgresses.map((p) => p.subject)
-  const addable = SR_SUBJECTS.filter((s) => usedSubjects.indexOf(s) < 0)
-  const [kind, setKind] = useState('midterm')
-  const [subject, setSubject] = useState(addable[0] || SR_SUBJECTS[0])
-  const [gradeTerm, setGradeTerm] = useState((cycle && cycle.gradeTerm) || '三年级上')
-  const [examDate, setExamDate] = useState(() => srDefaultExamDate(cycle))
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const [allowUnreviewed, setAllowUnreviewed] = useState(false)
-  const isParent = ctx.role === 'parent'
-  const submit = async () => {
-    if (busy) return
-    setError('')
-    if (!cycle || !cycle.startDate || !cycle.endDate) { setError('还没有可沿用的复习周期'); return }
-    if (addable.length === 0 || usedSubjects.indexOf(subject) >= 0) { setError('这个学科已经在当前复习周期里了'); return }
-    if (!gradeTerm) { setError('请选择年级学期'); return }
-    if (kind === 'midterm' && (!examDate || !(cycle.startDate < examDate && examDate < cycle.endDate))) { setError('期中日期要晚于开始日期、早于结束日期'); return }
-    setBusy(true)
-    try {
-      const q = srGradeQuery(gradeTerm)
-      const data = await api('GET', `/curriculum/study-outline?subject=${encodeURIComponent(subject)}&grade=${q.grade}&term=${q.term}`)
-      const books = srOutlineBooks(data)
-      const book = books[0] || null
-      const units = book ? srUnitsFromBook(book) : []
-      if (units.length === 0) throw new Error('课程目录里没有找到该学科该年级学期的教材单元，暂时无法新增学科安排。')
-      const textbook = book ? srTextbookFromBook(book) : null
-      const dates = { start: cycle.startDate, midterm: kind === 'midterm' ? examDate : null, end: cycle.endDate }
-      const saved = await api('POST', '/review/progress', {
-        subject, gradeTerm, dates,
-        ...(textbook ? { textbook } : {}),
-        units: units.map((unit, index) => ({
-          chapterId: unit.chapterId,
-          title: unit.title,
-          order: index,
-          ...(unit.pageCount !== undefined ? { pageCount: unit.pageCount } : {}),
-          ...(unit.questionCount !== undefined ? { questionCount: unit.questionCount } : {}),
-          ...(kind === 'midterm' ? {} : { stage: 1 }),
-          topics: (unit.topics || []).map((topic) => ({
-            id: topic.id, name: topic.name,
-            ...(topic.questionCount !== undefined ? { questionCount: topic.questionCount } : {}),
-            ...(topic.caveat ? { caveat: topic.caveat } : {}),
-          })),
-        })),
-      })
-      const progressId = (saved && (saved.id || (saved.progress && saved.progress.id))) || ''
-      if (!progressId) throw new Error('进度保存成功但没有返回进度编号。')
-      const isDaily = kind === 'daily'
-      const planBody = {
-        progressId,
-        kind: isDaily ? 'custom' : kind,
-        title: `${srShortGrade(gradeTerm)}${subject} · ${SR_KIND_LABEL[kind]}`,
-        startDate: cycle.startDate,
-        endDate: cycle.endDate,
-        dailyMinutes: Number(cycle.dailyMinutes || (ctx.prefs && ctx.prefs.reviewPlanMinutes) || 10),
-        dailyTasks: Number(cycle.dailyTasks || (ctx.prefs && ctx.prefs.reviewPlanSize) || 3),
-        skipWeekdays: (cycle.skipWeekdays || [0]).slice().sort((a, b) => a - b),
-        ...(allowUnreviewed && isParent ? { allowUnreviewedQuestions: true } : {}),
-      }
-      if (isDaily) planBody.range = { unitIds: units.map((u) => u.chapterId) }
-      const res = await api('POST', '/review/plans', planBody)
-      if (typeof onSaved === 'function') await onSaved(res)
-      if (typeof ctx.refreshAll === 'function') ctx.refreshAll()
-      ctx.showToast(`已新增 ${subject} 的${SR_KIND_LABEL[kind]}`)
-      onClose()
-    } catch (err) { setError(humanError(err)) } finally { setBusy(false) }
-  }
-  const footer = h(React.Fragment, null,
-    h('span', { className: 'd-foot-note' }, '会为该学科新建进度与计划，并纳入当前复习周期'),
-    h('div', { className: 'd-foot-btns' },
-      h('button', { type: 'button', className: 'kp-btn', disabled: busy, onClick: onClose }, '取消'),
-      h('button', { type: 'button', className: 'kp-btn kp-btn-primary', disabled: busy || addable.length === 0, onClick: () => void submit() }, busy ? h('span', { className: 'spinner', 'aria-hidden': 'true' }) : null, busy ? '正在新增学科安排…' : '新增学科安排')))
-  return h(RevModalFrame, { title: '新增学科安排', onClose: busy ? null : onClose, closeDisabled: busy, footer },
-    addable.length === 0
-      ? h('div', { className: 'kp-sub' }, '所有学科都已经加入当前复习周期了。')
-      : h('div', { className: 'd-form-stack' },
-        h('p', { className: 'kp-sub', style: { margin: 0 } },
-          `沿用当前复习周期：${srFmtRange(cycle && cycle.startDate, cycle && cycle.endDate)} · 每天 ${(cycle && cycle.dailyTasks) || 3} 题 / ${(cycle && cycle.dailyMinutes) || 10} 分钟 · ${srRestText(cycle && cycle.skipWeekdays)}`),
-        h('div', null,
-          h('label', { className: 'kp-label' }, '复习类型'),
-          h('select', { className: 'kp-input', value: kind, 'aria-label': '复习类型', onChange: (e) => { setKind(e.target.value); setError('') } },
-            ['midterm', 'final', 'daily'].map((k) => h('option', { key: k, value: k }, SR_KIND_LABEL[k])))),
-        h('div', null,
-          h('label', { className: 'kp-label' }, '学科'),
-          h('select', { className: 'kp-input', value: subject, 'aria-label': '学科', onChange: (e) => { setSubject(e.target.value); setError('') } },
-            addable.map((s) => h('option', { key: s, value: s }, s)))),
-        h('div', null,
-          h('label', { className: 'kp-label' }, '年级学期'),
-          h(RevGradeSelect, { value: gradeTerm, ariaLabel: '年级学期', onChange: (value) => { setGradeTerm(value); setError('') } })),
-        kind === 'midterm' ? h('div', null,
-          h('label', { className: 'kp-label' }, '期中日期（必须晚于开始并早于结束）'),
-          h('input', { className: 'kp-input', type: 'date', value: examDate || '', 'aria-label': '期中日期', onChange: (e) => { setExamDate(e.target.value); setError('') } })) : null,
-        isParent ? h('div', { className: 'kp-note kp-note-amber kp-rev-consent' },
-          h('div', { className: 'kp-note-left' },
-            h(Icon, { name: 'info', size: 15 }),
-            h('div', null,
-              h('label', { className: 'kp-rev-consent-check' },
-                h('input', {
-                  type: 'checkbox', checked: allowUnreviewed,
-                  'aria-label': '允许使用待复核知识点的题库题',
-                  onChange: (e) => setAllowUnreviewed(Boolean(e && e.target ? e.target.checked : !allowUnreviewed)),
-                }),
-                h('span', null, '允许使用待复核知识点的题库题')),
-              h('span', { className: 'kp-sub', style: { display: 'block', marginTop: '3px' } }, '多数教材目录的单元对齐待复核，默认不出题；不勾选时题库题可能不足。')))) : null,
-        error ? h('div', { className: 'kp-note kp-note-red', role: 'alert' }, h('div', { className: 'kp-note-left' }, h(Icon, { name: 'alert', size: 15 }), h('span', null, error))) : null))
-}
-
-function PlanNewModal({ ctx, cycle, progresses, materials, onClose, onSaved }) {
-  const activeProgresses = (progresses || []).filter((p) => p && p.status === 'active')
-  const subjects = activeProgresses.map((p) => p.subject).filter((s, i, arr) => arr.indexOf(s) === i)
-  const defaultSubject = subjects[0] || (cycle && cycle.subjects && cycle.subjects[0]) || '数学'
-  const defaultProgress = activeProgresses.find((p) => p.subject === defaultSubject) || activeProgresses[0] || null
-  const unitsFor = (progress) => (progress && Array.isArray(progress.units) ? progress.units : [])
-  const [name, setName] = useState(`${defaultSubject}专项练习`)
-  const [subject, setSubject] = useState(defaultSubject)
-  const [startDate, setStartDate] = useState(srTodayKey())
-  const [endDate, setEndDate] = useState(srAddDays(srTodayKey(), 13))
-  const [dailyTasks, setDailyTasks] = useState(Number((ctx.prefs && ctx.prefs.reviewPlanSize) || 3))
-  const [dailyMinutes, setDailyMinutes] = useState(Number((ctx.prefs && ctx.prefs.reviewPlanMinutes) || 10))
-  const [skipWeekdays, setSkipWeekdays] = useState([0])
-  const [selectedUnits, setSelectedUnits] = useState(() => unitsFor(defaultProgress).map((u) => u.chapterId))
-  const [materialIds, setMaterialIds] = useState([])
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const [allowUnreviewed, setAllowUnreviewed] = useState(false)
-  const isParent = ctx.role === 'parent'
-  const parsedMaterials = (materials || []).filter(srMaterialReady)
-  const progress = activeProgresses.find((p) => p.subject === subject) || null
-  const units = unitsFor(progress)
-  const unreviewedStats = srUnitsStats(units, selectedUnits)
-  const changeSubject = (next) => {
-    setSubject(next)
-    const nextProgress = activeProgresses.find((p) => p.subject === next) || null
-    setSelectedUnits(unitsFor(nextProgress).map((u) => u.chapterId))
-    setName((prev) => (!prev || /^.+专项练习$/.test(prev) ? `${next}专项练习` : prev))
-    setError('')
-  }
-  const toggleSkipDay = (day) => setSkipWeekdays((prev) => prev.indexOf(day) >= 0 ? prev.filter((d) => d !== day) : prev.concat([day]).sort((a, b) => a - b))
-  const toggleUnit = (chapterId) => setSelectedUnits((prev) => prev.indexOf(chapterId) >= 0 ? prev.filter((id) => id !== chapterId) : prev.concat([chapterId]))
-  const toggleMaterial = (id) => setMaterialIds((prev) => prev.indexOf(id) >= 0 ? prev.filter((m) => m !== id) : prev.concat([id]))
-  const submit = async () => {
-    if (busy) return
-    setError('')
-    if (!progress) { setError('该学科还没有复习周期，请先用「新增学科安排」'); return }
-    if (!selectedUnits.length && materialIds.length === 0) { setError('至少选 1 个复习单元，或选择 1 份已解析材料'); return }
-    if (!startDate || !endDate || !(startDate < endDate)) { setError('结束日期要晚于开始日期'); return }
-    if (skipWeekdays.length >= 7) { setError('一周至少留一天做复习'); return }
-    setBusy(true)
-    try {
-      const title = (name || '').trim() || `${subject}专项练习`
-      const body = {
-        kind: 'custom',
-        title,
-        subject,
-        gradeTerm: progress.gradeTerm || (cycle && cycle.gradeTerm) || '三年级上',
-        startDate,
-        endDate,
-        dailyMinutes: Number(dailyMinutes),
-        dailyTasks: Number(dailyTasks),
-        skipWeekdays: skipWeekdays.slice().sort((a, b) => a - b),
-        materialIds: materialIds.filter((id) => parsedMaterials.some((m) => m.id === id)),
-        ...(allowUnreviewed && isParent ? { allowUnreviewedQuestions: true } : {}),
-      }
-      if (selectedUnits.length > 0) body.range = { unitIds: selectedUnits.slice() }
-      const res = await api('POST', '/review/plans', body)
-      if (typeof onSaved === 'function') await onSaved(res)
-      if (typeof ctx.refreshAll === 'function') ctx.refreshAll()
-      ctx.showToast('专项安排已排好，已加入计划列表')
-      onClose()
-    } catch (err) { setError(humanError(err)) } finally { setBusy(false) }
-  }
-  const footer = h(React.Fragment, null,
-    h('span', { className: 'd-foot-note' }, '错题和题库会自动补题，材料以后也能加'),
-    h('div', { className: 'd-foot-btns' },
-      h('button', { type: 'button', className: 'kp-btn', disabled: busy, onClick: onClose }, '取消'),
-      h('button', { type: 'button', className: 'kp-btn kp-btn-primary', disabled: busy || !progress, onClick: () => void submit() }, busy ? h('span', { className: 'spinner', 'aria-hidden': 'true' }) : null, busy ? '正在排专项安排…' : '生成专项安排')))
-  return h(RevModalFrame, { title: '新建专项安排', onClose: busy ? null : onClose, closeDisabled: busy, footer },
-    h('div', { className: 'd-form-stack' },
-      h('div', null,
-        h('label', { className: 'kp-label' }, '计划名称'),
-        h('input', { className: 'kp-input', type: 'text', value: name, maxLength: 80, autoComplete: 'off', 'aria-label': '计划名称', onChange: (e) => setName(e.target.value) })),
-      h('div', null,
-        h('label', { className: 'kp-label' }, '学科'),
-        h('select', { className: 'kp-input', value: subject, 'aria-label': '学科', disabled: subjects.length === 0, onChange: (e) => changeSubject(e.target.value) },
-          subjects.map((s) => h('option', { key: s, value: s }, s)))),
-      h('div', { className: 'd-grid-2' },
-        h('div', null,
-          h('label', { className: 'kp-label' }, '开始日期'),
-          h('input', { className: 'kp-input', type: 'date', value: startDate, 'aria-label': '开始日期', onChange: (e) => setStartDate(e.target.value) })),
-        h('div', null,
-          h('label', { className: 'kp-label' }, '结束日期'),
-          h('input', { className: 'kp-input', type: 'date', value: endDate, 'aria-label': '结束日期', onChange: (e) => setEndDate(e.target.value) }))),
-      h('div', { className: 'stepper-row' },
-        h('span', { className: 'stepper-label' }, '每天题量'),
-        h(RevStepper, { value: dailyTasks, min: 1, max: 6, step: 1, unit: '题', label: '专项每天题量', onChange: setDailyTasks })),
-      h('div', { className: 'stepper-row' },
-        h('span', { className: 'stepper-label' }, '每天时长'),
-        h(RevStepper, { value: dailyMinutes, min: 5, max: 30, step: 5, unit: '分钟', label: '专项每天时长', onChange: setDailyMinutes })),
-      h('div', null,
-        h('span', { className: 'kp-label' }, '周几不做'),
-        h(RevDayPills, { selected: skipWeekdays, onToggle: toggleSkipDay, ariaLabel: '专项周几不做' })),
-      h('details', { className: 'kp-details-plain', style: { padding: '10px 12px' } },
-        h('summary', null, h('span', null, `单元范围（已选 ${selectedUnits.length}/${units.length}，至少选 1 个）`), h('span', { className: 'chev', 'aria-hidden': 'true' }, h(Icon, { name: 'chevronRight', size: 15 }))),
-        h('div', { className: 'unit-check-grid', style: { marginTop: '8px' } },
-          units.length > 0 ? units.map((unit) => h('label', { key: unit.chapterId, className: 'unit-check' },
-            h('input', { type: 'checkbox', checked: selectedUnits.indexOf(unit.chapterId) >= 0, onChange: () => toggleUnit(unit.chapterId) }),
-            h('span', null, unit.title))) : h('span', { className: 'kp-sub' }, '该学科进度还没有可用单元。'))),
-      parsedMaterials.length > 0 ? h('div', { className: 'unit-box' },
-        h('div', { className: 'unit-box-head' }, h('span', null, '已解析材料（可选）')),
-        h('div', { className: 'mat-check-row' }, parsedMaterials.map((material) => h('label', { key: material.id, className: 'unit-check' },
-          h('input', { type: 'checkbox', checked: materialIds.indexOf(material.id) >= 0, onChange: () => toggleMaterial(material.id) }),
-          h('span', null, material.title))))) : null,
-      subjects.length === 0 ? h('p', { className: 'kp-sub', style: { margin: 0 } }, '还没有复习周期，请先在今天页生成任务或从「新增学科安排」开始。') : null,
-      h('p', { className: 'kp-sub', style: { margin: 0 } }, '专项只列出已有复习周期的学科；要加学科，请先用「新增学科安排」。'),
-      h(RevUnreviewedConsent, { stats: unreviewedStats, checked: allowUnreviewed, onChange: setAllowUnreviewed, isParent }),
-      error ? h('div', { className: 'kp-note kp-note-red', role: 'alert' }, h('div', { className: 'kp-note-left' }, h(Icon, { name: 'alert', size: 15 }), h('span', null, error))) : null))
 }
 
 /* ------------------------- Material modals --------------------------------- */
@@ -5913,8 +5666,7 @@ function SrTaskChips({ item }) {
     h('span', { className: cx('kp-sr-chip kp-sr-chip-sm', tierTone) }, SR_TIER_LABEL[item.tier] || item.tier),
     h('span', { className: cx('kp-sr-chip kp-sr-chip-sm', kindTone) }, SR_TASK_LABEL[item.taskKind] || item.taskKind),
     sourceKind && sourceKind !== 'bank' ? h('span', { className: 'kp-sr-chip kp-sr-chip-sm kp-sr-chip-muted' }, SR_REF_LABEL[sourceKind] || sourceKind) : null,
-    item.mode === 'together' ? h('span', { className: 'kp-sr-chip kp-sr-chip-sm kp-sr-chip-amber' }, '亲子共做') : null,
-    item.estMinutes ? h('span', { className: 'kp-sr-time-tag kp-sr-meta-time' }, h(Icon, { name: 'clock', size: 12 }), `约 ${item.estMinutes} 分钟`) : null)
+    item.mode === 'together' ? h('span', { className: 'kp-sr-chip kp-sr-chip-sm kp-sr-chip-amber' }, '亲子共做') : null)
 }
 
 function srQuestionKey(question) {
@@ -5922,6 +5674,122 @@ function srQuestionKey(question) {
   if (question.refKind === 'material') return `material:${question.materialId || ''}:${question.materialQuestionId || ''}`
   if (question.refKind === 'mistake') return `mistake:${question.mistakeId || ''}`
   return `bank:${question.questionId || ''}`
+}
+
+/* ---------------------------- Review activity heatmap --------------------- */
+
+const REVIEW_EXECUTION_KINDS = [
+  { key: 'login', label: '登录', icon: 'user', className: 'is-login' },
+  { key: 'task_start', label: '开始做题', icon: 'play', className: 'is-task-start' },
+  { key: 'answer', label: '完成作答', icon: 'check', className: 'is-answer' },
+  { key: 'print', label: '打印练习', icon: 'print', className: 'is-print' },
+]
+const REVIEW_WEEKDAY_NAMES = ['日', '一', '二', '三', '四', '五', '六']
+
+function reviewActivityDateLabel(iso) {
+  const parts = String(iso || '').split('-').map(Number)
+  if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) return String(iso || '')
+  const date = new Date(parts[0], parts[1] - 1, parts[2])
+  return `${parts[1]}月${parts[2]}日 · 周${REVIEW_WEEKDAY_NAMES[date.getDay()]}`
+}
+
+function ReviewActivityCard({ activity }) {
+  const [selectedDate, setSelectedDate] = useState('')
+  if (!activity || !Array.isArray(activity.days) || activity.days.length === 0) {
+    return h('section', { className: 'kp-card kp-activity-card', 'aria-label': '复习执行热力图' },
+      h('div', { className: 'kp-sr-skel kp-sr-skel-row' }))
+  }
+  const data = activity
+  const days = data.days
+  const todayKey = data.today || srTodayKey()
+  const weeks = Math.max(1, Math.ceil(days.length / 7))
+  const monthLabels = []
+  for (let week = 0; week < weeks; week += 1) {
+    const weekDays = days.slice(week * 7, week * 7 + 7)
+    const boundary = weekDays.find((day) => String(day.date || '').endsWith('-01'))
+    if (boundary) monthLabels.push({ week, month: Number(boundary.date.slice(5, 7)), label: `${Number(boundary.date.slice(5, 7))}月` })
+  }
+  if (!monthLabels.some((entry) => entry.week <= 2)) {
+    const firstMonth = Number(String(days[0].date || '').slice(5, 7))
+    if (firstMonth) monthLabels.unshift({ week: 0, month: firstMonth, label: `${firstMonth}月` })
+  }
+  const selectedKey = selectedDate && days.some((day) => day.date === selectedDate) ? selectedDate : todayKey
+  const activeDay = days.find((day) => day.date === selectedKey) || days.find((day) => day.date === todayKey) || days[days.length - 1]
+  const dayKinds = (activeDay && activeDay.kinds) || {}
+  const totalCount = Number(data.totalCount || 0)
+  const activeDays = Number(data.activeDays || 0)
+  const todayCount = Number(data.todayCount || 0)
+  const currentStreak = Number(data.currentStreak || 0)
+  const longestStreak = Number(data.longestStreak || 0)
+  const rangeLabel = data.rangeLabel || (weeks >= 52 ? '近一年' : `近 ${weeks} 周`)
+  const stats = [
+    { key: 'streak', label: '连续执行', value: currentStreak, unit: '天', sub: todayCount > 0 ? `今天已执行 ${todayCount} 次` : '今天还没有执行记录' },
+    { key: 'active', label: '活跃天数', value: activeDays, unit: '天', sub: '有执行的天数' },
+    { key: 'total', label: '累计执行', value: totalCount, unit: '次', sub: rangeLabel },
+    { key: 'longest', label: '最长连续', value: longestStreak, unit: '天', sub: '保持每天一点点' },
+  ]
+  const cellTitle = (day) => {
+    const kinds = day.kinds || {}
+    return `${day.date} · 共 ${day.count || 0} 次\n登录 ${kinds.login || 0} · 开始做题 ${kinds.task_start || 0} · 完成作答 ${kinds.answer || 0} · 打印 ${kinds.print || 0}`
+  }
+  return h('section', { className: 'kp-card kp-activity-card', 'aria-labelledby': 'review-activity-title' },
+    h('div', { className: 'kp-card-head kp-activity-head' },
+      h('div', null,
+        h('div', { className: 'kp-activity-title-wrap' },
+          h('h2', { className: 'kp-card-title', id: 'review-activity-title' }, '复习执行热力图'),
+          h('span', { className: 'kp-help-wrap kp-title-help' },
+            h('span', { className: 'kp-help-dot', tabIndex: 0, role: 'img', 'aria-label': '查看执行热力图的统计说明' }, '?'),
+            h('span', { className: 'kp-help-tip', role: 'tooltip' },
+              h('strong', null, '哪些动作算一次执行？'),
+              h('span', null, '登录：每天首次打开 KidPilot 记 1 次。'),
+              h('span', null, '开始做题：点击任务进入做题，同一任务当天只记 1 次。'),
+              h('span', null, '完成作答：每判定一道题记 1 次（含历史答题记录）。'),
+              h('span', null, '打印练习：每发起一次打印排版记 1 次。')))),
+        h('p', { className: 'kp-activity-sub' }, `把复习里的每一次行动留在格子里 · ${rangeLabel}`)),
+      h('span', { className: 'kp-activity-today-pill' }, todayCount > 0 ? `今天 ${todayCount} 次` : '今天还没开始')),
+    h('div', { className: 'kp-activity-summary' }, stats.map((item) => h('div', { key: item.key, className: 'kp-activity-stat' },
+      h('span', { className: 'kp-activity-stat-label' }, item.label),
+      h('span', { className: 'kp-activity-stat-value' }, String(item.value), h('small', null, item.unit)),
+      h('span', { className: 'kp-activity-stat-sub' }, item.sub)))),
+    h('div', { className: 'kp-activity-chart', role: 'group', 'aria-label': `${rangeLabel}复习执行热力图` },
+      h('div', { className: 'kp-activity-weekdays', 'aria-hidden': 'true' }, ['一', '', '三', '', '五', '', '日'].map((label, index) => h('span', { key: index }, label))),
+      h('div', { className: 'kp-activity-main' },
+        h('div', { className: 'kp-activity-months', 'aria-hidden': 'true', style: { gridTemplateColumns: `repeat(${weeks}, minmax(0, 1fr))` } },
+          monthLabels.map((entry) => h('span', { key: `${entry.week}-${entry.label}`, className: 'kp-activity-month', style: { gridColumnStart: String(entry.week + 1) } }, entry.label))),
+        h('div', { className: 'kp-activity-grid', style: { gridTemplateColumns: `repeat(${weeks}, minmax(0, 1fr))` } }, days.map((day) => {
+          const future = day.date > todayKey
+          const isSelected = activeDay && day.date === activeDay.date
+          return h('button', {
+            key: day.date,
+            type: 'button',
+            className: cx('kp-activity-cell', `is-level-${Number(day.level || 0)}`, day.date === todayKey ? 'is-today' : '', isSelected ? 'is-selected' : '', future ? 'is-future' : ''),
+            disabled: future,
+            'aria-label': `${reviewActivityDateLabel(day.date)}，执行 ${day.count || 0} 次`,
+            'aria-pressed': isSelected ? 'true' : 'false',
+            title: cellTitle(day),
+            onClick: () => { if (!future) setSelectedDate(day.date) },
+          })
+        }))),
+      h('div', { className: 'kp-activity-legend', 'aria-label': '热力图颜色图例' },
+        h('span', null, '少'),
+        [0, 1, 2, 3, 4].map((level) => h('i', { key: level, className: `kp-activity-swatch is-level-${level}` })),
+        h('span', null, '多'))),
+    h('div', { className: 'kp-activity-detail', role: 'status', 'aria-live': 'polite' },
+      h('div', { className: 'kp-activity-detail-head' },
+        h('strong', { className: 'kp-activity-detail-date' }, activeDay ? reviewActivityDateLabel(activeDay.date) : ''),
+        activeDay && activeDay.date === todayKey ? h('span', { className: 'kp-badge kp-badge-primary' }, '今天') : null,
+        h('span', { className: 'kp-activity-detail-total' }, activeDay ? `共执行 ${activeDay.count || 0} 次` : '')),
+      activeDay && Number(activeDay.count || 0) === 0
+        ? h('span', { className: 'kp-activity-empty' }, '这天没有执行记录。')
+        : null,
+      h('div', { className: 'kp-activity-breakdown' }, REVIEW_EXECUTION_KINDS.map((kind) => {
+        const count = Number(dayKinds[kind.key] || 0)
+        return h('span', { key: kind.key, className: cx('kp-activity-kind', kind.className, count > 0 ? 'is-on' : '') },
+          h('i', { className: 'kp-activity-kind-dot', 'aria-hidden': 'true' }),
+          h(Icon, { name: kind.icon, size: 13 }),
+          h('span', null, kind.label),
+          h('strong', null, String(count)))
+      }))))
 }
 
 /* --------------------------------- ReviewView ------------------------------ */
@@ -5948,8 +5816,6 @@ function ReviewView({ ctx }) {
   const [autoReplanDismissed, setAutoReplanDismissed] = useState(false)
   const [cycleDrawer, setCycleDrawer] = useState(null) // { title, targetPlan, fromLegacy }
   const [settingsDrawer, setSettingsDrawer] = useState(null) // { initialPanel }
-  const [planAddOpen, setPlanAddOpen] = useState(false)
-  const [planNewOpen, setPlanNewOpen] = useState(false)
   const [uploadOpen, setUploadOpen] = useState(null)
   const [editMaterial, setEditMaterial] = useState(null)
   const [inlineConfirm, setInlineConfirm] = useState('')
@@ -5958,12 +5824,18 @@ function ReviewView({ ctx }) {
   const [selectedDay, setSelectedDay] = useState(() => srTodayKey())
   const [calYear, setCalYear] = useState(() => srParseDateKey(srTodayKey()).getFullYear())
   const [calMonth, setCalMonth] = useState(() => srParseDateKey(srTodayKey()).getMonth() + 1)
-  const [archiveOpen, setArchiveOpen] = useState(false)
   const [highlightPlanId, setHighlightPlanId] = useState(null)
   const [replanNotice, setReplanNotice] = useState('')
   const signalRef = useRef(0)
   const [cycleDeleteArmed, setCycleDeleteArmed] = useState(false)
   const [cycleDeleteBusy, setCycleDeleteBusy] = useState(false)
+  const [printSelectMode, setPrintSelectMode] = useState(false)
+  const [printSelected, setPrintSelected] = useState([])
+  const [printStarting, setPrintStarting] = useState(false)
+  const [todayFilters, setTodayFiltersState] = useState({ subject: [], plan: [], taskKind: [], tier: [], state: [], source: [], topic: [] })
+  const [sessionShowAnswer, setSessionShowAnswer] = useState(false)
+  const [activity, setActivity] = useState(null)
+  const [createPlanOpen, setCreatePlanOpen] = useState(false)
 
   const withRole = (path) => `${path}${path.includes('?') ? '&' : '?'}role=${role}`
 
@@ -5988,6 +5860,14 @@ function ReviewView({ ctx }) {
     try {
       const data = await api('GET', withRole('/review/materials'))
       setMaterials(Array.isArray(data.items) ? data.items : [])
+      return data
+    } catch (error) { setLocalError(error); return null }
+  }, [role])
+
+  const loadActivity = useCallback(async () => {
+    try {
+      const data = await api('GET', withRole('/review/activity?weeks=53'))
+      setActivity(data)
       return data
     } catch (error) { setLocalError(error); return null }
   }, [role])
@@ -6029,15 +5909,16 @@ function ReviewView({ ctx }) {
   }, [role])
 
   const reloadAll = useCallback(async () => {
-    await Promise.all([loadToday(), loadProgresses(), loadPlans(), loadMaterials()])
-  }, [loadToday, loadProgresses, loadPlans, loadMaterials])
+    await Promise.all([loadToday(), loadProgresses(), loadPlans(), loadMaterials(), loadActivity()])
+  }, [loadToday, loadProgresses, loadPlans, loadMaterials, loadActivity])
 
   useEffect(() => {
     void loadToday()
     void loadProgresses()
     void loadPlans()
     void loadMaterials()
-  }, [loadToday, loadProgresses, loadPlans, loadMaterials, ctx.dataVersion])
+    void loadActivity()
+  }, [loadToday, loadProgresses, loadPlans, loadMaterials, loadActivity, ctx.dataVersion])
 
   useEffect(() => {
     const sig = Number(ctx.reviewSettingsSignal || 0)
@@ -6048,7 +5929,7 @@ function ReviewView({ ctx }) {
   }, [ctx.reviewSettingsSignal, isParent])
 
   useEffect(() => {
-    if (tab === 'plans') void loadPlans()
+    if (tab === 'plans') { void loadPlans(); void loadActivity() }
     if (tab === 'materials') void loadMaterials()
     if (planDetailId) void openPlan(planDetailId)
   }, [tab, planDetailId])
@@ -6119,8 +6000,9 @@ function ReviewView({ ctx }) {
     setInlineConfirm('')
     setMoreMenuOpen(false)
     setReportOpen(false)
+    setCreatePlanOpen(false)
     if (next === 'today') void loadToday()
-    if (next === 'plans') { void loadPlans(); void loadProgresses() }
+    if (next === 'plans') { void loadPlans(); void loadProgresses(); void loadActivity() }
     if (next === 'materials') void loadMaterials()
   }
 
@@ -6128,16 +6010,20 @@ function ReviewView({ ctx }) {
     const items = today && Array.isArray(today.items) ? today.items : []
     const item = items.find((entry) => entry.id === itemId)
     if (!item) return
+    if (item.state === 'pending') {
+      api('POST', withRole('/review/activity'), { kind: 'task_start', planId: item.planId || '', planItemId: item.id }).catch(() => {})
+    }
     const answered = Array.isArray(item.answeredQuestionKeys) ? item.answeredQuestionKeys : []
     const firstUnanswered = (item.questions || []).findIndex((question) => {
       const key = srQuestionKey(question)
       return !answered.some((entry) => String(entry).endsWith(`:${key}`) || entry === key)
     })
     setSession({ itemId, questionIndex: firstUnanswered >= 0 ? firstUnanswered : 0, answer: '', feedback: null, submitting: false, planItem: item })
+    setSessionShowAnswer(false)
     setLocalError(null)
   }
 
-  const closeSession = () => setSession(null)
+  const closeSession = () => { setSession(null); setSessionShowAnswer(false) }
 
   const submitAnswer = async (verdict) => {
     if (!session || session.submitting) return
@@ -6245,6 +6131,16 @@ function ReviewView({ ctx }) {
     const sourceKind = question ? question.refKind : (item.questions && item.questions[0] ? item.questions[0].refKind : null)
     const kindTone = item.taskKind === 'diagnose' ? 'kp-sr-chip-teal' : item.taskKind === 'check' ? 'kp-sr-chip-green' : item.taskKind === 'mistake-fix' ? 'kp-sr-chip-amber' : 'kp-sr-chip-blue'
     const pendingRequired = items.filter((entry) => (entry.tier === 'focus' || entry.tier === 'core') && entry.state === 'pending')
+    const alreadySettled = item.state === 'done' || item.state === 'skipped'
+    const renderAnswerReveal = (target) => (isParent && sessionShowAnswer && target)
+      ? h('div', { className: 'kp-sr-answerbox kp-sr-parent-answer' },
+        target.answer ? h('div', null, h('strong', null, '参考答案：'), target.answer) : h('div', { className: 'kp-sr-muted' }, '这道题暂无参考答案'),
+        target.solution ? h('div', null, h('strong', null, '解析：'), target.solution) : null)
+      : null
+    const revealToggle = isParent
+      ? h('button', { type: 'button', className: 'kp-btn kp-btn-sm kp-sr-reveal-btn', onClick: () => setSessionShowAnswer((prev) => !prev) },
+        h(Icon, { name: 'eye', size: 14 }), sessionShowAnswer ? '收起答案' : '查看答案')
+      : null
     let body = null
     if (feedback) {
       const tone = feedback.result === 'correct' ? 'ok' : (feedback.result === 'partial' ? 'partial' : 'wrong')
@@ -6258,7 +6154,7 @@ function ReviewView({ ctx }) {
         wrong && (feedback.answer || feedback.solution) ? h('div', { className: 'kp-sr-answerbox' },
           feedback.answer ? h('div', null, h('strong', null, '参考答案：'), feedback.answer) : null,
           feedback.solution ? h('div', null, h('strong', null, '解析：'), feedback.solution) : null,
-          isParent && feedback.answerSource ? h('p', { className: 'kp-sr-muted', style: { margin: 0 } }, `${feedback.answerSource}，请核对。`) : null) : null,
+          isParent && feedback.answerSource ? h('p', { className: 'kp-sr-muted', style: { margin: 0 } }, `${feedback.answerSource}，请核对。`) : null) : renderAnswerReveal(question),
         h('div', { className: 'kp-sr-answer-actions', style: { marginTop: '4px' } },
           !isLastQuestion || (feedback.planItem && feedback.planItem.state !== 'done')
             ? h('button', { type: 'button', className: 'kp-btn kp-btn-primary', onClick: nextQuestion }, '下一题', h(Icon, { name: 'arrowRight', size: 14 }))
@@ -6266,7 +6162,28 @@ function ReviewView({ ctx }) {
           wrong ? h('button', { type: 'button', className: 'kp-btn kp-btn-soft', onClick: () => openTutorFor(question, feedback) }, h(Icon, { name: 'bulb', size: 14 }), ' 让 AI 讲讲') : null,
           feedback.result === 'correct' && question && question.refKind === 'mistake'
             ? h('button', { type: 'button', className: 'kp-btn kp-btn-soft', onClick: () => openVariantFor(question) }, h(Icon, { name: 'sparkles', size: 14 }), ' 举一反三') : null,
-          h('button', { type: 'button', className: 'kp-btn kp-btn-ghost', onClick: closeSession }, '回到今天的任务')))
+          revealToggle))
+    } else if (alreadySettled) {
+      const resultLabel = item.state === 'skipped'
+        ? '今天已跳过'
+        : (item.result === 'correct' ? '做对了' : (item.result === 'partial' ? '差一点' : '再看一遍'))
+      body = h('div', { className: 'kp-sr-session-card' },
+        h('div', { className: 'kp-sr-session-head' },
+          h('span', { className: 'kp-sr-chip kp-sr-chip-sm kp-sr-chip-blue' }, item.topicName || '知识点'),
+          h('span', { className: cx('kp-sr-chip kp-sr-chip-sm', kindTone) }, SR_TASK_LABEL[item.taskKind] || item.taskKind),
+          sourceKind && sourceKind !== 'bank' ? h('span', { className: 'kp-sr-chip kp-sr-chip-sm kp-sr-chip-muted' }, SR_REF_LABEL[sourceKind] || sourceKind) : null,
+          revealToggle ? h('span', { style: { marginLeft: 'auto' } }, revealToggle) : null),
+        h('div', { className: 'kp-sr-row-between' },
+          h('span', { className: 'kp-badge kp-badge-green' }, resultLabel),
+          questions.length > 1 ? h('span', { className: 'kp-sr-tiny' }, `第 ${questionIndex + 1} / ${totalQuestions} 题`) : null),
+        h('h2', { className: 'kp-sr-stem' }, h(RichText, { text: question ? (question.stem || '') : '' })),
+        question && Array.isArray(question.choices) && question.choices.length > 0
+          ? h('div', { className: 'kp-sr-choices', role: 'group', 'aria-label': '题目选项' }, question.choices.map((choice) => h('span', {
+            key: choice.key,
+            className: cx('kp-sr-choice', sessionShowAnswer && String(question.answer || '').toUpperCase() === String(choice.key || '').toUpperCase() ? 'kp-sr-choice-on' : ''),
+          }, `${choice.key}. ${choice.text}`)))
+          : null,
+        renderAnswerReveal(question))
     } else if (question) {
       const isChoice = Array.isArray(question.choices) && question.choices.length > 0
       const together = item.mode === 'together'
@@ -6277,8 +6194,9 @@ function ReviewView({ ctx }) {
             h('span', { className: cx('kp-sr-chip kp-sr-chip-sm', kindTone) }, SR_TASK_LABEL[item.taskKind] || item.taskKind),
             sourceKind && sourceKind !== 'bank' ? h('span', { className: 'kp-sr-chip kp-sr-chip-sm kp-sr-chip-muted' }, SR_REF_LABEL[sourceKind] || sourceKind) : null,
             together ? h('span', { className: 'kp-sr-chip kp-sr-chip-sm kp-sr-chip-amber' }, '亲子共做') : null,
-            item.estMinutes ? h('span', { className: 'kp-sr-chip kp-sr-chip-sm kp-sr-chip-muted' }, `约 ${item.estMinutes} 分钟`) : null),
+            revealToggle ? h('span', { style: { marginLeft: 'auto' } }, revealToggle) : null),
           h('h2', { className: 'kp-sr-stem' }, h(RichText, { text: question.stem || '' })),
+          renderAnswerReveal(question),
           questions.length > 1 ? h('div', { className: 'kp-sr-row-between' },
             h('span', { className: 'kp-sr-tiny' }, `第 ${questionIndex + 1} / ${totalQuestions} 题`),
             h('span', { className: 'kp-sr-tiny' }, SR_TASK_LABEL[item.taskKind] || '')) : null,
@@ -6296,8 +6214,7 @@ function ReviewView({ ctx }) {
               h('div', { className: 'kp-sr-answer-actions' },
                 h('button', { type: 'button', className: 'kp-btn kp-btn-primary', disabled: session.submitting, onClick: () => void submitAnswer('correct') }, h(Icon, { name: 'check', size: 15 }), ' 对'),
                 h('button', { type: 'button', className: 'kp-btn', disabled: session.submitting, onClick: () => void submitAnswer('partial') }, '差一点'),
-                h('button', { type: 'button', className: 'kp-btn kp-btn-danger', disabled: session.submitting, onClick: () => void submitAnswer('wrong') }, '再来一次'),
-                h('button', { type: 'button', className: 'kp-btn kp-btn-ghost', disabled: busy || session.submitting, onClick: closeSession }, '先回去')))
+                h('button', { type: 'button', className: 'kp-btn kp-btn-danger', disabled: session.submitting, onClick: () => void submitAnswer('wrong') }, '再来一次')))
             : h(React.Fragment, null,
               isChoice
                 ? h('div', { className: 'kp-sr-choices', role: 'group', 'aria-label': '选择答案' }, question.choices.map((choice) => h('button', {
@@ -6316,13 +6233,12 @@ function ReviewView({ ctx }) {
               h('div', { className: 'kp-sr-answer-actions' },
                 h('button', { type: 'button', className: 'kp-btn kp-btn-primary kp-btn-lg', disabled: session.submitting || !String(session.answer || '').trim(), onClick: () => void submitAnswer(null) }, h(Icon, { name: 'check', size: 16 }), session.submitting ? ' 正在判定…' : ' 提交答案'),
                 h('button', { type: 'button', className: 'kp-btn kp-btn-ghost', disabled: busy || session.submitting, onClick: () => void alternateActive() }, h(Icon, { name: 'swap', size: 14 }), ' 换一道'),
-                h('button', { type: 'button', className: 'kp-btn kp-btn-ghost', disabled: busy || session.submitting, onClick: () => void skipActive() }, '跳过'),
+                item.state === 'pending' ? h('button', { type: 'button', className: 'kp-btn kp-btn-ghost', disabled: busy || session.submitting, onClick: () => void skipActive() }, '今天先跳过') : null,
                 isParent || together ? h('span', { className: 'kp-sr-parent-judge' },
-                  h('span', { className: 'kp-sr-tiny' }, '家长判定：'),
+                  h('span', { className: 'kp-sr-tiny', title: '家长直接判对错，不需要孩子提交作答内容' }, '家长直接判对错：'),
                   h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: session.submitting, onClick: () => void submitAnswer('correct') }, '对'),
                   h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: session.submitting, onClick: () => void submitAnswer('partial') }, '差一点'),
-                  h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: session.submitting, onClick: () => void submitAnswer('wrong') }, '错')) : null,
-                h('button', { type: 'button', className: 'kp-btn kp-btn-ghost', disabled: busy || session.submitting, onClick: closeSession }, '先回去')))))
+                  h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: session.submitting, onClick: () => void submitAnswer('wrong') }, '错')) : null))))
     }
     const progressDots = questions.map((_, index) => h('span', { key: index, className: cx('kp-sr-dot', index < questionIndex ? 'kp-sr-dot-done' : (index === questionIndex ? 'kp-sr-dot-now' : '')) }))
     return h('div', { className: 'kp-rev kp-sr-page' },
@@ -6330,7 +6246,7 @@ function ReviewView({ ctx }) {
       localError ? h(SrNote, { tone: 'rose', icon: 'alert' }, humanError(localError)) : null,
       h('div', { className: 'kp-sr-session', 'aria-label': '任务会话' },
         h('div', { className: 'kp-sr-session-top' },
-          h('button', { type: 'button', className: 'kp-sr-back', onClick: closeSession }, h(Icon, { name: 'arrowLeft', size: 14 }), ' 回到今天'),
+          h('button', { type: 'button', className: 'kp-sr-back', onClick: closeSession }, h(Icon, { name: 'arrowLeft', size: 14 }), ' 返回'),
           h('div', { className: 'kp-sr-session-progress' },
             h('span', null, planTitle || '复习计划'),
             questions.length > 1 ? h('span', null, `第 ${questionIndex + 1} / ${totalQuestions} 题`) : null,
@@ -6338,7 +6254,8 @@ function ReviewView({ ctx }) {
         body || null,
         h('div', { className: 'kp-sr-row-between' },
           h('span', { className: 'kp-sr-tiny' }, item.reason || ''),
-          h('span', { className: 'kp-sr-tiny', style: { display: 'inline-flex', alignItems: 'center', gap: '4px' } }, h(Icon, { name: 'lock', size: 12 }), '提交前不会显示答案与解析'))))
+          h('span', { className: 'kp-sr-tiny', style: { display: 'inline-flex', alignItems: 'center', gap: '4px' } }, h(Icon, { name: 'lock', size: 12 }),
+            isParent ? (sessionShowAnswer ? '已展开答案与解析（仅家长可见）' : '家长模式可查看答案与解析') : '提交前不会显示答案与解析'))))
   }
 
   /* ------------------------------- Today UI ------------------------------ */
@@ -6353,12 +6270,11 @@ function ReviewView({ ctx }) {
     return h('div', { className: 'kp-rev' },
       h(StartReviewCard, {
         key: `${legacyVariant ? 'legacy' : 'fresh'}|${revCycleKey(cycle)}`,
-        ctx, progresses, materials,
+        ctx, progresses,
         legacy: legacyVariant,
         cycle,
         onRefresh: reloadAll,
         onOpenCycleDrawer: () => setCycleDrawer({ title: '修改周期', targetPlan: null, fromLegacy: Boolean(legacyVariant) }),
-        onUpload: (subject, gradeTerm) => setUploadOpen({ subject, gradeTerm, keepOnToday: true }),
         onWarmup: () => {
           ctx.showToast('先去错题集做 3 道错题热身；家长也可以先开始正式复习。')
           if (typeof ctx.navigate === 'function') ctx.navigate('notebook')
@@ -6373,22 +6289,59 @@ function ReviewView({ ctx }) {
       : (item.tier === 'bonus' ? h('span', { className: 'kp-badge kp-badge-grey' }, '加餐') : h('span', { className: 'kp-badge kp-badge-primary' }, '必做'))
     const subject = item.subject || ''
     const taskType = SR_TASK_LABEL[item.taskKind] || item.taskKind || ''
-    return h('article', { key: item.id, className: cx('task-card', tierClass) },
+    const isSettled = item.state === 'done' || item.state === 'skipped'
+    const stateBadge = item.state === 'done'
+      ? h('span', { className: `kp-badge ${item.result === 'correct' ? 'kp-badge-green' : 'kp-badge-amber'}` }, item.result === 'correct' ? '做对了' : (item.result === 'partial' ? '差一点' : '再看一遍'))
+      : (item.state === 'skipped' ? h('span', { className: 'kp-badge kp-badge-grey' }, '已跳过') : null)
+    const openTask = () => {
+      if (printSelectMode) {
+        setPrintSelected((prev) => prev.indexOf(item.id) >= 0 ? prev.filter((entry) => entry !== item.id) : prev.concat([item.id]))
+        return
+      }
+      startSession(item.id)
+    }
+    const cardButton = (text) => h('button', {
+      type: 'button',
+      className: 'kp-btn kp-btn-sm',
+      disabled: printSelectMode ? false : busy,
+      onClick: (event) => {
+        if (event && event.stopPropagation) event.stopPropagation()
+        if (printSelectMode) setPrintSelected((prev) => prev.indexOf(item.id) >= 0 ? prev.filter((entry) => entry !== item.id) : prev.concat([item.id]))
+        else startSession(item.id)
+      },
+    }, text)
+    return h('article', {
+      key: item.id,
+      className: cx('task-card', tierClass, 'is-clickable', isSettled ? 'is-settled-card' : ''),
+      onClick: (event) => {
+        if (printSelectMode) { openTask(); return }
+        startSession(item.id)
+      },
+    },
+      printSelectMode
+        ? h('input', {
+          type: 'checkbox',
+          className: 'task-print-check',
+          checked: printSelected.indexOf(item.id) >= 0,
+          'aria-label': `选择任务：${item.topicName || '任务'}`, 
+          onClick: (event) => { if (event && event.stopPropagation) event.stopPropagation() },
+          onChange: () => setPrintSelected((prev) => prev.indexOf(item.id) >= 0 ? prev.filter((entry) => entry !== item.id) : prev.concat([item.id])),
+        })
+        : null,
       h('span', { className: 'task-num', 'aria-hidden': 'true' }, item.tier === 'focus' ? '主' : (item.tier === 'bonus' ? '加' : '必')),
       h('div', { className: 'task-body' },
         h('div', { className: 'task-meta' },
           badge,
+          stateBadge,
           h('span', { className: 'task-type-text' }, `${subject} · ${taskType}`),
           item.planTitle ? h('span', { className: 'kp-badge kp-badge-grey' }, item.planTitle) : null,
-          item.mode === 'together' ? h('span', { className: 'kp-badge kp-badge-amber' }, '亲子共做') : null,
-          item.estMinutes ? h('span', { className: 'task-type-text' }, `约 ${item.estMinutes} 分钟`) : null),
+          item.mode === 'together' ? h('span', { className: 'kp-badge kp-badge-amber' }, '亲子共做') : null),
         h('p', { className: 'task-title' }, item.topicName || '知识点'),
         h('p', { className: 'task-point' }, `知识点：${item.topicName || '知识点'} · ${(item.questions || []).length} 道题`),
         isParent && item.reason ? h('p', { className: 'task-reason' }, item.reason) : null),
       h('div', { className: 'task-side' },
         h('div', { className: 'task-actions-inline' },
-          h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: busy, onClick: () => startSession(item.id) }, '去做')),
-        item.tier !== 'bonus' ? h('button', { type: 'button', className: 'task-skip-btn', disabled: busy, onClick: () => void skipActive(item.id) }, '今天先跳过') : null))
+          cardButton(item.state === 'pending' ? '去做' : '查看详情'))))
   }
 
   const renderTodayContent = () => {
@@ -6406,6 +6359,118 @@ function ReviewView({ ctx }) {
     }
     const items = Array.isArray(today.items) ? today.items : []
     const generating = Array.isArray(today.generatingPlans) ? today.generatingPlans : []
+    const selectedSubjects = filterValues(todayFilters.subject)
+    const selectedPlans = filterValues(todayFilters.plan)
+    const selectedTaskKinds = filterValues(todayFilters.taskKind)
+    const selectedTiers = filterValues(todayFilters.tier)
+    const selectedStates = filterValues(todayFilters.state)
+    const selectedSources = filterValues(todayFilters.source)
+    const selectedTopics = filterValues(todayFilters.topic)
+    const hasActiveTodayFilters = Boolean(selectedSubjects.length || selectedPlans.length || selectedTaskKinds.length || selectedTiers.length || selectedStates.length || selectedSources.length || selectedTopics.length)
+    const matchesTodayFilters = (item) => {
+      if (selectedSubjects.length && !selectedSubjects.includes(String(item.subject || '').trim())) return false
+      if (selectedPlans.length && !selectedPlans.includes(item.planTitle || '')) return false
+      if (selectedTaskKinds.length && !selectedTaskKinds.includes(item.taskKind)) return false
+      if (selectedTiers.length && !selectedTiers.includes(item.tier)) return false
+      if (selectedStates.length && !selectedStates.includes(item.state)) return false
+      if (selectedSources.length && !(item.questions || []).some((question) => selectedSources.includes(question.refKind))) return false
+      if (selectedTopics.length && !selectedTopics.includes(item.topicName || '')) return false
+      return true
+    }
+    const visibleItems = items.filter(matchesTodayFilters)
+    const todaySubjects = Array.from(new Set(items.map((item) => String(item.subject || '').trim()).filter(Boolean)))
+      .sort((a, b) => {
+        const ai = SR_SUBJECTS.indexOf(a)
+        const bi = SR_SUBJECTS.indexOf(b)
+        return (ai < 0 ? SR_SUBJECTS.length : ai) - (bi < 0 ? SR_SUBJECTS.length : bi) || a.localeCompare(b)
+      })
+    const todayPlans = Array.from(new Set(items.map((item) => item.planTitle || '').filter(Boolean)))
+    const todayTaskKinds = Object.keys(SR_TASK_LABEL).filter((kind) => items.some((item) => item.taskKind === kind))
+    items.forEach((item) => { if (item.taskKind && !todayTaskKinds.includes(item.taskKind)) todayTaskKinds.push(item.taskKind) })
+    const todayTiers = Object.keys(SR_TIER_LABEL).filter((tier) => items.some((item) => item.tier === tier))
+    items.forEach((item) => { if (item.tier && !todayTiers.includes(item.tier)) todayTiers.push(item.tier) })
+    const todayStates = ['pending', 'done', 'skipped'].filter((state) => items.some((item) => item.state === state))
+    const todayStateLabel = { pending: '待完成', done: '已完成', skipped: '已跳过' }
+    const todaySources = ['material', 'bank', 'mistake'].filter((kind) => items.some((item) => (item.questions || []).some((question) => question.refKind === kind)))
+    const todaySourceLabel = { material: '教辅材料', bank: '课标题库', mistake: '错题本' }
+    const todayTopics = Array.from(new Set(items.map((item) => item.topicName || '').filter(Boolean))).sort()
+    const setTodayFilters = (key, value) => setTodayFiltersState((prev) => Object.assign({}, prev, { [key]: value }))
+    const clearTodayFilters = () => setTodayFiltersState({ subject: [], plan: [], taskKind: [], tier: [], state: [], source: [], topic: [] })
+    const todayMultiFilter = (label, key, selected, options) => h('div', { className: 'kp-filter-field' },
+      h('span', { className: 'kp-filter-label' }, label),
+      h(MultiSelect, {
+        className: 'kp-dd-flat',
+        value: selected,
+        ariaLabel: label,
+        onChange: (value) => setTodayFilters(key, value),
+        options: optionsWithSelections(options.map((option) => option.value), selected).map((value) => {
+          const found = options.find((option) => option.value === value)
+          return { value, label: found ? found.label : value }
+        }),
+      }))
+    const renderTodayFilters = () => h('section', { className: 'kp-toolbar kp-card today-filter-toolbar', 'aria-label': '筛选今日任务' },
+      h('div', { className: 'kp-toolbar-top' },
+        h('span', { className: 'kp-toolbar-count' }, hasActiveTodayFilters ? `筛选出 ${visibleItems.length} / ${items.length} 项` : `今日共 ${items.length} 项`),
+        hasActiveTodayFilters ? h('button', { type: 'button', className: 'kp-linkbtn kp-filter-clear', onClick: clearTodayFilters }, '清空筛选') : null),
+      h('div', { className: 'kp-toolbar-filters' },
+        todayMultiFilter('学科', 'subject', selectedSubjects, todaySubjects.map((value) => ({ value, label: value }))),
+        todayMultiFilter('复习计划', 'plan', selectedPlans, todayPlans.map((value) => ({ value, label: value }))),
+        todayMultiFilter('复习类型', 'taskKind', selectedTaskKinds, todayTaskKinds.map((value) => ({ value, label: SR_TASK_LABEL[value] || value }))),
+        todayMultiFilter('任务分层', 'tier', selectedTiers, todayTiers.map((value) => ({ value, label: SR_TIER_LABEL[value] || value }))),
+        todayMultiFilter('状态', 'state', selectedStates, todayStates.map((value) => ({ value, label: todayStateLabel[value] || value }))),
+        todayMultiFilter('题目来源', 'source', selectedSources, todaySources.map((value) => ({ value, label: todaySourceLabel[value] || value }))),
+        todayMultiFilter('知识点', 'topic', selectedTopics, todayTopics.map((value) => ({ value, label: value })))),
+      renderPrintActions())
+    const allPrintItemIds = visibleItems.filter((item) => Array.isArray(item.questions) && item.questions.length > 0).map((item) => item.id)
+    const selectedPrintItems = visibleItems.filter((item) => printSelected.indexOf(item.id) >= 0)
+    const selectedQuestionCount = selectedPrintItems.reduce((sum, item) => sum + (Array.isArray(item.questions) ? item.questions.length : 0), 0)
+    const startPrintSelection = () => {
+      if (allPrintItemIds.length === 0) { ctx.showToast('今天没有可打印的题目。'); return }
+      setPrintSelected(allPrintItemIds)
+      setPrintSelectMode(true)
+    }
+    const submitPrint = async () => {
+      if (printStarting) return
+      const chosen = selectedPrintItems.flatMap((item) => (Array.isArray(item.questions) ? item.questions : []).map((question, questionIndex) => ({ item, question, questionIndex })))
+      if (chosen.length === 0) { ctx.showToast('请先勾选要打印的题目。'); return }
+      setPrintStarting(true)
+      setLocalError(null)
+      try {
+        const data = await api('POST', `/ai/exam-typeset/runs?role=${role}`, {
+          title: `今日练习 · ${today.date || srTodayKey()}`,
+          questions: chosen.map((entry) => ({
+            id: `${entry.item.id}::${entry.questionIndex}`,
+            stem: entry.question.stem || '',
+            choices: Array.isArray(entry.question.choices) ? entry.question.choices : [],
+            answer: entry.question.answer || null,
+            solution: entry.question.solution || null,
+            subject: entry.item.subject || '',
+            gradeTerm: entry.item.gradeTerm || '',
+            topicName: entry.item.topicName || '',
+          })),
+        })
+        if (ctx.ai && typeof ctx.ai.openRun === 'function') ctx.ai.openRun(data.run)
+        if (typeof ctx.refreshDshSessions === 'function') ctx.refreshDshSessions()
+        setPrintSelectMode(false)
+        setPrintSelected([])
+        ctx.showToast('已开始排版练习卷，完成后可在运行面板下载打印。')
+        if (typeof ctx.refreshAll === 'function') ctx.refreshAll()
+      } catch (error) {
+        setLocalError(error)
+        ctx.showToast(humanError(error))
+      } finally { setPrintStarting(false) }
+    }
+    const renderPrintActions = () => h('div', { className: 'today-actions' },
+      h('div', { className: 'today-actions-btns' },
+        printSelectMode
+          ? h(React.Fragment, null,
+            h('button', { type: 'button', className: 'kp-btn kp-btn-sm', onClick: () => setPrintSelected(allPrintItemIds) }, '全选'),
+            h('button', { type: 'button', className: 'kp-btn kp-btn-sm', onClick: () => setPrintSelected(allPrintItemIds.filter((id) => printSelected.indexOf(id) < 0)) }, '反选'),
+            h('button', { type: 'button', className: 'kp-btn kp-btn-sm', onClick: () => { setPrintSelectMode(false); setPrintSelected([]) } }, '取消'),
+            h('button', { type: 'button', className: 'kp-btn kp-btn-primary kp-btn-sm', disabled: printStarting || selectedQuestionCount === 0, onClick: () => void submitPrint() },
+              printStarting ? h('span', { className: 'spinner', 'aria-hidden': 'true' }) : h(Icon, { name: 'print', size: 15 }),
+              printStarting ? '正在开始排版…' : `打印（${selectedQuestionCount} 道）`))
+          : h('button', { type: 'button', className: 'kp-btn kp-btn-sm', onClick: startPrintSelection }, h(Icon, { name: 'print', size: 15 }), '打印练习')))
     const activePlanCount = Number(today.activePlanCount || (today.plans || []).length || 0)
     const progressCount = Number(today.progressCount || 0)
     if (items.length === 0 && generating.length > 0) {
@@ -6437,7 +6502,7 @@ function ReviewView({ ctx }) {
               h('div', { className: 'tomorrow-box-title' }, '明日预告'),
               h('div', { className: 'tomorrow-box-body' }, `明天预计：每天 ${cycle.dailyTasks} 题 · 约 ${cycle.dailyMinutes} 分钟`)),
             h('div', { className: 'result-actions' },
-              h('button', { type: 'button', className: 'kp-btn kp-btn-primary', onClick: () => goTab('plans') }, '看整份安排'),
+              h('button', { type: 'button', className: 'kp-btn kp-btn-primary', onClick: () => goTab('plans') }, '看整份计划'),
               h('button', { type: 'button', className: 'kp-btn', onClick: () => goTab('materials') }, '上传教辅材料'),
               h('button', { type: 'button', className: 'kp-linkbtn kp-linkbtn-dark', onClick: () => ctx.navigate('notebook') }, '去错题集看看'))))
       }
@@ -6445,11 +6510,11 @@ function ReviewView({ ctx }) {
         localError ? h(RevNote, { tone: 'red', icon: 'alert', children: humanError(localError) }) : null,
         h(SrEmptyState, {
           icon: paused ? 'pause' : 'calendar',
-          title: paused ? '计划已暂停' : '今天没有安排，明天继续',
+          title: paused ? '计划已暂停' : '今天没有计划，明天继续',
           text: paused ? '可以在家长视角的计划详情里恢复计划；今天可以先休息，或者去材料库看看。' : '没有可用题目时，可以上传教辅材料，或去错题集看看。',
         }),
         h('div', { className: 'kp-sr-actions', style: { justifyContent: 'center' } },
-          h('button', { type: 'button', className: 'kp-btn kp-btn-primary', onClick: () => goTab('plans') }, '看整份安排'),
+          h('button', { type: 'button', className: 'kp-btn kp-btn-primary', onClick: () => goTab('plans') }, '看整份计划'),
           h('button', { type: 'button', className: 'kp-btn', onClick: () => goTab('materials') }, '上传教辅材料'),
           h('button', { type: 'button', className: 'kp-btn kp-btn-ghost', onClick: () => ctx.navigate('notebook') }, '去错题集')))
     }
@@ -6459,7 +6524,6 @@ function ReviewView({ ctx }) {
     const doneOrSkippedRequired = required.filter((item) => item.state !== 'pending')
     const allSettled = required.length > 0 && pendingRequired.length === 0
     const pendingBonus = items.filter((item) => item.tier === 'bonus' && item.state === 'pending')
-    const totalMinutes = required.reduce((sum, item) => sum + (Number(item.estMinutes) || 0), 0)
     const doneItems = items.filter((item) => item.state === 'done')
     const skippedItems = items.filter((item) => item.state === 'skipped')
     const fallbackPlan = activePlanList.find((plan) => plan.source === 'rule' && plan.aiStatus === 'failed') || null
@@ -6472,6 +6536,8 @@ function ReviewView({ ctx }) {
       const tomorrowText = tomorrowRest ? `明天${srWeekday(tomorrowKey)}休息，不用做题` : `明天预计 ${(cycle && cycle.dailyTasks) || 3} 个任务 · 约 ${(cycle && cycle.dailyMinutes) || 10} 分钟`
       return h('div', { className: 'kp-rev' },
         localError ? h(RevNote, { tone: 'red', icon: 'alert', children: humanError(localError) }) : null,
+        renderTodayFilters(),
+        printSelectMode ? h('div', { className: 'task-list' }, visibleItems.map(renderTaskCard)) : null,
         h('section', { className: 'kp-card result-card', 'aria-label': '今日完成小结' },
           h('div', { className: 'result-hero' },
             h('span', { className: 'result-icon', 'aria-hidden': 'true' }, h(Icon, { name: 'check', size: 22 })),
@@ -6487,10 +6553,10 @@ function ReviewView({ ctx }) {
             h('div', { className: 'tomorrow-box-title' }, '明天预告'),
             h('div', { className: 'tomorrow-box-body' }, tomorrowText)),
           h('div', { className: 'result-actions' },
-            h('button', { type: 'button', className: 'kp-btn kp-btn-soft', onClick: () => goTab('plans') }, '看整份安排'),
+            h('button', { type: 'button', className: 'kp-btn kp-btn-soft', onClick: () => goTab('plans') }, '看整份计划'),
             pendingBonus.length > 0 ? h('button', { type: 'button', className: 'kp-btn', onClick: () => startSession(pendingBonus[0].id) }, `做一组加餐（${pendingBonus.length}）`) : null,
             h('button', { type: 'button', className: 'kp-linkbtn kp-linkbtn-dark', onClick: () => ctx.navigate('notebook') }, '去错题集看看')),
-          plan ? h('p', { className: 'kp-sub', style: { margin: '12px 0 0' } }, `当前安排：${plan.title}${Number.isFinite(Number(plan.daysLeft)) ? ` · 还剩 ${plan.daysLeft} 天` : ''}`) : null))
+          plan ? h('p', { className: 'kp-sub', style: { margin: '12px 0 0' } }, `当前计划：${plan.title}${Number.isFinite(Number(plan.daysLeft)) ? ` · 还剩 ${plan.daysLeft} 天` : ''}`) : null))
     }
 
     const doneCount = doneOrSkippedRequired.filter((item) => item.state === 'done').length
@@ -6505,10 +6571,12 @@ function ReviewView({ ctx }) {
     } else if (pendingBonus.length > 0) startBtnText = `做加餐（${pendingBonus.length}）`
     const overviewTitle = doneCount > 0
       ? `已完成 ${doneCount} 项，还剩 ${pendingRequired.length} 项必做`
-      : `今天 ${required.length} 个任务 · 约 ${totalMinutes} 分钟`
-    const pendingMin = pendingRequired.reduce((sum, item) => sum + (Number(item.estMinutes) || 0), 0)
-    const sortedPending = pendingRequired.concat(pendingBonus)
+      : `今天 ${required.length} 个任务`
+    const sortedPending = pendingRequired.concat(pendingBonus).filter(matchesTodayFilters)
     const settled = items.filter((item) => item.state !== 'pending').sort((a, b) => (a.state === 'done' ? 0 : 1) - (b.state === 'done' ? 0 : 1))
+    const visibleSkipped = settled.filter((item) => item.state === 'skipped' && matchesTodayFilters(item))
+    const visibleDone = settled.filter((item) => item.state === 'done' && matchesTodayFilters(item))
+    const noVisibleItems = hasActiveTodayFilters && sortedPending.length === 0 && visibleSkipped.length === 0 && visibleDone.length === 0
 
     return h('div', { className: 'kp-rev' },
       localError ? h(RevNote, { tone: 'red', icon: 'alert', children: `${humanError(localError)} 可以先继续做已经排好的任务。` }) : null,
@@ -6520,29 +6588,24 @@ function ReviewView({ ctx }) {
       fallbackPlan ? h(RevNote, {
         tone: 'amber', icon: 'info', role: 'status',
         children: 'AI 暂时没连上，先按基础规则排好了今天的任务，可以直接开始。',
-        actions: isParent ? h('button', { type: 'button', className: 'kp-btn kp-btn-sm', onClick: () => { goTab('plans'); void openPlan(fallbackPlan.id) } }, '查看安排') : null,
+        actions: isParent ? h('button', { type: 'button', className: 'kp-btn kp-btn-sm', onClick: () => { goTab('plans'); void openPlan(fallbackPlan.id) } }, '查看计划') : null,
       }) : null,
-      Number(today.truncatedCount) > 0 ? h(RevNote, { tone: 'amber', icon: 'info', children: `今天任务较多，有 ${today.truncatedCount} 个任务被截到后面的日子；家长可以在计划与周期调整预算或暂停计划。` }) : null,
+      Number(today.truncatedCount) > 0 ? h(RevNote, { tone: 'amber', icon: 'info', children: `今天任务较多，有 ${today.truncatedCount} 个任务被截到后面的日子；家长可以在计划里调整预算或暂停计划。` }) : null,
+      renderTodayFilters(),
       h('div', { className: 'today-overview' },
         h('h2', null, overviewTitle),
-        h('span', { className: 'kp-sub' }, doneCount > 0 ? `继续加油 · 必做还剩约 ${pendingMin} 分钟` : `必做 ${required.length} 项，已完成 ${doneCount} 项`)),
+        h('span', { className: 'kp-sub' }, doneCount > 0 ? `继续加油 · 必做还剩 ${pendingRequired.length} 项` : `必做 ${required.length} 项，已完成 ${doneCount} 项`)),
       h('div', { className: 'task-list' },
+        noVisibleItems ? h('div', { className: 'kp-card today-filter-empty' },
+          h('span', { className: 'kp-sub' }, '没有符合筛选条件的任务'),
+          h('button', { type: 'button', className: 'kp-linkbtn', onClick: clearTodayFilters }, '清空筛选')) : null,
         sortedPending.map(renderTaskCard),
-        settled.filter((item) => item.state === 'skipped').map((item) => h('div', { key: item.id, className: 'task-card-done' },
-          h('div', { className: 'task-card-done-left' },
-            h('span', { className: 'task-type-text' }, '今天先跳过'),
-            h('span', { className: 'task-done-title', style: { color: '#475569' } }, item.topicName || '知识点')),
-          h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: busy, onClick: () => startSession(item.id) }, '回来做'))),
-        settled.filter((item) => item.state === 'done').map((item) => h('div', { key: item.id, className: 'task-card-done' },
-          h('div', { className: 'task-card-done-left' },
-            h('span', { className: 'done-check', 'aria-hidden': 'true' }, h(Icon, { name: 'check', size: 14 })),
-            h('span', { className: 'task-done-title' }, item.topicName || '知识点'),
-            h('span', { className: 'kp-badge kp-badge-green' }, item.result === 'correct' ? '做对了' : (item.result === 'partial' ? '差一点' : '再看一遍'))),
-          h('span', { className: 'kp-sub' }, `${(item.questions || []).length} 道题`)))),
+        visibleSkipped.map(renderTaskCard),
+        visibleDone.map(renderTaskCard)),
       isParent ? h('details', { className: 'kp-details-plain' },
         h('summary', null, h('span', null, '为什么这样排'), h('span', { className: 'chev', 'aria-hidden': 'true' }, h(Icon, { name: 'chevronRight', size: 16 }))),
         h('div', { className: 'details-body' },
-          h('ul', null, required.map((item) => {
+          h('ul', null, required.filter(matchesTodayFilters).map((item) => {
             const refs = (item.questions || []).map((question) => SR_REF_LABEL[question.refKind] || '').filter(Boolean)
             const codes = (item.reasonCodes || []).map((code) => SR_CODE_LABEL[code] || code)
             return h('li', { key: item.id },
@@ -6554,50 +6617,6 @@ function ReviewView({ ctx }) {
   }
 
   /* ------------------------------- Plans UI ------------------------------ */
-
-  const renderTimelineCard = () => {
-    if (!cycle) return null
-    const startIso = cycle.startDate
-    const endIso = cycle.endDate
-    const hasMid = cycle.kind === 'midterm' && cycle.examDate && startIso < cycle.examDate && cycle.examDate < endIso
-    const totalMs = (srParseDateKey(endIso).getTime() - srParseDateKey(startIso).getTime()) || 1
-    const rawPct = (iso) => ((srParseDateKey(iso).getTime() - srParseDateKey(startIso).getTime()) / totalMs) * 100
-    const todayPct = Math.min(98, Math.max(2, rawPct(srTodayKey())))
-    const midPct = hasMid ? Math.min(86, Math.max(14, rawPct(cycle.examDate))) : null
-    const beforeMid = !hasMid || srParseDateKey(srTodayKey()) < srParseDateKey(cycle.examDate)
-    const stageBadge = hasMid ? (beforeMid ? '期中前' : '期中后') : (cycle.kind === 'final' ? '进行中' : '进行中')
-    return h('section', { className: 'kp-card', 'aria-labelledby': 'cycle-card-title' },
-      h('div', { className: 'kp-card-head' },
-        h('div', { className: 'kp-card-head-left' },
-          h('h2', { className: 'kp-card-title', id: 'cycle-card-title' }, '复习周期'),
-          h('span', { className: 'kp-badge kp-badge-blue' }, stageBadge))),
-      h('div', { className: 'timeline-wrap' },
-        h('div', { className: 'timeline-cursor-row' },
-          h('span', { className: 'timeline-today-flag', style: { left: `${todayPct.toFixed(1)}%` } }, `今天 ${srShortDate(srTodayKey())}`)),
-        h('div', { className: 'timeline-track-area' },
-          h('div', { className: 'timeline-track' }),
-          h('div', { className: 'timeline-fill', style: { width: `${todayPct.toFixed(1)}%` } }),
-          h('span', { className: 'timeline-dot is-past', style: { left: '0%' } }),
-          hasMid ? h('span', { className: cx('timeline-dot', beforeMid ? '' : 'is-past'), style: { left: `${midPct.toFixed(1)}%` } }) : null,
-          h('span', { className: 'timeline-dot', style: { left: '100%' } })),
-        h('div', { className: 'timeline-labels' },
-          h('div', { className: 'timeline-node-label is-start' },
-            h('span', { className: 'timeline-node-name' }, '开始'),
-            h('span', { className: 'timeline-node-date' }, srShortDate(startIso))),
-          hasMid ? h('div', { className: 'timeline-node-label', style: { left: `${midPct.toFixed(1)}%` } },
-            h('span', { className: 'timeline-node-name' }, '期中'),
-            h('span', { className: 'timeline-node-date' }, srShortDate(cycle.examDate))) : null,
-          h('div', { className: 'timeline-node-label is-end' },
-            h('span', { className: 'timeline-node-name' }, '结束'),
-            h('span', { className: 'timeline-node-date' }, srShortDate(endIso)))),
-        hasMid
-          ? h('div', { className: 'timeline-stages' },
-            h('span', null, beforeMid ? h('strong', null, '期中前（现在）') : '期中前'),
-            h('span', null, !beforeMid ? h('strong', null, '期中后（现在）') : '期中后'))
-          : h('div', { className: 'timeline-stages' }, h('span', null, '整个复习周期'), h('span', null))),
-      h('p', { className: 'kp-sub', style: { margin: 0 } },
-        `复习周期：${srFmtRange(cycle.startDate, cycle.endDate)} · 每天 ${cycle.dailyTasks} 题 / ${cycle.dailyMinutes} 分钟 · ${srRestText(cycle.skipWeekdays)}`))
-  }
 
   const renderPlanCard = (plan) => {
     const coverage = Array.isArray(plan.coverage) ? plan.coverage : ((plan.context && Array.isArray(plan.context.topics)) ? plan.context.topics.map((t) => ({ topicId: t.id, topicName: t.name, state: 'not_started', covered: false, plannedCount: 0, doneCount: 0 })) : [])
@@ -6613,7 +6632,6 @@ function ReviewView({ ctx }) {
     const statusBadge = plan.status === 'generating'
       ? h('span', { className: 'kp-badge kp-badge-amber' }, '生成中')
       : (plan.paused ? h('span', { className: 'kp-badge kp-badge-amber' }, '已暂停') : h('span', { className: 'kp-badge kp-badge-primary' }, '进行中'))
-    const isSpecial = plan.kind === 'custom'
     const topicNames = coverage.slice(0, 3).map((row) => row.topicName).filter(Boolean)
     const pointText = topicNames.length ? `${topicNames.join('、')}${coverage.length > topicNames.length ? ' 等' : ''} ${coverage.length} 个` : '暂无知识点'
     const progressText = isParent && Array.isArray(plan.coverage)
@@ -6623,8 +6641,7 @@ function ReviewView({ ctx }) {
       h('div', { className: 'plan-card-top' },
         h('div', { className: 'plan-card-title-wrap' },
           h('h3', { className: 'plan-card-title' }, plan.title),
-          statusBadge,
-          isSpecial ? h('span', { className: 'kp-badge kp-badge-grey' }, '专项') : null),
+          statusBadge),
         h('button', { type: 'button', className: 'kp-btn kp-btn-sm', onClick: () => { setHighlightPlanId(plan.id); void openPlan(plan.id) } }, '查看详情', h(Icon, { name: 'arrowRight', size: 14 }))),
       h('div', { className: 'plan-card-meta' },
         h('span', { className: 'num' }, srFmtRange(plan.startDate, plan.endDate)),
@@ -6647,34 +6664,17 @@ function ReviewView({ ctx }) {
         h('div', { className: 'kp-sr-skel kp-sr-skel-row' }))
     }
     const activeList = plans.filter((plan) => plan && plan.status !== 'archived' && plan.status !== 'completed')
-    const archivedList = plans.filter((plan) => plan && (plan.status === 'archived' || plan.status === 'completed'))
-    const canAddSubject = SR_SUBJECTS.some((subject) => (!cycle || !cycle.subjects || cycle.subjects.indexOf(subject) < 0))
-    const cycleSubjects = (cycle && cycle.subjects) || activeProgresses.map((p) => p.subject)
     return h('div', { className: 'kp-rev' },
       localError ? h(RevNote, { tone: 'red', icon: 'alert', children: humanError(localError) }) : null,
-      cycle ? renderTimelineCard() : h('div', { className: 'kp-card' },
-        h('div', { className: 'kp-card-head' }, h('div', { className: 'kp-card-head-left' }, h('h2', { className: 'kp-card-title' }, '复习周期'))),
-        h('p', { className: 'kp-sub', style: { margin: 0 } }, '还没有进行中的复习周期；回到「今天」生成第一份安排。')),
+      h('div', { className: 'plans-top-actions' },
+        h('button', { type: 'button', className: 'kp-btn kp-btn-primary', onClick: () => setCreatePlanOpen(true) }, h(Icon, { name: 'plus', size: 15 }), '创建复习计划')),
+      h(ReviewActivityCard, { activity }),
       h('div', { className: 'section-title-row' },
-        h('h2', null, '当前安排'),
-        h('span', { className: 'kp-sub' }, `共 ${activeList.length} 份进行中的安排`)),
+        h('h2', null, '当前计划'),
+        h('span', { className: 'kp-sub' }, `共 ${activeList.length} 份进行中的计划`)),
       activeList.length > 0
         ? h('div', { className: 'plan-list' }, activeList.map(renderPlanCard))
-        : h('div', { className: 'kp-card', style: { textAlign: 'center', color: '#475569' } }, '还没有进行中的安排，先从下方新建专项安排或回到今天开始。'),
-      h('div', { className: 'plans-secondary' },
-        h('button', { type: 'button', className: 'kp-btn', disabled: !canAddSubject || !cycle, onClick: () => setPlanAddOpen(true) }, h(Icon, { name: 'plus', size: 15 }), '新增学科安排'),
-        h('button', { type: 'button', className: 'kp-btn', disabled: cycleSubjects.length === 0, onClick: () => setPlanNewOpen(true) }, h(Icon, { name: 'plus', size: 15 }), '新建专项安排'),
-        h('button', { type: 'button', className: 'kp-linkbtn kp-linkbtn-dark', 'aria-expanded': archiveOpen ? 'true' : 'false', onClick: () => setArchiveOpen((v) => !v) },
-          h('span', null, `已结束 / 已归档（${archivedList.length}）`),
-          h(Icon, { name: archiveOpen ? 'chevronDown' : 'chevronRight', size: 14 }))),
-      archiveOpen ? h('div', { className: 'archive-list' },
-        archivedList.length > 0 ? archivedList.map((plan) => h('button', { key: plan.id, type: 'button', className: 'archive-card', onClick: () => { setHighlightPlanId(plan.id); void openPlan(plan.id) } },
-          h('span', null,
-            h('span', { className: 'archive-card-title' }, plan.title),
-            h('span', { className: 'kp-sub', style: { display: 'block', marginTop: '2px' } }, `${plan.subject} · ${srFmtRange(plan.startDate, plan.endDate)}`)),
-          h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '8px' } },
-            h('span', { className: 'kp-badge kp-badge-grey' }, SR_PLAN_STATUS_LABEL[plan.status] || plan.status),
-            h('span', { className: 'kp-sub' }, `${(plan.sprints || []).length} 天`)))) : h('span', { className: 'kp-sub' }, '还没有已结束或已归档的安排。')) : null)
+        : h('div', { className: 'kp-card', style: { textAlign: 'center', color: '#475569' } }, '还没有进行中的计划，点击上方「创建复习计划」开始。'))
   }
 
   const renderPlanDetail = () => {
@@ -6776,7 +6776,7 @@ function ReviewView({ ctx }) {
 
     const canAct = isParent && plan.status !== 'archived'
     const actionsRow = canAct ? h('div', { className: 'detail-actions' },
-      h('button', { type: 'button', className: 'kp-btn kp-btn-primary', disabled: busy, onClick: () => setCycleDrawer({ title: '修改安排', targetPlan: plan, fromLegacy: false }) }, '修改安排'),
+      h('button', { type: 'button', className: 'kp-btn kp-btn-primary', disabled: busy, onClick: () => setCycleDrawer({ title: '修改计划', targetPlan: plan, fromLegacy: false }) }, '修改计划'),
       h('div', { style: { display: 'inline-flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
         h('button', { type: 'button', className: 'kp-btn', disabled: busy || !plan.canReplan, onClick: () => { setInlineConfirm('replan'); setMoreMenuOpen(false) } }, '从明天起重排'),
         h('span', { className: 'replan-left-text' }, plan.canReplan ? `还可重排 ${plan.replanRemaining} 次` : '今天已用完或不可重排')),
@@ -6785,8 +6785,8 @@ function ReviewView({ ctx }) {
           type: 'button', className: 'kp-btn', 'aria-haspopup': 'menu', 'aria-expanded': moreMenuOpen ? 'true' : 'false',
           onClick: () => setMoreMenuOpen((v) => !v),
         }, '更多', h(Icon, { name: 'chevronDown', size: 14 })),
-        moreMenuOpen ? h('div', { className: 'kp-menu', role: 'menu', 'aria-label': '更多安排操作' },
-          h('button', { type: 'button', role: 'menuitem', disabled: busy, onClick: () => { setMoreMenuOpen(false); void onPlanAction(plan.paused ? 'resume' : 'pause') } }, h(Icon, { name: 'pause', size: 14 }), plan.paused ? '恢复安排' : '暂停安排'),
+        moreMenuOpen ? h('div', { className: 'kp-menu', role: 'menu', 'aria-label': '更多计划操作' },
+          h('button', { type: 'button', role: 'menuitem', disabled: busy, onClick: () => { setMoreMenuOpen(false); void onPlanAction(plan.paused ? 'resume' : 'pause') } }, h(Icon, { name: 'pause', size: 14 }), plan.paused ? '恢复计划' : '暂停计划'),
           h('button', { type: 'button', role: 'menuitem', onClick: () => { setMoreMenuOpen(false); setReportOpen((v) => !v) } }, '计划报告'),
           plan.status === 'active' ? h('button', { type: 'button', role: 'menuitem', onClick: () => { setMoreMenuOpen(false); setInlineConfirm('archive') } }, '归档') : null,
           h('button', { type: 'button', role: 'menuitem', className: 'is-danger', onClick: () => { setMoreMenuOpen(false); setInlineConfirm('delete') } }, h(Icon, { name: 'trash', size: 14 }), '删除')) : null)) : null
@@ -6805,7 +6805,7 @@ function ReviewView({ ctx }) {
             h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: busy, onClick: () => setInlineConfirm('') }, '取消')))
         : inlineConfirm === 'delete'
           ? h('div', { className: 'inline-confirm-bar is-warn' },
-            h('span', null, '删除后这张安排不再显示，已完成记录保留。确认删除？'),
+            h('span', null, '删除后这份计划不再显示，已完成记录保留。确认删除？'),
             h('div', { className: 'discard-bar-btns' },
               h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: busy, style: { color: 'var(--kp-red-ink)', borderColor: '#FDA4AF' }, onClick: () => void removePlan() }, '确认删除'),
               h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: busy, onClick: () => setInlineConfirm('') }, '取消')))
@@ -6871,7 +6871,7 @@ function ReviewView({ ctx }) {
     let selectedDayData = null
     if (selectedItems.length === 0) {
       const isRestDay = selected >= plan.startDate && selected <= plan.endDate && plan.skipWeekdays && plan.skipWeekdays.indexOf(srWeekdayNum(selected)) >= 0
-      selectedDayData = h('p', { className: 'kp-sub', style: { margin: 0 } }, isRestDay ? '这天是休息日，不排任务。' : '这一天没有安排任务。')
+      selectedDayData = h('p', { className: 'kp-sub', style: { margin: 0 } }, isRestDay ? '这天是休息日，不排任务。' : '这一天没有任务。')
     } else {
       selectedDayData = h('div', { className: 'day-task-list' }, selectedItems.map((item) => {
         const dayState = item.state === 'done' ? '已完成' : (item.state === 'skipped' ? '已跳过' : (item.state === 'expired' ? '已过期' : '待做'))
@@ -6886,12 +6886,11 @@ function ReviewView({ ctx }) {
 
     return h('div', { className: 'kp-rev' },
       localError ? h(RevNote, { tone: 'red', icon: 'alert', children: humanError(localError) }) : null,
-      h('button', { type: 'button', className: 'kp-linkbtn kp-linkbtn-dark', onClick: () => { setPlanDetailId(null); setPlanDetail(null); setInlineConfirm(''); setMoreMenuOpen(false) } }, h(Icon, { name: 'arrowLeft', size: 15 }), '返回计划与周期'),
+      h('button', { type: 'button', className: 'kp-linkbtn kp-linkbtn-dark', onClick: () => { setPlanDetailId(null); setPlanDetail(null); setInlineConfirm(''); setMoreMenuOpen(false) } }, h(Icon, { name: 'arrowLeft', size: 15 }), '返回计划'),
       h('div', { className: 'detail-head' },
         h('div', { className: 'detail-title-row' },
           h('h2', null, plan.title),
-          statusBadge,
-          plan.kind === 'custom' ? h('span', { className: 'kp-badge kp-badge-grey' }, '专项') : null),
+          statusBadge),
         h('p', { className: 'detail-sub' }, `${plan.subject} · ${plan.gradeTerm || ''} · ${srFmtRange(plan.startDate, plan.endDate)} · 每天 ${plan.dailyTasks} 题 / ${plan.dailyMinutes} 分钟`)),
       cycle ? h('section', { className: 'kp-cycle-bar', 'aria-label': '当前复习周期' },
         h('span', { className: 'cb-icon', 'aria-hidden': 'true' }, h(Icon, { name: 'calendar', size: 15 })),
@@ -6901,16 +6900,15 @@ function ReviewView({ ctx }) {
             h('span', { className: 'kp-sep', 'aria-hidden': 'true' }, '·'),
             h('span', { className: 'cb-strong' }, cycle.title)),
           h('span', { className: 'kp-sep cb-sep2', 'aria-hidden': 'true' }, '·'),
-          h('span', { className: 'cb-part2' }, `每天 ${cycle.dailyTasks} 题 / ${cycle.dailyMinutes} 分钟 · ${srRestText(cycle.skipWeekdays)}`)),
-        isParent ? h('div', { className: 'cb-actions' }, h('button', { type: 'button', className: 'kp-btn kp-btn-sm', onClick: () => setCycleDrawer({ title: '修改安排', targetPlan: plan, fromLegacy: false }) }, '修改')) : null) : null,
+          h('span', { className: 'cb-part2' }, `每天 ${cycle.dailyTasks} 题 / ${cycle.dailyMinutes} 分钟 · ${srRestText(cycle.skipWeekdays)}`))) : null,
       plan.paused ? h(RevNote, {
         tone: 'amber', icon: 'pause',
         children: '已暂停 · 暂停期间不会自动排进新任务，已有记录保留。',
-        actions: canAct ? h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: busy, onClick: () => void onPlanAction('resume') }, '恢复安排') : null,
+        actions: canAct ? h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: busy, onClick: () => void onPlanAction('resume') }, '恢复计划') : null,
       }) : null,
       generating ? h(RevNote, {
         tone: 'blue', icon: 'clock',
-        children: '正在排这份复习计划…可以先去别处，完成后会出现在计划与周期里。',
+        children: '正在排这份复习计划…可以先去别处，完成后会出现在计划里。',
         actions: plan.pendingAiRunId ? h('button', { type: 'button', className: 'kp-btn kp-btn-sm', onClick: () => void srOpenRunProgress(ctx, plan.pendingAiRunId) }, '查看进展') : null,
       }) : null,
       fallbackNote ? h(RevNote, { tone: plan.source === 'rule' ? 'amber' : 'green', icon: plan.source === 'rule' ? 'info' : 'check', children: fallbackNote }) : null,
@@ -7084,8 +7082,8 @@ function ReviewView({ ctx }) {
 
   if (session) return renderSessionView()
 
-  const showCycleBar = tab !== 'materials' && !(tab === 'plans' && planDetailId) && (tab === 'plans' || (cycle && (today ? !(today.progressCount === 0 && today.activePlanCount === 0) : false)) || (today && today.progressCount > 0 && today.activePlanCount === 0))
   const legacyToday = Boolean(today && Number(today.progressCount || 0) > 0 && Number(today.activePlanCount || 0) === 0 && (!today.items || today.items.length === 0))
+  const showCycleBar = tab === 'today' && Boolean(cycle) && legacyToday
   let content = null
   if (tab === 'plans') content = planDetailId ? renderPlanDetail() : renderPlansHome()
   else if (tab === 'materials') content = materialDetailId ? renderMaterialDetail() : renderMaterials()
@@ -7093,7 +7091,7 @@ function ReviewView({ ctx }) {
 
   const tabs = [
     { key: 'today', label: '今天', icon: 'review' },
-    { key: 'plans', label: '计划与周期', icon: 'calendar' },
+    { key: 'plans', label: '计划', icon: 'calendar' },
     { key: 'materials', label: '材料库', icon: 'book' },
   ]
   const tabId = tab === 'today' ? 'today' : (tab === 'plans' ? 'plans' : 'materials')
@@ -7139,10 +7137,10 @@ function ReviewView({ ctx }) {
             h('span', { className: 'cb-strong' }, cycle.title)),
           h('span', { className: 'kp-sep cb-sep2', 'aria-hidden': 'true' }, '·'),
           h('span', { className: 'cb-part2' }, `每天 ${cycle.dailyTasks} 题 / ${cycle.dailyMinutes} 分钟 · ${srRestText(cycle.skipWeekdays)}`)),
-        legacyToday || (isParent) ? h('div', { className: 'cb-actions' },
+        legacyToday || isParent ? h('div', { className: 'cb-actions' },
           legacyToday && tab === 'today' ? h('span', { className: 'kp-badge kp-badge-amber' }, '待生成') : null,
           isParent && legacyToday && tab === 'today' ? h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: cycleDeleteBusy, onClick: () => setCycleDeleteArmed(true) }, '删除周期') : null,
-          isParent && tab !== 'plans' && !(tab === 'today' && legacyToday && !cycle) ? h('button', { type: 'button', className: 'kp-btn kp-btn-sm', onClick: () => setCycleDrawer({ title: cycle.kind === 'custom' ? '修改安排' : '修改周期', targetPlan: null, fromLegacy: legacyToday && tab === 'today' }) }, '修改') : null) : null) : null,
+          ) : null) : null,
       cycleDeleteArmed ? h('div', { className: 'inline-confirm-bar is-warn', role: 'alert' },
         h('span', null, '删除当前周期并回到首次开始状态；已完成的答题记录保留。'),
         h('div', { className: 'discard-bar-btns' },
@@ -7164,15 +7162,10 @@ function ReviewView({ ctx }) {
       onSaved: async () => { if (typeof ctx.reloadPrefs === 'function') ctx.reloadPrefs(); if (typeof ctx.refreshOverview === 'function') ctx.refreshOverview() },
       onRefresh: async () => { await reloadAll(); if (typeof ctx.reloadPrefs === 'function') ctx.reloadPrefs(); if (typeof ctx.refreshOverview === 'function') ctx.refreshOverview() },
     }) : null,
-    planAddOpen ? h(PlanAddModal, {
-      ctx, cycle, progresses,
-      onClose: () => setPlanAddOpen(false),
-      onSaved: async () => { await reloadAll() },
-    }) : null,
-    planNewOpen ? h(PlanNewModal, {
-      ctx, cycle, progresses, materials,
-      onClose: () => setPlanNewOpen(false),
-      onSaved: async () => { await reloadAll() },
+    createPlanOpen ? h(CreatePlanModal, {
+      ctx, progresses,
+      onClose: () => setCreatePlanOpen(false),
+      onRefresh: reloadAll,
     }) : null,
     uploadOpen ? h(MaterialUploadModal, {
       ctx,
@@ -7782,7 +7775,7 @@ function aiRunDisplayTitle(run) {
   const prefixes = []
   if (run.featureTitle) prefixes.push(String(run.featureTitle).trim())
   if (ui.displayName) prefixes.push(String(ui.displayName).trim())
-  if (run.feature === 'exam-typeset') prefixes.push('错题排版')
+  if (run.feature === 'exam-typeset') prefixes.push('错题排版', '练习排版')
   for (const prefix of prefixes) {
     if (!prefix) continue
     for (const separator of [' · ', '·']) {
@@ -8900,9 +8893,11 @@ function agentRunUserRequest(run) {
   if (run.feature === 'exam-typeset') {
     const mistakes = Array.isArray(input.mistakeIds) ? input.mistakeIds.length : 0
     const variants = Array.isArray(input.variantMistakeIds) ? input.variantMistakeIds.length : 0
-    const count = mistakes + variants > 0 ? mistakes + variants : null
+    const questions = Array.isArray(input.questions) ? input.questions.length : 0
+    const count = mistakes + variants + questions > 0 ? mistakes + variants + questions : null
     const custom = typeof input.title === 'string' && input.title.trim() ? `「${input.title.trim()}」` : ''
-    return count ? `把 ${count} 道错题排成 A4 试卷${custom}` : (aiRunDisplayTitle(run) || '错题试卷排版')
+    const noun = mistakes + variants > 0 ? '错题' : '复习题'
+    return count ? `把 ${count} 道${noun}排成 A4 试卷${custom}` : (aiRunDisplayTitle(run) || '错题试卷排版')
   }
   return aiRunDisplayTitle(run)
 }
@@ -9653,6 +9648,13 @@ function KidPilotApp(props) {
     void reloadPrefs()
     void refreshOverview()
   }, [reloadPrefs, refreshOverview])
+
+  // Count one login per local day for the review execution heatmap.
+  useEffect(() => {
+    api('POST', `/review/activity?role=${role}`, { kind: 'login' })
+      .then((result) => { if (result && result.recorded) setDataVersion((value) => value + 1) })
+      .catch(() => { /* heatmap tracking is best-effort */ })
+  }, [])
 
   // Returning to KidPilot after a full page reload: bring an in-flight AI run back
   // as the collapsed top-right progress indicator instead of silently losing sight of it.
@@ -11508,8 +11510,7 @@ button.kp-rp-item-btn:hover .kp-rp-go { background: var(--kp-primary); border-co
 .kp-sr-task-focus .kp-sr-task-why svg { color: var(--kp-amber); }
 .kp-sr-task-meta { font-size: 12px; color: #64748B; }
 .kp-sr-task-side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; color: #64748B; }
-.kp-sr-time-tag { display: inline-flex; align-items: center; gap: 3px; font-size: 11.5px; color: #64748B; white-space: nowrap; }
-.kp-sr-meta-time { display: none; }
+
 .kp-sr-task-go { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: #F1F5F9; color: #475569; border: 1px solid var(--kp-border); }
 .kp-sr-task-btn:hover .kp-sr-task-go { background: var(--kp-primary); border-color: var(--kp-primary); color: #fff; }
 .kp-sr-task-done-tag { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 700; color: #15803D; }
@@ -11708,8 +11709,6 @@ button.kp-rp-item-btn:hover .kp-rp-go { background: var(--kp-primary); border-co
   .kp-sr-field-grid, .kp-sr-field-grid-3 { grid-template-columns: 1fr; }
   .kp-sr-plan-meta-grid, .kp-sr-summary-stats, .kp-sr-report-grid { grid-template-columns: 1fr; }
   .kp-sr-task { padding: 12px 13px; }
-  .kp-sr-task-side .kp-sr-time-tag { display: none; }
-  .kp-sr-meta-time { display: inline-flex; }
   .kp-sr-session-card { padding: 16px; }
   .kp-sr-wizard-card { padding: 16px; }
   .kp-sr-actions .kp-btn, .kp-sr-wizard-foot .kp-btn { min-height: 40px; }
@@ -12099,7 +12098,7 @@ button.kp-rp-item-btn:hover .kp-rp-go { background: var(--kp-primary); border-co
 }
 :is(.kp-rev, .kp-rev-overlay-root) .subject-pill span {
   display: inline-flex; align-items: center; justify-content: center; gap: 5px;
-  height: 38px; min-height: 38px; padding: 0 16px;
+  height: 38px; min-height: 38px; padding: 0 12px;
   border: 1px solid var(--kp-input-border); border-radius: 10px;
   font-size: 13px; font-weight: 600; color: #334155; background: #FFFFFF;
   transition: border-color .15s ease, background-color .15s ease;
@@ -12130,10 +12129,10 @@ button.kp-rp-item-btn:hover .kp-rp-go { background: var(--kp-primary); border-co
 :is(.kp-rev, .kp-rev-overlay-root) .sr-row-2 .stepper-val { min-width: 44px; font-size: 12.5px; }
 
 :is(.kp-rev, .kp-rev-overlay-root) .sr-weekday-dd { display: flex; width: 100%; min-width: 0; }
-:is(.kp-rev, .kp-rev-overlay-root) .sr-row-3 .sr-scope-subjects { grid-column: 1; }
+:is(.kp-rev, .kp-rev-overlay-root) .sr-row-3 .sr-scope-subjects { grid-column: 1; min-width: 0; }
 :is(.kp-rev, .kp-rev-overlay-root) .sr-row-3 .sr-grade { grid-column: 2; width: 100%; }
 :is(.kp-rev, .kp-rev-overlay-root) .sr-grade-dd { display: flex; width: 100%; }
-:is(.kp-rev, .kp-rev-overlay-root) .sr-more-subjects { display: flex; flex: 1 1 auto; min-width: 112px; }
+:is(.kp-rev, .kp-rev-overlay-root) .sr-more-subjects { display: flex; flex: 1 1 80px; min-width: 0; }
 :is(.kp-rev, .kp-rev-overlay-root) .sr-weekday-dd .kp-dd-trigger,
 :is(.kp-rev, .kp-rev-overlay-root) .sr-grade-dd .kp-dd-trigger {
   height: 38px; min-height: 38px; padding: 0 7px 0 11px;
@@ -12194,7 +12193,20 @@ button.kp-rp-item-btn:hover .kp-rp-go { background: var(--kp-primary); border-co
 
 :is(.kp-rev, .kp-rev-overlay-root) .unit-box { border: 1px dashed var(--kp-border); border-radius: 10px; padding: 10px 12px; background: #FFFFFF; }
 :is(.kp-rev, .kp-rev-overlay-root) .unit-box-head { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; font-weight: 600; color: var(--kp-ink); margin-bottom: 8px; }
-:is(.kp-rev, .kp-rev-overlay-root) .sr-unit-box-head { justify-content: flex-start; margin-bottom: 4px; }
+:is(.kp-rev, .kp-rev-overlay-root) .sr-unit-box-head { justify-content: space-between; gap: 10px; margin-bottom: 4px; flex-wrap: wrap; }
+:is(.kp-rev, .kp-rev-overlay-root) .sr-unit-source { margin-left: auto; text-align: right; font-size: 12px; line-height: 1.4; }
+:is(.kp-rev, .kp-rev-overlay-root) .sr-unit-scroll {
+  max-height: 240px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding-right: 4px;
+}
+:is(.kp-rev, .kp-rev-overlay-root) .sr-unit-scroll .unit-check-grid {
+  grid-template-columns: repeat(2, minmax(180px, max-content));
+  width: max-content;
+  min-width: 100%;
+}
 :is(.kp-rev, .kp-rev-overlay-root) .unit-check-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; }
 :is(.kp-rev, .kp-rev-overlay-root) .unit-check {
   display: flex; align-items: center; gap: 7px;
@@ -12206,8 +12218,15 @@ button.kp-rp-item-btn:hover .kp-rp-go { background: var(--kp-primary); border-co
 :is(.kp-rev, .kp-rev-overlay-root) .mat-check-row { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
 
 :is(.kp-rev, .kp-rev-overlay-root) .start-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
   border-top: 1px solid var(--kp-border);
-  padding-top: 14px;
+  background: var(--kp-card);
+  margin: 12px -20px -20px;
+  padding: 12px 20px calc(12px + env(safe-area-inset-bottom));
+  border-radius: 0 0 var(--kp-radius-card) var(--kp-radius-card);
+  box-shadow: none;
   display: flex; align-items: center; justify-content: space-between;
   gap: 12px; flex-wrap: wrap;
 }
@@ -12237,6 +12256,17 @@ button.kp-rp-item-btn:hover .kp-rp-go { background: var(--kp-primary); border-co
 
 :is(.kp-rev, .kp-rev-overlay-root) .today-overview { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 :is(.kp-rev, .kp-rev-overlay-root) .today-overview h2 { margin: 0; font-size: 17px; line-height: 1.4; font-weight: 700; color: var(--kp-ink); letter-spacing: -.01em; }
+:is(.kp-rev, .kp-rev-overlay-root) .today-actions { display: flex; align-items: center; }
+:is(.kp-rev, .kp-rev-overlay-root) .today-actions-btns { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+:is(.kp-rev, .kp-rev-overlay-root) .today-filter-toolbar { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+:is(.kp-rev, .kp-rev-overlay-root) .today-filter-toolbar .kp-toolbar-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+:is(.kp-rev, .kp-rev-overlay-root) .today-filter-toolbar .kp-toolbar-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-top: 10px; border-top: 1px dashed var(--kp-border); }
+:is(.kp-rev, .kp-rev-overlay-root) .today-filter-empty { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 16px; }
+:is(.kp-rev, .kp-rev-overlay-root) .task-print-check { width: 16px; height: 16px; margin: 10px 0 0; flex: none; accent-color: var(--kp-primary); cursor: pointer; }
+:is(.kp-rev, .kp-rev-overlay-root) .task-card.is-clickable { cursor: pointer; }
+:is(.kp-rev, .kp-rev-overlay-root) .task-card.is-settled-card { background: var(--kp-surface-subtle); }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-sr-parent-answer { margin: 8px 0 0; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-sr-reveal-btn { flex: none; }
 
 :is(.kp-rev, .kp-rev-overlay-root) .task-list { display: flex; flex-direction: column; gap: 10px; }
 :is(.kp-rev, .kp-rev-overlay-root) .task-card {
@@ -12288,28 +12318,6 @@ button.kp-rp-item-btn:hover .kp-rp-go { background: var(--kp-primary); border-co
 :is(.kp-rev, .kp-rev-overlay-root) .task-side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: none; }
 :is(.kp-rev, .kp-rev-overlay-root) .task-time { font-size: 12px; color: #475569; font-variant-numeric: tabular-nums; white-space: nowrap; }
 :is(.kp-rev, .kp-rev-overlay-root) .task-actions-inline { display: flex; align-items: center; gap: 8px; }
-:is(.kp-rev, .kp-rev-overlay-root) .task-skip-btn {
-  border: 0; background: transparent; padding: 4px 2px;
-  font-size: 12px; color: #475569; text-decoration: underline; text-underline-offset: 3px;
-}
-:is(.kp-rev, .kp-rev-overlay-root) .task-skip-btn:hover { color: var(--kp-ink); }
-
-:is(.kp-rev, .kp-rev-overlay-root) .task-card-done {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
-  background: var(--kp-surface-subtle);
-  border: 1px solid var(--kp-border);
-  border-radius: 10px;
-  padding: 10px 14px;
-  font-size: 13px;
-  color: #475569;
-}
-:is(.kp-rev, .kp-rev-overlay-root) .task-card-done-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
-:is(.kp-rev, .kp-rev-overlay-root) .done-check {
-  width: 22px; height: 22px; border-radius: 50%;
-  background: var(--kp-green-soft); color: var(--kp-green-ink);
-  display: inline-grid; place-items: center; flex: none;
-}
-:is(.kp-rev, .kp-rev-overlay-root) .task-done-title { color: var(--kp-ink); font-weight: 500; }
 
 :is(.kp-rev, .kp-rev-overlay-root) .today-bottom-bar {
   position: sticky;
@@ -12364,46 +12372,6 @@ button.kp-rp-item-btn:hover .kp-rp-go { background: var(--kp-primary); border-co
 :is(.kp-rev, .kp-rev-overlay-root) .section-title-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 2px; }
 :is(.kp-rev, .kp-rev-overlay-root) .section-title-row h2 { margin: 0; font-size: 16px; font-weight: 750; color: var(--kp-ink); }
 
-:is(.kp-rev, .kp-rev-overlay-root) .timeline-wrap { padding: 20px 4px 4px; }
-:is(.kp-rev, .kp-rev-overlay-root) .timeline-cursor-row { position: relative; height: 28px; margin: 0 18px; }
-:is(.kp-rev, .kp-rev-overlay-root) .timeline-today-flag {
-  position: absolute;
-  top: 0;
-  transform: translateX(-50%);
-  background: var(--kp-primary-soft);
-  color: var(--kp-primary);
-  font-size: 12px;
-  font-weight: 700;
-  padding: 2px 9px;
-  border-radius: 999px;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-:is(.kp-rev, .kp-rev-overlay-root) .timeline-track-area { position: relative; margin: 0 18px; height: 18px; }
-:is(.kp-rev, .kp-rev-overlay-root) .timeline-track { position: absolute; left: 0; right: 0; top: 7px; height: 3px; background: var(--kp-border); border-radius: 99px; }
-:is(.kp-rev, .kp-rev-overlay-root) .timeline-fill { position: absolute; left: 0; top: 7px; height: 3px; background: var(--kp-primary); border-radius: 999px; }
-:is(.kp-rev, .kp-rev-overlay-root) .timeline-dot {
-  position: absolute; top: 2px;
-  width: 14px; height: 14px; margin-left: -7px;
-  border-radius: 50%;
-  background: #FFFFFF;
-  border: 3px solid var(--kp-border-strong);
-}
-:is(.kp-rev, .kp-rev-overlay-root) .timeline-dot.is-past { background: var(--kp-primary); border-color: var(--kp-primary); }
-:is(.kp-rev, .kp-rev-overlay-root) .timeline-labels { position: relative; height: 42px; margin: 4px 18px 0; }
-:is(.kp-rev, .kp-rev-overlay-root) .timeline-node-label { position: absolute; top: 0; transform: translateX(-50%); text-align: center; white-space: nowrap; }
-:is(.kp-rev, .kp-rev-overlay-root) .timeline-node-label.is-start { transform: none; left: 0 !important; text-align: left; }
-:is(.kp-rev, .kp-rev-overlay-root) .timeline-node-label.is-end { transform: translateX(-100%); left: auto !important; right: 0; text-align: right; }
-:is(.kp-rev, .kp-rev-overlay-root) .timeline-node-name { display: block; font-size: 13px; font-weight: 700; color: var(--kp-ink); }
-:is(.kp-rev, .kp-rev-overlay-root) .timeline-node-date { display: block; font-size: 12px; color: #475569; font-variant-numeric: tabular-nums; }
-:is(.kp-rev, .kp-rev-overlay-root) .timeline-stages {
-  display: flex; justify-content: space-between; gap: 12px;
-  margin: 8px 0 14px; padding-top: 10px;
-  border-top: 1px solid var(--kp-border);
-  font-size: 12.5px; color: #475569;
-}
-:is(.kp-rev, .kp-rev-overlay-root) .timeline-stages strong { color: var(--kp-primary); }
-
 :is(.kp-rev, .kp-rev-overlay-root) .plan-list { display: flex; flex-direction: column; gap: 12px; }
 :is(.kp-rev, .kp-rev-overlay-root) .plan-card { transition: border-color .15s ease, box-shadow .15s ease; }
 :is(.kp-rev, .kp-rev-overlay-root) .plan-card:hover { border-color: #BFCBFF; }
@@ -12420,15 +12388,7 @@ button.kp-rp-item-btn:hover .kp-rp-go { background: var(--kp-primary); border-co
 :is(.kp-rev, .kp-rev-overlay-root) .plan-dl dt { font-size: 12px; color: #475569; margin-bottom: 3px; }
 :is(.kp-rev, .kp-rev-overlay-root) .plan-dl dd { margin: 0; font-size: 13.5px; color: var(--kp-ink); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-:is(.kp-rev, .kp-rev-overlay-root) .plans-secondary { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 2px; }
-:is(.kp-rev, .kp-rev-overlay-root) .archive-list { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
-:is(.kp-rev, .kp-rev-overlay-root) .archive-card {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
-  background: #FFFFFF; border: 1px solid var(--kp-border); border-radius: 12px;
-  padding: 12px 16px; color: #475569; cursor: pointer; text-align: left; width: 100%;
-}
-:is(.kp-rev, .kp-rev-overlay-root) .archive-card:hover { border-color: var(--kp-border-strong); }
-:is(.kp-rev, .kp-rev-overlay-root) .archive-card-title { font-size: 13.5px; font-weight: 600; color: #475569; }
+:is(.kp-rev, .kp-rev-overlay-root) .plans-top-actions { display: flex; justify-content: flex-start; }
 
 
 :is(.kp-rev, .kp-rev-overlay-root) .detail-head { display: flex; flex-direction: column; gap: 6px; }
@@ -12628,6 +12588,12 @@ button.kp-rp-item-btn:hover .kp-rp-go { background: var(--kp-primary); border-co
   outline: none;
 }
 :is(.kp-rev, .kp-rev-overlay-root) .kp-rev-modal.is-open { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-rev-modal.kp-rev-modal-wide { width: min(920px, 100%); }
+:is(.kp-rev, .kp-rev-overlay-root) .d-head-left.has-extra { flex: 1; flex-wrap: nowrap; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-create-plan-names { flex: 1 1 220px; display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 420px; margin-left: 10px; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-create-plan-names .sr-name-field { flex: 1 1 0; min-width: 0; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-create-plan-names .kp-input { width: 100%; flex: 1 1 auto; min-width: 0; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-create-plan-body .start-actions { margin: 12px -20px -16px; border-radius: 0; }
 
 :is(.kp-rev, .kp-rev-overlay-root) .d-head {
   flex: none;
@@ -12821,6 +12787,15 @@ button.kp-rp-item-btn:hover .kp-rp-go { background: var(--kp-primary); border-co
 :is(.kp-rev, .kp-rev-overlay-root) .demo-table th { background: #F8FAFC; color: #475569; font-weight: 700; }
 
 
+@media (max-width: 960px){
+  :is(.kp-rev, .kp-rev-overlay-root) .kp-rev-modal .sr-row { grid-template-columns: 1fr; gap: 12px; }
+  :is(.kp-rev, .kp-rev-overlay-root) .kp-rev-modal .sr-row > .sr-field,
+  :is(.kp-rev, .kp-rev-overlay-root) .kp-rev-modal .sr-row .sr-scope-subjects,
+  :is(.kp-rev, .kp-rev-overlay-root) .kp-rev-modal .sr-row .sr-grade { width: 100%; max-width: none; grid-column: 1; }
+  :is(.kp-rev, .kp-rev-overlay-root) .kp-rev-modal .sr-range-controls { width: 100%; flex-wrap: wrap; }
+  :is(.kp-rev, .kp-rev-overlay-root) .kp-rev-modal .sr-date-input { flex: 1 1 130px; width: auto; }
+}
+
 @media (max-width: 1080px){
   :is(.kp-rev, .kp-rev-overlay-root) .kp-topbar { gap: 12px; padding: 0 16px; }
   :is(.kp-rev, .kp-rev-overlay-root) .kp-navbtn { padding: 8px 10px; font-size: 12.5px; }
@@ -12879,6 +12854,7 @@ button.kp-rp-item-btn:hover .kp-rp-go { background: var(--kp-primary); border-co
   :is(.kp-rev, .kp-rev-overlay-root) .detail-grid, :is(.kp-rev, .kp-rev-overlay-root) .plan-dl, :is(.kp-rev, .kp-rev-overlay-root) .d-grid-2 { grid-template-columns: 1fr; }
   :is(.kp-rev, .kp-rev-overlay-root) .unit-check-grid { grid-template-columns: 1fr; }
   :is(.kp-rev, .kp-rev-overlay-root) .kp-card { padding: 16px 14px; }
+  :is(.kp-rev, .kp-rev-overlay-root) .start-actions { margin: 12px -14px -16px; padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); }
   :is(.kp-rev, .kp-rev-overlay-root) .session-card { padding: 16px; }
   :is(.kp-rev, .kp-rev-overlay-root) .task-card { flex-wrap: wrap; }
   :is(.kp-rev, .kp-rev-overlay-root) .task-body { flex: 1 1 calc(100% - 50px); }
@@ -12886,7 +12862,6 @@ button.kp-rp-item-btn:hover .kp-rp-go { background: var(--kp-primary); border-co
 
   
   :is(.kp-rev, .kp-rev-overlay-root) .kp-btn-sm { min-height: 38px; }
-  :is(.kp-rev, .kp-rev-overlay-root) .task-skip-btn { min-height: 36px; display: inline-flex; align-items: center; padding: 6px 4px; }
   :is(.kp-rev, .kp-rev-overlay-root) .stepper { height: 40px; }
   :is(.kp-rev, .kp-rev-overlay-root) .stepper button { width: 40px; min-width: 40px; height: 40px; min-height: 40px; }
   :is(.kp-rev, .kp-rev-overlay-root) .day-pill { min-height: 38px; padding: 7px 10px; }
@@ -12932,7 +12907,6 @@ button.kp-rp-item-btn:hover .kp-rp-go { background: var(--kp-primary); border-co
   }
   :is(.kp-rev, .kp-rev-overlay-root) .kind-label:has(input:checked)::before { border: 4px solid var(--kp-primary); }
   :is(.kp-rev, .kp-rev-overlay-root) .result-stats { grid-template-columns: 1fr; gap: 10px; }
-  :is(.kp-rev, .kp-rev-overlay-root) .timeline-labels { margin-left: 8px; margin-right: 8px; }
 
   
   :is(.kp-rev, .kp-rev-overlay-root) .pill-group {
@@ -12964,6 +12938,63 @@ button.kp-rp-item-btn:hover .kp-rp-go { background: var(--kp-primary); border-co
     transition-duration: .01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* ------------------------ Review execution heatmap ---------------------- */
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-card { display: flex; flex-direction: column; gap: 14px; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-head { align-items: flex-start; margin-bottom: 0; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-title-wrap { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-sub { margin: 3px 0 0; font-size: 12px; color: var(--kp-muted); }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-today-pill { flex: none; display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px; background: var(--kp-primary-soft); color: var(--kp-primary); font-size: 12px; font-weight: 700; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-stat { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 10px 12px; border: 1px solid var(--kp-border); border-radius: 10px; background: #F8FAFC; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-stat-label { font-size: 11.5px; font-weight: 600; color: var(--kp-muted); }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-stat-value { font-size: 20px; font-weight: 800; line-height: 1.2; letter-spacing: -.02em; color: var(--kp-ink); font-variant-numeric: tabular-nums; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-stat-value small { margin-left: 3px; font-size: 12px; font-weight: 600; color: #475569; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-stat-sub { overflow: hidden; font-size: 11px; color: var(--kp-muted); white-space: nowrap; text-overflow: ellipsis; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-chart { display: flex; align-items: stretch; gap: 7px; overflow-x: auto; padding: 2px 2px 4px; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-weekdays { flex: none; display: grid; grid-template-rows: repeat(7, 1fr); align-items: center; gap: 2px; width: 16px; margin-top: 19px; font-size: 10px; line-height: 1; color: var(--kp-muted); text-align: right; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-main { flex: 1 1 0; min-width: 640px; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-months { display: grid; column-gap: 2px; height: 16px; margin-bottom: 3px; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-month { grid-row: 1; font-size: 11px; line-height: 16px; color: var(--kp-muted); white-space: nowrap; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-grid { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, auto); column-gap: 2px; row-gap: 2px; width: 100%; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-cell { width: 100%; min-width: 0; height: auto; aspect-ratio: 1 / 1; padding: 0; border: 0; border-radius: 3px; background: #EDF1F6; cursor: pointer; transition: transform .1s ease, box-shadow .1s ease; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-cell:hover:not(:disabled) { transform: scale(1.12); box-shadow: 0 0 0 1px rgba(15, 23, 42, .28); }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-cell.is-level-1 { background: #C6E8D0; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-cell.is-level-2 { background: #86D39A; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-cell.is-level-3 { background: #43B465; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-cell.is-level-4 { background: #1E8E4A; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-cell.is-future { background: #F3F5F9; opacity: .7; cursor: default; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-cell.is-today { box-shadow: 0 0 0 1.5px #fff, 0 0 0 3px var(--kp-primary); }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-cell.is-selected:not(.is-today) { box-shadow: 0 0 0 2px #334155; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-cell.is-today:hover:not(:disabled),
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-cell.is-selected:hover:not(:disabled) { transform: none; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-detail { display: flex; flex-direction: column; gap: 9px; padding: 12px 14px; border: 1px solid var(--kp-border); border-radius: 10px; background: #F8FAFC; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-detail-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-detail-date { font-size: 13.5px; font-weight: 700; color: var(--kp-ink); }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-detail-total { margin-left: auto; font-size: 12.5px; font-weight: 600; color: #475569; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-breakdown { display: flex; gap: 8px; flex-wrap: wrap; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-kind { display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border: 1px solid transparent; border-radius: 8px; background: #fff; font-size: 12px; font-weight: 500; color: var(--kp-muted); }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-kind strong { font-variant-numeric: tabular-nums; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-kind.is-on { border-color: var(--kp-border); color: var(--kp-ink); font-weight: 600; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-kind-dot { width: 8px; height: 8px; border-radius: 50%; background: #CBD5E1; flex: none; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-kind.is-on.is-login .kp-activity-kind-dot { background: #3B5BDB; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-kind.is-on.is-task-start .kp-activity-kind-dot { background: #16A34A; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-kind.is-on.is-answer .kp-activity-kind-dot { background: #7C3AED; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-kind.is-on.is-print .kp-activity-kind-dot { background: #D97706; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-kind.is-on.is-login svg { color: #3B5BDB; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-kind.is-on.is-task-start svg { color: #16A34A; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-kind.is-on.is-answer svg { color: #7C3AED; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-kind.is-on.is-print svg { color: #D97706; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-empty { font-size: 12px; color: var(--kp-muted); }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-legend { flex: none; display: flex; flex-direction: column; align-items: center; gap: 5px; margin-top: 19px; padding: 3px 0 0 3px; font-size: 11px; line-height: 1; color: var(--kp-muted); }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-swatch { display: inline-block; width: 13px; height: 13px; border-radius: 3px; background: #EDF1F6; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-swatch.is-level-1 { background: #C6E8D0; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-swatch.is-level-2 { background: #86D39A; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-swatch.is-level-3 { background: #43B465; }
+:is(.kp-rev, .kp-rev-overlay-root) .kp-activity-swatch.is-level-4 { background: #1E8E4A; }
+@media (max-width: 720px) {
+  :is(.kp-rev, .kp-rev-overlay-root) .kp-activity-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 `

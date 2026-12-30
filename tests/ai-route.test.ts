@@ -368,6 +368,17 @@ describe('KidPilot AI workbench routes', () => {
     const empty = await call(handler, 'POST', '/kidpilot/api/ai/exam-typeset/runs', { mistakeIds: [] })
     expect(empty.status).toBe(400)
     expect(empty.json).toMatchObject({ ok: false, error: { code: 'KIDPILOT_INVALID_INPUT' } })
+    const emptySpot = await call(handler, 'POST', '/kidpilot/api/ai/exam-typeset/runs', { questions: [] })
+    expect(emptySpot.status).toBe(400)
+    expect(emptySpot.json.error.code).toBe('KIDPILOT_INVALID_INPUT')
+    const badQuestion = await call(handler, 'POST', '/kidpilot/api/ai/exam-typeset/runs', { questions: [{ id: 'q1', stem: '   ' }] })
+    expect(badQuestion.status).toBe(400)
+    expect(badQuestion.json.error.code).toBe('KIDPILOT_INVALID_INPUT')
+    const duplicateQuestions = await call(handler, 'POST', '/kidpilot/api/ai/exam-typeset/runs', {
+      questions: [{ id: 'q1', stem: '第一题' }, { id: 'q1', stem: '第二题' }],
+    })
+    expect(duplicateQuestions.status).toBe(400)
+    expect(duplicateQuestions.json.error.code).toBe('KIDPILOT_INVALID_INPUT')
     const missing = await call(handler, 'POST', '/kidpilot/api/ai/exam-typeset/runs', { mistakeIds: ['no-such-mistake'] })
     expect(missing.status).toBe(404)
     expect(missing.json.error.code).toBe('KIDPILOT_MISTAKE_NOT_FOUND')
@@ -384,6 +395,54 @@ describe('KidPilot AI workbench routes', () => {
     const noCancel = await call(handler, 'POST', '/kidpilot/api/ai/runs/airun_missing-0000/cancel', {})
     expect(noCancel.status).toBe(404)
     expect(mistakeId).toBe('mis_route_1')
+  })
+
+  it('creates an exam-typeset run from today review question snapshots', async () => {
+    const { handler } = buildRouteHarness()
+    const created = await call(handler, 'POST', '/kidpilot/api/ai/exam-typeset/runs', {
+      title: '今日练习 · 2026-12-30',
+      questions: [
+        {
+          id: 'pi_1::0',
+          stem: '笔算：36 - 18 = ?',
+          choices: [],
+          answer: '18',
+          solution: '个位 6 不够减 8，退一当十。',
+          subject: '数学',
+          gradeTerm: '二年级上',
+          topicName: '笔算减法',
+        },
+        {
+          id: 'pi_2::0',
+          stem: '3 × 4 等于多少？',
+          choices: [{ key: 'A', text: '7' }, { key: 'B', text: '12' }],
+          answer: 'B',
+          solution: '三四十二。',
+          subject: '数学',
+          gradeTerm: '二年级上',
+          topicName: '乘法的初步认识',
+        },
+      ],
+    })
+    expect(created.status).toBe(201)
+    const run = created.json.data.run
+    expect(run).toMatchObject({ feature: 'exam-typeset', title: '今日练习 · 2026-12-30' })
+    expect(run.input.questions).toHaveLength(2)
+    expect(run.input.questions[0]).toMatchObject({ id: 'pi_1::0', stem: '笔算：36 - 18 = ?', answer: '18' })
+    const activity = await call(handler, 'GET', '/kidpilot/api/review/activity?weeks=2')
+    expect(activity.status).toBe(200)
+    expect(activity.json.data.kindTotals.print).toBe(1)
+    expect(activity.json.data.todayCount).toBe(1)
+    let cursor = 0
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      const polled = await call(handler, 'GET', `/kidpilot/api/ai/runs/${run.id}/events?after=${cursor}&waitMs=200`)
+      cursor = polled.json.data.events.reduce((max: number, event: { seq: number }) => Math.max(max, event.seq), cursor)
+      if (polled.json.data.terminal) {
+        expect(polled.json.data.run.status).toBe('succeeded')
+        return
+      }
+    }
+    throw new Error('exam-typeset questions run did not finish')
   })
 
   it('runs variant generation, writes the variant back to the mistake, and lets exam typesetting include it', async () => {

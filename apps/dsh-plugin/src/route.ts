@@ -77,6 +77,7 @@ import type {
   PlanContextTopic,
   PlanItem,
   QuestionRef,
+  ReviewActivity,
   ReviewAttempt,
   ReviewMaterial,
   ReviewPlan,
@@ -89,6 +90,7 @@ import type {
 import { generateSolution, gradeAnswer, MAX_GRADE_ANSWER_CHARS, MAX_SOLVE_STEM_CHARS, type LlmServiceLike } from './solve.js'
 import { isSolutionUnlocked, normalizeMistakeTypeEntry } from './state-machine.js'
 import {
+  buildReviewActivityStats,
   computeErrorStats,
   computePracticeStats,
   STATS_RANGES,
@@ -1728,7 +1730,7 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
     const resolved = resolveTodayPlan(plans, attempts, prefs, now)
     const publicItems = resolved.items.map((item) => ({
       ...item,
-      questions: item.questions.map((question) => publicQuestion(question)),
+      questions: item.questions.map((question) => role === 'parent' ? { ...question } : publicQuestion(question)),
       ...(role === 'parent' ? {} : { reasonCodes: [] }),
     }))
     return {
@@ -2570,6 +2572,18 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
         }
         if (method === 'POST' && suffix === '/ai/exam-typeset/runs') {
           const run = await requireAi().runtime.createRun('exam-typeset', input)
+          const questionCount = Array.isArray(input.questions) ? input.questions.length : 0
+          if (questionCount > 0) {
+            const now = new Date()
+            deps.store.addReviewActivity({
+              id: `ract_${randomUUID()}`,
+              kind: 'print',
+              ts: now.toISOString(),
+              date: localDateKey(now),
+              role: requestRole(url),
+              questionCount,
+            })
+          }
           ok({ run }, 201)
           return
         }
@@ -3441,6 +3455,57 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
             return
           }
         }
+      }
+
+      /* ----------------------- Stage review: execution ------------------------ */
+      if (method === 'GET' && suffix === '/review/activity') {
+        const weeksRaw = Number(queryString(url, 'weeks') ?? '53')
+        const weeks = Number.isFinite(weeksRaw) ? weeksRaw : 53
+        ok(buildReviewActivityStats(
+          deps.store.listReviewActivities(),
+          deps.store.listReviewAttempts(),
+          { now: new Date(), weeks },
+        ))
+        return
+      }
+      if (method === 'POST' && suffix === '/review/activity') {
+        const kind = typeof input.kind === 'string' ? input.kind : ''
+        const now = new Date()
+        const nowIso = now.toISOString()
+        const date = localDateKey(now)
+        const role = requestRole(url)
+        if (kind === 'login') {
+          const existing = deps.store.listReviewActivities().find((entry) => entry.kind === 'login' && entry.date === date)
+          if (existing) {
+            ok({ recorded: false, activity: existing })
+            return
+          }
+          const activity: ReviewActivity = { id: `ract_${randomUUID()}`, kind: 'login', ts: nowIso, date, role }
+          ok({ recorded: true, activity: deps.store.addReviewActivity(activity) }, 201)
+          return
+        }
+        if (kind === 'task_start') {
+          const planItemId = typeof input.planItemId === 'string' ? input.planItemId.trim() : ''
+          if (!planItemId || planItemId.length > 160) invalid('planItemId is required for task_start.')
+          const existing = deps.store.listReviewActivities().find((entry) => entry.kind === 'task_start' && entry.date === date && entry.planItemId === planItemId)
+          if (existing) {
+            ok({ recorded: false, activity: existing })
+            return
+          }
+          const planId = typeof input.planId === 'string' && input.planId.trim() ? input.planId.trim().slice(0, 160) : undefined
+          const activity: ReviewActivity = {
+            id: `ract_${randomUUID()}`,
+            kind: 'task_start',
+            ts: nowIso,
+            date,
+            role,
+            planItemId,
+            ...(planId ? { planId } : {}),
+          }
+          ok({ recorded: true, activity: deps.store.addReviewActivity(activity) }, 201)
+          return
+        }
+        invalid('kind must be login or task_start.')
       }
 
       /* --------------------------- Stage review: today ------------------------ */

@@ -53,7 +53,34 @@ dsh plugin --profile web add @v587d/kidpilot-dsh
 - 在 KidPilot 内完成的 AI 试卷排版、AI 举一反三（变式生成与练习）、多轮 AI 启发辅导、知识点/先修判断与讲解、掌握度评估、重新生成解答、AI 复习计划与教辅材料解析编排：常驻 Agent 入口、跨功能交互记录、右上角统一 Agent 窗口内的关键节点进度或多轮对话、未解锁前严格隐藏的答案门控、可下载的 Word 交付文件或结构化结果卡，变式题可加入试卷排版（[AI 工作区运行时](docs/dev/0003-ai-workspace-runtime.md)、[AI 产品与 Agent 交互基线](docs/dev/0004-ai-product-decisions.md)）
 - 本地 JSON 或 SQLite 状态，以及备份和恢复
 
-插件包会自动挂载课程 MCP。启用 OCR 的配置方式见[插件文档](apps/dsh-plugin/README.md)。
+插件包会自动挂载课程 MCP。OCR 默认关闭，需要时按下文启用。
+
+<a id="enable-ocr"></a>
+### 启用 OCR（可选）
+
+OCR MCP 默认不随插件挂载。启用后，选中的图片或 PDF 会发送到配置的 OCR 服务。
+
+1. 到 [PaddleOCR AI Studio](https://aistudio.baidu.com/paddleocr) 申请 `PADDLE_OCR_TOKEN`。
+2. 在 DSH profile 的 `cordis.patch.yml`（默认 `~/.dsh/profiles/web/cordis.patch.yml`）中加入 OCR MCP 行：
+
+   ```yaml
+   - insert:
+       - id: mcp-kidpilot-ocr
+         name: '@deepseek-ai/dsh-mcp-client'
+         config:
+           serverName: kidpilot_ocr
+           transport: stdio
+           command: npx
+           args: ['-y', '@v587d/kidpilot-ocr-mcp@latest']
+           env:
+             BACKEND: aistudio
+             PADDLE_OCR_ENGINE: vl
+             PADDLE_OCR_TOKEN: !!js process.env.PADDLE_OCR_TOKEN
+   ```
+
+3. 启动 `dsh web` 前设置环境变量 `PADDLE_OCR_TOKEN`；也可以把 token 直接填入 `env.PADDLE_OCR_TOKEN`（不要提交到版本库）。重启后打开 KidPilot 的图片上传页，点击「重新检查」。
+
+允许上传的目录默认是 `<DSH_HOME 或 ~/.dsh>/storages/kidpilot-uploads`，与插件暂存目录一致；如需其他目录，设置 `KIDPILOT_OCR_ALLOWED_DIRS`。完整环境变量见 [OCR 文档](apps/mcp-server/OCR_README.md)。
 
 ## 开发
 

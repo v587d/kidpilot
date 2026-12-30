@@ -20,6 +20,7 @@ import type {
   NotebookRecord,
   PaperExamRecord,
   PracticeRecord,
+  ReviewActivity,
   ReviewAttempt,
   ReviewMaterial,
   ReviewPlan,
@@ -155,6 +156,11 @@ export interface HomeworkStore {
   listReviewAttempts(planId?: string): ReviewAttempt[]
   /** Append one answer-evidence record (idempotent by ID). */
   addReviewAttempt(attempt: ReviewAttempt): ReviewAttempt
+
+  /** List persisted review-module execution events. */
+  listReviewActivities(): ReviewActivity[]
+  /** Append one review-module execution event (idempotent by ID). */
+  addReviewActivity(activity: ReviewActivity): ReviewActivity
 
   /** List parent topic overrides. */
   listTopicOverrides(): TopicOverride[]
@@ -342,6 +348,7 @@ const BACKUP_KEYS = [
   'reviewPlans',
   'reviewMaterials',
   'reviewAttempts',
+  'reviewActivities',
   'topicOverrides',
 ] as const
 
@@ -605,6 +612,24 @@ export function validateBackupPayload(payload: unknown): KidPilotBackup {
       invalidInput(`backup.reviewAttempts[${index}].result is invalid.`)
     }
   }
+  const reviewActivities = validateBackupCollection<ReviewActivity>(payload.reviewActivities, 'backup.reviewActivities')
+  for (const [index, activity] of reviewActivities.entries()) {
+    if (activity.kind !== 'login' && activity.kind !== 'task_start' && activity.kind !== 'print') {
+      invalidInput(`backup.reviewActivities[${index}].kind is invalid.`)
+    }
+    if (typeof activity.ts !== 'string' || !Number.isFinite(Date.parse(activity.ts))) {
+      invalidInput(`backup.reviewActivities[${index}].ts is invalid.`)
+    }
+    if (typeof activity.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(activity.date)) {
+      invalidInput(`backup.reviewActivities[${index}].date is invalid.`)
+    }
+    if (activity.role !== undefined && activity.role !== 'parent' && activity.role !== 'student') {
+      invalidInput(`backup.reviewActivities[${index}].role is invalid.`)
+    }
+    if (activity.questionCount !== undefined && (!Number.isInteger(activity.questionCount) || activity.questionCount < 0)) {
+      invalidInput(`backup.reviewActivities[${index}].questionCount is invalid.`)
+    }
+  }
 
   return {
     schemaVersion: 2,
@@ -619,6 +644,7 @@ export function validateBackupPayload(payload: unknown): KidPilotBackup {
     reviewPlans,
     reviewMaterials,
     reviewAttempts,
+    reviewActivities,
     topicOverrides,
     // Legacy `reviewPlan` snapshots are accepted and intentionally ignored.
   }
@@ -659,6 +685,8 @@ abstract class BaseHomeworkStore implements HomeworkStore {
   protected abstract writeReviewMaterialsRaw(rows: ReviewMaterial[]): void
   protected abstract readReviewAttemptsRaw(): ReviewAttempt[] | null
   protected abstract writeReviewAttemptsRaw(rows: ReviewAttempt[]): void
+  protected abstract readReviewActivitiesRaw(): ReviewActivity[] | null
+  protected abstract writeReviewActivitiesRaw(rows: ReviewActivity[]): void
   protected abstract readTopicOverridesRaw(): TopicOverride[] | null
   protected abstract writeTopicOverridesRaw(rows: TopicOverride[]): void
   protected abstract replaceAllRaw(data: {
@@ -672,6 +700,7 @@ abstract class BaseHomeworkStore implements HomeworkStore {
     reviewPlans: ReviewPlan[]
     reviewMaterials: ReviewMaterial[]
     reviewAttempts: ReviewAttempt[]
+    reviewActivities: ReviewActivity[]
     topicOverrides: TopicOverride[]
   }): void
 
@@ -1002,6 +1031,19 @@ abstract class BaseHomeworkStore implements HomeworkStore {
     return cloneJson(attempt)
   }
 
+  listReviewActivities(): ReviewActivity[] {
+    return cloneJson(this.readReviewActivitiesRaw() ?? [])
+  }
+
+  addReviewActivity(activity: ReviewActivity): ReviewActivity {
+    const rows = this.listReviewActivities()
+    const existing = rows.find((entry) => entry.id === activity.id)
+    if (existing) return cloneJson(existing)
+    rows.push(cloneJson(activity))
+    this.writeReviewActivitiesRaw(rows)
+    return cloneJson(activity)
+  }
+
   listTopicOverrides(): TopicOverride[] {
     return cloneJson(this.readTopicOverridesRaw() ?? [])
   }
@@ -1037,6 +1079,7 @@ abstract class BaseHomeworkStore implements HomeworkStore {
       reviewPlans: this.listReviewPlans(),
       reviewMaterials: this.listReviewMaterials(),
       reviewAttempts: this.listReviewAttempts(),
+      reviewActivities: this.listReviewActivities(),
       topicOverrides: this.listTopicOverrides(),
     }
   }
@@ -1054,6 +1097,7 @@ abstract class BaseHomeworkStore implements HomeworkStore {
       reviewPlans: backup.reviewPlans ?? [],
       reviewMaterials: backup.reviewMaterials ?? [],
       reviewAttempts: backup.reviewAttempts ?? [],
+      reviewActivities: backup.reviewActivities ?? [],
       topicOverrides: backup.topicOverrides ?? [],
     })
     return {
@@ -1294,6 +1338,14 @@ export class JsonHomeworkStore extends BaseHomeworkStore {
     this.writeJson(this.collectionPath('review-attempts.json'), rows, 'review attempts')
   }
 
+  protected readReviewActivitiesRaw(): ReviewActivity[] | null {
+    return this.readCollection<ReviewActivity>('review-activities.json', 'review activities')
+  }
+
+  protected writeReviewActivitiesRaw(rows: ReviewActivity[]): void {
+    this.writeJson(this.collectionPath('review-activities.json'), rows, 'review activities')
+  }
+
   protected readTopicOverridesRaw(): TopicOverride[] | null {
     return this.readCollection<TopicOverride>('topic-overrides.json', 'topic overrides')
   }
@@ -1313,6 +1365,7 @@ export class JsonHomeworkStore extends BaseHomeworkStore {
     reviewPlans: ReviewPlan[]
     reviewMaterials: ReviewMaterial[]
     reviewAttempts: ReviewAttempt[]
+    reviewActivities: ReviewActivity[]
     topicOverrides: TopicOverride[]
   }): void {
     try {
@@ -1326,6 +1379,7 @@ export class JsonHomeworkStore extends BaseHomeworkStore {
       this.writeReviewPlansRaw(data.reviewPlans)
       this.writeReviewMaterialsRaw(data.reviewMaterials)
       this.writeReviewAttemptsRaw(data.reviewAttempts)
+      this.writeReviewActivitiesRaw(data.reviewActivities)
       this.writeTopicOverridesRaw(data.topicOverrides)
     } catch (error) {
       if (isKidPilotError(error)) throw error
@@ -1442,6 +1496,11 @@ export class SqliteHomeworkStore extends BaseHomeworkStore {
         );
         CREATE TABLE IF NOT EXISTS review_attempts (
           id TEXT PRIMARY KEY,
+          data TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS review_activities (
+          id TEXT PRIMARY KEY,
+          ts TEXT NOT NULL,
           data TEXT NOT NULL
         );
         CREATE TABLE IF NOT EXISTS topic_overrides (
@@ -1614,6 +1673,18 @@ export class SqliteHomeworkStore extends BaseHomeworkStore {
     }, 'write review attempts')
   }
 
+  protected readReviewActivitiesRaw(): ReviewActivity[] | null {
+    return this.readRows<ReviewActivity>('SELECT data FROM review_activities ORDER BY ts ASC, id ASC', 'review activities')
+  }
+
+  protected writeReviewActivitiesRaw(rows: ReviewActivity[]): void {
+    this.runInTransaction(() => {
+      this.db.exec('DELETE FROM review_activities')
+      const insert = this.db.prepare('INSERT INTO review_activities (id, ts, data) VALUES (?, ?, ?)')
+      for (const row of rows) insert.run(row.id, row.ts, JSON.stringify(row))
+    }, 'write review activities')
+  }
+
   protected readTopicOverridesRaw(): TopicOverride[] | null {
     return this.readRows<TopicOverride>('SELECT data FROM topic_overrides ORDER BY rowid ASC', 'topic overrides')
   }
@@ -1637,6 +1708,7 @@ export class SqliteHomeworkStore extends BaseHomeworkStore {
     reviewPlans: ReviewPlan[]
     reviewMaterials: ReviewMaterial[]
     reviewAttempts: ReviewAttempt[]
+    reviewActivities: ReviewActivity[]
     topicOverrides: TopicOverride[]
   }): void {
     this.runInTransaction(() => {
@@ -1653,6 +1725,7 @@ export class SqliteHomeworkStore extends BaseHomeworkStore {
         DELETE FROM review_plans;
         DELETE FROM review_materials;
         DELETE FROM review_attempts;
+        DELETE FROM review_activities;
         DELETE FROM topic_overrides;
       `)
       const insertSession = this.db.prepare('INSERT INTO homework_sessions (session_id, data) VALUES (?, ?)')
@@ -1687,6 +1760,8 @@ export class SqliteHomeworkStore extends BaseHomeworkStore {
       for (const row of data.reviewMaterials) insertMaterial.run(row.id, JSON.stringify(row))
       const insertAttempt = this.db.prepare('INSERT INTO review_attempts (id, data) VALUES (?, ?)')
       for (const row of data.reviewAttempts) insertAttempt.run(row.id, JSON.stringify(row))
+      const insertActivity = this.db.prepare('INSERT INTO review_activities (id, ts, data) VALUES (?, ?, ?)')
+      for (const row of data.reviewActivities) insertActivity.run(row.id, row.ts, JSON.stringify(row))
       const insertOverride = this.db.prepare('INSERT INTO topic_overrides (topic_id, data) VALUES (?, ?)')
       for (const row of data.topicOverrides) insertOverride.run(row.topicId, JSON.stringify(row))
     }, 'restore backup')
