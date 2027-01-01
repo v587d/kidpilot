@@ -39,11 +39,16 @@ import {
   kidpilotError,
 } from './errors.js'
 import { buildIntakeDrafts, type BuildIntakeDraftsResult, type IntakeFigure, type IntakeOcrResult } from './intake.js'
+import { fetchRemoteImageBytes } from './net-guard.js'
 import { deriveReviewState } from './review-engine.js'
 import {
   REVIEW_MATERIAL_KINDS,
   REVIEW_PLAN_HORIZON_DAYS,
   REVIEW_PLAN_MAX_REPLANS,
+  REVIEW_PLAN_MINUTES_MAX,
+  REVIEW_PLAN_MINUTES_MIN,
+  REVIEW_PLAN_SIZE_MAX,
+  REVIEW_PLAN_SIZE_MIN,
   addDaysKey,
   buildMaterialSnapshot,
   buildRuleSchedule,
@@ -531,13 +536,18 @@ async function persistIntakeFigures(
   const urlByData = new Map<string, string>()
   let failed = 0
   const loadBytes = async (source: string): Promise<Buffer | undefined> => {
-    const match = /^data:([^;,]+);base64,(.+)$/s.exec(source)
-    if (match) return Buffer.from(match[2]!, 'base64')
+    const match = /^data:image\/(?:png|jpe?g|webp|gif);base64,([A-Za-z0-9+/=\s]+)$/i.exec(source.trim())
+    if (match) {
+      const data = Buffer.from(match[1]!.replace(/\s+/g, ''), 'base64')
+      return data.length > 0 && data.length <= config.maxUploadImageBytes ? data : undefined
+    }
     if (!/^https?:\/\//i.test(source)) return undefined
     try {
-      const response = await fetch(source, { signal: AbortSignal.timeout(FIGURE_FETCH_TIMEOUT_MS) })
-      if (!response.ok) return undefined
-      return Buffer.from(await response.arrayBuffer())
+      const data = await fetchRemoteImageBytes(source, {
+        maxBytes: config.maxUploadImageBytes,
+        timeoutMs: FIGURE_FETCH_TIMEOUT_MS,
+      })
+      return data.length > 0 ? data : undefined
     } catch {
       return undefined
     }
@@ -1042,7 +1052,7 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
       summary: prev?.summary ?? null,
       knowledgePoints: prev?.knowledgePoints ?? [],
       questions: prev?.questions ?? [],
-      parseRunId: prev?.parseRunId ?? null,
+      parseRunId: null,
       status: 'parsing',
       parsedAt: prev?.parsedAt ?? null,
       error: null,
@@ -1067,11 +1077,16 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
         text,
         subject: updated.subject,
         gradeTerm: updated.gradeTerm,
-      })
-      updated = deps.store.saveReviewMaterial({
-        ...updated,
-        parsed: { ...baseParsed, parseRunId: run.id, status: 'parsing' },
-        updatedAt: new Date().toISOString(),
+      }, {
+        onCreated: (runId) => {
+          // Persist the owning run id before the agent starts, so applyResult
+          // can always verify that it is still writing the newest parse.
+          updated = deps.store.saveReviewMaterial({
+            ...updated,
+            parsed: { ...baseParsed, parseRunId: runId, status: 'parsing' },
+            updatedAt: new Date().toISOString(),
+          })
+        },
       })
       return { material: stripMaterialForRole(updated, 'parent'), aiStatus: 'running', pendingAiRunId: run.id, materialRaw: updated }
     } catch (error) {
@@ -1241,7 +1256,9 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
     let defaultEnd = addDaysKey(todayKey, 6)
     if (kind === 'midterm') {
       if (!progress) invalid('期中复习需要先设置学期进度。')
-      defaultEnd = progress.dates.midterm || progress.dates.end
+      // Midterm/final no longer depend on a user-entered exam date; the plan
+      // kind now only narrows which units/topics are selected.
+      defaultEnd = progress.dates.end
     } else if (kind === 'final') {
       if (!progress) invalid('期末复习需要先设置学期进度。')
       defaultEnd = progress.dates.end
@@ -1254,11 +1271,18 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
       : requireDateKey(raw.endDate, 'endDate')
     if (!(startDate <= endDate)) invalid('startDate must not be later than endDate.')
     if (endDate < todayKey) invalid('endDate must not be in the past.')
+    if (diffDaysKey(startDate, endDate) >= REVIEW_PLAN_HORIZON_DAYS) {
+      invalid(`计划最长支持 ${REVIEW_PLAN_HORIZON_DAYS} 天，请缩短日期范围。`)
+    }
     const quota = planQuotaFromPreferences(prefs)
     let dailyMinutes = raw.dailyMinutes === undefined ? quota.dailyMinutes : Number(raw.dailyMinutes)
     let dailyTasks = raw.dailyTasks === undefined ? quota.dailyTasks : Number(raw.dailyTasks)
-    if (!Number.isInteger(dailyMinutes) || dailyMinutes < 5 || dailyMinutes > 30) invalid('dailyMinutes must be an integer from 5 to 30.')
-    if (!Number.isInteger(dailyTasks) || dailyTasks < 1 || dailyTasks > 6) invalid('dailyTasks must be an integer from 1 to 6.')
+    if (!Number.isInteger(dailyMinutes) || dailyMinutes < REVIEW_PLAN_MINUTES_MIN || dailyMinutes > REVIEW_PLAN_MINUTES_MAX) {
+      invalid(`dailyMinutes must be an integer from ${REVIEW_PLAN_MINUTES_MIN} to ${REVIEW_PLAN_MINUTES_MAX}.`)
+    }
+    if (!Number.isInteger(dailyTasks) || dailyTasks < REVIEW_PLAN_SIZE_MIN || dailyTasks > REVIEW_PLAN_SIZE_MAX) {
+      invalid(`dailyTasks must be an integer from ${REVIEW_PLAN_SIZE_MIN} to ${REVIEW_PLAN_SIZE_MAX}.`)
+    }
     const rawSkip = raw.skipWeekdays === undefined ? [] : raw.skipWeekdays
     if (!Array.isArray(rawSkip)) invalid('skipWeekdays must be an array of weekday numbers.')
     const skipWeekdays: number[] = []
@@ -1282,14 +1306,7 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
     let unitIdsInput = asStringArray(rawRange.unitIds, 'range.unitIds')
     let topicIdsInput = asStringArray(rawRange.topicIds, 'range.topicIds')
     if (progress && unitIdsInput.length === 0 && kind !== 'custom') {
-      if (kind === 'final') {
-        unitIdsInput = progress.units.filter((unit) => unit.stage !== null).map((unit) => unit.chapterId)
-      } else {
-        const midterm = progress.dates.midterm
-        const currentStage: 1 | 2 = midterm && todayKey >= midterm ? 2 : 1
-        unitIdsInput = progress.units.filter((unit) => unit.stage === currentStage).map((unit) => unit.chapterId)
-        if (unitIdsInput.length === 0) unitIdsInput = progress.units.filter((unit) => unit.stage !== null).map((unit) => unit.chapterId)
-      }
+      unitIdsInput = progress.units.filter((unit) => unit.stage !== null).map((unit) => unit.chapterId)
     }
     const topics: PlanContextTopic[] = []
     let order = 0
@@ -1451,13 +1468,20 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
       createdAt: timestamp,
       updatedAt: timestamp,
     }
+    const scheduleInput = buildScheduleInputForPlan(plan, deps.store.listReviewAttempts(), deps.store.listTopicOverrides(), prefs, now)
+    // Preflight the deterministic schedule so an infeasible plan (for example,
+    // more required material questions than the daily budget can hold) fails
+    // before anything is persisted.
+    const ruleDraft = buildRuleSchedule(scheduleInput)
     deps.store.saveReviewPlan(plan)
 
-    const scheduleInput = buildScheduleInputForPlan(plan, deps.store.listReviewAttempts(), deps.store.listTopicOverrides(), prefs, now)
     if (deps.ai) {
       try {
-        const run = await deps.ai.runtime.createRun('review-plan', { planId: plan.id, mode: 'generate' })
-        plan = deps.store.saveReviewPlan({ ...plan, aiRunId: run.id, updatedAt: new Date().toISOString() })
+        const run = await deps.ai.runtime.createRun('review-plan', { planId: plan.id, mode: 'generate' }, {
+          onCreated: (runId) => {
+            plan = deps.store.saveReviewPlan({ ...plan, aiRunId: runId, updatedAt: new Date().toISOString() })
+          },
+        })
         return {
           plan: planView(plan, 'parent', new Date()),
           aiStatus: 'running',
@@ -1467,7 +1491,7 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
         }
       } catch (error) {
         const message = error instanceof Error && error.message ? error.message : ''
-        const draft = buildRuleSchedule(scheduleInput)
+        const draft = ruleDraft
         plan = deps.store.saveReviewPlan({
           ...plan,
           sprints: draft.sprints,
@@ -1487,7 +1511,7 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
         }
       }
     }
-    const draft = buildRuleSchedule(scheduleInput)
+    const draft = ruleDraft
     plan = deps.store.saveReviewPlan({
       ...plan,
       sprints: draft.sprints,
@@ -1585,15 +1609,14 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
     const overrides = deps.store.listTopicOverrides()
     const prefs = deps.store.getPreferences()
     const base = buildScheduleInputForPlan(plan, attempts, overrides, prefs, now)
-    const doneTopics = new Set((plan.sprints ?? []).flatMap((sprint) => sprint.items).filter((item) => item.state === 'done').map((item) => item.topicId))
     const context = plan.context
     const topicStates: Record<string, TopicState> = {}
     for (const topic of context.topics) topicStates[topic.id] = deriveTopicState(topic.id, attempts, overrides)
     return {
       ...base,
       topicStates,
+      // Repetition plans keep every topic in rotation even after a completed day.
       topics: (base.topics ?? [])
-        .filter((topic) => !doneTopics.has(topic.id))
         .map((topic) => ({ ...topic, state: topicStates[topic.id] ?? topic.state ?? 'not_started' })),
     }
   }
@@ -1723,6 +1746,53 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
     }
   }
 
+  const nextSprintPayload = (plans: ReviewPlan[], prefs: UserPreferences, todayKey: string): JsonRecord | null => {
+    const pausedSubjects = new Set((prefs.reviewPausedSubjects ?? []).map((subject) => String(subject).trim()))
+    const activePlans = plans
+      .filter((plan) => plan.status === 'active' && !plan.paused && !pausedSubjects.has(plan.subject))
+      .slice()
+      .sort((a, b) => {
+        const rank = (kind: ReviewPlan['kind']) => (kind === 'custom' ? 1 : 0)
+        return rank(a.kind) - rank(b.kind) || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)
+      })
+    const nextByPlan: Array<{ plan: ReviewPlan; sprint: ReviewSprint }> = []
+    let nextDate: string | null = null
+    for (const plan of activePlans) {
+      const sprint = (plan.sprints ?? [])
+        .filter((entry) => entry.date > todayKey && entry.items.length > 0)
+        .sort((a, b) => a.date.localeCompare(b.date))[0]
+      if (!sprint) continue
+      nextByPlan.push({ plan, sprint })
+      if (!nextDate || sprint.date < nextDate) nextDate = sprint.date
+    }
+    if (!nextDate) return null
+    const entries = nextByPlan.filter((entry) => entry.sprint.date === nextDate)
+    const tierRank = (tier: PlanItem['tier']): number => (tier === 'focus' ? 0 : (tier === 'core' ? 1 : 2))
+    const items = entries
+      .flatMap((entry) => entry.sprint.items.map((item) => ({ plan: entry.plan, item })))
+      .sort((a, b) => tierRank(a.item.tier) - tierRank(b.item.tier))
+    return {
+      date: nextDate,
+      daysUntil: diffDaysKey(todayKey, nextDate),
+      planCount: entries.length,
+      itemCount: items.length,
+      questionCount: items.reduce((sum, entry) => sum + Math.max(1, entry.item.questions.length), 0),
+      totalMinutes: items.reduce((sum, entry) => sum + entry.item.estMinutes, 0),
+      items: items.slice(0, 6).map(({ plan, item }) => ({
+        id: item.id,
+        planId: plan.id,
+        planTitle: plan.title,
+        planKind: plan.kind,
+        subject: plan.subject,
+        topicName: item.topicName,
+        taskKind: item.taskKind,
+        tier: item.tier,
+        estMinutes: item.estMinutes,
+        questionCount: Math.max(1, item.questions.length),
+      })),
+    }
+  }
+
   const todayPayload = (role: 'parent' | 'student', now: Date): JsonRecord => {
     const prefs = deps.store.getPreferences()
     const plans = finalizePlans(now)
@@ -1736,6 +1806,7 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
     return {
       ...resolved,
       items: publicItems,
+      nextSprint: nextSprintPayload(plans, prefs, localDateKey(now)),
       generatingPlans: plans
         .filter((plan) => plan.status === 'generating')
         .map((plan) => {
@@ -1760,7 +1831,7 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
       for (const sprint of plan.sprints ?? []) {
         const item = sprint.items.find((entry) => entry.id === itemId)
         if (!item) continue
-        if (sprint.date !== todayKey) invalid('只能完成今天的任务。')
+        if (sprint.date !== todayKey) invalid('只能完成今天的题。')
         return { plan, item, date: sprint.date }
       }
     }
@@ -2009,7 +2080,7 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
 
   const skipTask = (itemId: string, now: Date): JsonRecord => {
     const { plan, item } = locateTodayItem(itemId, now)
-    if (item.state !== 'pending') invalid('这个任务已经完成或跳过。')
+    if (item.state !== 'pending') invalid('这组题已经完成或跳过。')
     const updatedItem: PlanItem = { ...item, state: 'skipped', skippedOnce: true }
     const next = deps.store.saveReviewPlan({
       ...plan,
@@ -2029,7 +2100,7 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
 
   const alternateTask = (itemId: string, now: Date): JsonRecord => {
     const { plan, item } = locateTodayItem(itemId, now)
-    if (item.state !== 'pending') invalid('这个任务已经完成或跳过，不能换一道。')
+    if (item.state !== 'pending') invalid('这组题已经完成或跳过，不能换一道。')
     const usedKeys = new Set<string>()
     for (const sprint of plan.sprints) {
       for (const entry of sprint.items) {
@@ -2045,9 +2116,14 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
     for (const bank of plan.context.bankQuestions) {
       if (bank.refKind === 'bank' && (bank.knowledgePointIds ?? []).includes(item.topicId)) backups.push(bank)
     }
+    const currentKeys = new Set(item.questions.map((question) => questionRefKey(question)))
     const candidates = backups
-      .filter((question) => !usedKeys.has(questionRefKey(question)))
+      // Repetition plans reuse questions across days, so prefer a question not
+      // used anywhere yet but still allow swapping to another known question.
+      .filter((question) => !currentKeys.has(questionRefKey(question)))
       .sort((a, b) => {
+        const seenDelta = Number(usedKeys.has(questionRefKey(a))) - Number(usedKeys.has(questionRefKey(b)))
+        if (seenDelta !== 0) return seenDelta
         const priority = (ref: QuestionRef) => ref.refKind === 'material' ? (ref.required ? 0 : 10) : 30
         return priority(a) - priority(b)
       })
@@ -3340,8 +3416,11 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
           const wantsAi = input.mode !== 'rule' && Boolean(deps.ai)
           if (wantsAi && deps.ai) {
             try {
-              const run = await deps.ai.runtime.createRun('review-plan', { planId: plan.id, mode: 'replan' })
-              plan = deps.store.saveReviewPlan({ ...plan, replanRunId: run.id, updatedAt: new Date().toISOString() })
+              const run = await deps.ai.runtime.createRun('review-plan', { planId: plan.id, mode: 'replan' }, {
+                onCreated: (runId) => {
+                  plan = deps.store.saveReviewPlan({ ...plan, replanRunId: runId, updatedAt: new Date().toISOString() })
+                },
+              })
               ok({ plan: planView(plan, 'parent', now), aiStatus: 'running', pendingAiRunId: run.id, runId: run.id })
               return
             } catch (error) {
@@ -3413,12 +3492,16 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
             if (input.endDate !== undefined) patch.endDate = requireDateKey(input.endDate, 'endDate')
             if (input.dailyMinutes !== undefined) {
               const value = Number(input.dailyMinutes)
-              if (!Number.isInteger(value) || value < 5 || value > 30) invalid('dailyMinutes must be an integer from 5 to 30.')
+              if (!Number.isInteger(value) || value < REVIEW_PLAN_MINUTES_MIN || value > REVIEW_PLAN_MINUTES_MAX) {
+                invalid(`dailyMinutes must be an integer from ${REVIEW_PLAN_MINUTES_MIN} to ${REVIEW_PLAN_MINUTES_MAX}.`)
+              }
               patch.dailyMinutes = value
             }
             if (input.dailyTasks !== undefined) {
               const value = Number(input.dailyTasks)
-              if (!Number.isInteger(value) || value < 1 || value > 6) invalid('dailyTasks must be an integer from 1 to 6.')
+              if (!Number.isInteger(value) || value < REVIEW_PLAN_SIZE_MIN || value > REVIEW_PLAN_SIZE_MAX) {
+                invalid(`dailyTasks must be an integer from ${REVIEW_PLAN_SIZE_MIN} to ${REVIEW_PLAN_SIZE_MAX}.`)
+              }
               patch.dailyTasks = value
             }
             if (input.skipWeekdays !== undefined) {
@@ -3438,6 +3521,10 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
             }
             const nextDates = { startDate: patch.startDate ?? plan.startDate, endDate: patch.endDate ?? plan.endDate }
             if (!(nextDates.startDate <= nextDates.endDate)) invalid('startDate must not be later than endDate.')
+            if (nextDates.endDate < localDateKey(now)) invalid('endDate must not be in the past.')
+            if (diffDaysKey(nextDates.startDate, nextDates.endDate) >= REVIEW_PLAN_HORIZON_DAYS) {
+              invalid(`计划最长支持 ${REVIEW_PLAN_HORIZON_DAYS} 天，请缩短日期范围。`)
+            }
             const todayKey = localDateKey(now)
             let updated: ReviewPlan = {
               ...plan,
@@ -3445,11 +3532,20 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
               revision: plan.revision + 1,
               updatedAt: nowIso,
             }
-            if (Object.keys(patch).length > 0 || materialChanged) {
-              updated = deps.store.saveReviewPlan(updated)
-            }
-            if ((input.replanRemaining === true || input.replanNow === true) && updated.status === 'active' && todayKey < updated.endDate) {
+            const scheduleEdited = materialChanged || ['startDate', 'endDate', 'dailyMinutes', 'dailyTasks', 'skipWeekdays', 'range']
+              .some((key) => key in patch)
+            const manualReplan = (input.replanRemaining === true || input.replanNow === true)
+              && updated.status === 'active' && todayKey < updated.endDate
+            const autoReplan = !manualReplan && scheduleEdited && input.replanRemaining !== false && updated.status === 'active'
+            if (manualReplan) {
+              // ruleReplan persists the candidate once; a failure leaves the old plan untouched.
               updated = ruleReplan(updated, now)
+            } else if (autoReplan) {
+              // Editing dates/budget/scope must never leave tomorrow-onward days
+              // empty or over budget; reflow them without consuming manual quota.
+              updated = ruleReplan(updated, now, { auto: true })
+            } else if (Object.keys(patch).length > 0 || materialChanged) {
+              updated = deps.store.saveReviewPlan(updated)
             }
             ok({ plan: planView(updated, 'parent', now) })
             return

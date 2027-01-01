@@ -26,10 +26,10 @@
 
 ### 2.2 计划即排期：整份计划一次生成，今日只是切片
 
-- **创建**：前端交互为扁平化入口（首次「开始复习卡」1 屏提交、之后「新增学科安排 / 新建专项安排」单屏弹窗），**每个学科**先 `POST /review/progress`（必含 `gradeTerm`、`dates`、`units[]`）再 `POST /review/plans`（带 `progressId`）；前端串行扇出，不拆向导。模板（期中复习：截止 = 期中日期，范围默认 = 当前阶段单元/知识点；期末复习：截止 = 结束日期，范围默认 = 全部单元；日常巩固/自定义专项训练：学科 + 范围（单元/知识点 `range.unitIds/topicIds` 或已解析材料主题）+ 起止或天数）→ 参数 →（可选）材料上下文 → 生成。**`custom` 至少要有范围或已解析材料，不能只传 `subject`**；`midterm/final` 仍需先有对应学科 progress；期中模板 `dates.midterm` 必须在 `dates.start < midterm < dates.end` 内。
-- **生成**：AI one-shot `review-plan` 产出 `phases?` 与逐日 `sprints`（日期、每项知识点/任务类型/题目白名单引用/分层/模式/分钟/理由与理由码）。服务端 `validatePlanDraft(draft, input)` 做**硬约束**校验：日期在 `[max(今天, 起始日), 截止日]` 且避开 `skipWeekdays`；每日分钟 ≤ `dailyMinutes`、任务数 ≤ `dailyTasks`、有候选时每天 ≥1 必做；知识点 ∈ 范围、题目 ∈ 该计划白名单（不得编题）；范围内每个有可用题的知识点至少覆盖 1 次；标记必做的教辅材料题全部覆盖；同一知识点同一天 ≤1 项；`已掌握` 知识点只在复测窗口出现；不把范围靠后的知识点排在靠前的之前；跨度 ≤ 28 天（更长计划按阶段分段/滚动续排）。校验失败 → repair 一次 → 仍失败则 `buildRuleSchedule(input)` 规则排程（同一批约束、确定性铺开），`source: 'rule'`。AI 不可用同样规则兜底。
+- **创建**：前端交互为扁平化入口（首次「开始复习卡」1 屏提交、之后「新增学科安排 / 新建专项安排」单屏弹窗），**每个学科**先 `POST /review/progress`（必含 `gradeTerm`、`dates`、`units[]`）再 `POST /review/plans`（带 `progressId`）；前端串行扇出，不拆向导。模板（期中复习 / 期末复习只决定默认单元/知识点范围与标题，不再要求或推算任何期中/期末日期：期中默认选前半部分单元，期末选全部单元；日常巩固/自定义专项训练：学科 + 范围（单元/知识点 `range.unitIds/topicIds` 或已解析材料主题）+ 起止或天数）→ 参数 →（可选）材料上下文 → 生成。**`custom` 至少要有范围或已解析材料，不能只传 `subject`**；`midterm/final` 仍需先有对应学科 progress。`TermProgress.dates.midterm` 仅保留给旧数据的阶段展示，不参与新计划创建/默认截止日。
+- **生成**：AI one-shot `review-plan` 产出 `phases?` 与逐日 `sprints`（日期、每项知识点/任务类型/题目白名单引用/分层/模式/分钟/理由与理由码）。服务端 `validatePlanDraft(draft, input)` 做**硬约束**校验：计划跨度 ≤ 60 天（含首尾）；日期在 `[max(今天, 起始日), 截止日]` 且避开 `skipWeekdays`；每日分钟 ≤ `dailyMinutes`、任务数 ≤ `dailyTasks`、每天至少 1 个必做；知识点 ∈ 范围、题目 ∈ 该计划白名单（不得编题）；范围内每个有可用题的知识点至少覆盖 1 次；标记必做的教辅材料题全部至少出现 1 次；同一道题同一天不重复、同一知识点同一天 ≤1 项；`已掌握` 知识点只能排 `check`（不再限制在末尾 7 天）；不把范围靠后的知识点排在靠前的之前；**每个可排日期都必须有任务，不能留空**——题量/知识点很少的重复练习计划可以在不同日期重复使用同一题。校验失败 → repair 一次 → 仍失败则 `buildRuleSchedule(input)` 规则排程（同一批约束、确定性铺开），`source: 'rule'`。AI 不可用同样规则兜底。
 - **直接生效**：校验通过（`source: 'ai'`）或规则排程（`source: 'rule'`）即写入计划并置 `active`；当天若有今日 sprint 立即成为今日任务。`applyResult` 用 `revision` 做乐观并发：仅当计划在生成期间未被编辑/重排时才写入，否则丢弃本次结果并保留用户改动。
-- **今日合并**：`resolveTodayPlan` 合并所有 `active` 计划今天的 sprint，并按全局上限（默认 30 分钟 / 8 项）以「主计划（midterm/final）> custom、先创建优先」截取；被截取的任务在计划总览提示家长调整。每项带所属计划标签。
+- **今日合并**：`resolveTodayPlan` 合并所有 `active` 计划今天的 sprint，并按全局上限（100 项 / 120 分钟，与单计划每日节奏上限一致）以「先全部 `focus/core`、再用剩余额度放 `bonus`；计划间按主计划（midterm/final）> custom、先创建优先」截取；被截取的任务在计划总览提示家长调整。每项带所属计划标签。
 - **变更与保护**：任何编辑（日期/范围/预算/材料/暂停）、新材料、新错题**不改当天**；重排只作用于**明天起**。手动「重排剩余」每日最多 3 次（`replanCount`），保留已完成项；自动重排见下。
 - **未完成与落后**：过期未完成的 `pending` 任务标记为「过期」且**不累积、不顺延**（`resolveTodayPlan` 只取当天 sprint）。进入新一天时调用 `needsReplan(plan, today)`：若剩余可用日无法在截止前覆盖剩余内容（按剩余知识点 × 剩余题量 × 每日预算估算），自动重排明天起的剩余 sprint（AI 优先、失败规则；每日最多 1 次，记 `autoReplanDate`；保留已完成项与今日 sprint；今日页给温和提示）。截止日到后计划置 `completed`，未覆盖项进计划报告。
 - **为什么不每日现算**：用户要的是「先有计划，再有今天」；每日现算看不到节奏、无法避免期末抱佛脚，也会让 AI 调用每天抖动（旧 ADR 0006 的「按日快照」被整份计划快照取代）。
@@ -59,7 +59,7 @@
 
 - **整体删除现有复习模块**：不做并行入口、兼容保留或运行时开关。删除旧错题版 `ReviewPlanRecord` 与持久化（JSON `review-plan.json` / SQLite `review_plan` 表）、`/review/plan*` 与 `/review/today` 旧语义、旧 `review-plan` AI feature 的错题白名单编排、偏好 `reviewScheduler` 与「排期方式（记忆模型 / 固定间隔）」设置、`fixed` 回退分支、旧 `scheduleNextReview*` / `getDueReviewQueue` 排期链路、旧客户端 `ReviewView` 及仅服务旧计划的样式/测试；只保留导入旧备份所需的最小只读兼容（忽略旧 `reviewPlan`，旧错题 `reviewRound` / `nextReviewAt` / `memory` 只读不打分）。
 - **新增持久化**（JSON 与 SQLite 对等，入备份）：`termProgresses`、`reviewPlans`（含 sprints 与上下文快照）、`reviewMaterials`、`reviewAttempts`、`topicOverrides`。`KidPilotBackup` 增加对应可选字段，`schemaVersion` 保持 2（向后兼容）；导入旧备份时忽略旧 `reviewPlan` 字段与未知旧偏好。
-- **偏好**：`reviewPlanSize`（每日任务数，全局默认/新计划默认，1–6 默认 3）、`reviewPlanMinutes`（每日时长，5–30 默认 10）、`reviewAutonomy`（沿用）保留并复用；删除 `reviewScheduler`；新增可选 `reviewPausedSubjects: string[]`（暂停参与今日计划的学科）；`reviewGradeTerm`（开始卡上次选择的年级学期，空串为未选）随偏好保存供下次预填。
+- **偏好**：`reviewPlanSize`（每日任务数，全局默认/新计划默认，1–100 默认 3）、`reviewPlanMinutes`（每日时长，5–120 默认 10）、`reviewAutonomy`（沿用）保留并复用；删除 `reviewScheduler`；新增可选 `reviewPausedSubjects: string[]`（暂停参与今日计划的学科）；`reviewGradeTerm`（开始卡上次选择的年级学期，空串为未选）随偏好保存供下次预填。
 - **路由（语义）**：进度 `GET/POST /review/progress`（含阶段归档）；计划 `GET/POST /review/plans`、`GET/PATCH /review/plans/:id`、`POST /review/plans/:id/replan|pause|resume|archive`、`DELETE /review/plans/:id`；今日 `GET /review/today`（新语义：合并后的今日 sprint，含计划条与徽标口径）与 `POST /review/items/:id/answer|skip|alternate`；材料 `GET/POST /review/materials`、`POST /review/materials/:id/parse`、`PATCH/DELETE /review/materials/:id`；`POST /review/plans/:id/sync-context`。具体命名实现阶段定，语义与上述等价。`overview.reviewBadgeCount` 改为今日 sprint `focus`+`core` 的 `pending` 数；`overview.dueCount` 移除。
 - **AI 功能**：改写 `review-plan`（整份计划生成/重排）；新增 `material-parse`；两者都有 `input.prompt`、结构化结果校验、`applyResult`、Hub 文案与结果卡；`AI_FEATURE_UI` 增加对应元数据。`tutor` / `variant` / `topics` / `topic-explain` / `mastery` / `solution` 不变。
 - **旧字段**：错题 `reviewRound` / `nextReviewAt` / `memory` 保留读取（导入旧备份不报错），不再写入、不再展示、不驱动计划。
@@ -82,6 +82,6 @@
 ## 4. 影响
 
 - **范围与依赖**：新增对 OCR MCP（已有，图片/PDF）与课程 MCP（`get_study_outline` / `get_questions` / `check_answer` / `get_topic` / `get_prerequisites`）的只读调用；课程 MCP/OCR 不可用时降级（无题不排、材料解析可重试/手改），不阻塞今日会话。
-- **成本**：AI 调用从「每天一次」变为「生成/重排/解析材料时各一次」，单次输出更大（≤28 天计划）；受计划创建与重排限次约束；材料解析按材料计次。同步判定与辅导维持既有边界。
+- **成本**：AI 调用从「每天一次」变为「生成/重排/解析材料时各一次」，单次输出更大（≤60 天计划；每个可排日至少一项）；受计划创建与重排限次约束；材料解析按材料计次。同步判定与辅导维持既有边界。
 - **回退**：运行期无旧错题计划模式；AI 失败 → 规则排程；计划与材料全在本地存储与备份里，删除旧字段不影响旧数据读取。
 - **后续**：交互原型与高保真需在新会话按 PRD 重新走 `/proto` 与 `/hifi`；实现阶段同步清理旧原型/评审中的过时说明。

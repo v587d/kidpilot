@@ -1,4 +1,6 @@
+import { lookup } from 'node:dns/promises'
 import { existsSync } from 'node:fs'
+import { isIP } from 'node:net'
 import { CodedError } from '../../../shared/errors.js'
 import {
   buildPagePayload,
@@ -30,6 +32,70 @@ export interface AiStudioHttpAdapterOptions {
   allowedDirs?: string[]
   /** Test seam; defaults to global `fetch` at request time. */
   fetchImpl?: typeof fetch
+  /** Test seam for DNS resolution used by result-download URL checks. */
+  resolveHost?: (hostname: string) => Promise<string[]>
+}
+
+function blockedRemoteAddress(address: string): boolean {
+  const host = address.trim().replace(/^\[|\]$/g, '').split('%')[0]!
+  const family = isIP(host)
+  if (family === 4) {
+    const [a, b, c] = host.split('.').map(Number) as [number, number, number, number]
+    if (a === 0 || a === 10 || a === 127) return true
+    if (a === 100 && b >= 64 && b <= 127) return true
+    if (a === 169 && b === 254) return true
+    if (a === 172 && b >= 16 && b <= 31) return true
+    if (a === 192 && b === 0 && c === 0) return true
+    if (a === 192 && b === 0 && c === 2) return true
+    if (a === 192 && b === 168) return true
+    if (a === 198 && (b === 18 || b === 19)) return true
+    if (a === 198 && b === 51 && c === 100) return true
+    if (a === 203 && b === 0 && c === 113) return true
+    return a >= 224
+  }
+  if (family !== 6) return false
+  const lower = host.toLowerCase()
+  if (lower === '::' || lower === '::1') return true
+  if (/^f[cd][0-9a-f]{0,2}:/.test(lower)) return true
+  if (/^fe[89ab][0-9a-f]?:/.test(lower)) return true
+  if (/^ff[0-9a-f]{0,2}:/.test(lower)) return true
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(lower)
+  if (mapped) return blockedRemoteAddress(mapped[1]!)
+  return /^::ffff:[0-9a-f]{1,4}:[0-9a-f]{1,4}$/.test(lower)
+}
+
+async function assertSafeResultUrl(
+  raw: string,
+  base: string,
+  resolveHost: (hostname: string) => Promise<string[]>,
+): Promise<string> {
+  let url: URL
+  try {
+    url = new URL(raw, base)
+  } catch {
+    throw new CodedError('OCR_INVALID_RESPONSE', 'OCR result URL is invalid.')
+  }
+  if ((url.protocol !== 'https:' && url.protocol !== 'http:') || url.username || url.password) {
+    throw new CodedError('OCR_INVALID_RESPONSE', 'OCR result URL must be http(s) without embedded credentials.')
+  }
+  const host = url.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '').toLowerCase()
+  if (!host || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) {
+    throw new CodedError('OCR_INVALID_RESPONSE', 'OCR result URL points to a local or internal host.')
+  }
+  if (isIP(host)) {
+    if (blockedRemoteAddress(host)) throw new CodedError('OCR_INVALID_RESPONSE', 'OCR result URL points to a private or reserved address.')
+    return url.toString()
+  }
+  let addresses: string[]
+  try {
+    addresses = await resolveHost(host)
+  } catch {
+    throw new CodedError('OCR_INVALID_RESPONSE', 'OCR result URL host could not be resolved.')
+  }
+  if (addresses.length === 0 || addresses.some((address) => blockedRemoteAddress(address))) {
+    throw new CodedError('OCR_INVALID_RESPONSE', 'OCR result URL resolves to a private or reserved address.')
+  }
+  return url.toString()
 }
 
 /** Per-HTTP-request default; overall async job wait is governed by pollTimeoutMs. */
@@ -513,6 +579,7 @@ export class AiStudioHttpAdapter implements OcrAdapter {
   private readonly pollTimeoutMs: number
   private readonly allowedDirs: string[]
   private readonly fetchImpl: typeof fetch | undefined
+  private readonly resolveHost: (hostname: string) => Promise<string[]>
 
   constructor(options: AiStudioHttpAdapterOptions) {
     validateOptions(options)
@@ -524,6 +591,7 @@ export class AiStudioHttpAdapter implements OcrAdapter {
     this.pollTimeoutMs = options.pollTimeoutMs ?? DEFAULT_POLL_TIMEOUT_MS
     this.allowedDirs = options.allowedDirs ?? []
     this.fetchImpl = options.fetchImpl
+    this.resolveHost = options.resolveHost ?? (async (hostname) => (await lookup(hostname, { all: true, verbatim: true })).map((entry) => entry.address))
   }
 
   health(engine: OcrEngine): OcrHealthResult {
@@ -707,8 +775,9 @@ export class AiStudioHttpAdapter implements OcrAdapter {
       ? stringValue(data.resultUrl.jsonUrl ?? data.resultUrl.json_url)
       : undefined
     if (resultUrl) {
+      const safeResultUrl = await assertSafeResultUrl(resultUrl, `${this.apiUrl}/`, this.resolveHost)
       const text = await this.requestText(
-        new URL(resultUrl, `${this.apiUrl}/`).toString(),
+        safeResultUrl,
         { method: 'GET' },
         signal,
         fileBase64,

@@ -331,6 +331,7 @@ describe('AI Studio HTTP adapter (async jobs)', () => {
     pollIntervalMs: 1,
     pollTimeoutMs: 5000,
     allowedDirs: ['/tmp'],
+    resolveHost: async () => ['93.184.216.34'],
   }
 
   function mockJobFetch(options: {
@@ -936,6 +937,7 @@ describe('OCR MCP tools over in-memory transport (mock adapter)', () => {
     const aistudio = createAiStudioHttpAdapter({
       apiUrl: 'https://ocr.example.test/api',
       token: SECRET_TOKEN,
+      resolveHost: async () => ['93.184.216.34'],
       allowedDirs: ['/tmp'],
       fetchImpl: (async () => {
         called = true

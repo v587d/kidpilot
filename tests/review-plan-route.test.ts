@@ -327,6 +327,88 @@ describe('stage review routes (学习阶段复习计划)', () => {
     expect((await invoke(handler, 'GET', `/kidpilot/api/review/materials/${materialId}`)).status).toBe(200)
   })
 
+  it('caps plans at 60 days and fills every non-skipped day even with one topic and one question', async () => {
+    const { handler } = await setup()
+    const { material } = await createParsedMaterial(handler, [
+      { id: 'word1', stem: 'apple 的中文意思是什么？', answer: '苹果', knowledgePoints: [{ name: '基础单词 apple' }], required: false },
+    ], '单词复习')
+    const tooLong = await invoke(handler, 'POST', '/kidpilot/api/review/plans', {
+      kind: 'custom', title: '太长', subject: '英语', gradeTerm: '三年级上',
+      startDate: TODAY, endDate: addDaysKey(TODAY, 60), dailyMinutes: 5, dailyTasks: 1, materialIds: [material.id],
+    })
+    expect(tooLong.status).toBe(400)
+
+    const created = await invoke(handler, 'POST', '/kidpilot/api/review/plans', {
+      kind: 'custom', title: '两个月记一个单词', subject: '英语', gradeTerm: '三年级上',
+      startDate: TODAY, endDate: addDaysKey(TODAY, 59), dailyMinutes: 5, dailyTasks: 1,
+      skipWeekdays: [0], materialIds: [material.id],
+    })
+    expect(created.status).toBe(201)
+    const plan = created.json.data.plan
+    const sprintDates = plan.sprints.map((sprint: any) => sprint.date)
+    const expectedDates: string[] = []
+    for (let offset = 0; offset < 60; offset += 1) {
+      const date = addDaysKey(TODAY, offset)
+      if (new Date(`${date}T00:00:00Z`).getUTCDay() !== 0) expectedDates.push(date)
+    }
+    expect(sprintDates).toEqual(expectedDates)
+    for (const sprint of plan.sprints) {
+      expect(sprint.items.length).toBeGreaterThanOrEqual(1)
+      expect(sprint.items[0].questions).toHaveLength(1)
+      expect(sprint.items[0].questions[0].stem).toContain('apple')
+    }
+    const tooLongPatch = await invoke(handler, 'PATCH', `/kidpilot/api/review/plans/${plan.id}`, {
+      endDate: addDaysKey(TODAY, 61),
+    })
+    expect(tooLongPatch.status).toBe(400)
+
+    // Extending an existing plan within the 60-day cap reflows and keeps every day filled.
+    const extended = await invoke(handler, 'PATCH', `/kidpilot/api/review/plans/${plan.id}`, {
+      endDate: addDaysKey(TODAY, 59),
+      title: '标题也能改',
+    })
+    expect(extended.status).toBe(200)
+    const reedited = await invoke(handler, 'PATCH', `/kidpilot/api/review/plans/${plan.id}`, {
+      dailyTasks: 2,
+    })
+    expect(reedited.status).toBe(200)
+    const dates = reedited.json.data.plan.sprints.map((sprint: any) => sprint.date)
+    expect(dates).toEqual(expectedDates)
+
+    // Daily rhythm allows up to 100 tasks and 120 minutes.
+    expect((await invoke(handler, 'PATCH', `/kidpilot/api/review/plans/${plan.id}`, { dailyTasks: 101 })).status).toBe(400)
+    expect((await invoke(handler, 'PATCH', `/kidpilot/api/review/plans/${plan.id}`, { dailyMinutes: 121 })).status).toBe(400)
+    const maxed = await invoke(handler, 'PATCH', `/kidpilot/api/review/plans/${plan.id}`, { dailyTasks: 100, dailyMinutes: 120 })
+    expect(maxed.status).toBe(200)
+    expect(maxed.json.data.plan.dailyTasks).toBe(100)
+    expect(maxed.json.data.plan.dailyMinutes).toBe(120)
+    const prefsMax = await invoke(handler, 'PUT', '/kidpilot/api/preferences', { reviewPlanSize: 100, reviewPlanMinutes: 120 })
+    expect(prefsMax.status).toBe(200)
+    expect(prefsMax.json.data).toMatchObject({ reviewPlanSize: 100, reviewPlanMinutes: 120 })
+    expect((await invoke(handler, 'PUT', '/kidpilot/api/preferences', { reviewPlanSize: 101 })).status).toBe(400)
+    expect((await invoke(handler, 'PUT', '/kidpilot/api/preferences', { reviewPlanMinutes: 121 })).status).toBe(400)
+  })
+
+  it('starts editable rule-replan future days when the end date is shortened', async () => {
+    const { handler } = await setup()
+    const { material } = await createParsedMaterial(handler, [
+      { id: 'q1', stem: '一加一等于几？', answer: '2', knowledgePoints: [{ name: '加法' }], required: false },
+    ])
+    const created = await invoke(handler, 'POST', '/kidpilot/api/review/plans', {
+      kind: 'custom', title: '缩短测试', subject: '数学', gradeTerm: '三年级上',
+      startDate: TODAY, endDate: addDaysKey(TODAY, 9), dailyMinutes: 5, dailyTasks: 1, materialIds: [material.id],
+    })
+    expect(created.status).toBe(201)
+    const plan = created.json.data.plan
+    const shortened = await invoke(handler, 'PATCH', `/kidpilot/api/review/plans/${plan.id}`, {
+      endDate: addDaysKey(TODAY, 2),
+    })
+    expect(shortened.status).toBe(200)
+    const maxDate = shortened.json.data.plan.sprints.map((sprint: any) => sprint.date).sort().pop()
+    expect(maxDate).toBe(addDaysKey(TODAY, 2))
+    expect(shortened.json.data.plan.sprints.every((sprint: any) => sprint.items.length > 0)).toBe(true)
+  })
+
   it('allows unit-based midterm plans without a midterm date', async () => {
     const { handler } = await setup()
     const progress = await invoke(handler, 'POST', '/kidpilot/api/review/progress', {
@@ -349,6 +431,30 @@ describe('stage review routes (学习阶段复习计划)', () => {
     const topicIds = created.json.data.plan.context.topics.map((topic: { id: string }) => topic.id)
     expect(topicIds).toContain('@author/project:t1')
     expect(topicIds).not.toContain('@author/project:t2')
+  })
+
+  it('returns a nextSprint preview when a generated plan has no tasks today', async () => {
+    const { handler } = await setup()
+    const { material } = await createParsedMaterial(handler, [
+      { id: 'q1', stem: '3 + 4 = ?', answer: '7', knowledgePoints: [{ name: '加法' }], required: false },
+    ], '明日练习')
+    const created = await invoke(handler, 'POST', '/kidpilot/api/review/plans', {
+      kind: 'custom', title: '明天开始的计划', subject: '数学', gradeTerm: '三年级上',
+      startDate: addDaysKey(TODAY, 1), endDate: addDaysKey(TODAY, 3), dailyMinutes: 10, dailyTasks: 2,
+      materialIds: [material.id],
+    })
+    expect(created.status).toBe(201)
+    const today = await invoke(handler, 'GET', '/kidpilot/api/review/today?role=parent')
+    expect(today.status).toBe(200)
+    expect(today.json.data.items).toEqual([])
+    expect(today.json.data.activePlanCount).toBe(1)
+    const next = today.json.data.nextSprint
+    expect(next).toMatchObject({ date: addDaysKey(TODAY, 1), daysUntil: 1, planCount: 1 })
+    expect(next.itemCount).toBeGreaterThan(0)
+    expect(next.items.length).toBeGreaterThan(0)
+    expect(next.items[0]).toMatchObject({ subject: '数学', planTitle: '明天开始的计划', topicName: '加法' })
+    expect(next.totalMinutes).toBeGreaterThan(0)
+    expect(JSON.stringify(next)).not.toContain('"answer"')
   })
 
   it('rejects old review routes/prefs, migrates legacy backups, and supports parent topic overrides', async () => {

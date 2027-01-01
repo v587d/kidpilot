@@ -201,6 +201,30 @@ describe('v2 store contract', () => {
     ]))
   })
 
+  it('restores a JSON backup in a staged pass without leaving temporary or backup files', () => {
+    const dir = makeTempDir()
+    const store = new JsonHomeworkStore(dir)
+    try {
+      store.createMistake(makeMistake())
+      store.addPractice(makePractice())
+      store.savePreferences({ masteryThreshold: 60 })
+      const backup = store.exportBackup()
+      store.deleteMistake('mis_1')
+      expect(store.listMistakes()).toHaveLength(0)
+      store.importBackup(backup)
+      expect(store.getMistake('mis_1')?.shortId).toBe('A7k2Pq')
+      expect(store.getPreferences().masteryThreshold).toBe(60)
+      const leftovers = readdirSync(dir).filter((name) => name.endsWith('.tmp') || name.endsWith('.bak'))
+      expect(leftovers).toEqual([])
+      // All restored collection files are complete JSON documents.
+      for (const name of ['homework-state.json', 'notebooks.json', 'mistakes.json', 'practices.json', 'preferences.json']) {
+        expect(() => JSON.parse(readFileSync(join(dir, name), 'utf8'))).not.toThrow()
+      }
+    } finally {
+      store.close()
+    }
+  })
+
   it('rejects malformed or unknown-field backups before replacing data', () => {
     expect(() => validateBackupPayload({ schemaVersion: 1 })).toThrowError(/schemaVersion/)
     expect(() => validateBackupPayload({

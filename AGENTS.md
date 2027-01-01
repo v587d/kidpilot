@@ -31,7 +31,7 @@ Import only from `@deepseek-ai/*`; bare `cordis`/`schemastery` do not resolve in
 
 ## Verify
 
-Node ≥22. Run `npm install`, `npm run check`, and `npm run build`. Output `apps/dsh-plugin/lib/`. Locally: `dsh web`; inspect with `dsh --profile web --dump-config`. When server code, `lib/`, profile, or MCP changes need a restart, do it yourself instead of asking the user to Ctrl+C: stop the existing `dsh web` listener (port 3080 here) and relaunch `dsh web` in the background; client-only rebuilds just need a page refresh. Never hardcode secrets or machine paths into committed files.
+Node ≥22. Run `npm install`, `npm run check`, and `npm run build`. Output `apps/dsh-plugin/lib/`. Locally: `dsh web`; inspect with `dsh --profile web --dump-config`. When server code, `lib/`, profile, or MCP changes need a restart, do it yourself instead of asking the user to Ctrl+C: stop the existing `dsh web` listener (port 3080 here), relaunch `dsh web` in the background with Node/npm on PATH, and send the user the returned URL including its token; client-only rebuilds just need a page refresh and don't need a new URL. Never hardcode secrets or machine paths into committed files.
 
 Product-visible changes need Cordis/plugin integration tests; `tests/index.test.ts`
 covers mount, tool execution, disposal, and HMR reload, while package tests

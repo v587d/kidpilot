@@ -141,6 +141,26 @@ export class AiRuntime {
   private readonly waiters = new Map<string, Set<() => void>>()
   private readonly conversationSweepTimer: ReturnType<typeof setInterval>
   private disposed = false
+  /** Slots reserved by create calls that are still awaiting model/prepare work. */
+  private reservations = 0
+
+  private busySlots(): number {
+    return this.active.size + this.activeTurns.size + this.reservations
+  }
+
+  private acquireSlot(): void {
+    if (this.busySlots() >= this.deps.config.aiMaxConcurrentRuns) {
+      throw kidpilotError(
+        KIDPILOT_AI_BUSY,
+        `同时运行的 KidPilot AI 任务已达上限（${this.deps.config.aiMaxConcurrentRuns} 个），请等待其中一个完成后再试。`,
+      )
+    }
+    this.reservations += 1
+  }
+
+  private releaseSlot(): void {
+    if (this.reservations > 0) this.reservations -= 1
+  }
 
   constructor(deps: AiRuntimeDeps) {
     this.deps = deps
@@ -249,18 +269,29 @@ export class AiRuntime {
    * @param rawInput - untrusted request input validated by the feature.
    * @returns the newly created run view.
    */
-  async createRun(featureId: string, rawInput: unknown): Promise<AiRunView> {
+  async createRun(
+    featureId: string,
+    rawInput: unknown,
+    hooks?: { onCreated?: (runId: string) => void },
+  ): Promise<AiRunView> {
+    this.acquireSlot()
+    try {
+      return await this.createRunReserved(featureId, rawInput, hooks)
+    } finally {
+      this.releaseSlot()
+    }
+  }
+
+  private async createRunReserved(
+    featureId: string,
+    rawInput: unknown,
+    hooks?: { onCreated?: (runId: string) => void },
+  ): Promise<AiRunView> {
     const feature = this.deps.features[featureId]
     if (!feature) throw kidpilotError('KIDPILOT_INVALID_INPUT', `Unknown KidPilot AI feature "${featureId}".`)
     const runner = this.deps.getRunner()
     if (!runner) {
       throw kidpilotError(KIDPILOT_AI_UNAVAILABLE, '当前 DSH 没有可用的 AI 执行服务（agent runtime），无法创建 KidPilot AI 任务。')
-    }
-    if (this.active.size >= this.deps.config.aiMaxConcurrentRuns) {
-      throw kidpilotError(
-        KIDPILOT_AI_BUSY,
-        `同时运行的 KidPilot AI 任务已达上限（${this.deps.config.aiMaxConcurrentRuns} 个），请等待其中一个完成后再试。`,
-      )
     }
     const preference = this.deps.state.getSettings().model
     const resolved = await this.deps.resolveModel(preference)
@@ -319,6 +350,17 @@ export class AiRuntime {
     }
     for (const event of prepared.initialYields) this.pushYield(record, event, now)
     this.deps.state.createRun(record)
+    if (hooks?.onCreated) {
+      try {
+        // Persist caller-owned pointers to this run before the agent can start
+        // and finish. If this fails, fail the new run instead of leaving it queued.
+        hooks.onCreated(runId)
+      } catch (error) {
+        const message = error instanceof Error && error.message ? error.message : '记录运行编号失败。'
+        this.failRun(runId, errorCodeOf(error, KIDPILOT_STORAGE_ERROR), message)
+        throw error
+      }
+    }
 
     const entry: ActiveRun = { controller: new AbortController(), session: null, cancelRequested: false, timedOut: false }
     this.active.set(runId, entry)
@@ -334,6 +376,15 @@ export class AiRuntime {
    * The run settles in `waiting_user` (not a terminal status) once a turn is committed.
    */
   async createConversationRun(featureId: string, rawInput: unknown): Promise<AiRunView> {
+    this.acquireSlot()
+    try {
+      return await this.createConversationRunReserved(featureId, rawInput)
+    } finally {
+      this.releaseSlot()
+    }
+  }
+
+  private async createConversationRunReserved(featureId: string, rawInput: unknown): Promise<AiRunView> {
     const feature = this.deps.features[featureId]
     if (!feature || feature.mode !== 'conversation') {
       throw kidpilotError(KIDPILOT_INVALID_INPUT, `"${featureId}" is not a multi-turn conversation AI feature.`)
@@ -345,12 +396,6 @@ export class AiRuntime {
     }
     if (this.disposed) {
       throw kidpilotError(KIDPILOT_AI_UNAVAILABLE, 'KidPilot AI runtime 已关闭。')
-    }
-    if (this.active.size + this.activeTurns.size >= this.deps.config.aiMaxConcurrentRuns) {
-      throw kidpilotError(
-        KIDPILOT_AI_BUSY,
-        `同时运行的 KidPilot AI 任务已达上限（${this.deps.config.aiMaxConcurrentRuns} 个），请稍后再试。`,
-      )
     }
     const preference = this.deps.state.getSettings().model
     const resolved = await this.deps.resolveModel(preference)
@@ -416,7 +461,7 @@ export class AiRuntime {
     this.deps.state.createRun(record)
     this.notify(runId)
     try {
-      this.startConversationTurn(record.id, feature, runner, 'start', '', { action: 'start', text: '' })
+      this.startConversationTurn(record.id, feature, runner, 'start', '', { action: 'start', text: '' }, true)
     } catch (error) {
       this.failRun(runId, errorCodeOf(error, 'KIDPILOT_AI_FAILED'), error instanceof Error ? error.message : String(error))
       throw error
@@ -626,8 +671,9 @@ export class AiRuntime {
     action: AiConversationAction,
     text: string,
     rawTurn: unknown,
+    reservedByCaller = false,
   ): { run: AiRunView; turnToken: string } {
-    if (this.active.size + this.activeTurns.size >= this.deps.config.aiMaxConcurrentRuns) {
+    if (!reservedByCaller && this.busySlots() >= this.deps.config.aiMaxConcurrentRuns) {
       throw kidpilotError(KIDPILOT_AI_BUSY, `同时运行的 KidPilot AI 任务已达上限（${this.deps.config.aiMaxConcurrentRuns} 个），请稍后再试。`)
     }
     const record = this.getRecordOrThrow(runId)

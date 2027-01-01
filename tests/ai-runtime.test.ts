@@ -400,6 +400,34 @@ describe('AiRuntime run lifecycle', () => {
     expect((await waitTerminal(runtime, next.id)).status).toBe('succeeded')
   })
 
+  it('reserves a concurrency slot before awaiting model resolution', async () => {
+    const storageDir = tempDir()
+    const { store, ids } = seedMistakes(storageDir)
+    const config = resolveKidPilotConfig({ storageDir, aiMaxConcurrentRuns: 1 })
+    const state = new AiStateStore(storageDir)
+    const fake = makeFakeRunner(autoSuccessSession)
+    let releaseModel!: () => void
+    const modelGate = new Promise<void>((resolve) => { releaseModel = resolve })
+    const runtime = new AiRuntime({
+      storageDir, store, config, state, features: AI_FEATURES,
+      getRunner: () => fake.runner,
+      resolveModel: async () => {
+        await modelGate
+        return { selection: { provider: 'fake', model: 'fake-model' }, source: 'agentDefault' as const }
+      },
+    })
+    cleanups.push(() => runtime.dispose())
+    const first = runtime.createRun('exam-typeset', { mistakeIds: ids })
+    // createRun has reserved its slot synchronously and is now waiting for the model.
+    await expect(runtime.createRun('exam-typeset', { mistakeIds: ids })).rejects.toMatchObject({ code: 'KIDPILOT_AI_BUSY' })
+    releaseModel()
+    const created = await first
+    expect((await waitTerminal(runtime, created.id)).status).toBe('succeeded')
+    // The reservation is released once the first call settles.
+    const next = await runtime.createRun('exam-typeset', { mistakeIds: ids })
+    expect((await waitTerminal(runtime, next.id)).status).toBe('succeeded')
+  })
+
   it('reports unavailable when no agent runtime or model is available, and rejects bad input', async () => {
     const storageDir = tempDir()
     const { store, ids } = seedMistakes(storageDir)
@@ -439,6 +467,31 @@ describe('AiRuntime run lifecycle', () => {
     const runner = createDshAgentRunner({ getService: () => undefined })
     expect(runner.progressToolName).toBe(EXAM_TYPESET_PROGRESS_TOOL)
     await expect(runner.start({ runId: 'airun_x' } as AiRunnerRequest)).rejects.toMatchObject({ code: 'NO_AGENTS_SERVICE' })
+  })
+
+  it('fails closed when inherited tool restriction throws', async () => {
+    const workspaceDir = tempDir('kidpilot-runner-restrict-')
+    const runner = createDshAgentRunner({
+      getService: (name) => name === 'agents' ? {
+        async create(options: { setup?: (ctx: unknown, agent: unknown) => void }) {
+          const agentCtx = {
+            tools: {
+              restrict() { throw new Error('restrict unavailable') },
+              register() {},
+            },
+            systemPrompt: { section() {} },
+            on() { return () => {} },
+          }
+          options.setup?.(agentCtx, { session: {}, followup() {}, whenIdle: async () => {}, cancel() {} })
+          return { agent: { session: {}, followup() {}, whenIdle: async () => {}, cancel() {} }, async dispose() {} }
+        },
+      } : undefined,
+    })
+    await expect(runner.start({
+      runId: 'airun_restrict_fail', featureId: 'variant', title: 'test', prompt: 'test', skillName: null,
+      workspaceDir, runDir: join(workspaceDir, 'run'), artifactsDir: join(workspaceDir, 'run', 'artifacts'),
+      model: { provider: 'p', model: 'm' }, signal: new AbortController().signal, onYield() {}, onToolActivity() {},
+    })).rejects.toThrow(/无法隔离 KidPilot 的继承工具/)
   })
 
   it('names the audit session, attaches it to the workspace, and runs one scoped turn in the real DSH runner', async () => {
@@ -507,7 +560,7 @@ describe('AiRuntime run lifecycle', () => {
     await expect(session.done).resolves.toEqual({ finalText: '排版完成' })
     expect(createdOptions).toMatchObject({
       sessionId: 'kp-airun_runner_test',
-      meta: { cwd: expect.any(String) },
+      meta: { cwd: expect.any(String), agentPreset: 'kidpilot' },
       agentOptions: { provider: 'prov', model: 'model-a', reasoningEffort: 'high' },
     })
     expect(renamed).toEqual([{ session: liveSession, title: '错题排版 · 3 道题' }])

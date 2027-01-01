@@ -5,6 +5,7 @@
  * @module
  */
 import { randomUUID } from 'node:crypto'
+import { KIDPILOT_INVALID_INPUT, kidpilotError } from './errors.js'
 import type {
   PlanContext,
   PlanContextMaterial,
@@ -31,16 +32,16 @@ import type {
 export const REVIEW_PLAN_MAX_REPLANS = 3
 /** Inclusive bounds for `preferences.reviewPlanSize`. */
 export const REVIEW_PLAN_SIZE_MIN = 1
-export const REVIEW_PLAN_SIZE_MAX = 6
+export const REVIEW_PLAN_SIZE_MAX = 100
 /** Inclusive bounds for `preferences.reviewPlanMinutes`. */
 export const REVIEW_PLAN_MINUTES_MIN = 5
-export const REVIEW_PLAN_MINUTES_MAX = 30
-/** Global per-day safety caps when several active plans merge. */
-export const GLOBAL_DAILY_MINUTES = 30
-export const GLOBAL_DAILY_TASKS = 8
-/** Maximum span of a single generation / rule schedule. */
-export const REVIEW_PLAN_HORIZON_DAYS = 28
-/** Mastered topics are only scheduled inside this window before the plan end. */
+export const REVIEW_PLAN_MINUTES_MAX = 120
+/** Global per-day safety caps when several active plans merge (GLOBAL_DAILY_TASKS counts questions). */
+export const GLOBAL_DAILY_MINUTES = REVIEW_PLAN_MINUTES_MAX
+export const GLOBAL_DAILY_TASKS = REVIEW_PLAN_SIZE_MAX
+/** Maximum inclusive span of one plan, in calendar days. */
+export const REVIEW_PLAN_HORIZON_DAYS = 60
+/** Legacy mastered-topic review window (kept for compatibility; newer plans practice daily). */
 export const MASTERED_REVIEW_WINDOW_DAYS = 7
 /** Maximum kid-readable reason length. */
 export const REVIEW_REASON_MAX = 24
@@ -218,10 +219,6 @@ function isMasteredTopic(state: TopicState | undefined): boolean {
   return state === 'mastered'
 }
 
-function inMasteredWindow(date: string, endDate: string): boolean {
-  return diffDaysKey(date, endDate) <= MASTERED_REVIEW_WINDOW_DAYS && date <= endDate
-}
-
 /** One topic candidate for schedule building / validation. */
 export interface RuleScheduleTopic {
   id: string
@@ -238,6 +235,7 @@ export interface RuleScheduleInput {
   endDate: string
   today?: Date | string
   dailyMinutes: number
+  /** Daily question quota: total questions scheduled per day (not item count). */
   dailyTasks: number
   skipWeekdays?: number[]
   gradeTerm?: string
@@ -386,8 +384,8 @@ function clipReason(reason: string): string {
 }
 
 function estimateMinutes(questions: QuestionRef[], kind: PlanTaskKind): number {
-  const base = questions.length >= 2 ? 4 : 3
-  return kind === 'mistake-fix' ? Math.min(5, base + 1) : base
+  const base = Math.max(2, Math.ceil(questions.length * 1.5))
+  return kind === 'mistake-fix' ? base + 1 : base
 }
 
 function makeItem(
@@ -427,8 +425,9 @@ function buildTaskPool(schedule: NormalizedSchedule): PlannedTask[] {
   const usedMaterialKeys = new Set<string>()
   const usedOtherKeys = new Set<string>()
   const pendingRequired: Array<{ topic: NormalizedSchedule['topics'][number]; refs: QuestionRef[] }> = []
+  const maxPerTask = Math.max(1, Math.min(2, schedule.dailyTasks))
 
-  // 1. Required material questions grouped by topic, 1-2 per task.
+  // 1. Required material questions grouped by topic; never exceed the daily question quota.
   for (const topic of schedule.topicsWithQuestions) {
     const requiredRefs = topic.questions.filter((ref) => ref.refKind === 'material' && ref.required)
     if (requiredRefs.length > 0) pendingRequired.push({ topic, refs: requiredRefs })
@@ -437,7 +436,7 @@ function buildTaskPool(schedule: NormalizedSchedule): PlannedTask[] {
     const requiredKind: PlanTaskKind = entry.topic.state === 'not_started'
       ? 'diagnose'
       : (entry.topic.state === 'mastered' ? 'check' : 'practice')
-    const groupSize = requiredKind === 'practice' ? 2 : 1
+    const groupSize = Math.max(1, Math.min(schedule.dailyTasks, requiredKind === 'practice' ? 2 : 1))
     for (let index = 0; index < entry.refs.length; index += groupSize) {
       const group = entry.refs.slice(index, index + groupSize)
       for (const ref of group) usedMaterialKeys.add(questionKey(ref))
@@ -465,9 +464,12 @@ function buildTaskPool(schedule: NormalizedSchedule): PlannedTask[] {
       : ordered.find((ref) => ref.refKind !== 'mistake') ?? ordered[0]
     if (!questionForKind) return []
     const picked = [questionForKind]
-    if (questionForKind.refKind === 'mistake' || taskKind !== 'practice') return picked
-    const second = ordered.find((ref) => ref !== questionForKind && ref.refKind !== 'mistake' && materialPriority(ref) === materialPriority(questionForKind))
-    if (second) picked.push(second)
+    if (questionForKind.refKind !== 'mistake' && taskKind === 'practice' && maxPerTask >= 2) {
+      const second = ordered.find((ref) => ref !== questionForKind && ref.refKind !== 'mistake' && materialPriority(ref) === materialPriority(questionForKind))
+      if (second) picked.push(second)
+    }
+    // Mark every picked question before any early return so initial coverage never
+    // repeats the same question by accident. Later days may deliberately recycle it.
     for (const ref of picked) {
       if (ref.refKind === 'material') usedMaterialKeys.add(questionKey(ref))
       else usedOtherKeys.add(questionKey(ref))
@@ -553,14 +555,12 @@ export function buildRuleSchedule(input: RuleScheduleInput): { phases: ReviewPla
   const canPlace = (task: PlannedTask, date: string): boolean => {
     if (date < schedule.today || date > maxDay) return false
     if (schedule.skipWeekdays.includes(weekdayOfKey(date))) return false
-    if (task.topic.state === 'mastered') {
-      if (!inMasteredWindow(date, schedule.endDate)) return false
-      if (task.taskKind !== 'check') return false
-    }
+    if (task.topic.state === 'mastered' && task.taskKind !== 'check') return false
     const datesForTopic = topicDates.get(task.topic.id)
     if (datesForTopic?.has(date)) return false
     const items = dayItems.get(date) ?? []
-    if (items.length >= schedule.dailyTasks) return false
+    const dayQuestions = items.reduce((sum, item) => sum + item.questions.length, 0)
+    if (dayQuestions + task.questions.length > schedule.dailyTasks) return false
     if ((dayMinutes.get(date) ?? 0) + estimateMinutes(task.questions, task.taskKind) > schedule.dailyMinutes) return false
     const requiredItems = items.filter((item) => item.tier !== 'bonus')
     const requiredCount = requiredItems.length + 1
@@ -570,11 +570,8 @@ export function buildRuleSchedule(input: RuleScheduleInput): { phases: ReviewPla
   }
 
   const place = (task: PlannedTask, date: string, forceFocusEligible: boolean): boolean => {
+    if (!canPlace(task, date)) return false
     const items = dayItems.get(date) ?? []
-    const requiredItems = items.filter((item) => item.tier !== 'bonus')
-    const requiredCount = requiredItems.length + 1
-    const existingMistakes = requiredItems.filter((item) => item.taskKind === 'mistake-fix').length
-    if (task.taskKind === 'mistake-fix' && existingMistakes + 1 > Math.ceil(requiredCount / 2)) return false
     const hasFocus = items.some((item) => item.tier === 'focus')
     let tier: ReviewPlanTier = 'core'
     if (!hasFocus && forceFocusEligible && task.topic.state === 'learning' && task.taskKind !== 'mistake-fix') tier = 'focus'
@@ -585,31 +582,27 @@ export function buildRuleSchedule(input: RuleScheduleInput): { phases: ReviewPla
     dayMinutes.set(date, (dayMinutes.get(date) ?? 0) + item.estMinutes)
     if (!topicDates.has(task.topic.id)) topicDates.set(task.topic.id, new Set())
     topicDates.get(task.topic.id)!.add(date)
-    if (!firstDateByTopic.has(task.topic.id)) firstDateByTopic.set(task.topic.id, date)
+    const first = firstDateByTopic.get(task.topic.id)
+    if (!first || date < first) firstDateByTopic.set(task.topic.id, date)
     return true
   }
 
-  // Place required material tasks first, in topic order, earliest available date.
+  // Place required material tasks first, in topic order, earliest feasible date.
   let requiredCursor = 0
   for (const task of requiredTasks) {
     let placed = false
     for (let index = Math.min(requiredCursor, dates.length - 1); index < dates.length && !placed; index += 1) {
       const date = dates[index]!
-      if (task.topic.state === 'mastered' && !inMasteredWindow(date, schedule.endDate)) continue
-      if (place(task, date, true)) {
+      if (canPlace(task, date) && place(task, date, true)) {
         requiredCursor = index
         placed = true
       }
     }
     if (!placed) {
-      // Fall back to an extra slot on the last available day so required questions are never dropped.
-      const date = dates[dates.length - 1]!
-      const items = dayItems.get(date) ?? []
-      const reasonInfo = reasonFor(task.taskKind, true)
-      const item = makeItem(task.topic, task.taskKind, task.questions, 'core', schedule.mode, reasonInfo)
-      items.push(item)
-      dayItems.set(date, items)
-      dayMinutes.set(date, (dayMinutes.get(date) ?? 0) + item.estMinutes)
+      throw kidpilotError(
+        KIDPILOT_INVALID_INPUT,
+        '必做材料题在当前日期范围和每日题量/时长内放不下，请延长计划日期、提高每日预算，或减少必做材料题。',
+      )
     }
   }
 
@@ -629,19 +622,106 @@ export function buildRuleSchedule(input: RuleScheduleInput): { phases: ReviewPla
     const earliestBoundary = boundaryFor(task)
     const startIndex = Math.max(0, dates.findIndex((date) => date >= earliestBoundary))
     let placed = false
-    for (let index = Math.max(0, startIndex); index < dates.length && !placed; index += 1) {
+    for (let index = startIndex; index < dates.length && !placed; index += 1) {
       const date = dates[index]!
-      if (task.topic.state === 'mastered' && !inMasteredWindow(date, schedule.endDate)) continue
-      if (canPlace(task, date)) {
-        if (place(task, date, true)) placed = true
-      }
+      if (canPlace(task, date) && place(task, date, true)) placed = true
     }
     if (!placed) {
-      // Try any feasible later date ignoring boundary, to maximize coverage.
+      // Try any feasible date ignoring the ordering boundary, to maximize coverage.
       for (const date of dates) {
-        if (date >= earliestBoundary && canPlace(task, date)) {
-          if (place(task, date, false)) { placed = true; break }
+        if (date >= earliestBoundary && canPlace(task, date) && place(task, date, false)) {
+          placed = true
+          break
         }
+      }
+    }
+  }
+
+  // Repeated-practice plans must not leave empty days. Fill every remaining
+  // non-skipped day with one spaced review task built from available questions.
+  if (schedule.topicsWithQuestions.length > 0) {
+    const fillTopics = schedule.topicsWithQuestions
+    const questionCursor = new Map<string, number>()
+    let topicCursor = 0
+    for (const date of dates) {
+      if ((dayItems.get(date) ?? []).length > 0) continue
+      for (let tries = 0; tries < fillTopics.length; tries += 1) {
+        const topic = fillTopics[topicCursor % fillTopics.length]!
+        topicCursor += 1
+        if (topic.questions.length === 0 || topicDates.get(topic.id)?.has(date)) continue
+        const seenCount = questionCursor.get(topic.id) ?? 0
+        const question = topic.questions[seenCount % topic.questions.length]!
+        questionCursor.set(topic.id, seenCount + 1)
+        const first = firstDateByTopic.get(topic.id)
+        const taskKind: PlanTaskKind = topic.state === 'mastered'
+          ? 'check'
+          : (first ? 'check' : (topic.state === 'not_started' ? 'diagnose' : 'practice'))
+        const filler: PlannedTask = {
+          topic,
+          taskKind,
+          questions: [question],
+          priority: 100,
+          requiredMaterial: false,
+        }
+        if (canPlace(filler, date) && place(filler, date, false)) break
+      }
+    }
+  }
+
+  // Top up every day toward the daily question quota. A topic keeps at most one
+  // item per day, so extra questions are appended to that day's item; the same
+  // question is never repeated within one day.
+  if (schedule.topicsWithQuestions.length > 0) {
+    const fillTopics = schedule.topicsWithQuestions
+    const questionCursor = new Map<string, number>()
+    for (const date of dates) {
+      for (let guard = 0; guard < 400; guard += 1) {
+        const items = dayItems.get(date) ?? []
+        const dayQuestions = items.reduce((sum, item) => sum + item.questions.length, 0)
+        if (dayQuestions >= schedule.dailyTasks) break
+        const usedKeys = new Set(items.flatMap((item) => item.questions.map((question) => questionKey(question))))
+        let progressed = false
+        for (const topic of fillTopics) {
+          const topicQuestions = topic.questions
+          if (topicQuestions.length === 0) continue
+          const existing = items.find((item) => item.topicId === topic.id)
+          const start = questionCursor.get(topic.id) ?? 0
+          let candidate: QuestionRef | null = null
+          for (let offset = 0; offset < topicQuestions.length; offset += 1) {
+            const ref = topicQuestions[(start + offset) % topicQuestions.length]!
+            if (!usedKeys.has(questionKey(ref))) { candidate = ref; break }
+          }
+          if (!candidate) continue
+          if (existing) {
+            const nextQuestions = [...existing.questions, { ...candidate }]
+            const nextEstimate = estimateMinutes(nextQuestions, existing.taskKind)
+            const nextMinutes = (dayMinutes.get(date) ?? 0) - existing.estMinutes + nextEstimate
+            if (nextMinutes > schedule.dailyMinutes) continue
+            existing.questions = nextQuestions
+            existing.estMinutes = nextEstimate
+            dayMinutes.set(date, nextMinutes)
+            questionCursor.set(topic.id, (start + 1) % topicQuestions.length)
+            progressed = true
+            break
+          }
+          const first = firstDateByTopic.get(topic.id)
+          const taskKind: PlanTaskKind = topic.state === 'mastered'
+            ? 'check'
+            : (first ? 'check' : (topic.state === 'not_started' ? 'diagnose' : 'practice'))
+          const filler: PlannedTask = {
+            topic,
+            taskKind,
+            questions: [{ ...candidate }],
+            priority: 100,
+            requiredMaterial: false,
+          }
+          if (canPlace(filler, date) && place(filler, date, false)) {
+            questionCursor.set(topic.id, (start + 1) % topicQuestions.length)
+            progressed = true
+            break
+          }
+        }
+        if (!progressed) break
       }
     }
   }
@@ -739,7 +819,6 @@ export function validatePlanDraft(draft: unknown, input: RuleScheduleInput): Pla
   const sprints: ReviewSprint[] = []
   const seenDates = new Set<string>()
   const firstDateByOrder = new Map<number, string>()
-  const seenMaterial = new Set<string>()
   const coveredTopics = new Set<string>(input.completedTopicIds ?? [])
   const coveredRequired = new Set<string>(input.completedQuestionKeys ?? [])
   const orderedTopics = schedule.topicsWithQuestions
@@ -765,7 +844,9 @@ export function validatePlanDraft(draft: unknown, input: RuleScheduleInput): Pla
     }
     const items: PlanItem[] = []
     const dayTopicIds = new Set<string>()
+    const dayQuestionKeys = new Set<string>()
     let dayMinutes = 0
+    let dayQuestions = 0
     let requiredCount = 0
     let mistakeFixCount = 0
     let focusCount = 0
@@ -791,14 +872,14 @@ export function validatePlanDraft(draft: unknown, input: RuleScheduleInput): Pla
         errors.push(`${itemLabel}.reasonCodes 必须是字符串数组。`)
       }
       const estMinutes = rawItem.estMinutes
-      if (typeof estMinutes !== 'number' || !Number.isFinite(estMinutes) || estMinutes <= 0) {
-        errors.push(`${itemLabel}.estMinutes 必须为正数。`)
+      if (typeof estMinutes !== 'number' || !Number.isInteger(estMinutes) || estMinutes <= 0) {
+        errors.push(`${itemLabel}.estMinutes 必须为正整数。`)
       }
-      if (!Array.isArray(rawItem.questions) || rawItem.questions.length < 1 || rawItem.questions.length > 2) {
-        errors.push(`${itemLabel}.questions 必须包含 1–2 道题。`)
+      if (!Array.isArray(rawItem.questions) || rawItem.questions.length < 1 || rawItem.questions.length > 10) {
+        errors.push(`${itemLabel}.questions 必须包含 1–10 道题。`)
         continue
       }
-      if (dayTopicIds.has(topicId)) errors.push(`${itemLabel} 同一知识点同一天最多 1 个任务。`)
+      if (dayTopicIds.has(topicId)) errors.push(`${itemLabel} 同一知识点同一天最多 1 个练习。`)
       dayTopicIds.add(topicId)
       const questions: QuestionRef[] = []
       for (const rawQuestion of rawItem.questions) {
@@ -807,18 +888,16 @@ export function validatePlanDraft(draft: unknown, input: RuleScheduleInput): Pla
           errors.push(`${itemLabel}.questions 包含白名单外的题目或编造的题目。`)
           continue
         }
-        if (resolved.refKind === 'material') {
-          const key = questionKey(resolved)
-          if (seenMaterial.has(key)) errors.push(`${itemLabel} 重复排了同一道材料题 ${key}。`)
-          seenMaterial.add(key)
-          if (resolved.required) coveredRequired.add(key)
-        }
+        const key = questionKey(resolved)
+        if (dayQuestionKeys.has(key)) errors.push(`${itemLabel} 同一天重复排了同一道题 ${key}。`)
+        dayQuestionKeys.add(key)
+        if (resolved.refKind === 'material' && resolved.required) coveredRequired.add(key)
         questions.push(resolved)
       }
       if (questions.length !== rawItem.questions.length) continue
-      if (topic.state === 'mastered') {
-        if (taskKind !== 'check') errors.push(`${itemLabel} 已掌握知识点只能排复测（check）。`)
-        if (!inMasteredWindow(date, schedule.endDate)) errors.push(`${itemLabel} 已掌握知识点只能在复测窗口内出现。`)
+      dayQuestions += questions.length
+      if (topic.state === 'mastered' && taskKind !== 'check') {
+        errors.push(`${itemLabel} 已掌握知识点只能排复测（check）。`)
       }
       if (taskKind === 'mistake-fix' && tier === 'focus') errors.push(`${itemLabel} 错题回炉不能作为主攻。`)
       if (tier !== 'bonus') {
@@ -845,7 +924,7 @@ export function validatePlanDraft(draft: unknown, input: RuleScheduleInput): Pla
         result: null,
       })
     }
-    if (items.length > schedule.dailyTasks) errors.push(`${label} 超过每日任务数上限 ${schedule.dailyTasks}。`)
+    if (dayQuestions > schedule.dailyTasks) errors.push(`${label} 超过每日题量上限 ${schedule.dailyTasks} 道题。`)
     if (dayMinutes > schedule.dailyMinutes) errors.push(`${label} 超过每日时长上限 ${schedule.dailyMinutes} 分钟。`)
     if (items.length > 0 && requiredCount === 0) errors.push(`${label} 至少需要 1 个必做项（focus/core）。`)
     if (focusCount > 1) errors.push(`${label} focus（今日主攻）每天最多 1 项。`)
@@ -854,18 +933,22 @@ export function validatePlanDraft(draft: unknown, input: RuleScheduleInput): Pla
     sprints.push({ date, items })
   }
 
-  // Coverage: every in-range topic with available questions (mastered within window) must appear.
+  // Coverage: every in-range topic with available questions must appear.
   for (const topic of orderedTopics) {
     if (input.completedTopicIds?.includes(topic.id)) continue
-    if (topic.state === 'mastered') {
-      // Only required to appear if the plan can schedule inside the review window.
-      const windowDays = availableDates({ ...schedule, startDate: schedule.startDate }).filter((date) => inMasteredWindow(date, schedule.endDate))
-      if (windowDays.length === 0) continue
-    }
     if (!coveredTopics.has(topic.id)) errors.push(`知识点「${topic.name}」有可用题但没有被覆盖。`)
   }
   for (const key of requiredMaterialKeys) {
     if (!coveredRequired.has(key)) errors.push(`必做材料题 ${key} 没有进入计划。`)
+  }
+  // Repeated-practice plans must give every non-skipped day at least one task.
+  if (orderedTopics.length > 0) {
+    const byDate = new Map(sprints.map((sprint) => [sprint.date, sprint]))
+    const missingDates = availableDates(schedule).filter((date) => (byDate.get(date)?.items.length ?? 0) === 0)
+    if (missingDates.length > 0) {
+      const preview = missingDates.slice(0, 4).join('、')
+      errors.push(`计划需要每天都有练习（跳过日除外），以下日期没有任务：${preview}${missingDates.length > 4 ? ` 等 ${missingDates.length} 天` : ''}。`)
+    }
   }
   // Order: a later topic must not start before an earlier topic with questions.
   let previousFirst: string | null = null
@@ -912,7 +995,9 @@ export interface TodayPlanView {
     endDate: string
     daysLeft: number
     itemCount: number
+    questionCount: number
     pendingRequiredCount: number
+    pendingRequiredQuestionCount: number
     totalMinutes: number
     truncated: number
   }>
@@ -929,7 +1014,7 @@ export function reviewBadgeCount(items: readonly Pick<PlanItem, 'tier' | 'state'
 
 /**
  * Merge all active plans' sprint for today and apply global safety caps
- * (30 minutes / 8 tasks, main plans before custom, earlier created first).
+ * (120 minutes / 100 questions, main plans before custom, earlier created first).
  * @param plans - all persisted plans.
  * @param attempts - answer evidence (used to annotate answered question keys).
  * @param preferences - user preferences (paused subjects).
@@ -954,10 +1039,19 @@ export function resolveTodayPlan(
       const rank = (kind: ReviewPlan['kind']) => (kind === 'custom' ? 1 : 0)
       return rank(a.kind) - rank(b.kind) || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)
     })
-  const items: TodayPlanItem[] = []
+  interface Candidate {
+    key: string
+    planId: string
+    plan: ReviewPlan
+    item: PlanItem
+    view: TodayPlanItem
+    summary: TodayPlanView['plans'][number]
+  }
   const planSummaries: TodayPlanView['plans'] = []
+  const candidates: Candidate[] = []
+  const accepted = new Set<string>()
   let totalMinutes = 0
-  let totalItems = 0
+  let totalQuestions = 0
   let truncatedCount = 0
   for (const plan of active) {
     const sprint = (plan.sprints ?? []).find((entry) => entry.date === todayKey)
@@ -974,16 +1068,18 @@ export function resolveTodayPlan(
       endDate: plan.endDate,
       daysLeft,
       itemCount: 0,
+      questionCount: 0,
       pendingRequiredCount: 0,
+      pendingRequiredQuestionCount: 0,
       totalMinutes: 0,
       truncated: 0,
     }
+    planSummaries.push(summary)
     for (const item of sprintItems) {
-      const isRequired = item.tier === 'focus' || item.tier === 'core'
       const answered = attempts
         .filter((attempt) => attempt.planId === plan.id && attempt.planItemId === item.id && attempt.questionKey)
         .map((attempt) => attempt.questionKey!)
-      const next: TodayPlanItem = {
+      const view: TodayPlanItem = {
         ...item,
         planId: plan.id,
         planTitle: plan.title,
@@ -994,22 +1090,42 @@ export function resolveTodayPlan(
         daysLeft,
         ...(answered.length > 0 ? { answeredQuestionKeys: answered } : {}),
       }
-      // Budget caps: required items first; bonus only fits in leftovers (global 30 min / 8 items).
-      const wouldMinutes = totalMinutes + item.estMinutes
-      const wouldItems = totalItems + 1
-      if (wouldMinutes > GLOBAL_DAILY_MINUTES || wouldItems > GLOBAL_DAILY_TASKS) {
-        summary.truncated += 1
-        truncatedCount += 1
-        continue
-      }
-      totalMinutes = wouldMinutes
-      totalItems = wouldItems
-      items.push(next)
-      summary.itemCount += 1
-      summary.totalMinutes += item.estMinutes
-      if (isRequired && item.state === 'pending') summary.pendingRequiredCount += 1
+      candidates.push({ key: `${plan.id}\u0000${item.id}`, planId: plan.id, plan, item, view, summary })
     }
-    planSummaries.push(summary)
+  }
+  const tryAccept = (candidate: Candidate, allowBonus: boolean): boolean => {
+    const isBonus = candidate.item.tier === 'bonus'
+    if (isBonus && !allowBonus) return false
+    const wouldMinutes = totalMinutes + candidate.item.estMinutes
+    const itemQuestions = Math.max(1, candidate.item.questions.length)
+    const wouldQuestions = totalQuestions + itemQuestions
+    if (wouldMinutes > GLOBAL_DAILY_MINUTES || wouldQuestions > GLOBAL_DAILY_TASKS) {
+      candidate.summary.truncated += itemQuestions
+      truncatedCount += itemQuestions
+      return false
+    }
+    totalMinutes = wouldMinutes
+    totalQuestions = wouldQuestions
+    accepted.add(candidate.key)
+    return true
+  }
+  // Pass 1: every plan's focus/core tasks compete for the global budget first.
+  for (const candidate of candidates) tryAccept(candidate, false)
+  // Pass 2: bonus tasks may only use leftovers after all required tasks are placed.
+  for (const candidate of candidates) {
+    if (candidate.item.tier === 'bonus') tryAccept(candidate, true)
+  }
+  const items: TodayPlanItem[] = []
+  for (const candidate of candidates) {
+    if (!accepted.has(candidate.key)) continue
+    items.push(candidate.view)
+    candidate.summary.itemCount += 1
+    candidate.summary.questionCount += Math.max(1, candidate.item.questions.length)
+    candidate.summary.totalMinutes += candidate.item.estMinutes
+    if ((candidate.item.tier === 'focus' || candidate.item.tier === 'core') && candidate.item.state === 'pending') {
+      candidate.summary.pendingRequiredCount += 1
+      candidate.summary.pendingRequiredQuestionCount += Math.max(1, candidate.item.questions.length)
+    }
   }
   const autoReplanNotice = active.some((plan) => plan.autoReplanNotice === true && plan.autoReplanDate === todayKey)
   return {
@@ -1108,14 +1224,14 @@ export function needsReplan(plan: Pick<ReviewPlan, 'status' | 'endDate' | 'daily
 
   const doneTopics = new Set<string>()
   const futureScheduledTopics = new Set<string>()
-  let futureTasks = 0
+  let futureQuestions = 0
   let futureMinutes = 0
   for (const sprint of plan.sprints ?? []) {
     for (const item of sprint.items ?? []) {
       if (item.state === 'done') doneTopics.add(item.topicId)
       if (sprint.date >= tomorrow && item.state !== 'skipped') {
         futureScheduledTopics.add(item.topicId)
-        futureTasks += 1
+        futureQuestions += Math.max(1, item.questions.length)
         futureMinutes += Number(item.estMinutes) || 3
       }
     }
@@ -1135,11 +1251,11 @@ export function needsReplan(plan: Pick<ReviewPlan, 'status' | 'endDate' | 'daily
     cursor = addDaysKey(cursor, 1)
   }
   if (availableDays <= 0) return true
-  const taskCapacity = availableDays * Math.max(1, plan.dailyTasks) - futureTasks
+  const questionCapacity = availableDays * Math.max(1, plan.dailyTasks) - futureQuestions
   const minuteCapacity = availableDays * Math.max(1, plan.dailyMinutes) - futureMinutes
-  const tasksNeeded = uncovered.length
-  const minutesNeeded = uncovered.length * 3
-  return tasksNeeded > Math.max(0, taskCapacity) || minutesNeeded > Math.max(0, minuteCapacity)
+  const questionsNeeded = uncovered.length
+  const minutesNeeded = uncovered.length * 2
+  return questionsNeeded > Math.max(0, questionCapacity) || minutesNeeded > Math.max(0, minuteCapacity)
 }
 
 /**
@@ -1165,21 +1281,6 @@ export function replanRemaining(
     .flatMap((sprint) => sprint.items
       .filter((item) => item.state === 'done' || item.state === 'skipped')
       .map((item) => ({ date: sprint.date, item })))
-  const usedMaterialKeys = new Set<string>()
-  for (const sprint of plan.sprints ?? []) {
-    if (sprint.date > todayKey) continue
-    for (const item of sprint.items) {
-      if (item.state === 'skipped') continue
-      for (const question of item.questions) {
-        if (question.refKind === 'material') usedMaterialKeys.add(questionRefKey(question))
-      }
-    }
-  }
-  for (const entry of preservedFutureDone) {
-    for (const question of entry.item.questions) {
-      if (question.refKind === 'material') usedMaterialKeys.add(questionRefKey(question))
-    }
-  }
   if (tomorrow > plan.endDate) {
     return { phases: buildPlanPhases(plan.startDate, plan.endDate), sprints: preservedBefore }
   }
@@ -1188,7 +1289,6 @@ export function replanRemaining(
     today: todayKey,
     startDate: tomorrow,
     endDate: plan.endDate,
-    excludeQuestionKeys: [...new Set([...(input.excludeQuestionKeys ?? []), ...usedMaterialKeys])],
   })
   const futureByDate = new Map<string, ReviewSprint>()
   for (const sprint of generated.sprints) {

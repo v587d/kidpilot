@@ -180,6 +180,38 @@ describe('multi-turn conversation runtime', () => {
     expect(session.turns.map((turn) => turn.tutorReply)).toEqual(['开场引导', '第二轮引导', '第三轮引导'])
   })
 
+  it('counts an active tutor turn against the shared concurrency cap for one-shot runs', async () => {
+    const base = buildHarness({ aiMaxConcurrentRuns: 1 })
+    let releaseOpening!: () => void
+    const openingGate = new Promise<void>((resolve) => { releaseOpening = resolve })
+    let openingStarted!: () => void
+    const started = new Promise<void>((resolve) => { openingStarted = resolve })
+    const fake = makeConversationRunner(async (_text, { runDir }) => {
+      openingStarted()
+      await openingGate
+      writeTurnResult(runDir, currentToken(runDir), { reply: '开场引导' })
+    })
+    let oneShotStarts = 0
+    fake.runner.start = async () => { oneShotStarts += 1; throw new Error('one-shot start entered') }
+    const runtime = new AiRuntime({
+      storageDir: base.storageDir, store: base.store, config: base.config, state: base.state,
+      features: AI_FEATURES, getRunner: () => fake.runner,
+      resolveModel: async () => ({ selection: { provider: 'prov', model: 'model-a' }, source: 'agentDefault' }),
+    })
+    cleanups.push(() => runtime.dispose())
+    const created = await runtime.createConversationRun('tutor', { mistakeId: base.mistakeId })
+    await started
+    await expect(runtime.createRun('variant', { mistakeId: base.mistakeId })).rejects.toMatchObject({ code: 'KIDPILOT_AI_BUSY' })
+    expect(oneShotStarts).toBe(0)
+    releaseOpening()
+    const idle = await waitForIdle(runtime, created.id)
+    expect(idle.status).toBe('waiting_user')
+    // waiting_user no longer occupies the slot, so the one-shot creation reaches the runner again.
+    await runtime.createRun('variant', { mistakeId: base.mistakeId })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(oneShotStarts).toBe(1)
+  })
+
   it('wakes change waiters only after a committed turn settles in waiting_user with activeTurn cleared', async () => {
     const base = buildHarness()
     let releaseTurn!: () => void

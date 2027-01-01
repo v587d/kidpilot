@@ -198,6 +198,11 @@ function applyResult(ctx: AiApplyResultContext): AiApplyResultOutcome {
   const material = ctx.deps.store.getReviewMaterial(materialId)
   if (!material) return { warning: '材料可能已被删除，本次解析结果没有写回。' }
   if (material.parsed?.parseRunId === ctx.runId && material.parsed.status === 'parsed') return {}
+  if (material.parsed?.parseRunId !== ctx.runId) {
+    // A newer parse request (or manual edit) now owns this material; never let
+    // a slower older run overwrite newer structured results.
+    return { warning: '材料已开始新的解析或已被手动修改，本次旧解析结果已丢弃。' }
+  }
   const parsed = ctx.result.materialParse
   if (!isRecord(parsed)) throw kidpilotError(KIDPILOT_INVALID_INPUT, '运行结果缺少 materialParse，无法保存解析结果。')
   const checked = validateMaterialParseData(parsed)

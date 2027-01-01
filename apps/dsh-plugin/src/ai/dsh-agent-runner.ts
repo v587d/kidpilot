@@ -52,7 +52,7 @@ interface AgentHandleLike {
 interface AgentRegistryLike {
   create(options: {
     sessionId: string
-    meta?: { cwd?: string }
+    meta?: { cwd?: string; agentPreset?: string }
     agentOptions?: { provider: string; model: string; reasoningEffort?: string }
     signal?: AbortSignal
     setup?: (agentCtx: unknown, agent: AgentLike) => void | Promise<void>
@@ -80,6 +80,9 @@ interface SessionStoreLike {
 interface SessionTitleLike {
   rename?(session: unknown, title: string): unknown
 }
+
+/** Dedicated DSH agent preset mounted for every KidPilot run. */
+export const KIDPILOT_AGENT_PRESET = 'kidpilot'
 
 /** Build the per-agent system prompt section: KidPilot rules, tool guide, and bundled skill text. */
 function buildSystemPrompt(featureId: string | undefined, skillName: string | null, skillBody: string): string {
@@ -290,7 +293,7 @@ export function createDshAgentRunner(options: DshAgentRunnerOptions): AiAgentRun
 
       const agentPromise = agents.create({
         sessionId,
-        meta: { cwd: canonicalWorkspace },
+        meta: { cwd: canonicalWorkspace, agentPreset: KIDPILOT_AGENT_PRESET },
         agentOptions: {
           provider: request.model.provider,
           model: request.model.model,
@@ -302,7 +305,8 @@ export function createDshAgentRunner(options: DshAgentRunnerOptions): AiAgentRun
             // Hide every inherited (global / preset) tool; only our own registrations stay visible.
             scoped.tools.restrict({ allow: [] })
           } catch (error) {
-            log?.('warn', `kidpilot: could not restrict inherited tools: ${error instanceof Error ? error.message : String(error)}`)
+            // Fail closed: never start an unattended KidPilot agent with host tools still visible.
+            throw new Error(`无法隔离 KidPilot 的继承工具，已中止创建会话：${error instanceof Error ? error.message : String(error)}`)
           }
           registerKidPilotAgentTools(scoped, scope)
           scoped.systemPrompt.section({
@@ -476,7 +480,8 @@ export function createDshAgentRunner(options: DshAgentRunnerOptions): AiAgentRun
         try {
           scoped.tools.restrict({ allow: [] })
         } catch (error) {
-          log?.('warn', `kidpilot: could not restrict inherited tools: ${error instanceof Error ? error.message : String(error)}`)
+          // Fail closed instead of silently exposing the host toolset to an unattended agent.
+          throw new Error(`无法隔离 KidPilot 的继承工具，已中止创建会话：${error instanceof Error ? error.message : String(error)}`)
         }
         registerKidPilotAgentTools(scoped, scope)
         scoped.systemPrompt.section({
@@ -558,7 +563,7 @@ export function createDshAgentRunner(options: DshAgentRunnerOptions): AiAgentRun
         try {
           live = await agents.create({
             sessionId: activeSessionId,
-            meta: { cwd: canonicalWorkspace },
+            meta: { cwd: canonicalWorkspace, agentPreset: KIDPILOT_AGENT_PRESET },
             agentOptions,
             setup,
           })

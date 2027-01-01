@@ -10,8 +10,9 @@ bundled curriculum MCP integration.
 dsh plugin --profile web add @v587d/kidpilot-dsh
 ```
 
-Restart `dsh web`, then open **KidPilot** in the sidebar. The workbench includes
-mistake intake, 错题集, 今日复习, 知识点, 统计, and 试卷.
+Requires DSH `0.4.0-rc.2`. Restart `dsh web`, then open **KidPilot** in the
+sidebar. The workbench includes mistake intake, 错题集, 今日复习, 知识点, 统计,
+and 试卷.
 
 The bundle mounts `@v587d/kidpilot-curriculum-mcp` automatically. The first
 launch needs Node.js 22 or newer and network access for the `npx` cache.
@@ -48,13 +49,15 @@ conversation. The runtime lives in `src/ai/`.
   such as `KP · 试卷排版`, `KP · 举一反三`, `KP · 启发辅导`, `KP · 知识点判断`, `KP · 先修讲解`, `KP · 掌握度评估`, `KP · 重新生成解答`, or `KP · 今日复习计划`. Run records are stored under
   `<state>/ai/runs/`.
 - **Run = DSH session**: every run is a real DSH agent session (`kp-<runId>`)
-  whose `cwd` is the feature workspace. The session log is the audit trail and
+  using the bundle's dedicated empty `kidpilot` agent preset (so the user's
+  default preset persona/tools never leak in) whose `cwd` is the feature workspace. The session log is the audit trail and
   is grouped under the workspace; the normal flow never navigates there. The
   runner names it with the run title and asks the DSH client to re-read its
   session list when the session appears and when the run ends, so it shows up
   in the sidebar without a manual reload.
 - **Scoped tools only**: agent setup calls `tools.restrict({ allow: [] })` to
-  hide every inherited tool and registers KidPilot's own scoped tools:
+  hide every inherited tool (if that fails, session creation is aborted rather
+  than silently exposing host tools) and registers KidPilot's own scoped tools:
   `kidpilot_list_files`, `kidpilot_read_file`, `kidpilot_write_file`,
   `kidpilot_build_exam`, `kidpilot_view_image`, and
   `kidpilot_report_progress`. Tools are narrowed by feature (`variant` runs do

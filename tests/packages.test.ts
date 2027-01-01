@@ -82,8 +82,11 @@ describe('npm package split', () => {
     const rows = lines.filter((line) => line.startsWith('    - id:'))
     expect(rows).toEqual([
       '    - id: kidpilot',
+      '    - id: preset-kidpilot',
       '    - id: mcp-kidpilot',
     ])
+    expect(patch).toContain("name: '@deepseek-ai/dsh-agent-preset'")
+    expect(patch).toMatch(/^ {8}id: kidpilot$/m)
     expect(patch).toMatch(
       /^ {6}name: '@deepseek-ai\/dsh-mcp-client'\n {6}config:\n {8}serverName: kidpilot\n {8}transport: stdio\n {8}command: npx\n {8}args: \['-y', '@v587d\/kidpilot-curriculum-mcp'\]$/m,
     )

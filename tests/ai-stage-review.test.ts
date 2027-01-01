@@ -178,6 +178,42 @@ describe('AI stage review features', () => {
     expect(wrong.json.data.wrongCollected).toBe(true)
   })
 
+  it('discards a stale material-parse result when a newer parse owns the material', async () => {
+    const storageDir = tempDir()
+    const store = new JsonHomeworkStore({ storageDir })
+    const config = resolveKidPilotConfig({ storageDir })
+    const now = new Date().toISOString()
+    const baseParsed = {
+      version: 0, text: '新解析文本', title: '材料', kind: 'supplement' as const, summary: null,
+      knowledgePoints: [], questions: [], parseRunId: 'airun_newer_run', status: 'parsing' as const,
+      parsedAt: null, error: null,
+    }
+    store.saveReviewMaterial({
+      id: 'rm_stale', title: '材料', kind: 'supplement', subject: '数学', gradeTerm: '三年级上',
+      text: '新解析文本', imageRefs: [], required: false, note: null,
+      parsed: baseParsed, createdAt: now, updatedAt: now,
+    })
+    const feature = AI_FEATURES['material-parse']!
+    const outcome = await feature.applyResult!({
+      runId: 'airun_older_run',
+      featureId: 'material-parse',
+      input: { materialId: 'rm_stale', text: '旧解析文本' },
+      result: {
+        materialParse: {
+          title: '旧结果', kind: 'supplement', summary: null,
+          knowledgePoints: [{ name: '旧知识点' }], questions: [],
+        },
+      },
+      artifacts: [],
+      deps: { store, config },
+    })
+    expect(outcome?.warning || '').toContain('旧解析结果已丢弃')
+    const material = store.getReviewMaterial('rm_stale')!
+    expect(material.parsed?.parseRunId).toBe('airun_newer_run')
+    expect(material.parsed?.status).toBe('parsing')
+    expect(material.parsed?.title).toBe('材料')
+  })
+
   it('falls back to the rule schedule when the review-plan AI run fails', async () => {
     const { handler } = harness({ failReviewPlan: true })
     const progress = await call(handler, 'POST', '/kidpilot/api/review/progress', {

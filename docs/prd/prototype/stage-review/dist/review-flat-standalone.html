@@ -501,13 +501,42 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
 .stepper button:hover:not(:disabled) { background: #F1F5F9; }
 .stepper button:disabled { opacity: .45; }
 .stepper-val {
-  min-width: 52px;
-  text-align: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 64px;
+  padding: 0 2px;
   font-size: 13px;
   font-weight: 700;
   color: var(--kp-ink);
   font-variant-numeric: tabular-nums;
 }
+.stepper-num {
+  width: 4.2ch;
+  min-width: 0;
+  padding: 3px 2px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  text-align: right;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--kp-ink);
+  font-variant-numeric: tabular-nums;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+.stepper-num::-webkit-outer-spin-button,
+.stepper-num::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.stepper-num:hover { border-color: var(--kp-border); }
+.stepper-num:focus {
+  outline: none;
+  border-color: var(--kp-primary);
+  background: #FFFFFF;
+  box-shadow: 0 0 0 3px var(--kp-primary-soft);
+}
+.stepper-unit { font-size: 12px; font-weight: 600; color: #475569; }
 .stepper-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .stepper-label { font-size: 13.5px; font-weight: 600; color: var(--kp-ink); display: flex; align-items: center; }
 
@@ -536,7 +565,7 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
 .kp-toggle input:focus-visible + .kp-toggle-track { outline: 2px solid var(--kp-primary); outline-offset: 2px; }
 
 /* ==================== 开始复习卡 ==================== */
-.start-card { max-width: 880px; width: 100%; }
+.start-card { width: 100%; max-width: none; }
 .start-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 18px; }
 .start-icon {
   width: 38px; height: 38px; border-radius: 10px;
@@ -545,6 +574,34 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
 }
 .start-head h2 { margin: 0; font-size: 19px; line-height: 1.35; font-weight: 750; color: var(--kp-ink); letter-spacing: -.01em; }
 .start-head p { margin: 4px 0 0; font-size: 13px; color: #475569; }
+
+/* 扁平化一屏表单：计划名 / 类型 / 日期·节奏·跳过 / 科目·年级 / 单元 */
+.start-form { display: flex; flex-direction: column; }
+.sr-section { margin-bottom: 14px; }
+.sr-top-names { margin-bottom: 14px; }
+.sr-name-field { display: flex; flex-direction: column; gap: 6px; max-width: 440px; }
+.sr-section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.sr-row { display: grid; gap: 14px 18px; margin-bottom: 14px; align-items: start; }
+.sr-row-2 { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, .9fr); }
+.sr-row-3 { grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); align-items: end; }
+.sr-field { min-width: 0; display: flex; flex-direction: column; gap: 7px; }
+.sr-field-label { font-size: 12.5px; font-weight: 600; color: #475569; display: inline-flex; align-items: center; gap: 2px; }
+.sr-range-head { justify-content: space-between; gap: 8px; }
+.sr-range-days { font-size: 12px; font-weight: 600; color: #475569; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sr-range-days.is-invalid { color: var(--kp-red-ink); }
+.sr-range-controls { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.sr-date-input { min-width: 0; flex: 1 1 0; padding-left: 8px; padding-right: 6px; }
+.sr-range-sep { flex: none; font-size: 12px; color: #475569; }
+.sr-field-error { margin: 0; font-size: 12px; font-weight: 600; color: var(--kp-red-ink); line-height: 1.45; }
+.sr-rhythm-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sr-scope-subjects { margin-bottom: 0; }
+.sr-scope-subjects legend { margin-bottom: 7px; }
+.sr-unit-actions { display: inline-flex; align-items: center; gap: 10px; }
+
+.kp-input.is-invalid, .sr-date-input.is-invalid { border-color: #FB7185; background: #FFF7F8; }
+.kp-input.is-invalid:focus, .sr-date-input.is-invalid:focus { border-color: var(--kp-red); box-shadow: 0 0 0 3px var(--kp-red-soft); }
+.d-days-note.is-invalid { color: var(--kp-red-ink); font-weight: 700; }
+.kp-sub.is-invalid, .d-foot-note.is-invalid { color: var(--kp-red-ink); font-weight: 600; }
 
 .kp-fieldset { border: 0; padding: 0; margin: 0 0 14px; }
 .kp-fieldset legend, .kp-legend { font-size: 12.5px; font-weight: 600; color: #475569; margin-bottom: 7px; padding: 0; display: block; }
@@ -598,48 +655,6 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
 }
 .subject-pill input:focus-visible + span { outline: 2px solid var(--kp-primary); outline-offset: 2px; }
 
-.start-summary-rows { border-top: 1px solid var(--kp-border); margin-top: 2px; }
-.summary-line {
-  display: flex; align-items: center; justify-content: space-between;
-  gap: 12px; flex-wrap: wrap;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--kp-border);
-}
-.summary-line-main { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 13.5px; }
-.summary-line-label { font-size: 12.5px; font-weight: 600; color: #475569; min-width: 52px; }
-.summary-value { font-weight: 700; color: var(--kp-ink); font-variant-numeric: tabular-nums; }
-.summary-dot { color: var(--kp-faint); }
-
-.inline-date-editor {
-  display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px;
-  padding: 12px 0 14px;
-  border-bottom: 1px solid var(--kp-border);
-  background: #FFFFFF;
-}
-.inline-date-editor .field-col { flex: 1 1 170px; }
-
-.more-toggle {
-  display: flex; justify-content: space-between; align-items: center; gap: 12px;
-  width: 100%; padding: 13px 0;
-  background: transparent; border: 0;
-  font-size: 13px; font-weight: 600; color: #334155;
-  text-align: left;
-}
-.more-toggle:hover { color: var(--kp-primary); }
-.more-toggle-left { display: inline-flex; align-items: center; gap: 6px; }
-.more-toggle .chev { transition: transform .2s ease; display: inline-flex; }
-.more-toggle[aria-expanded="true"] .chev { transform: rotate(90deg); }
-.more-preview { font-size: 12px; font-weight: 400; color: #475569; text-align: right; }
-
-.advanced-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px 24px;
-  padding: 4px 0 16px;
-}
-.advanced-item { min-width: 0; }
-.advanced-item-full { grid-column: 1 / -1; }
-
 .pill-group { display: flex; flex-wrap: wrap; gap: 6px; }
 .day-pill {
   border: 1px solid var(--kp-input-border);
@@ -668,8 +683,6 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
   padding: 3px 0; cursor: pointer;
 }
 .unit-check input { accent-color: var(--kp-primary); margin: 0; flex: none; }
-
-.mat-check-row { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
 
 .start-actions {
   border-top: 1px solid var(--kp-border);
@@ -826,49 +839,9 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
 .tomorrow-box-body { font-size: 13.5px; font-weight: 600; color: var(--kp-ink); }
 .result-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 
-/* ==================== 计划 ==================== */
+/* ==================== 计划与周期 ==================== */
 .section-title-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 2px; }
 .section-title-row h2 { margin: 0; font-size: 16px; font-weight: 750; color: var(--kp-ink); }
-
-.timeline-wrap { padding: 20px 4px 4px; }
-.timeline-cursor-row { position: relative; height: 28px; margin: 0 18px; }
-.timeline-today-flag {
-  position: absolute;
-  top: 0;
-  transform: translateX(-50%);
-  background: var(--kp-primary-soft);
-  color: var(--kp-primary);
-  font-size: 12px;
-  font-weight: 700;
-  padding: 2px 9px;
-  border-radius: 999px;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-.timeline-track-area { position: relative; margin: 0 18px; height: 18px; }
-.timeline-track { position: absolute; left: 0; right: 0; top: 7px; height: 3px; background: var(--kp-border); border-radius: 99px; }
-.timeline-fill { position: absolute; left: 0; top: 7px; height: 3px; background: var(--kp-primary); border-radius: 999px; }
-.timeline-dot {
-  position: absolute; top: 2px;
-  width: 14px; height: 14px; margin-left: -7px;
-  border-radius: 50%;
-  background: #FFFFFF;
-  border: 3px solid var(--kp-border-strong);
-}
-.timeline-dot.is-past { background: var(--kp-primary); border-color: var(--kp-primary); }
-.timeline-labels { position: relative; height: 42px; margin: 4px 18px 0; }
-.timeline-node-label { position: absolute; top: 0; transform: translateX(-50%); text-align: center; white-space: nowrap; }
-.timeline-node-label.is-start { transform: none; left: 0 !important; text-align: left; }
-.timeline-node-label.is-end { transform: translateX(-100%); left: auto !important; right: 0; text-align: right; }
-.timeline-node-name { display: block; font-size: 13px; font-weight: 700; color: var(--kp-ink); }
-.timeline-node-date { display: block; font-size: 12px; color: #475569; font-variant-numeric: tabular-nums; }
-.timeline-stages {
-  display: flex; justify-content: space-between; gap: 12px;
-  margin: 8px 0 14px; padding-top: 10px;
-  border-top: 1px solid var(--kp-border);
-  font-size: 12.5px; color: #475569;
-}
-.timeline-stages strong { color: var(--kp-primary); }
 
 .plan-list { display: flex; flex-direction: column; gap: 12px; }
 .plan-card { transition: border-color .15s ease, box-shadow .15s ease; }
@@ -1286,6 +1259,112 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
 .demo-table th, .demo-table td { border: 1px solid var(--kp-border); padding: 6px; text-align: left; vertical-align: top; color: var(--kp-ink); }
 .demo-table th { background: #F8FAFC; color: #475569; font-weight: 700; }
 
+/* ==================== 下一轮预览 / 空态 / 生成中 / Agent 方块 ==================== */
+.kp-next-sprint-preview { display: flex; flex-direction: column; gap: 8px; margin: 16px 0 18px; }
+.kp-next-sprint-row {
+  display: flex; flex-direction: column; gap: 4px; min-width: 0;
+  padding: 9px 12px; border: 1px solid var(--kp-border); border-radius: 10px;
+  background: #F8FAFC; font-size: 12.5px; color: #334155;
+}
+.kp-next-sprint-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
+.kp-next-sprint-plan { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; font-weight: 700; color: var(--kp-primary); }
+.kp-next-sprint-meta { flex: none; color: #64748B; font-size: 11.5px; white-space: nowrap; }
+.kp-next-sprint-row strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; color: #1E293B; font-size: 13px; }
+.kp-next-sprint-more { padding: 0 2px; font-size: 12px; color: #64748B; }
+
+.kp-sr-empty-state {
+  background: #FFFFFF; border: 1px solid var(--kp-border); border-radius: 18px;
+  padding: 34px 24px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+}
+.kp-sr-empty-icon { width: 54px; height: 54px; border-radius: 18px; display: grid; place-items: center; background: #EEF2FF; color: var(--kp-primary); }
+.kp-sr-empty-title { margin: 4px 0 0; font-size: 20px; font-weight: 800; letter-spacing: -.01em; color: #111827; }
+.kp-sr-empty-text { margin: 0; max-width: 460px; font-size: 13px; color: #475569; line-height: 1.65; }
+.kp-sr-actions { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+
+.kp-sr-generating {
+  position: relative; display: flex; align-items: center; justify-content: center;
+  min-height: clamp(240px, calc(100vh - 340px), 620px);
+}
+.kp-sr-generating-center { justify-content: center; gap: 16px; padding: 28px 20px; }
+.kp-sr-generating-text { margin: 0; font-size: 14px; color: #475569; line-height: 1.6; }
+.kp-sr-generating-hint { margin: -4px 0 0; font-size: 12.5px; color: #64748B; line-height: 1.6; }
+.kp-sr-generating-hint strong { color: #475569; font-weight: 700; }
+.kp-sr-generate-box { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; padding: 26px 18px; }
+.kp-sr-agent-loader { position: relative; width: 56px; height: 56px; display: grid; place-items: center; flex: none; margin-bottom: 4px; }
+.kp-sr-agent-loader .kp-agent-top-iconbox { width: 28px; height: 28px; }
+.kp-sr-agent-loader .kp-agent-top-iconbox svg { width: 24px; height: 24px; color: #475569; }
+.kp-sr-agent-loader .kp-agent-blocks { inset: -12px; gap: 3px; }
+.kp-sr-agent-loader .kp-agent-block { border-radius: 2px; }
+
+/* Agent 方块环：5×5 外圈 16 格顺时针依次点亮（顶栏与生成中卡共用） */
+.kp-agent-top-iconbox { position: relative; width: 20px; height: 20px; display: grid; place-items: center; flex: none; }
+.kp-agent-blocks {
+  position: absolute; inset: -8px; display: grid;
+  grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(5, 1fr);
+  gap: 2px; pointer-events: none;
+}
+.kp-agent-block {
+  display: block; border-radius: 1.5px; background: #BCC9FF;
+  opacity: .22; transform: scale(.5);
+  animation: kp-agent-block 1.45s linear infinite;
+  will-change: transform, opacity;
+}
+@keyframes kp-agent-block {
+  0% { opacity: .22; transform: scale(.5); background: #BCC9FF; }
+  9% { opacity: 1; transform: scale(1); background: #3B5BDB; }
+  22% { opacity: .5; transform: scale(.78); background: #6D83F2; }
+  40%, 100% { opacity: .22; transform: scale(.5); background: #BCC9FF; }
+}
+.kp-agent-top-btn { position: relative; }
+.kp-agent-top-btn.is-running { background: var(--kp-primary-soft); color: var(--kp-primary); }
+.kp-agent-top-btn.is-running:hover { background: var(--kp-primary-soft); color: var(--kp-primary); }
+.kp-agent-running-ring {
+  position: absolute; inset: 5px; border-radius: 8px;
+  border: 1.5px solid rgba(59, 91, 219, .22); pointer-events: none;
+}
+
+/* ==================== 计划首页：标题行 + 执行热力图 ==================== */
+.plans-head-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.plans-title { margin: 0; font-size: 18px; font-weight: 750; color: var(--kp-ink); letter-spacing: -.01em; }
+
+.kp-activity-card { display: flex; flex-direction: column; gap: 14px; }
+.kp-activity-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 0; }
+.kp-activity-head .kp-card-title { margin: 0; font-size: 15px; font-weight: 700; color: var(--kp-ink); }
+.kp-activity-sub { margin: 4px 0 0; font-size: 12.5px; color: #475569; }
+.kp-activity-today-pill {
+  display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px;
+  background: var(--kp-primary-soft); color: var(--kp-primary);
+  font-size: 12px; font-weight: 700; white-space: nowrap;
+}
+.kp-activity-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.kp-activity-stat {
+  background: #F8FAFC; border: 1px solid var(--kp-border); border-radius: 12px;
+  padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0;
+}
+.kp-activity-stat-label { font-size: 11.5px; color: #475569; font-weight: 600; }
+.kp-activity-stat-value { font-size: 20px; font-weight: 800; color: #111827; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.kp-activity-stat-value small { margin-left: 2px; font-size: 11.5px; font-weight: 600; color: #64748B; }
+.kp-activity-stat-sub { font-size: 11px; color: #64748B; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kp-activity-chart { display: flex; align-items: flex-start; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
+.kp-activity-weekdays { display: grid; grid-template-rows: repeat(7, 11px); gap: 3px; flex: none; }
+.kp-activity-weekdays span { font-size: 10px; line-height: 11px; color: #64748B; text-align: right; width: 12px; }
+.kp-activity-grid { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 11px); grid-auto-columns: 11px; gap: 3px; flex: none; }
+.kp-activity-cell { width: 11px; height: 11px; border-radius: 3px; border: 0; padding: 0; background: #EEF2F7; display: block; }
+.kp-activity-cell.is-l1 { background: #C7D2FE; }
+.kp-activity-cell.is-l2 { background: #93A8F5; }
+.kp-activity-cell.is-l3 { background: #5B78E6; }
+.kp-activity-cell.is-l4 { background: #3B5BDB; }
+.kp-activity-cell.is-future { background: transparent; box-shadow: inset 0 0 0 1px var(--kp-border); }
+.kp-activity-cell.is-selected { outline: 2px solid var(--kp-ink); outline-offset: 1px; }
+button.kp-activity-cell:hover { filter: brightness(.94); }
+.kp-activity-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.kp-activity-legend { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: #64748B; }
+.kp-activity-legend .kp-activity-cell { width: 10px; height: 10px; }
+.kp-activity-detail { margin: 0; font-size: 12px; color: #475569; }
+
+.kp-modal.kp-modal-wide { width: min(920px, 100%); }
+
 /* ==================== 响应式 ==================== */
 @media (max-width: 1080px) {
   .kp-topbar { gap: 12px; padding: 0 16px; }
@@ -1332,7 +1411,9 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
   .cb-actions { grid-column: 3; grid-row: 1 / 3; }
   .cb-actions .kp-btn { min-height: 36px; }
 
-  .advanced-grid, .detail-grid, .plan-dl, .d-grid-2 { grid-template-columns: 1fr; }
+  .advanced-grid, .detail-grid, .plan-dl, .d-grid-2, .sr-row-2, .sr-row-3 { grid-template-columns: 1fr; }
+  .sr-row-2 .sr-rest { grid-column: auto; }
+  .kp-activity-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .unit-check-grid { grid-template-columns: 1fr; }
   .kp-card { padding: 16px 14px; }
   .session-card { padding: 16px; }
@@ -1345,6 +1426,7 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
   .task-skip-btn { min-height: 36px; display: inline-flex; align-items: center; padding: 6px 4px; }
   .stepper { height: 40px; }
   .stepper button { width: 40px; min-width: 40px; height: 40px; min-height: 40px; }
+  .stepper-num { padding: 7px 2px; }
   .day-pill { min-height: 38px; padding: 7px 10px; }
   .filter-pill { min-height: 38px; }
   .kp-toggle { min-height: 36px; }
@@ -1391,7 +1473,13 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
   }
   .kind-label:has(input:checked)::before { border: 4px solid var(--kp-primary); }
   .result-stats { grid-template-columns: 1fr; gap: 10px; }
-  .timeline-labels { margin-left: 8px; margin-right: 8px; }
+  .sr-name-field { max-width: none; }
+  .sr-range-controls { flex-wrap: wrap; }
+  .sr-date-input { flex: 1 1 128px; }
+  .plans-head-row .kp-btn { width: 100%; }
+  .kp-sr-empty-state { padding: 26px 16px; }
+  .kp-sr-empty-title { font-size: 18px; }
+  .kp-activity-foot { flex-direction: column; align-items: flex-start; }
 
   /* 周几不做 7 列等宽排布，避免 6+1 孤行 */
   .pill-group {
@@ -1423,6 +1511,7 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
     transition-duration: .01ms !important;
     scroll-behavior: auto !important;
   }
+  .kp-agent-block { animation: none !important; opacity: .55 !important; transform: none !important; }
 }
 
   </style>
@@ -1472,6 +1561,7 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
       <symbol id="i-calendar" viewBox="0 0 24 24"><path d="M4 6h16v14H4V6Z"/><path d="M8 3v5M16 3v5M4 10h16"/></symbol>
       <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
       <symbol id="i-info" viewBox="0 0 24 24"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z"/><path d="M12 11v5M12 8h.01"/></symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9 2.6 17.2A2 2 0 0 0 4.3 20h15.4a2 2 0 0 0 1.7-2.8L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/></symbol>
       <symbol id="i-target" viewBox="0 0 24 24"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z"/><path d="M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z"/><path d="M12 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z"/></symbol>
     </defs>
   </svg>
@@ -1508,9 +1598,43 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
   var WEEK_PILL_ORDER = [1, 2, 3, 4, 5, 6, 0]; // 界面按 周一…周日 展示，值用接口编号
   var WEEK_SHORT = ['一', '二', '三', '四', '五', '六', '日'];
   var GRADE_TERMS = ['一年级上', '一年级下', '二年级上', '二年级下', '三年级上', '三年级下', '四年级上', '四年级下', '五年级上', '五年级下', '六年级上', '六年级下'];
-  var KIND_LABEL = { midterm: '期中复习', final: '期末复习', daily: '日常巩固' };
-  var KIND_SUB = { midterm: '到期中考试', final: '期末前的这段时间', daily: '每天滚一滚错题' };
+  var KIND_LABEL = { daily: '日常巩固', midterm: '期中复习', final: '期末复习' };
+  var KIND_ORDER = ['daily', 'midterm', 'final'];
+  var KIND_SUB = { daily: '全部单元，每天练一点', midterm: '自动选中上半部分单元', final: '自动选中全部单元' };
+  var MAX_PLAN_DAYS = 60;
+  var MAX_DAILY_TASKS = 100;
+  var MAX_DAILY_MINUTES = 120;
+  var AGENT_LOADER_BLOCKS = [0, 1, 2, 3, 4, 9, 14, 19, 24, 23, 22, 21, 20, 15, 10, 5];
+  var PLAN_KIND_LABEL = { midterm: '期中复习', final: '期末复习', daily: '日常巩固', custom: '专项训练' };
+  var TASK_KIND_LABEL = { diagnose: '摸底', practice: '练习', 'mistake-fix': '错题回炉', check: '复测' };
   var SUBJECTS = ['数学', '语文', '英语'];
+
+  /* 与真实代码 srReviewDefaultEndKey / srUnitsForKindSelection 对齐：
+   * 期中、期末默认到学期末，但最多 60 天；日常巩固默认 14 天。 */
+  function termEndFor(iso) {
+    var d = parseISO(iso);
+    var y = d.getFullYear();
+    return d.getMonth() + 1 <= 6 ? y + '-06-30' : (y + 1) + '-01-31';
+  }
+  function defaultEndFor(startIso, kind) {
+    if (kind === 'daily') return addDays(startIso, 13);
+    var termEnd = termEndFor(startIso);
+    var maxEnd = addDays(startIso, MAX_PLAN_DAYS - 1);
+    return termEnd > maxEnd ? maxEnd : termEnd;
+  }
+  function unitsForKind(kind, subject) {
+    var all = UNIT_PRESETS[subject] || [];
+    if (kind === 'midterm') return all.slice(0, Math.ceil(all.length / 2));
+    return all.slice();
+  }
+  function allUnitsForKind(kind) {
+    var obj = {};
+    SUBJECTS.forEach(function (s) { obj[s] = unitsForKind(kind, s); });
+    return obj;
+  }
+  function defaultPlanName(startIso) {
+    return String(startIso || TODAY_ISO).replace(/[^0-9]/g, '') + '复习计划 001';
+  }
   function textbookOptions(subject, gradeTerm) {
     var sub = subject || '数学';
     var gt = gradeTerm || '三年级上';
@@ -1528,6 +1652,19 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
   function icon(name, size) {
     var s = size || 16;
     return '<svg class="kp-icon" width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-' + name + '"></use></svg>';
+  }
+
+  /* 与真实代码 AgentLoaderBlocks 一致：5×5 外圈 16 格顺时针依次点亮 */
+  function agentBlocksHtml() {
+    return '<span class="kp-agent-blocks" aria-hidden="true">'
+      + AGENT_LOADER_BLOCKS.map(function (cell, order) {
+        return '<span class="kp-agent-block" style="grid-area:' + (Math.floor(cell / 5) + 1) + '/' + ((cell % 5) + 1) + ';animation-delay:' + (order * 0.075).toFixed(3) + 's"></span>';
+      }).join('')
+      + '</span>';
+  }
+
+  function agentLoaderHtml() {
+    return '<span class="kp-sr-agent-loader" aria-hidden="true"><span class="kp-agent-top-iconbox">' + icon('agent', 24) + agentBlocksHtml() + '</span></span>';
   }
 
   var KP_LOGO_SVG = '<svg width="38" height="38" viewBox="0 0 512 512" role="img" aria-label="KidPilot">'
@@ -1611,9 +1748,70 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
     var label = opts.label || '每天题量';
     return '<div class="stepper" data-scope="' + esc(scope) + '" data-field="' + esc(field) + '" data-min="' + min + '" data-max="' + max + '" data-step="' + step + '" data-unit="' + esc(unit) + '">'
       + '<button type="button" data-action="step" data-dir="-1" aria-label="减少' + esc(label) + '"' + (val <= min ? ' disabled' : '') + '>−</button>'
-      + '<span class="stepper-val" aria-live="off">' + val + ' ' + unit + '</span>'
+      + '<span class="stepper-val">'
+      + '<input class="stepper-num" type="number" inputmode="numeric" value="' + val + '" min="' + min + '" max="' + max + '" step="' + step + '" aria-label="' + esc(label) + '" autocomplete="off" />'
+      + '<span class="stepper-unit" aria-hidden="true">' + esc(unit) + '</span>'
+      + '</span>'
       + '<button type="button" data-action="step" data-dir="1" aria-label="增加' + esc(label) + '"' + (val >= max ? ' disabled' : '') + '>＋</button>'
       + '</div>';
+  }
+
+  function holderForScope(scope) {
+    if (scope === 'cycle') return ov.cur ? ov.cur.cycleDraft : null;
+    if (scope === 'settings-pref') return ov.cur ? ov.cur.rootDraft : null;
+    if (scope === 'create-plan') return ov.cur ? ov.cur.draft : null;
+    if (scope === 'start') return state.start;
+    return null;
+  }
+
+  function normalizeStepperValue(raw, min, max, step) {
+    if (raw === '' || raw == null) return null;
+    var n = Number(raw);
+    if (!isFinite(n)) return null;
+    var snapped = min + Math.round((n - min) / step) * step;
+    return Math.min(max, Math.max(min, snapped));
+  }
+
+  function applyStepperValue(wrap, nextVal) {
+    var scope = wrap.getAttribute('data-scope');
+    var field = wrap.getAttribute('data-field');
+    var min = Number(wrap.getAttribute('data-min'));
+    var max = Number(wrap.getAttribute('data-max'));
+    var holder = holderForScope(scope);
+    if (!holder) return false;
+    holder[field] = nextVal;
+    var input = wrap.querySelector('.stepper-num');
+    if (input) input.value = String(nextVal);
+    var minusBtn = wrap.querySelector('[data-dir="-1"]');
+    var plusBtn = wrap.querySelector('[data-dir="1"]');
+    if (minusBtn) minusBtn.disabled = nextVal <= min;
+    if (plusBtn) plusBtn.disabled = nextVal >= max;
+    if (scope === 'cycle') {
+      if (ov.cur) { ov.cur.cycleDirty = true; ov.cur.dirty = true; }
+    } else if (scope === 'settings-pref') {
+      markRootDirtyUI();
+    } else if (scope === 'create-plan') {
+      if (ov.cur) ov.cur.dirty = true;
+    }
+    return true;
+  }
+
+  function commitStepperInput(input) {
+    var wrap = input.closest ? input.closest('.stepper') : null;
+    if (!wrap) return;
+    var scope = wrap.getAttribute('data-scope');
+    var field = wrap.getAttribute('data-field');
+    var min = Number(wrap.getAttribute('data-min'));
+    var max = Number(wrap.getAttribute('data-max'));
+    var step = Number(wrap.getAttribute('data-step')) || 1;
+    var holder = holderForScope(scope);
+    if (!holder) return;
+    var prev = Number(holder[field]);
+    if (!isFinite(prev)) prev = min;
+    var nextVal = normalizeStepperValue(input.value, min, max, step);
+    if (nextVal == null) nextVal = prev;
+    input.value = String(nextVal);
+    applyStepperValue(wrap, nextVal);
   }
 
   function dayPillsHtml(selected, scope, ariaPrefix) {
@@ -1665,7 +1863,6 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
       gradeTerm: '三年级上',
       startDate: '2026-10-20',
       endDate: '2026-11-06',
-      examDate: '2026-11-04',
       dailyTasks: 3,
       dailyMinutes: 10,
       skipWeekdays: [0],
@@ -1860,7 +2057,10 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
     calMonth: 10, // 1-12
     detailDate: TODAY_ISO,
     demoPanelOpen: false,
-    demoCompareOpen: false
+    demoCompareOpen: false,
+    nextSprint: null,
+    agentRunning: false,
+    activitySelected: ''
   };
 
   function freshStart(variant) {
@@ -1869,29 +2069,28 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
       return {
         kind: c.kind, subjects: c.subjects.slice(),
         gradeTerm: c.gradeTerm,
-        startDate: c.startDate, endDate: c.endDate, examDate: c.examDate || '',
+        planName: defaultPlanName(c.startDate),
+        startDate: c.startDate, endDate: c.endDate,
+        endTouched: true,
         dailyTasks: state.prefs.reviewPlanSize, dailyMinutes: state.prefs.reviewPlanMinutes,
         skipWeekdays: c.skipWeekdays.slice(),
         units: JSON.parse(JSON.stringify(c.units)),
-        textbook: c.textbook,
-        materialIds: [],
-        advancedOpen: false, dateEditOpen: false, loading: false, error: ''
+        loading: false, error: ''
       };
     }
     return {
       kind: 'daily',
       subjects: ['数学'],
       gradeTerm: '三年级上',
+      planName: defaultPlanName(TODAY_ISO),
       startDate: TODAY_ISO,
-      endDate: addDays(TODAY_ISO, 13),
-      examDate: '',
+      endDate: defaultEndFor(TODAY_ISO, 'daily'),
+      endTouched: false,
       dailyTasks: state.prefs.reviewPlanSize,
       dailyMinutes: state.prefs.reviewPlanMinutes,
       skipWeekdays: [0],
-      units: defaultUnitsObj(),
-      textbook: '',
-      materialIds: [],
-      advancedOpen: false, dateEditOpen: false, loading: false, error: ''
+      units: allUnitsForKind('daily'),
+      loading: false, error: ''
     };
   }
 
@@ -1943,7 +2142,8 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
 
   /* ==================== 徽标计数 ==================== */
   function pendingMandatoryCount() {
-    if (state.todayMode === 'first' || state.todayMode === 'legacy-progress' || state.todayMode === 'rest') return 0;
+    if (state.todayMode === 'first' || state.todayMode === 'legacy-progress' || state.todayMode === 'rest'
+      || state.todayMode === 'generating' || state.todayMode === 'paused' || state.todayMode === 'no-tasks') return 0;
     var n = 0;
     state.tasks.forEach(function (t) {
       if ((t.tier === 'focus' || t.tier === 'core') && t.state === 'pending') n++;
@@ -2042,7 +2242,6 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
     c.gradeTerm = d.gradeTerm || c.gradeTerm;
     c.startDate = d.startDate;
     c.endDate = d.endDate;
-    c.examDate = d.examDate || '';
     c.dailyTasks = d.dailyTasks;
     c.dailyMinutes = d.dailyMinutes;
     c.skipWeekdays = d.skipWeekdays.slice();
@@ -2059,7 +2258,6 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
     p.dailyMinutes = d.dailyMinutes;
     p.skipWeekdays = d.skipWeekdays.slice();
     p.gradeTerm = d.gradeTerm || p.gradeTerm;
-    if (d.kindTitle) p.title = p.title;
   }
 
   function cycleDraftFromState(targetPlanId) {
@@ -2075,7 +2273,6 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
       base.gradeTerm = p.gradeTerm || base.gradeTerm;
     }
     base.syncDefault = false;
-    base.examManual = false;
     return base;
   }
 
@@ -2088,7 +2285,7 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
 
     var previousActive = document.activeElement;
     var cur = {
-      view: opts.view, // cycle | settings-module | settings-global | agent | plan-new | material-upload
+      view: opts.view, // cycle | settings-module | settings-global | agent | create-plan | material-upload
       kind: opts.kind || 'drawer',
       panel: opts.panel || 'root',
       title: opts.title || '',
@@ -2133,29 +2330,9 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
       cur.title = '设置';
     } else if (cur.view === 'agent') {
       cur.title = 'Agent';
-    } else if (cur.view === 'plan-add') {
-      var addable = SUBJECTS.filter(function (s) { return state.cycle.subjects.indexOf(s) === -1; });
-      cur.title = '新增学科安排';
-      cur.draft = {
-        kind: 'midterm',
-        subject: addable[0] || SUBJECTS[0],
-        gradeTerm: state.cycle.gradeTerm || '三年级上',
-        examDate: state.cycle.examDate || '2026-11-04'
-      };
-    } else if (cur.view === 'plan-new') {
-      var sEnd = addDays(TODAY_ISO, 13);
-      cur.title = '新建专项安排';
-      cur.draft = {
-        name: '分数专项练习',
-        subject: state.cycle.subjects[0] || '数学',
-        startDate: TODAY_ISO,
-        endDate: sEnd,
-        dailyTasks: state.prefs.reviewPlanSize,
-        dailyMinutes: state.prefs.reviewPlanMinutes,
-        skipWeekdays: [0],
-        units: (UNIT_PRESETS[state.cycle.subjects[0] || '数学'] || []).slice(),
-        unitsOpen: false
-      };
+    } else if (cur.view === 'create-plan') {
+      cur.title = '创建复习计划';
+      cur.draft = freshStart('first');
     } else if (cur.view === 'material-upload') {
       cur.title = '上传教辅材料';
       cur.draft = { name: '期中复习卷', category: '试卷', text: '', fileName: '' };
@@ -2344,7 +2521,7 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
   function renderModalShell() {
     var c = ov.cur;
     return '<div class="kp-backdrop is-modal" data-backdrop="1">'
-      + '<div class="kp-modal" role="dialog" aria-modal="true" aria-labelledby="ov-title" tabindex="-1">'
+      + '<div class="kp-modal' + (c.view === 'create-plan' ? ' kp-modal-wide' : '') + '" role="dialog" aria-modal="true" aria-labelledby="ov-title" tabindex="-1">'
       + '<div class="d-head">'
       + '<div class="d-head-left"><h2 id="ov-title">' + esc(c.title) + '</h2></div>'
       + '<button type="button" class="kp-icon-btn js-dialog-close" data-action="request-close" aria-label="关闭">' + icon('close', 18) + '</button>'
@@ -2376,19 +2553,19 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
 
   function drawerFootInnerHtml(c) {
     if (c.view === 'cycle') {
-      var note = c.fromLegacy ? '保存后按新周期生成今天的任务' : '保存后新安排明天生效，今天不变';
+      var note = c.fromLegacy ? '保存后按新周期生成今天的题' : '保存后这份计划从明天起生效，今天不变';
       return '<span class="d-foot-note">' + icon('info', 14) + '<span>' + note + '</span></span>'
         + '<div class="d-foot-btns">'
         + '<button type="button" class="kp-btn" data-action="request-close">取消</button>'
-        + '<button type="button" class="kp-btn kp-btn-primary" style="min-width:96px" data-action="save-cycle">保存</button>'
+        + '<button type="button" class="kp-btn kp-btn-primary" style="min-width:96px" data-action="save-cycle"' + (cycleDraftError(c.cycleDraft) ? ' disabled' : '') + '>保存</button>'
         + '</div>';
     }
     if (c.view === 'settings-module') {
       if (c.panel === 'cycle') {
-        return '<span class="d-foot-note">' + icon('info', 14) + '<span>保存后新安排明天生效，今天不变</span></span>'
+        return '<span class="d-foot-note">' + icon('info', 14) + '<span>保存后周期与计划从明天起生效，今天不变</span></span>'
           + '<div class="d-foot-btns">'
           + '<button type="button" class="kp-btn" data-action="back-settings-root">取消</button>'
-          + '<button type="button" class="kp-btn kp-btn-primary" data-action="save-cycle">保存</button>'
+          + '<button type="button" class="kp-btn kp-btn-primary" data-action="save-cycle"' + (cycleDraftError(c.cycleDraft) ? ' disabled' : '') + '>保存</button>'
           + '</div>';
       }
       var rootNote = c.rootDirty ? '有未保存的修改' : '默认节奏只影响以后新建的计划';
@@ -2412,13 +2589,32 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
     return '';
   }
 
+  function cycleDraftError(d) {
+    if (!d.gradeTerm) return '请选择年级学期';
+    if (!d.startDate || !d.endDate) return '请填写开始和结束日期';
+    if (!(d.startDate < d.endDate)) return '结束日期要晚于开始日期';
+    var days = diffDaysInclusive(d.startDate, d.endDate);
+    if (days > MAX_PLAN_DAYS) return '计划最长支持 ' + MAX_PLAN_DAYS + ' 天，请把结束日期往前调';
+    if (!d.skipWeekdays || d.skipWeekdays.length >= 7) return '一周至少留一天做复习';
+    for (var i = 0; i < d.subjects.length; i++) {
+      var s = d.subjects[i];
+      if ((UNIT_PRESETS[s] || []).length > 0 && (d.units[s] || []).length === 0) return '「' + s + '」至少保留 1 个复习单元';
+    }
+    return '';
+  }
+
+  function cycleDaysNote(d) {
+    var days = diffDaysInclusive(d.startDate, d.endDate);
+    if (!(d.startDate < d.endDate)) return '结束日期要晚于开始日期';
+    if (days > MAX_PLAN_DAYS) return '共 ' + days + ' 天，超过上限 ' + MAX_PLAN_DAYS + ' 天';
+    return '共 ' + days + ' 天（最长 ' + MAX_PLAN_DAYS + ' 天）';
+  }
+
   /* ---- 修改周期表单（独立抽屉 & 复习设置子面板共用） ---- */
   function cycleFormHtml(d, fromLegacy) {
     var days = diffDaysInclusive(d.startDate, d.endDate);
-    var dateInvalid = days < 1;
-    var isMidterm = d.kind === 'midterm';
-    var examInvalid = isMidterm && (!d.examDate || !(d.startDate < d.examDate && d.examDate < d.endDate));
-    var initMsg = dateInvalid ? '结束日期不能早于开始日期' : (examInvalid ? '期中日期要晚于开始日期并早于结束日期' : '');
+    var endInvalid = !(d.startDate < d.endDate) || days > MAX_PLAN_DAYS;
+    var initMsg = cycleDraftError(d);
     var allUnitsCount = 0, selCount = 0;
     d.subjects.forEach(function (s) {
       allUnitsCount += (UNIT_PRESETS[s] || []).length;
@@ -2432,25 +2628,24 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
       + '<div><label class="kp-label" for="cy-grade">年级学期</label>' + gradeTermSelectHtml('cy-grade', d.gradeTerm, 'cycle', 'gradeTerm') + '</div>'
       + '<div class="d-grid-2">'
       + '<div><label class="kp-label" for="cy-start">开始日期</label><input class="kp-input" type="date" id="cy-start" value="' + esc(d.startDate) + '" data-scope="cycle" data-field="startDate" /></div>'
-      + '<div><label class="kp-label" for="cy-end">结束日期</label><input class="kp-input" type="date" id="cy-end" value="' + esc(d.endDate) + '" data-scope="cycle" data-field="endDate" /></div>'
+      + '<div><label class="kp-label" for="cy-end">结束日期</label><input class="kp-input' + (endInvalid ? ' is-invalid' : '') + '" type="date" id="cy-end" value="' + esc(d.endDate) + '" min="' + esc(d.startDate) + '" max="' + esc(addDays(d.startDate, MAX_PLAN_DAYS - 1)) + '" data-scope="cycle" data-field="endDate"' + (endInvalid ? ' aria-invalid="true"' : '') + ' /></div>'
       + '</div>'
-      + '<div><label class="kp-label" for="cy-exam">' + (isMidterm ? '期中日期（必填）' : '考试日（可选）') + helpBtn('考试日期', isMidterm ? '期中复习的期中日期必须晚于开始日期、早于结束日期。' : '填了考试日，复习内容会围绕考试日往前安排；不填就按结束日期排。') + '</label>'
-      + '<input class="kp-input" type="date" id="cy-exam" value="' + esc(d.examDate || '') + '" data-scope="cycle" data-field="examDate" /></div>'
-      + '<p class="d-days-note" data-bind="cycle-days">' + (dateInvalid ? '结束日期不能早于开始日期' : '共 ' + days + ' 天') + '</p>'
-      + '<div class="kp-note kp-note-red js-cycle-error" role="alert"' + (initMsg ? '' : ' hidden') + '><span>' + initMsg + '</span></div>'
+      + '<p class="d-days-note' + (endInvalid ? ' is-invalid' : '') + '" data-bind="cycle-days">' + esc(cycleDaysNote(d)) + '</p>'
+      + '<div class="kp-note kp-note-red js-cycle-error" role="alert"' + (initMsg ? '' : ' hidden') + '><div class="kp-note-left">' + icon('alert', 15) + '<span>' + esc(initMsg) + '</span></div></div>'
       + '</div></div>'
 
       + '<section class="d-section"><h3>每天多少' + helpBtn('每天多少', '题量指每天必做的题量，加餐不算在内；时长是预计用时。') + '</h3>'
       + '<div class="d-form-stack">'
-      + '<div class="stepper-row"><span class="stepper-label">每天题量</span>' + stepperHtml({ field: 'dailyTasks', value: d.dailyTasks, min: 1, max: 6, step: 1, unit: '题', scope: 'cycle', label: '每天题量' }) + '</div>'
-      + '<div class="stepper-row"><span class="stepper-label">每天时长</span>' + stepperHtml({ field: 'dailyMinutes', value: d.dailyMinutes, min: 5, max: 30, step: 5, unit: '分钟', scope: 'cycle', label: '每天时长' }) + '</div>'
+      + '<div class="stepper-row"><span class="stepper-label">每天题量</span>' + stepperHtml({ field: 'dailyTasks', value: d.dailyTasks, min: 1, max: MAX_DAILY_TASKS, step: 1, unit: '题', scope: 'cycle', label: '每天题量' }) + '</div>'
+      + '<div class="stepper-row"><span class="stepper-label">每天时长</span>' + stepperHtml({ field: 'dailyMinutes', value: d.dailyMinutes, min: 5, max: MAX_DAILY_MINUTES, step: 5, unit: '分钟', scope: 'cycle', label: '每天时长' }) + '</div>'
       + '<div><span class="kp-label">周几不做</span>' + dayPillsHtml(d.skipWeekdays, 'cycle', '周几不做') + '</div>'
-      + '<label class="d-check-line"><input type="checkbox" data-scope="cycle" data-field="syncDefault"' + (d.syncDefault ? ' checked' : '') + ' />同时设为以后默认' + helpBtn('同时设为以后默认', '不勾选：只改当前这个安排。勾选后：同时更新「复习设置」里的新安排默认题量和时长。') + '</label>'
+      + '<label class="d-check-line"><input type="checkbox" data-scope="cycle" data-field="syncDefault"' + (d.syncDefault ? ' checked' : '') + ' />同时设为以后默认' + helpBtn('同时设为以后默认', '不勾选：只改当前这个计划。勾选后：同时更新「复习设置」里的新计划默认题量和时长。') + '</label>'
       + '</div></section>'
 
       + '<section class="d-section"><h3>复习哪些</h3>'
       + '<div class="d-form-stack">'
       + '<p class="d-days-note" data-bind="unit-summary">' + unitSummary + '</p>'
+      + '<p class="d-days-note" style="margin-top:-4px">取消勾选的单元不会进入本次复习。</p>'
       + d.subjects.map(function (s) {
         var all = UNIT_PRESETS[s] || [];
         var chosen = d.units[s] || [];
@@ -2470,18 +2665,28 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
   }
 
   function validateCycleDraft(d, formRoot) {
+    var msg = cycleDraftError(d);
     var days = diffDaysInclusive(d.startDate, d.endDate);
-    var msg = '';
-    if (days < 1) msg = '结束日期不能早于开始日期';
-    else if (d.kind === 'midterm' && (!d.examDate || !(d.startDate < d.examDate && d.examDate < d.endDate))) msg = '期中日期要晚于开始日期并早于结束日期';
-    else if (!d.skipWeekdays || d.skipWeekdays.length >= 7) msg = '一周至少留一天做复习';
+    var endInvalid = !(d.startDate < d.endDate) || days > MAX_PLAN_DAYS;
     var errBox = document.querySelector('.js-cycle-error');
     if (errBox) {
-      if (msg) { errBox.hidden = false; errBox.querySelector('span').textContent = msg; }
-      else { errBox.hidden = true; }
+      if (msg) {
+        errBox.hidden = false;
+        var span = errBox.querySelector('span');
+        if (span) span.textContent = msg;
+      } else { errBox.hidden = true; }
     }
     var daysNote = document.querySelector('[data-bind="cycle-days"]');
-    if (daysNote) daysNote.textContent = days < 1 ? '结束日期不能早于开始日期' : '共 ' + days + ' 天';
+    if (daysNote) {
+      daysNote.textContent = cycleDaysNote(d);
+      daysNote.classList.toggle('is-invalid', endInvalid);
+    }
+    var endInput = document.getElementById('cy-end');
+    if (endInput) {
+      endInput.classList.toggle('is-invalid', endInvalid);
+      if (endInvalid) endInput.setAttribute('aria-invalid', 'true');
+      else endInput.removeAttribute('aria-invalid');
+    }
     var saveBtn = document.querySelector('[data-action="save-cycle"]');
     if (saveBtn) saveBtn.disabled = Boolean(msg);
     return !msg;
@@ -2523,8 +2728,8 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
 
       + '<section class="d-section"><h3>以后新安排的默认节奏' + helpBtn('新安排默认节奏', '只影响以后新建的安排，不会改动当前正在进行的复习周期。') + '</h3>'
       + '<div class="d-form-stack">'
-      + '<div class="stepper-row"><span class="stepper-label">每天默认题量</span>' + stepperHtml({ field: 'reviewPlanSize', value: r.reviewPlanSize, min: 1, max: 6, step: 1, unit: '题', scope: 'settings-pref', label: '每天默认题量' }) + '</div>'
-      + '<div class="stepper-row"><span class="stepper-label">每天默认时长</span>' + stepperHtml({ field: 'reviewPlanMinutes', value: r.reviewPlanMinutes, min: 5, max: 30, step: 5, unit: '分钟', scope: 'settings-pref', label: '每天默认时长' }) + '</div>'
+      + '<div class="stepper-row"><span class="stepper-label">每天默认题量</span>' + stepperHtml({ field: 'reviewPlanSize', value: r.reviewPlanSize, min: 1, max: MAX_DAILY_TASKS, step: 1, unit: '题', scope: 'settings-pref', label: '每天默认题量' }) + '</div>'
+      + '<div class="stepper-row"><span class="stepper-label">每天默认时长</span>' + stepperHtml({ field: 'reviewPlanMinutes', value: r.reviewPlanMinutes, min: 5, max: MAX_DAILY_MINUTES, step: 5, unit: '分钟', scope: 'settings-pref', label: '每天默认时长' }) + '</div>'
       + '</div></section>'
 
       + '<section class="d-section"><h3>参与方式</h3>'
@@ -2536,7 +2741,7 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
       + '<p class="d-days-note" style="margin-top:8px" data-bind="autonomy-desc">' + esc(autonomyDesc) + '</p>'
       + '</section>'
 
-      + '<section class="d-section"><h3>暂停复习的学科' + helpBtn('暂停复习的学科', '暂停后不再自动排进新任务，已有错题和记录保留。') + '</h3>'
+      + '<section class="d-section"><h3>暂停复习的学科' + helpBtn('暂停复习的学科', '暂停后不再自动排进新题，已有错题和记录保留。') + '</h3>'
       + '<div class="d-form-stack">'
       + SUBJECTS.map(function (s) {
         var paused = r.reviewPausedSubjects.indexOf(s) !== -1;
@@ -2648,55 +2853,10 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
       + '</div>';
   }
 
-  /* ---- 居中弹窗：新建专项 & 上传材料 ---- */
+  /* ---- 居中弹窗：创建复习计划 & 上传材料 ---- */
   function modalBodyHtml(c) {
-    if (c.view === 'plan-add') {
-      var da = c.draft;
-      var addable = SUBJECTS.filter(function (s) { return state.cycle.subjects.indexOf(s) === -1; });
-      var subjectChoices = addable.length ? addable : SUBJECTS;
-      var typeOpts = ['midterm', 'final', 'daily'].map(function (k) {
-        return '<option value="' + k + '"' + (da.kind === k ? ' selected' : '') + '>' + KIND_LABEL[k] + '</option>';
-      }).join('');
-      var subjectOpts = subjectChoices.map(function (s) {
-        return '<option value="' + s + '"' + (da.subject === s ? ' selected' : '') + '>' + s + '</option>';
-      }).join('');
-      return '<div class="d-form-stack">'
-        + '<p class="kp-sub" style="margin:0">沿用当前复习周期：' + esc(fmtRange(state.cycle.startDate, state.cycle.endDate)) + ' · 每天 ' + state.cycle.dailyTasks + ' 题 / ' + state.cycle.dailyMinutes + ' 分钟 · ' + esc(restText(state.cycle.skipWeekdays)) + '</p>'
-        + '<div><label class="kp-label" for="pa-kind">复习类型</label><select id="pa-kind" class="kp-select" data-scope="plan-add" data-field="kind">' + typeOpts + '</select></div>'
-        + '<div><label class="kp-label" for="pa-subject">学科</label><select id="pa-subject" class="kp-select" data-scope="plan-add" data-field="subject">' + subjectOpts + '</select></div>'
-        + '<div><label class="kp-label" for="pa-grade">年级学期</label>' + gradeTermSelectHtml('pa-grade', da.gradeTerm, 'plan-add', 'gradeTerm') + '</div>'
-        + (da.kind === 'midterm'
-          ? '<div><label class="kp-label" for="pa-exam">期中日期（必须晚于开始并早于结束）</label><input id="pa-exam" class="kp-input" type="date" value="' + esc(da.examDate || '') + '" data-scope="plan-add" data-field="examDate" /></div>'
-          : '')
-        + '<div class="kp-note kp-note-red js-plan-add-error" role="alert" hidden><span></span></div>'
-        + '</div>';
-    }
-    if (c.view === 'plan-new') {
-      var d = c.draft;
-      var planSubjects = state.cycle.subjects.length ? state.cycle.subjects : ['数学'];
-      var subjectsHtml = planSubjects.map(function (s) {
-        return '<option value="' + s + '"' + (d.subject === s ? ' selected' : '') + '>' + s + '</option>';
-      }).join('');
-      return '<div class="d-form-stack">'
-        + '<div><label class="kp-label" for="pn-name">计划名称</label><input id="pn-name" class="kp-input" type="text" value="' + esc(d.name) + '" data-scope="plan-new" data-field="name" autocomplete="off" /></div>'
-        + '<div><label class="kp-label" for="pn-subject">学科</label><select id="pn-subject" class="kp-select" data-scope="plan-new" data-field="subject">' + subjectsHtml + '</select></div>'
-        + '<div class="d-grid-2">'
-        + '<div><label class="kp-label" for="pn-start">开始日期</label><input id="pn-start" class="kp-input" type="date" value="' + esc(d.startDate) + '" data-scope="plan-new" data-field="startDate" /></div>'
-        + '<div><label class="kp-label" for="pn-end">结束日期</label><input id="pn-end" class="kp-input" type="date" value="' + esc(d.endDate) + '" data-scope="plan-new" data-field="endDate" /></div>'
-        + '</div>'
-        + '<div class="stepper-row"><span class="stepper-label">每天题量</span>' + stepperHtml({ field: 'dailyTasks', value: d.dailyTasks, min: 1, max: 6, step: 1, unit: '题', scope: 'plan-new', label: '专项每天题量' }) + '</div>'
-        + '<div class="stepper-row"><span class="stepper-label">每天时长</span>' + stepperHtml({ field: 'dailyMinutes', value: d.dailyMinutes, min: 5, max: 30, step: 5, unit: '分钟', scope: 'plan-new', label: '专项每天时长' }) + '</div>'
-        + '<div><span class="kp-label">周几不做</span>' + dayPillsHtml(d.skipWeekdays, 'plan-new', '专项周几不做') + '</div>'
-        + '<details class="kp-details-plain" style="padding:10px 12px"><summary><span>单元范围（默认全部单元，至少选 1 个）</span>' + icon('chevron-right', 15) + '</summary>'
-        + '<div class="unit-check-grid" style="margin-top:8px">'
-        + (UNIT_PRESETS[d.subject] || []).map(function (u) {
-          var on = d.units.indexOf(u) !== -1;
-          return '<label class="unit-check"><input type="checkbox" data-scope="plan-new-unit" value="' + esc(u) + '"' + (on ? ' checked' : '') + ' /><span>' + esc(u) + '</span></label>';
-        }).join('')
-        + '</div></details>'
-        + '<p class="kp-sub" style="margin:0">专项只列出已有复习周期的学科；要加学科，请先用「新增学科安排」。</p>'
-        + '<div class="kp-note kp-note-red js-plan-new-error" role="alert" hidden><span></span></div>'
-        + '</div>';
+    if (c.view === 'create-plan') {
+      return renderStartForm(c.draft, { legacy: false, scope: 'create-plan', modal: true });
     }
     if (c.view === 'material-upload') {
       var m = c.draft;
@@ -2716,17 +2876,15 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
   }
 
   function modalFootHtml(c) {
-    if (c.view === 'plan-add') {
-      var addLabel = c.saving ? '<span class="spinner" aria-hidden="true"></span>正在新增学科安排…' : '新增学科安排';
-      return '<span class="d-foot-note">会为该学科新建进度与计划，并纳入当前复习周期</span>'
+    if (c.view === 'create-plan') {
+      var cs = c.draft;
+      var invalidMsg = validateStartDraft(cs);
+      var planBtnLabel = cs.loading
+        ? '<span class="spinner" aria-hidden="true"></span>正在生成复习计划…'
+        : icon('sparkles', 15) + 'AI生成复习计划';
+      return '<span class="d-foot-note' + (invalidMsg ? ' is-invalid' : '') + '">' + esc(invalidMsg || '错题和题库自动补题') + '</span>'
         + '<div class="d-foot-btns"><button type="button" class="kp-btn" data-action="request-close">取消</button>'
-        + '<button type="button" class="kp-btn kp-btn-primary" data-action="submit-plan-add"' + (c.saving ? ' disabled aria-busy="true"' : '') + '>' + addLabel + '</button></div>';
-    }
-    if (c.view === 'plan-new') {
-      var btnLabel = c.saving ? '<span class="spinner" aria-hidden="true"></span>正在排专项安排…' : '生成专项安排';
-      return '<span class="d-foot-note">错题和题库会自动补题，材料以后也能加</span>'
-        + '<div class="d-foot-btns"><button type="button" class="kp-btn" data-action="request-close">取消</button>'
-        + '<button type="button" class="kp-btn kp-btn-primary" data-action="submit-plan-new"' + (c.saving ? ' disabled aria-busy="true"' : '') + '>' + btnLabel + '</button></div>';
+        + '<button type="button" class="kp-btn kp-btn-primary" data-action="start-generate" data-scope="create-plan"' + (cs.loading || invalidMsg ? ' disabled' : '') + (cs.loading ? ' aria-busy="true"' : '') + '>' + planBtnLabel + '</button></div>';
     }
     if (c.view === 'material-upload') {
       return '<div class="d-foot-btns" style="margin-left:auto">'
@@ -2766,7 +2924,11 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
       + '<button type="button" class="kp-role-opt' + (state.isParent ? ' is-active' : '') + '" data-action="set-role" data-role="parent" aria-pressed="' + state.isParent + '" title="切换到家长视角"><span class="kp-role-dot">家</span><span>家长</span></button>'
       + '<button type="button" class="kp-role-opt' + (!state.isParent ? ' is-active' : '') + '" data-action="set-role" data-role="student" aria-pressed="' + (!state.isParent) + '" title="切换到学生视角"><span class="kp-role-dot">学</span><span>学生</span></button>'
       + '</div>'
-      + '<button type="button" class="kp-icon-btn" data-action="open-agent" aria-label="Agent" title="Agent">' + icon('agent', 20) + '</button>'
+      + '<button type="button" class="kp-icon-btn kp-agent-top-btn' + (state.agentRunning ? ' is-running' : '') + '" data-action="open-agent" aria-label="Agent" title="' + (state.agentRunning ? 'Agent 正在排复习计划' : 'Agent') + '">'
+      + (state.agentRunning
+        ? '<span class="kp-agent-top-iconbox">' + icon('agent', 20) + agentBlocksHtml() + '</span><span class="kp-agent-running-ring" aria-hidden="true"></span>'
+        : icon('agent', 20))
+      + '</button>'
       + '<button type="button" class="kp-icon-btn" data-action="open-global-settings" aria-label="打开设置" title="设置">' + icon('settings', 19) + '</button>'
       + '</div>';
   }
@@ -2820,120 +2982,136 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
   }
 
   /* ==================== 开始复习卡 ==================== */
-  function renderUnitBoxesStart(s) {
-    var subs = s.subjects.length ? s.subjects : ['数学'];
-    return subs.map(function (sub) {
-      var all = UNIT_PRESETS[sub] || [];
-      var chosen = s.units[sub] || [];
-      var boxes = all.map(function (u) {
-        var on = chosen.indexOf(u) !== -1;
-        return '<label class="unit-check"><input type="checkbox" data-scope="start-unit" data-subject="' + esc(sub) + '" value="' + esc(u) + '"' + (on ? ' checked' : '') + ' /><span>' + esc(u) + '</span></label>';
-      }).join('');
-      return '<div class="unit-box" data-subject="' + esc(sub) + '">'
-        + '<div class="unit-box-head"><span>' + esc(sub) + '单元（<span data-start-unit-cnt="' + esc(sub) + '">' + chosen.length + '</span>/' + all.length + '）</span>'
-        + '<button type="button" class="kp-linkbtn" style="font-size:12px" data-action="start-select-all-units" data-subject="' + esc(sub) + '">全选</button></div>'
-        + '<div class="unit-check-grid">' + boxes + '</div></div>';
-    }).join('');
+  function startDateError(s) {
+    if (!s.startDate || !s.endDate) return '请填写开始和结束日期';
+    if (!(s.startDate < s.endDate)) return '结束日期要晚于开始日期';
+    if (diffDaysInclusive(s.startDate, s.endDate) > MAX_PLAN_DAYS) return '计划最长支持 ' + MAX_PLAN_DAYS + ' 天，请把结束日期往前调';
+    return '';
   }
 
-  function startMorePreview(s) {
-    var firstSub = s.subjects[0] || '数学';
-    var all = UNIT_PRESETS[firstSub] || [];
-    var chosen = s.units[firstSub] || [];
-    var unitTxt = chosen.length === all.length ? '全部单元' : ('已选 ' + chosen.length + ' 个单元');
-    return unitTxt + ' · ' + restText(s.skipWeekdays) + ' · ' + (s.textbook || '暂不指定教材');
+  function validateStartDraft(s) {
+    if (!s.subjects || !s.subjects.length) return '至少选 1 个学科再生成';
+    if (!s.gradeTerm) return '请选择年级学期';
+    var dateErr = startDateError(s);
+    if (dateErr) return dateErr;
+    if (!s.skipWeekdays || s.skipWeekdays.length >= 7) return '一周至少留一天做复习';
+    if (!String(s.planName || '').trim()) return '请填写计划名称';
+    for (var i = 0; i < s.subjects.length; i++) {
+      var sub = s.subjects[i];
+      if ((UNIT_PRESETS[sub] || []).length > 0 && (s.units[sub] || []).length === 0) return '请为「' + sub + '」至少选 1 个复习单元';
+    }
+    return '';
   }
 
-  function renderStartCard(variant) {
-    var s = state.start;
-    var isLegacy = variant === 'legacy-progress';
-    var days = diffDaysInclusive(s.startDate, s.endDate);
-    var title = isLegacy ? '按这个周期开始复习' : '开始复习';
-    var subLine = isLegacy ? '已按你的学期日期预填，直接排好今天。' : '选好复习类型和学科，直接排好今天。';
+  function startUnitsTotal(s) {
+    var chosen = 0, total = 0;
+    s.subjects.forEach(function (sub) {
+      total += (UNIT_PRESETS[sub] || []).length;
+      chosen += (s.units[sub] || []).length;
+    });
+    return { chosen: chosen, total: total };
+  }
 
-    var kindHtml = ['midterm', 'final', 'daily'].map(function (k) {
+  function renderStartForm(s, opts) {
+    var scope = opts.scope || 'start';
+    var modal = !!opts.modal;
+    var isLegacy = !!opts.legacy;
+    var days = s.startDate && s.endDate ? diffDaysInclusive(s.startDate, s.endDate) : 0;
+    var dateErr = startDateError(s);
+    var endInvalid = !!dateErr;
+    var invalidMsg = validateStartDraft(s);
+    var unitSum = startUnitsTotal(s);
+
+    var kindHtml = KIND_ORDER.map(function (k) {
       var on = s.kind === k;
       return '<label class="kind-label' + (on ? ' is-selected' : '') + '">'
-        + '<input type="radio" name="start-kind" value="' + k + '" data-scope="start" data-field="kind"' + (on ? ' checked' : '') + ' />'
+        + '<input type="radio" name="start-kind" value="' + k + '" data-scope="' + scope + '" data-field="kind"' + (on ? ' checked' : '') + ' />'
         + '<span><span class="kind-title">' + KIND_LABEL[k] + '</span><span class="kind-sub">' + KIND_SUB[k] + '</span></span></label>';
     }).join('');
 
     var subjHtml = SUBJECTS.map(function (sub) {
       var on = s.subjects.indexOf(sub) !== -1;
-      return '<label class="subject-pill"><input type="checkbox" value="' + sub + '" data-scope="start" data-field="subjects"' + (on ? ' checked' : '') + ' /><span>' + sub + '</span></label>';
+      return '<label class="subject-pill"><input type="radio" name="start-subject" value="' + sub + '" data-scope="' + scope + '" data-field="subjects"' + (on ? ' checked' : '') + ' /><span>' + sub + '</span></label>';
     }).join('');
 
-    var materialsReady = state.materials.filter(function (m) { return m.status === 'ready'; }).slice(0, 3);
-    var matHtml = materialsReady.map(function (m) {
-      var on = s.materialIds.indexOf(m.id) !== -1;
-      return '<label class="unit-check"><input type="checkbox" value="' + m.id + '" data-scope="start-mat"' + (on ? ' checked' : '') + ' /><span>' + esc(m.title) + '</span></label>';
+    var unitBoxes = s.subjects.map(function (sub) {
+      var all = UNIT_PRESETS[sub] || [];
+      var chosen = s.units[sub] || [];
+      var boxes = all.map(function (u) {
+        var on = chosen.indexOf(u) !== -1;
+        return '<label class="unit-check"><input type="checkbox" data-scope="' + scope + '-unit" data-subject="' + esc(sub) + '" value="' + esc(u) + '"' + (on ? ' checked' : '') + ' /><span>' + esc(u) + '</span></label>';
+      }).join('');
+      return '<div class="unit-box js-unit-group" data-subject="' + esc(sub) + '">'
+        + '<div class="unit-box-head"><span>' + esc(sub) + '（<span data-start-unit-cnt="' + esc(sub) + '">' + chosen.length + '</span>/' + all.length + '）</span>'
+        + '<span class="sr-unit-actions">'
+        + '<button type="button" class="kp-linkbtn" style="font-size:12px" data-action="units-all" data-scope="' + scope + '" data-subject="' + esc(sub) + '">全选</button>'
+        + (chosen.length > 0 ? '<button type="button" class="kp-linkbtn" style="font-size:12px" data-action="units-clear" data-scope="' + scope + '" data-subject="' + esc(sub) + '">清空</button>' : '')
+        + '</span></div>'
+        + '<div class="unit-check-grid">' + boxes + '</div></div>';
     }).join('');
 
-    var actionsHtml;
-    if (isLegacy && !state.isParent) {
-      actionsHtml = '<span class="kp-sub">周期已经定好，可以先做几道题热热身</span>'
-        + '<div class="start-actions-btns"><button type="button" class="kp-btn kp-btn-primary kp-btn-lg" data-action="start-warmup">先做 3 道错题热身</button></div>';
-    } else {
-      var mainLabel = isLegacy ? '按这个周期生成今日任务' : '生成今日任务';
-      var btnInner = s.loading ? '<span class="spinner" aria-hidden="true"></span>正在排今天的复习…' : mainLabel;
-      var subBtn = isLegacy && state.isParent
-        ? '<button type="button" class="kp-btn kp-btn-lg" data-action="open-cycle-from-legacy">修改周期</button>' : '';
-      actionsHtml = '<span class="kp-sub">错题和题库自动兜底，材料可选</span>'
-        + '<div class="start-actions-btns">' + subBtn
-        + '<button type="button" class="kp-btn kp-btn-primary kp-btn-lg" data-action="start-generate"' + (s.loading ? ' disabled aria-busy="true"' : '') + '>' + btnInner + '</button></div>';
+    var nameField = '<div class="sr-name-field"><label class="kp-label" for="' + scope + '-name">计划名称</label>'
+      + '<input class="kp-input" id="' + scope + '-name" type="text" maxlength="60" value="' + esc(s.planName || '') + '" data-scope="' + scope + '" data-field="planName" autocomplete="off" /></div>';
+
+    var actionsHtml = '';
+    if (!modal) {
+      if (isLegacy && !state.isParent) {
+        actionsHtml = '<span class="kp-sub">周期已经定好，可以先做几道题热热身</span>'
+          + '<div class="start-actions-btns"><button type="button" class="kp-btn kp-btn-primary kp-btn-lg" data-action="start-warmup">先做 3 道错题热身</button></div>';
+      } else {
+        var btnInner = s.loading
+          ? '<span class="spinner" aria-hidden="true"></span>正在生成复习计划…'
+          : icon('sparkles', 15) + 'AI生成复习计划';
+        var subBtn = isLegacy && state.isParent
+          ? '<button type="button" class="kp-btn kp-btn-lg" data-action="open-cycle-from-legacy">修改周期</button>' : '';
+        actionsHtml = '<span class="kp-sub' + (invalidMsg ? ' is-invalid' : '') + '">' + esc(invalidMsg || '错题和题库自动补题') + '</span>'
+          + '<div class="start-actions-btns">' + subBtn
+          + '<button type="button" class="kp-btn kp-btn-primary kp-btn-lg" data-action="start-generate" data-scope="' + scope + '"' + (s.loading || invalidMsg ? ' disabled' : '') + (s.loading ? ' aria-busy="true"' : '') + '>' + btnInner + '</button></div>';
+      }
     }
 
-    var advancedInner = '';
-    if (s.advancedOpen) {
-      var examLabel = s.kind === 'midterm' ? '期中日期（必填）' : '考试日（可选）';
-      var examHelp = s.kind === 'midterm'
-        ? '期中复习的期中日期必须晚于开始日期、早于结束日期。'
-        : '填了考试日，复习内容会围绕考试日往前安排；不填就按结束日期排。';
-      advancedInner = '<div class="advanced-grid">'
-        + '<div class="advanced-item"><label class="kp-label" for="st-grade">年级学期</label>' + gradeTermSelectHtml('st-grade', s.gradeTerm, 'start', 'gradeTerm') + '</div>'
-        + '<div class="advanced-item"><label class="kp-label" for="st-exam">' + examLabel + helpBtn('考试日期', examHelp) + '</label>'
-        + '<input class="kp-input" type="date" id="st-exam" value="' + esc(s.examDate || '') + '" data-scope="start" data-field="examDate" /></div>'
-        + '<div class="advanced-item"><span class="kp-label">周几不做</span>' + dayPillsHtml(s.skipWeekdays, 'start', '开始卡周几不做') + '</div>'
-        + '<div class="advanced-item advanced-item-full"><span class="kp-label">复习单元（默认全部单元）' + helpBtn('复习单元', '默认全部单元，错题和题库会自动补题；生产环境按 年级学期 + 学科 从课程 MCP study-outline 拉取。') + '</span><div class="d-form-stack" style="gap:10px">'
-        + renderUnitBoxesStart(s) + '</div></div>'
-        + '<div class="advanced-item"><label class="kp-label" for="st-textbook">教材</label>' + textbookSelectHtml('st-textbook', s.textbook, 'start', 'textbook', s.subjects[0], s.gradeTerm) + '</div>'
-        + '<div class="advanced-item"><span class="kp-label">使用材料（可选）</span><div class="d-form-stack" style="gap:6px">' + matHtml
-        + '<div><button type="button" class="kp-btn kp-btn-sm" data-action="open-upload">' + icon('upload', 14) + ' 上传教辅材料</button></div></div></div>'
-        + '</div>';
-    }
+    return '<div class="start-form">'
+      + '<section class="sr-section sr-top-names" aria-label="计划名称">' + nameField + '</section>'
+      + '<fieldset class="kp-fieldset"><legend>复习类型</legend><div class="kind-grid">' + kindHtml + '</div></fieldset>'
+      + '<div class="sr-row sr-row-2">'
+      + '<div class="sr-field sr-range"><span class="sr-field-label sr-range-head"><span>日期范围</span><span class="sr-range-days' + (endInvalid ? ' is-invalid' : '') + '" data-bind="start-days-label">共 ' + (days > 0 ? days : 0) + ' 天</span></span>'
+      + '<div class="sr-range-controls">'
+      + '<input class="kp-input sr-date-input" type="date" value="' + esc(s.startDate) + '" data-scope="' + scope + '" data-field="startDate" aria-label="开始日期" />'
+      + '<span class="sr-range-sep" aria-hidden="true">至</span>'
+      + '<input class="kp-input sr-date-input' + (endInvalid ? ' is-invalid' : '') + '" type="date" value="' + esc(s.endDate) + '" min="' + esc(s.startDate) + '" max="' + esc(addDays(s.startDate, MAX_PLAN_DAYS - 1)) + '" data-scope="' + scope + '" data-field="endDate" aria-label="结束日期"' + (endInvalid ? ' aria-invalid="true"' : '') + ' />'
+      + '</div>'
+      + '<p class="sr-field-error" data-bind="start-date-error" role="alert"' + (dateErr ? '' : ' hidden') + '>' + esc(dateErr) + '</p>'
+      + '</div>'
+      + '<div class="sr-field sr-rhythm"><span class="sr-field-label">每天节奏</span>'
+      + '<div class="sr-rhythm-controls">'
+      + stepperHtml({ field: 'dailyTasks', value: s.dailyTasks, min: 1, max: MAX_DAILY_TASKS, step: 1, unit: '题', scope: scope, label: '每天题量' })
+      + stepperHtml({ field: 'dailyMinutes', value: s.dailyMinutes, min: 5, max: MAX_DAILY_MINUTES, step: 5, unit: '分钟', scope: scope, label: '每天时长' })
+      + '</div></div>'
+      + '<div class="sr-field sr-rest"><span class="sr-field-label">跳过周几</span>' + dayPillsHtml(s.skipWeekdays, scope, '跳过周几') + '</div>'
+      + '</div>'
+      + '<div class="sr-row sr-row-3">'
+      + '<fieldset class="kp-fieldset sr-scope-subjects" id="start-subject-fieldset"><legend>复习科目' + helpBtn('复习科目', '错题和题库会自动补题，材料不是必须的。') + '</legend>'
+      + '<div class="subject-pills" role="radiogroup" aria-label="复习科目">' + subjHtml + '</div></fieldset>'
+      + '<div class="sr-field sr-grade"><label class="sr-field-label" for="' + scope + '-grade">年级学期</label>' + gradeTermSelectHtml(scope + '-grade', s.gradeTerm, scope, 'gradeTerm') + '</div>'
+      + '</div>'
+      + '<section class="sr-section" aria-label="复习单元">'
+      + '<div class="sr-section-head"><span class="sr-field-label">复习单元' + (unitSum.total > 0 ? '（' + unitSum.chosen + '/' + unitSum.total + '）' : '') + helpBtn('复习单元', '先选学科和年级学期，再勾选要复习的单元；期中默认上半部分，期末默认全部，可点全选或清空。') + '</span></div>'
+      + '<div class="d-form-stack" style="gap:10px">' + unitBoxes + '</div>'
+      + '</section>'
+      + '<div class="kp-note kp-note-red" id="start-error" role="alert"' + (s.error ? '' : ' hidden') + '><div class="kp-note-left">' + icon('alert', 15) + '<span>' + esc(s.error || '') + '</span></div></div>'
+      + (modal ? '' : '<div class="start-actions">' + actionsHtml + '</div>')
+      + (s.loading ? '<div class="skeleton-wrap" aria-hidden="true"><div class="skeleton-bar"></div><div class="skeleton-bar"></div><div class="skeleton-bar"></div></div>' : '')
+      + '</div>';
+  }
 
+  function renderStartCard(variant) {
+    var isLegacy = variant === 'legacy-progress';
+    var title = isLegacy ? '按这个周期开始复习' : '开始复习';
+    var subLine = isLegacy ? '已按你的学期日期预填，直接排好今天。' : '选好复习类型和学科，直接排好今天。';
     return '<section class="kp-card start-card" aria-labelledby="start-card-title">'
       + '<div class="start-head"><span class="start-icon">' + icon('review', 20) + '</span>'
       + '<div><h2 id="start-card-title">' + title + '</h2><p>' + subLine + '</p></div></div>'
-
-      + '<fieldset class="kp-fieldset"><legend>复习类型</legend><div class="kind-grid">' + kindHtml + '</div></fieldset>'
-
-      + '<fieldset class="kp-fieldset" id="start-subject-fieldset"><legend>复习科目' + helpBtn('复习科目', '错题和题库会自动补题，材料不是必须的。') + '</legend>'
-      + '<div class="subject-pills">' + subjHtml + '</div></fieldset>'
-
-      + '<div class="start-summary-rows">'
-      + '<div class="summary-line"><div class="summary-line-main"><span class="summary-line-label">时间范围</span><span><span class="summary-value" data-bind="start-range">' + esc(fmtRange(s.startDate, s.endDate)) + '</span><span class="kp-sub"> · 共 <span data-bind="start-days">' + days + '</span> 天</span></span></div>'
-      + '<button type="button" class="kp-btn kp-btn-sm" data-action="toggle-start-dates" aria-expanded="' + s.dateEditOpen + '" aria-controls="start-date-editor">' + (s.dateEditOpen ? '收起日期' : '改日期') + '</button></div>'
-      + '<div id="start-date-editor" class="inline-date-editor"' + (s.dateEditOpen ? '' : ' hidden') + '>'
-      + '<div class="field-col"><label class="kp-label" for="st-start">开始日期</label><input class="kp-input" type="date" id="st-start" value="' + esc(s.startDate) + '" data-scope="start" data-field="startDate" /></div>'
-      + '<div class="field-col"><label class="kp-label" for="st-end">结束日期</label><input class="kp-input" type="date" id="st-end" value="' + esc(s.endDate) + '" data-scope="start" data-field="endDate" /></div>'
-      + '</div>'
-
-      + '<div class="summary-line"><div class="summary-line-main"><span class="summary-line-label">每天节奏</span>'
-      + '<span style="display:inline-flex;align-items:center;gap:12px;flex-wrap:wrap">'
-      + stepperHtml({ field: 'dailyTasks', value: s.dailyTasks, min: 1, max: 6, step: 1, unit: '题', scope: 'start', label: '每天题量' })
-      + stepperHtml({ field: 'dailyMinutes', value: s.dailyMinutes, min: 5, max: 30, step: 5, unit: '分钟', scope: 'start', label: '每天时长' })
-      + '</span></div></div>'
-      + '</div>'
-
-      + '<button type="button" class="more-toggle" data-action="toggle-start-advanced" aria-expanded="' + s.advancedOpen + '" aria-controls="start-advanced">'
-      + '<span class="more-toggle-left"><span class="chev">' + icon('chevron-right', 16) + '</span><span>更多选项</span></span>'
-      + '<span class="more-preview" data-bind="start-more-preview">' + esc(startMorePreview(s)) + '</span></button>'
-      + '<div id="start-advanced"' + (s.advancedOpen ? '' : ' hidden') + '>' + advancedInner + '</div>'
-
-      + '<div class="kp-note kp-note-red" id="start-error" role="alert"' + (s.error ? '' : ' hidden') + '><span>' + esc(s.error || '') + '</span></div>'
-      + '<div class="start-actions">' + actionsHtml + '</div>'
-      + (s.loading ? '<div class="skeleton-wrap" aria-hidden="true"><div class="skeleton-bar"></div><div class="skeleton-bar"></div><div class="skeleton-bar"></div></div>' : '')
+      + renderStartForm(state.start, { legacy: isLegacy, scope: 'start', modal: false })
       + '</section>';
   }
 
@@ -2942,16 +3120,16 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
     var tmr = addDays(TODAY_ISO, 1);
     var w = weekdayIdx(tmr);
     if (state.cycle.skipWeekdays.indexOf(w) !== -1) return '明天' + WEEK_LABELS[w] + '休息，不用做题';
-    return '明天预计 ' + state.cycle.dailyTasks + ' 个任务 · 约 ' + state.cycle.dailyMinutes + ' 分钟';
+    return '明天预计 ' + state.cycle.dailyTasks + ' 道题 · 约 ' + state.cycle.dailyMinutes + ' 分钟';
   }
 
   function renderDoneCard() {
     var tomorrow = tomorrowPreviewText();
     return '<section class="kp-card result-card" aria-label="今日完成小结">'
       + '<div class="result-hero"><span class="result-icon">' + icon('check', 22) + '</span>'
-      + '<div><h2>今天收工！</h2><p>今天 3 个任务都完成了，明天见。</p></div></div>'
+      + '<div><h2>今天收工！</h2><p>今天 3 道题都完成了，明天见。</p></div></div>'
       + '<dl class="result-stats">'
-      + '<div><dt>完成任务</dt><dd>3 个</dd></div>'
+      + '<div><dt>完成题目</dt><dd>3 个</dd></div>'
       + '<div><dt>做题情况</dt><dd>做对 2 题 · 1 题已订正</dd></div>'
       + '<div><dt>下次复测</dt><dd>5 天后</dd></div>'
       + '</dl>'
@@ -2962,23 +3140,74 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
       + '</ul>'
       + '<div class="tomorrow-box"><div class="tomorrow-box-title">明天预告</div><div class="tomorrow-box-body">' + esc(tomorrow) + '</div></div>'
       + '<div class="result-actions">'
-      + '<button type="button" class="kp-btn kp-btn-soft" data-action="go-plans">看整份安排</button>'
+      + '<button type="button" class="kp-btn kp-btn-soft" data-action="go-plans">看整份计划</button>'
       + '<button type="button" class="kp-btn" data-action="bonus-session">做一组加餐</button>'
       + '<button type="button" class="kp-linkbtn kp-linkbtn-dark" data-action="fake-notebook">去错题集看看</button>'
       + '</div>'
-      + (state.demoKey === 'done' ? '<div style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--kp-border)"><button type="button" class="kp-linkbtn" style="font-size:12px" data-action="preview-rest">预览「今天休息」变体</button></div>' : '')
       + '</section>';
   }
 
+  function srDateLabel(iso) {
+    return fmtMDShort(iso);
+  }
+
+  function renderGeneratingCard() {
+    var hasRun = !!state.agentRunning;
+    return '<section class="kp-card kp-sr-generating" aria-busy="true" aria-label="正在生成复习计划">'
+      + '<div class="kp-sr-generate-box kp-sr-generating-center" role="status" aria-live="polite">'
+      + agentLoaderHtml()
+      + '<p class="kp-sr-generating-text">正在排今天的复习，完成后会自动出现。</p>'
+      + (hasRun ? '<p class="kp-sr-generating-hint">点右上角 <strong>Agent</strong> 查看生成过程</p>' : '')
+      + '</div></section>';
+  }
+
+  function renderSrEmptyState(iconName, title, text) {
+    return '<div class="kp-sr-empty-state" role="status">'
+      + '<div class="kp-sr-empty-icon" aria-hidden="true">' + icon(iconName, 26) + '</div>'
+      + '<h2 class="kp-sr-empty-title">' + esc(title) + '</h2>'
+      + '<p class="kp-sr-empty-text">' + esc(text) + '</p>'
+      + '<div class="kp-sr-actions">'
+      + '<button type="button" class="kp-btn kp-btn-primary" data-action="go-plans">看整份计划</button>'
+      + '<button type="button" class="kp-btn" data-action="open-upload">上传教辅材料</button>'
+      + '<button type="button" class="kp-linkbtn kp-linkbtn-dark" data-action="fake-notebook">去错题集</button>'
+      + '</div></div>';
+  }
+
   function renderRestCard() {
+    var ns = state.nextSprint;
+    if (!ns) {
+      return '<section class="kp-card result-card" aria-label="今天休息">'
+        + '<div class="result-hero"><span class="result-icon is-rest">' + icon('calendar', 21) + '</span>'
+        + '<div><h2>今天休息</h2><p>今天不用做题，好好放松，明天再继续。</p></div></div>'
+        + '<div class="result-actions" style="margin-top:18px">'
+        + '<button type="button" class="kp-btn kp-btn-primary" data-action="go-plans">看整份计划</button>'
+        + '<button type="button" class="kp-btn" data-action="open-upload">上传教辅材料</button>'
+        + '<button type="button" class="kp-linkbtn kp-linkbtn-dark" data-action="fake-notebook">去错题集</button>'
+        + '</div></section>';
+    }
+    var daysUntil = Number(ns.daysUntil) || 0;
+    var when = daysUntil <= 1 ? '明天' : daysUntil + ' 天后';
+    var sub = '下一次安排在 ' + srDateLabel(ns.date) + '（' + when + '）：' + ns.itemCount + ' 道题 · 约 ' + ns.totalMinutes + ' 分钟';
+    var nextItems = (ns.items || []).slice(0, 6);
+    var preview = '';
+    if (nextItems.length) {
+      preview = '<div class="kp-next-sprint-preview">' + nextItems.map(function (it) {
+        return '<div class="kp-next-sprint-row">'
+          + '<div class="kp-next-sprint-top"><span class="kp-next-sprint-plan">' + esc(it.subject || '复习') + ' · ' + esc(PLAN_KIND_LABEL[it.planKind] || '复习') + '</span>'
+          + '<span class="kp-next-sprint-meta">' + esc(TASK_KIND_LABEL[it.taskKind] || '练习') + ' · ' + it.estMinutes + ' 分钟</span></div>'
+          + '<strong>' + esc(it.topicName || '复习') + '</strong></div>';
+      }).join('')
+        + (ns.itemCount > nextItems.length ? '<div class="kp-next-sprint-more">还有 ' + (ns.itemCount - nextItems.length) + ' 道题，打开计划可查看全部</div>' : '')
+        + '</div>';
+    }
     return '<section class="kp-card result-card" aria-label="今天休息">'
       + '<div class="result-hero"><span class="result-icon is-rest">' + icon('calendar', 21) + '</span>'
-      + '<div><h2>今天休息</h2><p>今天不用做题，好好放松，明天再继续。</p></div></div>'
-      + '<div class="tomorrow-box"><div class="tomorrow-box-title">明日预告</div><div class="tomorrow-box-body">明天预计：每天 ' + state.cycle.dailyTasks + ' 题 · 约 ' + state.cycle.dailyMinutes + ' 分钟</div></div>'
+      + '<div><h2>今天休息</h2><p>' + esc(sub) + '</p></div></div>'
+      + preview
       + '<div class="result-actions">'
-      + '<button type="button" class="kp-btn kp-btn-primary" data-action="go-plans">看整份安排</button>'
-      + '<button type="button" class="kp-btn" data-action="bonus-session">今天想练一组</button>'
-      + (state.restPreview ? '<button type="button" class="kp-linkbtn kp-linkbtn-dark" data-action="back-from-rest-preview">回到今天收工</button>' : '<button type="button" class="kp-linkbtn kp-linkbtn-dark" data-action="fake-notebook">去错题集看看</button>')
+      + '<button type="button" class="kp-btn kp-btn-primary" data-action="go-plans">看整份计划</button>'
+      + '<button type="button" class="kp-btn" data-action="open-upload">上传教辅材料</button>'
+      + '<button type="button" class="kp-linkbtn kp-linkbtn-dark" data-action="fake-notebook">去错题集</button>'
       + '</div></section>';
   }
 
@@ -3023,6 +3252,15 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
     if (mode === 'first' || mode === 'legacy-progress') {
       return renderStartCard(mode);
     }
+    if (mode === 'generating') {
+      return renderGeneratingCard();
+    }
+    if (mode === 'paused') {
+      return renderSrEmptyState('pause', '计划已暂停', '可以在家长视角的计划详情里恢复计划；今天可以先休息，或者去材料库看看。');
+    }
+    if (mode === 'no-tasks') {
+      return renderSrEmptyState('calendar', '计划已生成，暂时没有可用题目', '可以上传教辅材料或补充错题，然后在计划里重排剩余安排。');
+    }
     if (mode === 'rest') {
       return renderRestCard();
     }
@@ -3030,7 +3268,7 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
       return renderDoneCard();
     }
 
-    // today / partial / fallback：根据任务状态自动判定是否已收工
+    // today / partial / fallback：根据练习状态自动判定是否已收工
     var mandatory = state.tasks.filter(function (t) { return t.tier !== 'bonus'; });
     var doneM = mandatory.filter(function (t) { return t.state === 'done'; });
     var pendingM = mandatory.filter(function (t) { return t.state === 'pending'; });
@@ -3050,7 +3288,7 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
         var retryBtn = state.isParent
           ? '<div class="kp-note-actions"><button type="button" class="kp-btn kp-btn-sm" data-action="retry-ai"' + (state.retryLoading ? ' disabled' : '') + '>'
             + (state.retryLoading ? '<span class="spinner" aria-hidden="true"></span>正在重试…' : icon('refresh', 13) + '重试 AI') + '</button></div>' : '';
-        out += '<div class="kp-note kp-note-amber" role="status"><div class="kp-note-left">' + icon('info', 16) + '<span>AI 暂时没连上，先按基础规则排好了今天的任务，可以直接开始。</span></div>' + retryBtn + '</div>';
+        out += '<div class="kp-note kp-note-amber" role="status"><div class="kp-note-left">' + icon('info', 16) + '<span>AI 暂时没连上，先按基础规则排好了今天的题，可以直接开始。</span></div>' + retryBtn + '</div>';
       }
     }
 
@@ -3060,7 +3298,7 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
     if (doneM.length > 0) {
       overviewTitle = '已完成 ' + doneM.length + ' 项，还剩 ' + pendingM.length + ' 项必做';
     } else {
-      overviewTitle = '今天 ' + mandatory.length + ' 个任务 · 约 ' + totalMin + ' 分钟';
+      overviewTitle = '今天 ' + mandatory.length + ' 道题 · 约 ' + totalMin + ' 分钟';
     }
     out += '<div class="today-overview"><h2>' + overviewTitle + '</h2>'
       + '<span class="kp-sub">' + (doneM.length > 0 ? '继续加油 · 必做还剩约 ' + pendingMin + ' 分钟' : '必做 ' + mandatory.length + ' 项，已完成 ' + doneM.length + ' 项') + '</span></div>';
@@ -3080,12 +3318,12 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
       for (var i = 0; i < mandatory.length; i++) {
         if (mandatory[i].state === 'pending') { idxInAll = i + 1; break; }
       }
-      startBtnText = '继续第 ' + idxInAll + ' 个任务';
+      startBtnText = '继续第 ' + idxInAll + ' 道题';
     } else if (pendingM.length === 0) {
       startBtnText = '';
     }
 
-    var bottomLeft = doneM.length > 0 ? '做完剩下的必做就收工，加餐随你' : '做完这 ' + mandatory.length + ' 个任务就收工';
+    var bottomLeft = doneM.length > 0 ? '做完剩下的必做就收工，加餐随你' : '做完这 ' + mandatory.length + ' 道题就收工';
 
     if (state.isParent) {
       out += '<details class="kp-details-plain"><summary><span>为什么这样排</span><span class="chev">' + icon('chevron-right', 16) + '</span></summary>'
@@ -3104,46 +3342,121 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
   }
 
   /* ==================== 计划 ==================== */
-  function renderTimelineCard() {
-    var c = state.cycle;
-    var startIso = c.startDate;
-    var endIso = c.endDate;
-    var hasMid = c.kind === 'midterm' && c.examDate && startIso < c.examDate && c.examDate < endIso;
-    var totalMs = parseISO(endIso) - parseISO(startIso) || 1;
-    function rawPct(iso) { return ((parseISO(iso) - parseISO(startIso)) / totalMs) * 100; }
-    var todayPct = Math.min(98, Math.max(2, rawPct(TODAY_ISO)));
-    var midPct = hasMid ? Math.min(86, Math.max(14, rawPct(c.examDate))) : null;
-    var beforeMid = !hasMid || parseISO(TODAY_ISO) < parseISO(c.examDate);
-    var stageBadge = hasMid ? (beforeMid ? '期中前' : '期中后') : '进行中';
+  function buildActivityData() {
+    // 近 53 周（周一开头），截止 TODAY_ISO；确定性伪随机，保证每次刷新一致
+    var today = parseISO(TODAY_ISO);
+    var dow = (today.getDay() + 6) % 7; // 周一=0
+    var thisMonday = addDays(TODAY_ISO, -dow);
+    var gridStart = addDays(thisMonday, -52 * 7);
+    var totalDays = 53 * 7;
+    var seed = 20261028;
+    function rnd() {
+      seed = (seed * 1664525 + 1013904223) % 4294967296;
+      return seed / 4294967296;
+    }
+    var days = [];
+    var totalCount = 0, activeDays = 0;
+    for (var i = 0; i < totalDays; i++) {
+      var iso = addDays(gridStart, i);
+      var wd = weekdayIdx(iso);
+      var future = iso > TODAY_ISO;
+      var count = 0, kinds = { login: 0, task_start: 0, answer: 0, print: 0 };
+      if (!future) {
+        var r = rnd();
+        if (iso === TODAY_ISO) {
+          count = 3;
+          kinds = { login: 1, task_start: 1, answer: 1, print: 0 };
+        } else if (iso === addDays(TODAY_ISO, -1)) {
+          count = 2;
+          kinds = { login: 1, task_start: 1, answer: 1, print: 0 };
+        } else if (wd !== 0 && r > 0.34) {
+          count = 1 + Math.floor(rnd() * 4);
+          kinds.login = 1;
+          kinds.task_start = count >= 2 ? 1 : 0;
+          kinds.answer = Math.max(1, count - 1);
+          kinds.print = count >= 4 ? 1 : 0;
+        }
+      }
+      if (count > 0) { totalCount += count; activeDays++; }
+      days.push({ date: iso, future: future, count: count, kinds: kinds });
+    }
+    // 连续执行：从今天往前数连续有执行的天数；最长连续：全区间最大连续天数
+    var currentStreak = 0;
+    for (var j = days.length - 1; j >= 0; j--) {
+      if (days[j].count > 0) currentStreak++;
+      else break;
+    }
+    var longestStreak = 0, run = 0;
+    for (var k = 0; k < days.length; k++) {
+      if (days[k].count > 0) { run++; if (run > longestStreak) longestStreak = run; }
+      else run = 0;
+    }
+    var todayEntry = days[days.length - 1];
+    return {
+      days: days,
+      totalCount: totalCount,
+      activeDays: activeDays,
+      todayCount: todayEntry ? todayEntry.count : 0,
+      currentStreak: currentStreak,
+      longestStreak: longestStreak
+    };
+  }
 
-    return '<section class="kp-card" aria-labelledby="cycle-card-title">'
-      + '<div class="kp-card-head"><div class="kp-card-head-left"><h2 class="kp-card-title" id="cycle-card-title">复习周期</h2>'
-      + '<span class="kp-badge kp-badge-blue">' + stageBadge + '</span></div>'
-      + '</div>'
-      + '<div class="timeline-wrap">'
-      + '<div class="timeline-cursor-row"><span class="timeline-today-flag" style="left:' + todayPct.toFixed(1) + '%">今天 ' + esc(fmtMDShort(TODAY_ISO)) + '</span></div>'
-      + '<div class="timeline-track-area"><div class="timeline-track"></div><div class="timeline-fill" style="width:' + todayPct.toFixed(1) + '%"></div>'
-      + '<span class="timeline-dot is-past" style="left:0%"></span>'
-      + (hasMid ? '<span class="timeline-dot' + (beforeMid ? '' : ' is-past') + '" style="left:' + midPct.toFixed(1) + '%"></span>' : '')
-      + '<span class="timeline-dot" style="left:100%"></span></div>'
-      + '<div class="timeline-labels">'
-      + '<div class="timeline-node-label is-start"><span class="timeline-node-name">开始</span><span class="timeline-node-date">' + esc(fmtMDShort(startIso)) + '</span></div>'
-      + (hasMid ? '<div class="timeline-node-label" style="left:' + midPct.toFixed(1) + '%"><span class="timeline-node-name">期中</span><span class="timeline-node-date">' + esc(fmtMDShort(c.examDate)) + '</span></div>' : '')
-      + '<div class="timeline-node-label is-end"><span class="timeline-node-name">结束</span><span class="timeline-node-date">' + esc(fmtMDShort(endIso)) + '</span></div>'
-      + '</div>'
-      + (hasMid
-        ? '<div class="timeline-stages"><span>' + (beforeMid ? '<strong>期中前（现在）</strong>' : '期中前') + '</span><span>' + (!beforeMid ? '<strong>期中后（现在）</strong>' : '期中后') + '</span></div>'
-        : '<div class="timeline-stages"><span>整个复习周期</span><span></span></div>')
-      + '</div>'
-      + '<p class="kp-sub" style="margin:0">复习周期：' + esc(fmtRange(c.startDate, c.endDate)) + ' · <span style="white-space:nowrap">每天 ' + c.dailyTasks + ' 题 / ' + c.dailyMinutes + ' 分钟</span> · <span style="white-space:nowrap">' + esc(restText(c.skipWeekdays)) + '</span></p>'
-      + '</section>';
+  function activityLevel(count) {
+    if (count <= 0) return 0;
+    if (count === 1) return 1;
+    if (count === 2) return 2;
+    if (count === 3) return 3;
+    return 4;
+  }
+
+  function renderActivityCard() {
+    var data = buildActivityData();
+    var selectedKey = state.activitySelected && data.days.some(function (d) { return d.date === state.activitySelected; })
+      ? state.activitySelected : TODAY_ISO;
+    var activeDay = data.days.find(function (d) { return d.date === selectedKey; }) || data.days[data.days.length - 1];
+    var stats = [
+      { label: '连续执行', value: data.currentStreak, unit: '天', sub: data.todayCount > 0 ? '今天已执行 ' + data.todayCount + ' 次' : '今天还没有执行记录' },
+      { label: '活跃天数', value: data.activeDays, unit: '天', sub: '有执行的天数' },
+      { label: '累计执行', value: data.totalCount, unit: '次', sub: '近一年' },
+      { label: '最长连续', value: data.longestStreak, unit: '天', sub: '保持每天一点点' }
+    ];
+    var cells = data.days.map(function (d) {
+      if (d.future) return '<span class="kp-activity-cell is-future" aria-hidden="true"></span>';
+      var lv = activityLevel(d.count);
+      var sel = d.date === selectedKey;
+      var label = (parseISO(d.date).getMonth() + 1) + '月' + parseISO(d.date).getDate() + '日 · 共 ' + d.count + ' 次';
+      return '<button type="button" class="kp-activity-cell is-l' + lv + (sel ? ' is-selected' : '') + '" data-action="select-activity-day" data-date="' + d.date + '" aria-label="' + label + '" aria-pressed="' + sel + '" title="' + label + '"></button>';
+    }).join('');
+    var ak = activeDay.kinds || {};
+    var ad = parseISO(activeDay.date);
+    var detail = (ad.getMonth() + 1) + '月' + ad.getDate() + '日 · 周' + WEEK_LABELS[ad.getDay()].slice(1)
+      + '：共 ' + activeDay.count + ' 次（登录 ' + (ak.login || 0) + ' · 开始做题 ' + (ak.task_start || 0) + ' · 完成作答 ' + (ak.answer || 0) + ' · 打印 ' + (ak.print || 0) + '）';
+
+    return '<section class="kp-card kp-activity-card" aria-labelledby="review-activity-title">'
+      + '<div class="kp-card-head kp-activity-head"><div>'
+      + '<h2 class="kp-card-title" id="review-activity-title">复习执行热力图</h2>'
+      + '<p class="kp-activity-sub">把复习里的每一次行动留在格子里 · 近一年</p></div>'
+      + '<span class="kp-activity-today-pill">' + (data.todayCount > 0 ? '今天 ' + data.todayCount + ' 次' : '今天还没开始') + '</span></div>'
+      + '<div class="kp-activity-summary">' + stats.map(function (it) {
+        return '<div class="kp-activity-stat"><span class="kp-activity-stat-label">' + it.label + '</span>'
+          + '<span class="kp-activity-stat-value">' + it.value + '<small>' + it.unit + '</small></span>'
+          + '<span class="kp-activity-stat-sub">' + esc(it.sub) + '</span></div>';
+      }).join('') + '</div>'
+      + '<div class="kp-activity-chart" role="group" aria-label="近一年复习执行热力图">'
+      + '<div class="kp-activity-weekdays" aria-hidden="true"><span>一</span><span></span><span>三</span><span></span><span>五</span><span></span><span>日</span></div>'
+      + '<div class="kp-activity-grid">' + cells + '</div></div>'
+      + '<div class="kp-activity-foot">'
+      + '<div class="kp-activity-legend" aria-hidden="true"><span>少</span><i class="kp-activity-cell is-l0"></i><i class="kp-activity-cell is-l1"></i><i class="kp-activity-cell is-l2"></i><i class="kp-activity-cell is-l3"></i><i class="kp-activity-cell is-l4"></i><span>多</span></div>'
+      + '<p class="kp-activity-detail" data-bind="activity-detail">' + esc(detail) + '</p>'
+      + '</div></section>';
   }
 
   function planCardHtml(p) {
     var pct = p.totalItems > 0 ? Math.round((p.doneItems / p.totalItems) * 100) : 0;
     var statusBadge = p.status === 'paused'
       ? '<span class="kp-badge kp-badge-amber">已暂停</span>'
-      : '<span class="kp-badge kp-badge-primary">进行中</span>';
+      : (p.status === 'generating' ? '<span class="kp-badge kp-badge-blue">生成中</span>' : '<span class="kp-badge kp-badge-primary">进行中</span>');
     var specialBadge = p.isSpecial ? '<span class="kp-badge kp-badge-grey">专项</span>' : '';
 
     var mandatoryTotal = state.tasks.filter(function (t) { return t.tier !== 'bonus'; }).length || 3;
@@ -3166,7 +3479,7 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
   }
 
   function renderPlansHome() {
-    var activePlans = state.plans.filter(function (p) { return p.status === 'active' || p.status === 'paused'; });
+    var activePlans = state.plans.filter(function (p) { return p.status === 'active' || p.status === 'paused' || p.status === 'generating'; });
     var planListHtml = activePlans.map(planCardHtml).join('');
 
     var archiveHtml = '';
@@ -3179,12 +3492,15 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
         }).join('') + '</div>';
     }
 
-    return renderTimelineCard()
-      + '<div class="section-title-row"><h2>当前安排</h2><span class="kp-sub">共 ' + activePlans.length + ' 份进行中的安排</span></div>'
-      + '<div class="plan-list">' + planListHtml + '</div>'
+    return '<div class="plans-head-row"><div><h2 class="plans-title">复习计划</h2>'
+      + '<p class="kp-sub" style="margin:4px 0 0">按周期自动排好每天练什么，跟着做就行。</p></div>'
+      + '<button type="button" class="kp-btn kp-btn-primary" data-action="open-create-plan">' + icon('plus', 15) + '创建复习计划</button></div>'
+      + renderActivityCard()
+      + '<div class="section-title-row"><h2>当前计划</h2><span class="kp-sub">共 ' + activePlans.length + ' 份进行中的计划</span></div>'
+      + (planListHtml
+        ? '<div class="plan-list">' + planListHtml + '</div>'
+        : '<div class="kp-card" style="text-align:center;color:#475569">还没有进行中的计划，点击上方「创建复习计划」开始。</div>')
       + '<div class="plans-secondary">'
-      + '<button type="button" class="kp-btn" data-action="open-plan-add"' + (SUBJECTS.filter(function (s) { return state.cycle.subjects.indexOf(s) === -1; }).length ? '' : ' disabled') + '>' + icon('plus', 15) + '新增学科安排</button>'
-      + '<button type="button" class="kp-btn" data-action="open-plan-new">' + icon('plus', 15) + '新建专项安排</button>'
       + '<button type="button" class="kp-linkbtn kp-linkbtn-dark" data-action="toggle-archive" aria-expanded="' + state.archiveOpen + '" aria-controls="archive-list-wrap">'
       + '<span>已结束 / 已归档（' + state.archivedPlans.length + '）</span>' + icon(state.archiveOpen ? 'chevron-down' : 'chevron-right', 14) + '</button>'
       + '</div>'
@@ -3227,7 +3543,7 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
   function dayTasksForDate(plan, iso) {
     var wd = weekdayIdx(iso);
     var m = parseISO(iso).getMonth() + 1, d = parseISO(iso).getDate();
-    var out = { title: m + '月' + d + '日 的任务', items: [], rest: false };
+    var out = { title: m + '月' + d + '日 的练习', items: [], rest: false };
     if (plan.skipWeekdays.indexOf(wd) !== -1 || iso < plan.startDate || iso > plan.endDate) {
       out.rest = true;
       return out;
@@ -3259,7 +3575,7 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
 
     var statusBadge = plan.status === 'paused'
       ? '<span class="kp-badge kp-badge-amber">已暂停</span>'
-      : '<span class="kp-badge kp-badge-primary">进行中</span>';
+      : (plan.status === 'generating' ? '<span class="kp-badge kp-badge-blue">生成中</span>' : '<span class="kp-badge kp-badge-primary">进行中</span>');
     var specialBadge = plan.isSpecial ? '<span class="kp-badge kp-badge-grey">专项</span>' : '';
 
     var out = '<button type="button" class="kp-linkbtn kp-linkbtn-dark" data-action="back-to-plans">' + icon('arrow-left', 15) + '返回计划</button>'
@@ -3268,22 +3584,25 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
       + cycBar;
 
     if (plan.status === 'paused') {
-      out += '<div class="kp-note kp-note-amber"><div class="kp-note-left">' + icon('pause', 15) + '<span>已暂停 · 暂停期间不会自动排进新任务，已有记录保留。</span></div>'
-        + (state.isParent ? '<div class="kp-note-actions"><button type="button" class="kp-btn kp-btn-sm" data-action="toggle-pause-plan">恢复安排</button></div>' : '') + '</div>';
+      out += '<div class="kp-note kp-note-amber"><div class="kp-note-left">' + icon('pause', 15) + '<span>已暂停 · 暂停期间不会自动排进新题，已有记录保留。</span></div>'
+        + (state.isParent ? '<div class="kp-note-actions"><button type="button" class="kp-btn kp-btn-sm" data-action="toggle-pause-plan">恢复计划</button></div>' : '') + '</div>';
+    }
+    if (plan.status === 'generating') {
+      out += '<div class="kp-note kp-note-blue"><div class="kp-note-left">' + icon('info', 15) + '<span>正在排这份复习计划…可以先去别处，完成后会出现在计划里。</span></div></div>';
     }
 
     if (state.isParent) {
       var moreMenu = '';
       if (state.moreMenuOpen) {
-        moreMenu = '<div class="kp-menu" role="menu" aria-label="更多安排操作">'
-          + '<button type="button" role="menuitem" data-action="toggle-pause-plan">' + icon('pause', 14) + (plan.status === 'paused' ? '恢复安排' : '暂停安排') + '</button>'
+        moreMenu = '<div class="kp-menu" role="menu" aria-label="更多计划操作">'
+          + '<button type="button" role="menuitem" data-action="toggle-pause-plan">' + icon('pause', 14) + (plan.status === 'paused' ? '恢复计划' : '暂停计划') + '</button>'
           + '<button type="button" role="menuitem" data-action="toggle-report">计划报告</button>'
           + '<button type="button" role="menuitem" data-action="ask-inline" data-kind="archive">归档</button>'
           + '<button type="button" role="menuitem" class="is-danger" data-action="ask-inline" data-kind="delete">' + icon('trash', 14) + '删除</button>'
           + '</div>';
       }
       out += '<div class="detail-actions">'
-        + '<button type="button" class="kp-btn kp-btn-primary" data-action="edit-plan-arrange">修改安排</button>'
+        + '<button type="button" class="kp-btn kp-btn-primary" data-action="edit-plan-arrange">修改计划</button>'
         + '<div style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap"><button type="button" class="kp-btn" data-action="ask-inline" data-kind="replan"' + (plan.replanRemaining <= 0 ? ' disabled' : '') + '>从明天起重排</button>'
         + '<span class="replan-left-text">' + (plan.replanRemaining > 0 ? '还可重排 ' + plan.replanRemaining + ' 次' : '今天已用完重排次数') + '</span></div>'
         + '<div class="kp-dropdown"><button type="button" class="kp-btn" data-action="toggle-more-menu" aria-haspopup="menu" aria-expanded="' + state.moreMenuOpen + '">更多' + icon('chevron-down', 14) + '</button>' + moreMenu + '</div>'
@@ -3292,7 +3611,7 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
 
     // 页内内联确认条（不弹二层 modal）
     if (state.inlineConfirm === 'replan') {
-      out += '<div class="inline-confirm-bar"><span>只重排明天起的任务，今天不变。确认重排？</span>'
+      out += '<div class="inline-confirm-bar"><span>只重排明天起的题，今天不变。确认重排？</span>'
         + '<div class="discard-bar-btns"><button type="button" class="kp-btn kp-btn-sm kp-btn-primary" data-action="confirm-inline" data-kind="replan">确认重排</button>'
         + '<button type="button" class="kp-btn kp-btn-sm" data-action="cancel-inline">取消</button></div></div>';
     } else if (state.inlineConfirm === 'archive') {
@@ -3320,7 +3639,7 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
 
     var dayData = dayTasksForDate(plan, state.detailDate);
     var dayListHtml = dayData.rest
-      ? '<p class="kp-sub" style="margin:0">这天是休息日或不在周期内，不排任务。</p>'
+      ? '<p class="kp-sub" style="margin:0">这天是休息日或不在周期内，不排题。</p>'
       : '<div class="day-task-list">' + dayData.items.map(function (it) {
         return '<div class="day-task-row"><div><div class="day-task-name">' + esc(it.title) + '</div><div class="day-task-sub">' + esc(it.kind) + ' · ' + esc(it.point) + '</div></div>'
           + '<span class="kp-badge ' + (it.done ? 'kp-badge-green' : 'kp-badge-grey') + '">' + it.label + '</span></div>';
@@ -3530,15 +3849,19 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
   var DEMO_META = [
     { key: 'first', label: '首次空白·1屏生成', group: '今天与入门' },
     { key: 'legacy-progress', label: '老数据·有周期无计划', group: '今天与入门' },
-    { key: 'today', label: '今日有任务（默认）', group: '今天与入门' },
+    { key: 'today', label: '今日有题（默认）', group: '今天与入门' },
     { key: 'partial', label: '部分完成', group: '今天与入门' },
     { key: 'done', label: '今日收工小结', group: '今天与入门' },
-    { key: 'rest', label: '今天休息', group: '今天与入门' },
+    { key: 'rest', label: '今天休息（无下一轮）', group: '今天与入门' },
+    { key: 'next-sprint', label: '休息日·下一轮预览', group: '今天与入门' },
+    { key: 'generating', label: '生成中·Agent 方块', group: '今天与入门' },
+    { key: 'paused', label: '计划已暂停', group: '今天与入门' },
+    { key: 'no-tasks', label: '计划无可用题目', group: '今天与入门' },
     { key: 'fallback', label: 'AI失败规则兜底', group: '今天与入门' },
     { key: 'today-student', label: '学生视角今日', group: '今天与入门' },
-    { key: 'plans', label: '计划', group: '计划与材料' },
+    { key: 'plans', label: '计划首页·热力图', group: '计划与材料' },
     { key: 'plan-detail', label: '计划详情 L2', group: '计划与材料' },
-    { key: 'plan-new', label: '新建专项弹窗', group: '计划与材料' },
+    { key: 'create-plan', label: '创建复习计划弹窗', group: '计划与材料' },
     { key: 'materials', label: '材料库', group: '计划与材料' },
     { key: 'cycle-edit', label: '修改周期抽屉', group: '设置与浮层' },
     { key: 'settings-module', label: '复习设置抽屉', group: '设置与浮层' },
@@ -3568,7 +3891,7 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
     }).join('');
 
     el.innerHTML = '<div class="demo-box">'
-      + '<div class="demo-box-head"><strong>原型演示 · 17 个场景（无 hash 默认 today）</strong>'
+      + '<div class="demo-box-head"><strong>原型演示 · ' + DEMO_META.length + ' 个场景（无 hash 默认 today）</strong>'
       + '<button type="button" class="kp-btn kp-btn-sm" data-action="toggle-demo-panel" aria-expanded="true">收起</button></div>'
       + grids
       + '<div class="demo-view-row"><span>视角快捷切换（当前：' + (state.isParent ? '家长' : '学生') + '）</span>'
@@ -3579,6 +3902,8 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
       + '<tr><td>首次生成</td><td>3 步学期进度 → 无计划死胡同 → 6 步计划向导</td><td>1 屏内嵌卡，1 次点击生成</td></tr>'
       + '<tr><td>修改周期</td><td>藏得深，0 常驻入口</td><td>常驻周期条「修改」原地改</td></tr>'
       + '<tr><td>设置入口</td><td>全局齿轮混入复习分区</td><td>模块内「复习设置」；全局齿轮只管 4 个全局区</td></tr>'
+      + '<tr><td>今天无题</td><td>只有一张休息卡，没有下一轮信息</td><td>暂停 / 无可用题目 / 休息 / 下一轮预览分场景展示</td></tr>'
+      + '<tr><td>生成中</td><td>无反馈</td><td>卡片内 Agent 方块 loader + 右上角 Agent 入口查看生成过程</td></tr>'
       + '</tbody></table></details>'
       + '<p style="margin:10px 0 0;font-size:11px;color:#475569">支持地址栏直达：index.html#demo=today</p>'
       + '</div>';
@@ -3611,12 +3936,14 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
     state.inlineConfirm = null;
     state.reportOpen = false;
     state.archiveOpen = false;
-    state.restPreview = false;
     state.fallbackRetried = false;
     state.retryLoading = false;
     state.calYear = 2026;
     state.calMonth = 10;
     state.detailDate = TODAY_ISO;
+    state.nextSprint = null;
+    state.agentRunning = false;
+    state.activitySelected = '';
     state.cycle = baseCycle();
     state.prefs = { reviewPlanSize: 3, reviewPlanMinutes: 10, reviewAutonomy: 'auto', reviewPausedSubjects: [] };
     state.plans = defaultPlans();
@@ -3636,7 +3963,6 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
         state.todayMode = 'legacy-progress';
         state.cycle.startDate = '2026-10-20';
         state.cycle.endDate = '2026-11-14';
-        state.cycle.examDate = '2026-11-12';
         state.cycle.title = '期中复习';
         state.start = freshStart('legacy');
         break;
@@ -3652,6 +3978,45 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
       case 'rest':
         state.todayMode = 'rest';
         state.isParent = false;
+        state.nextSprint = null;
+        break;
+      case 'next-sprint':
+        state.todayMode = 'rest';
+        state.isParent = false;
+        state.nextSprint = {
+          date: addDays(TODAY_ISO, 1),
+          daysUntil: 1,
+          planCount: 2,
+          itemCount: 9,
+          totalMinutes: 28,
+          items: [
+            { id: 'ns1', planId: 'p-main', planTitle: '三年级数学 · 期中复习', planKind: 'midterm', subject: '数学', topicName: '分数的简单应用错题回炉', taskKind: 'mistake-fix', tier: 'focus', estMinutes: 4 },
+            { id: 'ns2', planId: 'p-main', planTitle: '三年级数学 · 期中复习', planKind: 'midterm', subject: '数学', topicName: '分数乘法同步练习', taskKind: 'practice', tier: 'core', estMinutes: 4 },
+            { id: 'ns3', planId: 'p-main', planTitle: '三年级数学 · 期中复习', planKind: 'midterm', subject: '数学', topicName: '周长与面积复测', taskKind: 'check', tier: 'core', estMinutes: 3 },
+            { id: 'ns4', planId: 'p-daily', planTitle: '三年级数学 · 日常巩固', planKind: 'daily', subject: '数学', topicName: '同分母分数加减口算', taskKind: 'practice', tier: 'core', estMinutes: 3 },
+            { id: 'ns5', planId: 'p-daily', planTitle: '三年级数学 · 日常巩固', planKind: 'daily', subject: '语文', topicName: '第一单元·学校生活 字词巩固', taskKind: 'practice', tier: 'core', estMinutes: 4 },
+            { id: 'ns6', planId: 'p-daily', planTitle: '三年级数学 · 日常巩固', planKind: 'daily', subject: '语文', topicName: '阅读短文：秋天的雨', taskKind: 'check', tier: 'core', estMinutes: 5 }
+          ]
+        };
+        break;
+      case 'generating':
+        state.todayMode = 'generating';
+        state.agentRunning = true;
+        state.plans = [{
+          id: 'p-main', isMain: true, title: '三年级数学 · 日常巩固', subject: '数学', kindLabel: '日常巩固',
+          isSpecial: false, status: 'generating', startDate: TODAY_ISO, endDate: defaultEndFor(TODAY_ISO, 'daily'),
+          dailyTasks: 3, dailyMinutes: 10, skipWeekdays: [0], replanRemaining: 2,
+          doneItems: 0, totalItems: 0, mastered: 0, totalPoints: 12
+        }];
+        break;
+      case 'paused':
+        state.todayMode = 'paused';
+        state.plans = defaultPlans();
+        state.plans[0].status = 'paused';
+        break;
+      case 'no-tasks':
+        state.todayMode = 'no-tasks';
+        state.plans = defaultPlans();
         break;
       case 'fallback':
         state.todayMode = 'fallback';
@@ -3667,9 +4032,9 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
         state.tab = 'plans';
         state.detailOpen = true;
         break;
-      case 'plan-new':
+      case 'create-plan':
         state.tab = 'plans';
-        overlayCfg = { view: 'plan-new', kind: 'modal' };
+        overlayCfg = { view: 'create-plan', kind: 'modal' };
         break;
       case 'materials':
         state.tab = 'materials';
@@ -3726,6 +4091,7 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
     if (state.session.active) return 'session';
     if (state.tab === 'plans') return state.detailOpen ? 'plan-detail' : 'plans';
     if (state.tab === 'materials') return 'materials';
+    if (state.todayMode === 'rest' && state.nextSprint) return 'next-sprint';
     return isValidDemoKey(state.todayMode) ? state.todayMode : 'today';
   }
 
@@ -3849,7 +4215,7 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
       state.demoKey = 'legacy-progress';
       syncHash('legacy-progress');
       renderMain();
-      showToast('热身完成！可以先休息一下，再请家长排正式任务');
+      showToast('热身完成！可以先休息一下，再请家长排正式复习计划');
       return;
     }
     state.tasks.forEach(function (t) {
@@ -3863,35 +4229,48 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
     state.demoKey = 'done';
     syncHash('done');
     renderMain();
-    showToast('今天 3 个任务都完成了，收工！');
+    showToast('今天 3 道题都完成了，收工！');
   }
 
-  function submitStartGenerate() {
-    var s = state.start;
-    if (s.loading) return;
-    if (!s.subjects.length) {
-      s.error = '至少选一科再生成';
-      renderMain();
-      var cb = document.querySelector('#start-subject-fieldset input[type="checkbox"]');
-      if (cb) focusPrevent(cb);
+  function startHolderFor(scope) {
+    if (scope === 'create-plan') return ov.cur ? ov.cur.draft : null;
+    return state.start;
+  }
+
+  function refreshStartScope(scope, focusSelector) {
+    if (scope === 'create-plan') {
+      if (!ov.cur) return;
+      var body = document.querySelector('.kp-modal .d-body');
+      if (body) body.innerHTML = modalBodyHtml(ov.cur);
+      var foot = document.querySelector('.kp-modal .d-foot');
+      if (foot) foot.innerHTML = modalFootHtml(ov.cur);
+      if (focusSelector) {
+        var target = document.querySelector('.kp-modal ' + focusSelector);
+        if (target) focusPrevent(target);
+      }
       return;
     }
-    if (diffDaysInclusive(s.startDate, s.endDate) < 1) {
-      s.error = '结束日期不能早于开始日期，请点「改日期」调整';
-      renderMain();
-      return;
+    renderMain();
+    if (focusSelector) {
+      var el = document.querySelector(focusSelector);
+      if (el) focusPrevent(el);
     }
-    if (s.kind === 'midterm' && (!s.examDate || !(s.startDate < s.examDate && s.examDate < s.endDate))) {
-      s.error = '期中复习需要填写期中日期，且期中日期要晚于开始日期、早于结束日期';
-      s.advancedOpen = true;
-      renderMain();
-      var examEl = document.getElementById('st-exam');
-      if (examEl) focusPrevent(examEl);
+  }
+
+  function submitStartGenerate(scope) {
+    scope = scope || 'start';
+    var s = startHolderFor(scope);
+    if (!s || s.loading) return;
+    var invalid = validateStartDraft(s);
+    if (invalid) {
+      s.error = invalid;
+      refreshStartScope(scope, scope === 'create-plan' ? '#create-plan-name' : '.sr-date-input.is-invalid, #start-name');
       return;
     }
     s.error = '';
     s.loading = true;
-    renderMain();
+    state.agentRunning = true;
+    refreshStartScope(scope);
     setTimeout(function () {
       var c = state.cycle;
       c.kind = s.kind;
@@ -3900,19 +4279,18 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
       c.gradeTerm = s.gradeTerm || '三年级上';
       c.startDate = s.startDate;
       c.endDate = s.endDate;
-      c.examDate = s.kind === 'midterm' ? s.examDate : '';
       c.dailyTasks = s.dailyTasks;
       c.dailyMinutes = s.dailyMinutes;
       c.skipWeekdays = s.skipWeekdays.slice();
       c.units = JSON.parse(JSON.stringify(s.units));
-      c.textbook = s.textbook;
 
+      var planTitle = String(s.planName || '').trim() || defaultPlanName(s.startDate);
       var stamp = Date.now();
       state.plans = s.subjects.map(function (sub, idx) {
         return {
           id: idx === 0 ? 'p-main' : 'p-sub-' + stamp + '-' + idx,
           isMain: true,
-          title: shortGrade(c.gradeTerm) + sub + ' · ' + KIND_LABEL[s.kind],
+          title: s.subjects.length > 1 ? planTitle + ' · ' + sub : planTitle,
           subject: sub,
           kindLabel: KIND_LABEL[s.kind],
           isSpecial: false,
@@ -3934,7 +4312,16 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
       state.tasks = makeTasksByCount(Math.min(6, Math.max(1, s.dailyTasks)));
       state.todayMode = 'today';
       state.tab = 'today';
+      state.agentRunning = false;
       s.loading = false;
+      if (scope === 'create-plan') {
+        state.tab = 'plans';
+        state.demoKey = 'plans';
+        renderMain();
+        syncHash('plans');
+        doCloseOverlay(function () { showToast('复习计划已创建，正在生成每天的题'); });
+        return;
+      }
       state.demoKey = 'today';
       renderMain();
       syncHash('today');
@@ -3975,12 +4362,12 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
     if (c.fromLegacy) {
       state.start.startDate = state.cycle.startDate;
       state.start.endDate = state.cycle.endDate;
-      state.start.examDate = state.cycle.examDate || '';
       state.start.gradeTerm = state.cycle.gradeTerm;
       state.start.dailyTasks = d.dailyTasks;
       state.start.dailyMinutes = d.dailyMinutes;
       state.start.skipWeekdays = d.skipWeekdays.slice();
-      state.start.textbook = d.textbook;
+      state.start.units = JSON.parse(JSON.stringify(d.units));
+      state.start.endTouched = true;
     }
     if (d.syncDefault) {
       state.prefs.reviewPlanSize = d.dailyTasks;
@@ -3989,116 +4376,9 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
     c.saving = true;
     renderMain();
     var toastMsg = c.fromLegacy
-      ? '周期已更新，可生成今天的任务'
+      ? '周期已更新，可生成今天的题'
       : (d.syncDefault ? '已保存新安排与默认节奏，明天起生效' : '已保存，新安排明天起生效，今天不变');
     doCloseOverlay(function () { showToast(toastMsg); });
-  }
-
-  function submitPlanNew() {
-    var c = ov.cur;
-    if (!c || c.view !== 'plan-new' || c.saving) return;
-    var d = c.draft;
-    var errBox = document.querySelector('.js-plan-new-error');
-    function showPlanNewError(msg) {
-      if (errBox) { errBox.hidden = false; errBox.querySelector('span').textContent = msg; }
-    }
-    if (state.cycle.subjects.indexOf(d.subject) === -1) {
-      showPlanNewError('该学科还没有复习周期，请先用「新增学科安排」');
-      return;
-    }
-    if (!d.units || d.units.length === 0) {
-      showPlanNewError('至少选 1 个复习单元；专项计划需要范围或已解析材料');
-      return;
-    }
-    if (diffDaysInclusive(d.startDate, d.endDate) < 1) {
-      showPlanNewError('结束日期不能早于开始日期');
-      return;
-    }
-    if (d.skipWeekdays.length >= 7) {
-      showPlanNewError('一周至少留一天做复习');
-      return;
-    }
-    c.saving = true;
-    var modalFoot = document.querySelector('.kp-modal .d-foot');
-    if (modalFoot) modalFoot.innerHTML = modalFootHtml(c);
-    var title = (d.name || '').trim() || (d.subject + '专项练习');
-    setTimeout(function () {
-      state.plans.push({
-        id: 'p-sp-' + Date.now(),
-        title: title,
-        subject: d.subject,
-        kindLabel: '专项',
-        isSpecial: true,
-        status: 'active',
-        startDate: d.startDate,
-        endDate: d.endDate,
-        dailyTasks: d.dailyTasks,
-        dailyMinutes: d.dailyMinutes,
-        skipWeekdays: d.skipWeekdays.slice(),
-        replanRemaining: 2,
-        doneItems: 0,
-        totalItems: 24,
-        mastered: 0,
-        totalPoints: 6
-      });
-      state.tab = 'plans';
-      state.detailOpen = false;
-      state.demoKey = 'plans';
-      renderMain();
-      syncHash('plans');
-      doCloseOverlay(function () { showToast('专项安排已排好，已加入计划列表'); });
-    }, 1000);
-  }
-
-  function submitPlanAdd() {
-    var c = ov.cur;
-    if (!c || c.view !== 'plan-add' || c.saving) return;
-    var d = c.draft;
-    var errBox = document.querySelector('.js-plan-add-error');
-    function showPlanAddError(msg) {
-      if (errBox) { errBox.hidden = false; errBox.querySelector('span').textContent = msg; }
-    }
-    if (state.cycle.subjects.indexOf(d.subject) !== -1) {
-      showPlanAddError('这个学科已经在当前复习周期里了');
-      return;
-    }
-    if (d.kind === 'midterm' && (!d.examDate || !(state.cycle.startDate < d.examDate && d.examDate < state.cycle.endDate))) {
-      showPlanAddError('期中日期要晚于开始日期、早于结束日期');
-      return;
-    }
-    c.saving = true;
-    var modalFoot = document.querySelector('.kp-modal .d-foot');
-    if (modalFoot) modalFoot.innerHTML = modalFootHtml(c);
-    setTimeout(function () {
-      var stamp = Date.now();
-      state.cycle.subjects.push(d.subject);
-      if (d.kind === 'midterm' && !state.cycle.examDate) state.cycle.examDate = d.examDate;
-      state.plans.push({
-        id: 'p-sub-' + stamp,
-        isMain: true,
-        title: shortGrade(d.gradeTerm) + d.subject + ' · ' + KIND_LABEL[d.kind],
-        subject: d.subject,
-        kindLabel: KIND_LABEL[d.kind],
-        isSpecial: false,
-        status: 'active',
-        startDate: state.cycle.startDate,
-        endDate: state.cycle.endDate,
-        dailyTasks: state.cycle.dailyTasks,
-        dailyMinutes: state.cycle.dailyMinutes,
-        skipWeekdays: state.cycle.skipWeekdays.slice(),
-        replanRemaining: 2,
-        doneItems: 0,
-        totalItems: 42,
-        mastered: 0,
-        totalPoints: (state.cycle.units[d.subject] || UNIT_PRESETS[d.subject] || []).length * 2 || 12
-      });
-      state.tab = 'plans';
-      state.detailOpen = false;
-      state.demoKey = 'plans';
-      renderMain();
-      syncHash('plans');
-      doCloseOverlay(function () { showToast('已新增 ' + d.subject + ' 的' + KIND_LABEL[d.kind]); });
-    }, 700);
   }
 
   function submitMaterialUpload() {
@@ -4318,29 +4598,13 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
         var min = Number(stepWrap.getAttribute('data-min'));
         var max = Number(stepWrap.getAttribute('data-max'));
         var step = Number(stepWrap.getAttribute('data-step')) || 1;
-        var unit = stepWrap.getAttribute('data-unit') || '题';
-        var field = stepWrap.getAttribute('data-field');
-        var scope = stepWrap.getAttribute('data-scope');
-        var holder = null;
-        if (scope === 'cycle') holder = ov.cur ? ov.cur.cycleDraft : null;
-        else if (scope === 'settings-pref') holder = ov.cur ? ov.cur.rootDraft : null;
-        else if (scope === 'plan-new') holder = ov.cur ? ov.cur.draft : null;
-        else if (scope === 'start') holder = state.start;
-        if (!holder) break;
-        var nextVal = Math.min(max, Math.max(min, (Number(holder[field]) || min) + dir * step));
-        holder[field] = nextVal;
-        var valEl = stepWrap.querySelector('.stepper-val');
-        if (valEl) valEl.textContent = nextVal + ' ' + unit;
-        var minusBtn = stepWrap.querySelector('[data-dir="-1"]');
-        var plusBtn = stepWrap.querySelector('[data-dir="1"]');
-        if (minusBtn) minusBtn.disabled = nextVal <= min;
-        if (plusBtn) plusBtn.disabled = nextVal >= max;
-        if (scope === 'cycle') {
-          if (ov.cur.cycleDraft) ov.cur.cycleDirty = true;
-          ov.cur.dirty = true;
-        } else if (scope === 'settings-pref') {
-          markRootDirtyUI();
-        }
+        var stepField = stepWrap.getAttribute('data-field');
+        var stepHolder = holderForScope(stepWrap.getAttribute('data-scope'));
+        if (!stepHolder) break;
+        var curVal = Number(stepHolder[stepField]);
+        if (!isFinite(curVal)) curVal = min;
+        var nextVal = Math.min(max, Math.max(min, curVal + dir * step));
+        applyStepperValue(stepWrap, nextVal);
         break;
       }
       case 'toggle-skip-day': {
@@ -4348,18 +4612,25 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
         var sScope = el.getAttribute('data-scope');
         var arr = null;
         if (sScope === 'cycle') arr = ov.cur ? ov.cur.cycleDraft.skipWeekdays : null;
-        else if (sScope === 'plan-new') arr = ov.cur ? ov.cur.draft.skipWeekdays : null;
-        else if (sScope === 'start') arr = state.start.skipWeekdays;
+        else if (sScope === 'start' || sScope === 'create-plan') {
+          var skipHolder = startHolderFor(sScope);
+          arr = skipHolder ? skipHolder.skipWeekdays : null;
+        }
         if (!arr) break;
         var idx = arr.indexOf(day);
         if (idx !== -1) arr.splice(idx, 1);
         else arr.push(day);
         var pressed = arr.indexOf(day) !== -1;
         el.setAttribute('aria-pressed', String(pressed));
-        if (sScope === 'cycle') { ov.cur.cycleDirty = true; validateCycleDraft(ov.cur.cycleDraft); }
-        if (sScope === 'start') {
-          var prev = document.querySelector('[data-bind="start-more-preview"]');
-          if (prev) prev.textContent = startMorePreview(state.start);
+        if (sScope === 'cycle') {
+          ov.cur.cycleDirty = true;
+          validateCycleDraft(ov.cur.cycleDraft);
+        } else if (sScope === 'create-plan') {
+          if (ov.cur) ov.cur.dirty = true;
+          refreshStartScope('create-plan');
+        } else if (sScope === 'start') {
+          state.start.error = '';
+          renderMain();
         }
         break;
       }
@@ -4374,27 +4645,25 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
             Array.prototype.forEach.call(cbs, function (cb) { cb.checked = true; });
           }
           updateUnitSummaryDom(ov.cur.cycleDraft);
+          validateCycleDraft(ov.cur.cycleDraft);
         }
         break;
       }
-      case 'toggle-start-advanced':
-        state.start.advancedOpen = !state.start.advancedOpen;
-        renderMain();
-        focusPrevent(document.querySelector('[data-action="toggle-start-advanced"]'));
-        break;
-      case 'toggle-start-dates':
-        state.start.dateEditOpen = !state.start.dateEditOpen;
-        renderMain();
-        focusPrevent(document.querySelector('[data-action="toggle-start-dates"]'));
-        break;
-      case 'start-select-all-units': {
-        var sub2 = el.getAttribute('data-subject');
-        state.start.units[sub2] = (UNIT_PRESETS[sub2] || []).slice();
-        renderMain();
+      case 'units-all':
+      case 'units-clear': {
+        var uScope = el.getAttribute('data-scope') || 'start';
+        var uSub = el.getAttribute('data-subject');
+        var uHolder = startHolderFor(uScope);
+        if (!uHolder) break;
+        var allList = UNIT_PRESETS[uSub] || [];
+        uHolder.units[uSub] = action === 'units-all' ? allList.slice() : [];
+        uHolder.error = '';
+        if (uScope === 'create-plan' && ov.cur) ov.cur.dirty = true;
+        refreshStartScope(uScope, uScope === 'create-plan' ? '[data-action="units-all"][data-subject="' + uSub + '"]' : null);
         break;
       }
       case 'start-generate':
-        submitStartGenerate();
+        submitStartGenerate(el.getAttribute('data-scope') || 'start');
         break;
       case 'start-warmup':
         startSessionWith(null, true);
@@ -4436,16 +4705,6 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
       case 'fake-notebook':
         showToast('原型演示仅包含复习模块（错题集入口示意）');
         break;
-      case 'preview-rest':
-        state.restPreview = true;
-        state.todayMode = 'rest';
-        renderMain();
-        break;
-      case 'back-from-rest-preview':
-        state.restPreview = false;
-        state.todayMode = 'done';
-        renderMain();
-        break;
       case 'retry-ai':
         if (state.retryLoading) break;
         state.retryLoading = true;
@@ -4459,21 +4718,13 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
         break;
 
       /* ---- 计划与详情 ---- */
-      case 'open-plan-add': {
-        var hasAddable = SUBJECTS.some(function (s) { return state.cycle.subjects.indexOf(s) === -1; });
-        if (!hasAddable) { showToast('三个学科都已加入当前复习周期'); break; }
+      case 'open-create-plan':
         if (ov.cur) break;
-        openOverlay({ view: 'plan-add', kind: 'modal' });
+        openOverlay({ view: 'create-plan', kind: 'modal' });
         break;
-      }
-      case 'submit-plan-add':
-        submitPlanAdd();
-        break;
-      case 'open-plan-new':
-        openOverlay({ view: 'plan-new', kind: 'modal' });
-        break;
-      case 'submit-plan-new':
-        submitPlanNew();
+      case 'select-activity-day':
+        state.activitySelected = el.getAttribute('data-date') || '';
+        renderMain();
         break;
       case 'open-plan':
         state.selectedPlanId = el.getAttribute('data-id') || 'p-main';
@@ -4508,7 +4759,7 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
         break;
       case 'edit-plan-arrange': {
         var pid = state.selectedPlanId || 'p-main';
-        openOverlay({ view: 'cycle', kind: 'drawer', title: '修改安排', targetPlanId: pid });
+        openOverlay({ view: 'cycle', kind: 'drawer', title: '修改计划', targetPlanId: pid });
         break;
       }
       case 'toggle-more-menu':
@@ -4535,7 +4786,7 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
         if (kindC === 'replan' && planC) {
           planC.replanRemaining = Math.max(0, planC.replanRemaining - 1);
           renderMain();
-          showToast('已重排明天起的任务');
+          showToast('已重排明天起的题');
         } else if (kindC === 'archive' && planC) {
           var idxA = state.plans.findIndex(function (p) { return p.id === planC.id; });
           if (idxA !== -1) state.plans.splice(idxA, 1);
@@ -4559,7 +4810,7 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
           planP.status = planP.status === 'paused' ? 'active' : 'paused';
           state.moreMenuOpen = false;
           renderMain();
-          showToast(planP.status === 'paused' ? '已暂停这份安排' : '已恢复这份安排');
+          showToast(planP.status === 'paused' ? '已暂停这份计划' : '已恢复这份计划');
         }
         break;
       }
@@ -4697,87 +4948,122 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
   });
 
   /* ==================== 事件处理：Change / Input ==================== */
+  function syncStartActionsState(scope) {
+    var s = startHolderFor(scope);
+    if (!s) return;
+    var invalidMsg = validateStartDraft(s);
+    if (scope === 'create-plan') {
+      var foot = document.querySelector('.kp-modal .d-foot');
+      if (!foot) return;
+      var note = foot.querySelector('.d-foot-note');
+      if (note) {
+        note.textContent = invalidMsg || '错题和题库自动补题';
+        note.classList.toggle('is-invalid', !!invalidMsg);
+      }
+      var fBtn = foot.querySelector('[data-action="start-generate"]');
+      if (fBtn) fBtn.disabled = s.loading || !!invalidMsg;
+      return;
+    }
+    var actions = document.querySelector('.start-card .start-actions');
+    if (!actions) return;
+    var sub = actions.querySelector('.kp-sub');
+    if (sub) {
+      sub.textContent = invalidMsg || '错题和题库自动补题';
+      sub.classList.toggle('is-invalid', !!invalidMsg);
+    }
+    var mainBtn = actions.querySelector('[data-action="start-generate"]');
+    if (mainBtn) mainBtn.disabled = s.loading || !!invalidMsg;
+  }
+
+  function updateStartUnitsDom(scope, s) {
+    var root = scope === 'create-plan' ? document.querySelector('.kp-modal .d-body') : document.querySelector('.start-card');
+    if (!root) return;
+    var sum = startUnitsTotal(s);
+    s.subjects.forEach(function (sub) {
+      var cnt = root.querySelector('[data-start-unit-cnt="' + sub + '"]');
+      if (cnt) cnt.textContent = String((s.units[sub] || []).length);
+    });
+    var head = root.querySelector('.sr-section-head .sr-field-label');
+    if (head && head.firstChild && head.firstChild.nodeType === 3) {
+      head.firstChild.textContent = '复习单元' + (sum.total > 0 ? '（' + sum.chosen + '/' + sum.total + '）' : '');
+    }
+    syncStartActionsState(scope);
+  }
+
+  function applyStartFieldChange(scope, s, el) {
+    var field = el.getAttribute('data-field');
+    if (scope === 'create-plan' && ov.cur) ov.cur.dirty = true;
+    if (field === 'kind') {
+      s.kind = el.value;
+      s.error = '';
+      if (!s.endTouched) s.endDate = defaultEndFor(s.startDate, s.kind);
+      s.subjects.forEach(function (sub) { s.units[sub] = unitsForKind(s.kind, sub); });
+      refreshStartScope(scope, 'input[name="start-kind"][value="' + s.kind + '"]');
+      return true;
+    }
+    if (field === 'subjects') {
+      var sub = el.value;
+      s.subjects = [sub];
+      s.units[sub] = unitsForKind(s.kind, sub);
+      s.error = '';
+      refreshStartScope(scope, 'input[data-field="subjects"][value="' + sub + '"]');
+      return true;
+    }
+    if (field === 'gradeTerm') {
+      s.gradeTerm = el.value;
+      s.units = allUnitsForKind(s.kind);
+      s.error = '';
+      refreshStartScope(scope, '#' + scope + '-grade');
+      return true;
+    }
+    if (field === 'planName') {
+      s.planName = el.value;
+      s.error = '';
+      syncStartActionsState(scope);
+      return true;
+    }
+    if (field === 'startDate') {
+      s.startDate = el.value;
+      if (!s.endTouched) s.endDate = defaultEndFor(s.startDate, s.kind);
+      s.error = '';
+      refreshStartScope(scope, '[data-scope="' + scope + '"][data-field="startDate"]');
+      return true;
+    }
+    if (field === 'endDate') {
+      s.endDate = el.value;
+      s.endTouched = true;
+      s.error = '';
+      refreshStartScope(scope, '[data-scope="' + scope + '"][data-field="endDate"]');
+      return true;
+    }
+    return false;
+  }
+
   function handleFieldChange(el) {
     var scope = el.getAttribute('data-scope');
     var field = el.getAttribute('data-field');
-    var fieldlessScopes = { 'start-unit': true, 'start-mat': true, 'plan-new-unit': true };
+    var fieldlessScopes = { 'start-unit': true, 'create-plan-unit': true };
     if (!scope || (!field && !fieldlessScopes[scope])) return;
 
-    if (scope === 'start') {
-      var s = state.start;
-      if (field === 'kind') {
-        s.kind = el.value;
-        // 联动合理默认周期长度与考试日
-        if (el.value === 'daily') {
-          s.endDate = addDays(s.startDate, 13);
-          s.examDate = '';
-        } else if (el.value === 'midterm') {
-          s.examDate = '2026-11-04';
-          s.endDate = '2026-11-06';
-        } else if (el.value === 'final') {
-          s.examDate = '';
-          s.endDate = '2027-01-16';
-        }
-        renderMain();
-        var rIn = document.querySelector('input[name="start-kind"][value="' + s.kind + '"]');
-        if (rIn) focusPrevent(rIn);
-        return;
-      }
-      if (field === 'subjects') {
-        var sub = el.value;
-        var pos = s.subjects.indexOf(sub);
-        if (el.checked && pos === -1) s.subjects.push(sub);
-        else if (!el.checked && pos !== -1) s.subjects.splice(pos, 1);
-        s.error = '';
-        renderMain();
-        var cIn = document.querySelector('input[data-field="subjects"][value="' + sub + '"]');
-        if (cIn) focusPrevent(cIn);
-        return;
-      }
-      if (field === 'dailyTasks' || field === 'dailyMinutes') { s[field] = Number(el.value); return; }
-      if (field === 'startDate' || field === 'endDate' || field === 'examDate') {
-        s[field] = el.value;
-        if (field === 'startDate') {
-          var days = diffDaysInclusive(s.startDate, s.endDate);
-          if (days < 1) s.endDate = addDays(s.startDate, 13);
-        }
-        s.error = '';
-        var rangeEl = document.querySelector('[data-bind="start-range"]');
-        var daysEl = document.querySelector('[data-bind="start-days"]');
-        if (rangeEl) rangeEl.textContent = fmtRange(s.startDate, s.endDate);
-        if (daysEl) daysEl.textContent = String(Math.max(1, diffDaysInclusive(s.startDate, s.endDate)));
-        return;
-      }
-      if (field === 'gradeTerm') {
-        s.gradeTerm = el.value;
-        s.textbook = '';
-        renderMain();
-        var gIn = document.getElementById('st-grade');
-        if (gIn) focusPrevent(gIn);
-        return;
-      }
-      if (field === 'textbook') { s.textbook = el.value; return; }
+    if (scope === 'start' || scope === 'create-plan') {
+      var startS = startHolderFor(scope);
+      if (!startS) return;
+      applyStartFieldChange(scope, startS, el);
       return;
     }
 
-    if (scope === 'start-unit') {
+    if (scope === 'start-unit' || scope === 'create-plan-unit') {
+      var unitScope = scope === 'start-unit' ? 'start' : 'create-plan';
+      var sU = startHolderFor(unitScope);
+      if (!sU) return;
       var su = el.value, sSub = el.getAttribute('data-subject');
-      var list = state.start.units[sSub] || (state.start.units[sSub] = []);
+      var list = sU.units[sSub] || (sU.units[sSub] = []);
       var i = list.indexOf(su);
       if (el.checked && i === -1) list.push(su);
       else if (!el.checked && i !== -1) list.splice(i, 1);
-      var cntEl = document.querySelector('[data-start-unit-cnt="' + sSub + '"]');
-      if (cntEl) cntEl.textContent = String(list.length);
-      var mp = document.querySelector('[data-bind="start-more-preview"]');
-      if (mp) mp.textContent = startMorePreview(state.start);
-      return;
-    }
-
-    if (scope === 'start-mat') {
-      var mid = el.value, arrM = state.start.materialIds;
-      var mi = arrM.indexOf(mid);
-      if (el.checked && mi === -1) arrM.push(mid);
-      else if (!el.checked && mi !== -1) arrM.splice(mi, 1);
+      sU.error = '';
+      if (unitScope === 'create-plan' && ov.cur) ov.cur.dirty = true;
+      updateStartUnitsDom(unitScope, sU);
       return;
     }
 
@@ -4830,45 +5116,6 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
       return;
     }
 
-    if (scope === 'plan-add' && c.draft) {
-      c.draft[field] = el.value;
-      c.dirty = true;
-      if (field === 'kind') {
-        var paBody = document.querySelector('.kp-modal .d-body');
-        if (paBody) {
-          paBody.innerHTML = modalBodyHtml(c);
-          focusPrevent(document.getElementById('pa-kind'));
-        }
-      }
-      return;
-    }
-
-    if (scope === 'plan-new' && c.draft) {
-      if (field === 'subject') {
-        c.draft.subject = el.value;
-        c.draft.units = (UNIT_PRESETS[el.value] || []).slice();
-        if (el.value !== '数学' && c.draft.name === '分数专项练习') {
-          c.draft.name = el.value + '专项练习';
-        }
-        var bodyEl = document.querySelector('.kp-modal .d-body');
-        if (bodyEl) {
-          bodyEl.innerHTML = modalBodyHtml(c);
-          focusPrevent(document.getElementById('pn-subject'));
-        }
-      } else {
-        c.draft[field] = el.value;
-      }
-      return;
-    }
-
-    if (scope === 'plan-new-unit' && c.draft) {
-      var uv = el.value, uList = c.draft.units;
-      var uIdx = uList.indexOf(uv);
-      if (el.checked && uIdx === -1) uList.push(uv);
-      else if (!el.checked && uIdx !== -1) uList.splice(uIdx, 1);
-      return;
-    }
-
     if (scope === 'upload' && c.draft) {
       c.draft[field] = el.value;
       return;
@@ -4878,17 +5125,32 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
   document.addEventListener('change', function (e) {
     var el = e.target;
     if (!el || !el.getAttribute) return;
+    if (el.classList && el.classList.contains('stepper-num')) {
+      commitStepperInput(el);
+      return;
+    }
     if (el.hasAttribute('data-scope')) handleFieldChange(el);
   });
 
   document.addEventListener('input', function (e) {
     var el = e.target;
     if (!el) return;
+    if (el.classList && el.classList.contains('stepper-num')) return; // 输入过程中不提交，失焦/回车时归一化
     if (el.id === 'answer-input') {
       state.session.answer = el.value;
       return;
     }
     var scope = el.getAttribute('data-scope');
+    if ((scope === 'start' || scope === 'create-plan') && el.getAttribute('data-field') === 'planName') {
+      var sh = startHolderFor(scope);
+      if (sh) {
+        sh.planName = el.value;
+        sh.error = '';
+        if (scope === 'create-plan' && ov.cur) ov.cur.dirty = true;
+        syncStartActionsState(scope);
+      }
+      return;
+    }
     if (scope === 'upload' && el.getAttribute('data-field') === 'text' && ov.cur) {
       ov.cur.draft.text = el.value;
     }
@@ -4935,6 +5197,27 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
       e.stopPropagation();
       hideTooltip();
       return;
+    }
+
+    // 1.5 步进器数字输入：Enter 提交并失焦，Esc 还原并失焦（不关闭浮层）
+    var stepInput = e.target && e.target.classList && e.target.classList.contains('stepper-num') ? e.target : null;
+    if (stepInput) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        stepInput.blur();
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        var sw = stepInput.closest('.stepper');
+        if (sw) {
+          var sh = holderForScope(sw.getAttribute('data-scope'));
+          if (sh) stepInput.value = String(sh[sw.getAttribute('data-field')]);
+        }
+        stepInput.blur();
+        return;
+      }
     }
 
     // 2. 浮层打开时的键盘管理
@@ -5034,8 +5317,12 @@ textarea.kp-input { resize: vertical; line-height: 1.6; }
   window.__kpProto = {
     getDemoKey: function () { return state.demoKey; },
     getBadgeCount: pendingMandatoryCount,
+    getStart: function () {
+      var s = (ov.cur && ov.cur.view === 'create-plan' && ov.cur.draft) ? ov.cur.draft : state.start;
+      return JSON.parse(JSON.stringify(s));
+    },
     getStateSnapshot: function () {
-      return { demoKey: state.demoKey, isParent: state.isParent, tab: state.tab, todayMode: state.todayMode, prefs: JSON.parse(JSON.stringify(state.prefs)), cycle: JSON.parse(JSON.stringify(state.cycle)) };
+      return { demoKey: state.demoKey, isParent: state.isParent, tab: state.tab, todayMode: state.todayMode, prefs: JSON.parse(JSON.stringify(state.prefs)), cycle: JSON.parse(JSON.stringify(state.cycle)), start: JSON.parse(JSON.stringify(state.start)), nextSprint: state.nextSprint ? JSON.parse(JSON.stringify(state.nextSprint)) : null, agentRunning: state.agentRunning };
     }
   };
 })();

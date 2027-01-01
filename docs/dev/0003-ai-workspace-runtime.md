@@ -63,13 +63,13 @@
 
 优先级：**KP 设置偏好 → DSH `agentDefaultModel.currentSelection()` → 首个文本模型**。`AiModelService` 只读写 `<state>/ai/settings.json`；`/ai/model` 返回偏好、DSH 默认、有效路由与可选模型列表。`/intake/solve` 与 `/grade-answer` 也使用同一有效路由。读图类操作另行检查模型是否声明 `image` 输入，不支持时跳过看图并给出告警节点。
 
-## 3. 与 DSH 的集成（0.3.0-rc.3 已验证）
+## 3. 与 DSH 的集成（0.4.0-rc.2 已验证）
 
 - 插件保持 `inject = ['tools']`；`agents`、`llm`、`agentDefaultModel`、`workspaceRegistry`、`sessions`、`attachments` 一律通过 `ctx.get(name)` 可选获取，缺服务时返回 `KIDPILOT_AI_UNAVAILABLE`，不阻塞插件加载。
-- `ctx.get('agents').create({ sessionId, meta: { cwd }, agentOptions, setup })` 创建 Run 会话；`cwd` 为工作区规范化绝对路径。
+- `ctx.get('agents').create({ sessionId, meta: { cwd, agentPreset: 'kidpilot' }, agentOptions, setup })` 创建 Run 会话；`cwd` 为工作区规范化绝对路径。
 - `setup(agentCtx)` 中：`agentCtx.tools.restrict({ allow: [] })` 隐藏全部继承工具；`agentCtx.tools.register(...)` 注册 KP 专属工具（自注册工具不受 restriction 影响）；`agentCtx.systemPrompt.section({ name: 'kidpilot:task', interpolate: false, text })` 注入行动规则、工具说明与 Skill 正文；`agentCtx.on('session/event' | 'agent/error', ...)` 监听工具调用与轮次结果。
 - 创建后用 `sessionTitle.rename(agent.session, title)` 给审计会话写上可读标题（如 `错题排版 · 3 道题`），再用 `workspaceRegistry.resolveByPath(cwd)` → `attachSession(sessionId)` 把会话归入工作区，使 DSH 侧可按工作区审计。DSH 客户端只在重连或显式刷新时重读会话列表，因此 KP 客户端在运行拿到 `sessionId` 后（立即、1.2s、3.2s）和运行结束时调用 `ctx.get('sessions').refresh()`，侧边栏无需手动刷新即可看到会话。会话结束即 `flush` 并 `dispose`；持久化日志仍在。
-- 因为不挂载 preset、不放行任何继承工具，不存在 shell、审批或向用户提问的通道，无人值守也能跑完。
+- 运行使用插件随 bundle patch 注册的独立空 preset `kidpilot`（不继承用户默认 preset 的 persona/提示词/工具），并在 setup 中继续 `restrict({ allow: [] })`（失败即中止创建，不降级放行）后只注册 KP 作用域工具；不存在 shell、审批或向用户提问的通道，无人值守也能跑完。
 - 实现位于 `src/ai/dsh-agent-runner.ts` 与 `src/ai/agent-tools.ts`。
 
 ## 4. 首个功能：`exam-typeset`（AI 试卷排版）

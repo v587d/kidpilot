@@ -127,6 +127,8 @@ describe('rule scheduling and draft validation', () => {
     expect(draft.sprints.length).toBeGreaterThan(0)
     const checked = validatePlanDraft(draft, input)
     expect(checked.ok).toBe(true)
+    // Every non-skipped day gets at least one task, including repeated practice.
+    expect(draft.sprints).toHaveLength(7)
     // Both topics are covered, no skipped weekdays, and budgets/dates hold.
     const ids = draft.sprints.flatMap((sprint) => sprint.items.map((item) => item.topicId))
     expect(new Set(ids)).toEqual(new Set(['t1', 't2']))
@@ -142,7 +144,7 @@ describe('rule scheduling and draft validation', () => {
       .toEqual(draft.sprints.map((sprint) => sprint.items.map((item) => `${item.topicId}:${item.taskKind}:${item.tier}`)))
   })
 
-  it('places every required material question once and respects skip weekdays', () => {
+  it('places every required material question and repeats practice on every non-skipped day', () => {
     const requiredQuestion: QuestionRef = {
       refKind: 'material', materialId: 'rm_1', materialQuestionId: 'mq_1', stem: '必做题', answer: '1', solution: null,
       knowledgePointIds: ['t1'], required: true, materialTitle: '练习', materialKind: 'supplement',
@@ -156,10 +158,138 @@ describe('rule scheduling and draft validation', () => {
       ],
     })
     const draft = buildRuleSchedule(input)
-    expect(draft.sprints.some((sprint) => sprint.date === TODAY && new Date(`${TODAY}T00:00:00Z`).getUTCDay() === 0)).toBe(false)
+    for (const sprint of draft.sprints) {
+      expect(new Date(`${sprint.date}T00:00:00Z`).getUTCDay()).not.toBe(0)
+      expect(sprint.items.length).toBeGreaterThan(0)
+    }
+    const expectedDates = [0, 1, 2, 3, 4, 5].map((offset) => addDaysKey(TODAY, offset))
+      .filter((date) => new Date(`${date}T00:00:00Z`).getUTCDay() !== 0)
+    expect(draft.sprints.map((sprint) => sprint.date)).toEqual(expectedDates)
     const referenced = draft.sprints.flatMap((sprint) => sprint.items).flatMap((item) => item.questions).filter((q) => q.refKind === 'material')
-    expect(referenced).toHaveLength(1)
+    expect(referenced.length).toBeGreaterThanOrEqual(1)
+    expect(referenced.every((q) => q.materialQuestionId === 'mq_1')).toBe(true)
     expect(validatePlanDraft(draft, input).ok).toBe(true)
+  })
+
+  it('fills a 60-day single-topic repetition plan without blank days', () => {
+    const input = scheduleInput({
+      startDate: TODAY,
+      endDate: addDaysKey(TODAY, 59),
+      skipWeekdays: [0],
+      dailyTasks: 1,
+      dailyMinutes: 5,
+      topics: [
+        { id: 't1', name: '英语单词 apple', order: 0, state: 'not_started', questions: [bankQuestion('word-1', 't1')] },
+      ],
+    })
+    const draft = buildRuleSchedule(input)
+    const expectedDates = []
+    for (let offset = 0; offset < 60; offset += 1) {
+      const date = addDaysKey(TODAY, offset)
+      if (new Date(`${date}T00:00:00Z`).getUTCDay() !== 0) expectedDates.push(date)
+    }
+    expect(draft.sprints.map((sprint) => sprint.date)).toEqual(expectedDates)
+    for (const sprint of draft.sprints) {
+      expect(sprint.items).toHaveLength(1)
+      expect(sprint.items[0]!.topicId).toBe('t1')
+      expect(sprint.items[0]!.questions).toHaveLength(1)
+    }
+    const questionUses = draft.sprints.map((sprint) => sprint.items[0]!.questions[0]!.questionId)
+    expect(new Set(questionUses)).toEqual(new Set(['word-1']))
+    expect(validatePlanDraft(draft, input).ok).toBe(true)
+  })
+
+  it('respects daily caps when many required material questions exist and rejects infeasible plans', () => {
+    const required = (index: number): QuestionRef => ({
+      refKind: 'material', materialId: 'rm_1', materialQuestionId: `mq_${index}`, stem: `必做 ${index}`, answer: '1', solution: null,
+      knowledgePointIds: ['t1'], required: true,
+    })
+    const questions = [1, 2, 3, 4].map(required)
+    const feasible = scheduleInput({
+      startDate: TODAY,
+      endDate: addDaysKey(TODAY, 6),
+      dailyTasks: 1,
+      dailyMinutes: 5,
+      topics: [{ id: 't1', name: '分数的意义', order: 0, state: 'learning', questions }],
+    })
+    const draft = buildRuleSchedule(feasible)
+    expect(validatePlanDraft(draft, feasible).ok).toBe(true)
+    for (const sprint of draft.sprints) {
+      expect(sprint.items.length).toBeLessThanOrEqual(1)
+      expect(sprint.items.reduce((sum, item) => sum + item.estMinutes, 0)).toBeLessThanOrEqual(5)
+      expect(new Set(sprint.items.map((item) => item.topicId)).size).toBe(sprint.items.length)
+    }
+    const placedRequired = draft.sprints.flatMap((sprint) => sprint.items).flatMap((item) => item.questions)
+      .filter((q) => q.refKind === 'material' && q.required).map((q) => q.materialQuestionId)
+    expect(new Set(placedRequired)).toEqual(new Set(['mq_1', 'mq_2', 'mq_3', 'mq_4']))
+
+    const impossible = scheduleInput({
+      startDate: TODAY,
+      endDate: TODAY,
+      dailyTasks: 1,
+      dailyMinutes: 5,
+      topics: [{ id: 't1', name: '分数的意义', order: 0, state: 'learning', questions }],
+    })
+    expect(() => buildRuleSchedule(impossible)).toThrow(/放不下/)
+  })
+
+  it('never repeats the same non-required material question within initial coverage or one day', () => {
+    const material = (index: number): QuestionRef => ({
+      refKind: 'material', materialId: 'rm_1', materialQuestionId: `mq_${index}`, stem: `材料题 ${index}`, answer: '1', solution: null,
+      knowledgePointIds: ['t1'], required: false,
+    })
+    const input = scheduleInput({
+      startDate: TODAY,
+      endDate: addDaysKey(TODAY, 3),
+      topics: [{ id: 't1', name: '分数的意义', order: 0, state: 'not_started', questions: [material(1), material(2)] }],
+    })
+    const draft = buildRuleSchedule(input)
+    for (const sprint of draft.sprints) {
+      const keys = sprint.items.flatMap((item) => item.questions).map((q) => `${q.refKind}:${q.materialId}:${q.materialQuestionId}`)
+      expect(new Set(keys).size).toBe(keys.length)
+    }
+    // First two days cover distinct questions before later days recycle them.
+    const firstTwo = draft.sprints.slice(0, 2).map((sprint) => sprint.items[0]!.questions[0]!.materialQuestionId)
+    expect(new Set(firstTwo)).toEqual(new Set(['mq_1', 'mq_2']))
+    expect(validatePlanDraft(draft, input).ok).toBe(true)
+  })
+
+  it('treats dailyTasks as a daily question quota and fills it across topics', () => {
+    const topics = Array.from({ length: 5 }, (_, index) => ({
+      id: `t${index + 1}`, name: `知识点 ${index + 1}`, order: index, state: 'not_started' as const,
+      questions: [1, 2, 3, 4].map((n) => bankQuestion(`t${index + 1}-q${n}`, `t${index + 1}`)),
+    }))
+    const input = scheduleInput({
+      startDate: TODAY, endDate: addDaysKey(TODAY, 2), dailyTasks: 15, dailyMinutes: 25, topics,
+    })
+    const draft = buildRuleSchedule(input)
+    expect(draft.sprints).toHaveLength(3)
+    for (const sprint of draft.sprints) {
+      const questions = sprint.items.flatMap((item) => item.questions)
+      expect(questions).toHaveLength(15)
+      expect(new Set(questions.map((q) => q.questionId)).size).toBe(questions.length)
+      expect(new Set(sprint.items.map((item) => item.topicId)).size).toBe(sprint.items.length)
+      expect(sprint.items.reduce((sum, item) => sum + item.estMinutes, 0)).toBeLessThanOrEqual(25)
+    }
+    expect(validatePlanDraft(draft, input).ok).toBe(true)
+  })
+
+  it('validates daily limits by total question count', () => {
+    const threeTopics = [
+      { id: 't1', name: '知识点一', order: 0, state: 'not_started' as const, questions: [bankQuestion('q1', 't1'), bankQuestion('q2', 't1')] },
+      { id: 't2', name: '知识点二', order: 1, state: 'not_started' as const, questions: [bankQuestion('q3', 't2')] },
+      { id: 't3', name: '知识点三', order: 2, state: 'not_started' as const, questions: [bankQuestion('q4', 't3')] },
+    ]
+    const input = scheduleInput({ endDate: TODAY, dailyTasks: 2, dailyMinutes: 10, topics: threeTopics.slice(0, 2) })
+    const item = (topicId: string, questionId: string) => ({
+      topicId, taskKind: 'practice', tier: 'core', mode: 'solo', reason: '练一下', reasonCodes: ['practice'], estMinutes: 2,
+      questions: [{ refKind: 'bank', questionId }],
+    })
+    expect(validatePlanDraft({ sprints: [{ date: TODAY, items: [item('t1', 'q1'), item('t2', 'q3')] }] }, input).ok).toBe(true)
+    const threeTopicInput = scheduleInput({ endDate: TODAY, dailyTasks: 2, dailyMinutes: 10, topics: threeTopics })
+    const tooMany = validatePlanDraft({ sprints: [{ date: TODAY, items: [item('t1', 'q1'), item('t2', 'q3'), item('t3', 'q4')] }] }, threeTopicInput)
+    expect(tooMany.ok).toBe(false)
+    if (!tooMany.ok) expect(tooMany.errors.some((message) => message.includes('超过每日题量上限'))).toBe(true)
   })
 
   it('rejects fabricated questions, out-of-range dates, budget overruns, duplicate topics and missed required questions', () => {
@@ -168,6 +298,7 @@ describe('rule scheduling and draft validation', () => {
       knowledgePointIds: ['t1'], required: true,
     }
     const input = scheduleInput({
+      endDate: TODAY,
       topics: [{ id: 't1', name: '分数的意义', order: 0, state: 'not_started', questions: [requiredQuestion] }],
     })
     const baseItem = {
@@ -180,13 +311,16 @@ describe('rule scheduling and draft validation', () => {
     expect(validatePlanDraft({ sprints: [{ date: TODAY, items: [{ ...baseItem, estMinutes: 99 }] }] }, input).ok).toBe(false)
     expect(validatePlanDraft({ sprints: [{ date: TODAY, items: [baseItem, { ...baseItem }] }] }, input).ok).toBe(false)
     expect(validatePlanDraft({ sprints: [{ date: TODAY, items: [{ ...baseItem, questions: [{ refKind: 'bank', questionId: 'q1' }] }] }] }, input).ok).toBe(false)
-    // Mastered topic must be check and only inside the review window.
+    // Mastered topics must still be check tasks, but repetition plans may use them on any day.
     const masteredInput = scheduleInput({
-      endDate: addDaysKey(TODAY, 20),
+      endDate: TODAY,
       topics: [{ id: 't1', name: '分数的意义', order: 0, state: 'mastered', questions: [bankQuestion('q1', 't1')] }],
     })
-    expect(validatePlanDraft({ sprints: [{ date: TODAY, items: [{ ...baseItem, topicId: 't1', taskKind: 'check', questions: [{ refKind: 'bank', questionId: 'q1' }] }] }] }, masteredInput).ok).toBe(false)
+    expect(validatePlanDraft({ sprints: [{ date: TODAY, items: [{ ...baseItem, topicId: 't1', taskKind: 'check', questions: [{ refKind: 'bank', questionId: 'q1' }] }] }] }, masteredInput).ok).toBe(true)
     expect(validatePlanDraft({ sprints: [{ date: TODAY, items: [{ ...baseItem, topicId: 't1', taskKind: 'practice', questions: [{ refKind: 'bank', questionId: 'q1' }] }] }] }, masteredInput).ok).toBe(false)
+    // Missing a required available date is rejected even when another day is present.
+    const twoDayInput = scheduleInput({ endDate: addDaysKey(TODAY, 1), topics: input.topics })
+    expect(validatePlanDraft({ sprints: [{ date: TODAY, items: [baseItem] }] }, twoDayInput).ok).toBe(false)
   })
 })
 
@@ -223,10 +357,31 @@ describe('resolveTodayPlan, coverage, replan', () => {
       id: 'pi_big', topicId: 't1', topicName: '分数的意义', taskKind: 'practice' as const, questions: [bankQuestion('q1', 't1')],
       tier: 'core' as const, mode: 'solo' as const, reason: '练一下', reasonCodes: ['practice'], estMinutes: 10, state: 'pending' as const, result: null,
     }
-    const big = plan({ id: 'rp_big', kind: 'custom', sprints: [{ date: TODAY, items: [1, 2, 3, 4].map((n) => ({ ...hugeItem, id: `pi_${n}` })) }] })
+    const big = plan({ id: 'rp_big', kind: 'custom', sprints: [{ date: TODAY, items: Array.from({ length: 13 }, (_, n) => ({ ...hugeItem, id: `pi_${n}` })) }] })
     const capped = resolveTodayPlan([big], [], { reviewPausedSubjects: [] }, TODAY)
-    expect(capped.totalMinutes).toBeLessThanOrEqual(30)
-    expect(capped.truncatedCount).toBeGreaterThan(0)
+    expect(capped.totalMinutes).toBeLessThanOrEqual(120)
+    expect(capped.items).toHaveLength(12)
+    expect(capped.truncatedCount).toBe(1)
+  })
+
+  it('allocates required tasks across all plans before any bonus task', () => {
+    const makeItem = (id: string, tier: 'focus' | 'core' | 'bonus', estMinutes: number) => ({
+      id, topicId: `t-${id}`, topicName: id, taskKind: 'practice' as const, questions: [bankQuestion(`q-${id}`, `t-${id}`)],
+      tier, mode: 'solo' as const, reason: '练习', reasonCodes: ['practice'], estMinutes, state: 'pending' as const, result: null,
+    })
+    const math = plan({
+      id: 'rp_math', subject: '数学', kind: 'midterm', createdAt: '2026-12-01T00:00:00.000Z',
+      sprints: [{ date: TODAY, items: [makeItem('a1', 'focus', 40), makeItem('a2', 'core', 30), makeItem('a3', 'bonus', 40)] }],
+    })
+    const chinese = plan({
+      id: 'rp_cn', subject: '语文', kind: 'final', createdAt: '2026-12-02T00:00:00.000Z',
+      sprints: [{ date: TODAY, items: [makeItem('b1', 'focus', 20), makeItem('b2', 'core', 10)] }],
+    })
+    const resolved = resolveTodayPlan([math, chinese], [], { reviewPausedSubjects: [] }, TODAY)
+    expect(resolved.items.map((item) => item.id)).toEqual(['a1', 'a2', 'b1', 'b2'])
+    expect(resolved.items.some((item) => item.tier === 'bonus')).toBe(false)
+    expect(resolved.truncatedCount).toBe(1)
+    expect(resolved.totalMinutes).toBe(100)
   })
 
   it('derives coverage rows and replans only from tomorrow while preserving today and done items', () => {

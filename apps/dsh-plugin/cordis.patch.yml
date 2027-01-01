@@ -5,6 +5,16 @@
 - insert:
     - id: kidpilot
       name: '@v587d/kidpilot-dsh'
+    # Dedicated empty preset so KidPilot agents do not inherit the user's default
+    # persona/tools; the plugin registers only its scoped tools in setup().
+    - id: preset-kidpilot
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: kidpilot
+        name: KidPilot
+        description: Isolated preset for KidPilot learning tasks.
+        order: 900
+        plugins: []
     - id: mcp-kidpilot
       name: '@deepseek-ai/dsh-mcp-client'
       config:

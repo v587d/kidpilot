@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { KIDPILOT_INVALID_INPUT, kidpilotError } from '../errors.js'
 import {
+  REVIEW_PLAN_HORIZON_DAYS,
   addDaysKey,
   buildScheduleInputForPlan,
   localDateKey,
@@ -32,7 +33,7 @@ import type { AiResultValidation } from './types.js'
 /** Feature id of the stage-review plan orchestrator. */
 export const REVIEW_PLAN_FEATURE = 'review-plan' as const
 /** Version tag of the review-plan prompt and result contract. */
-export const REVIEW_PLAN_PROMPT_VERSION = 'review-plan/2026-12-29.1'
+export const REVIEW_PLAN_PROMPT_VERSION = 'review-plan/2026-12-31.1'
 
 /** Fixed checklist stages shown in the run panel. */
 export const REVIEW_PLAN_STAGES = [
@@ -104,16 +105,16 @@ function buildPrompt(options: {
   lines.push('')
   lines.push('## 计划参数')
   lines.push(`- 计划：${plan.title}（${plan.kind === 'midterm' ? '期中复习' : plan.kind === 'final' ? '期末复习' : '专项训练'}）；学科：${plan.subject}；年级学期：${plan.gradeTerm}`)
-  lines.push(`- 可排日期：${input.startDate} 至 ${input.endDate}（今天 ${context.today}；不补排今天之前的日期；单次最多 28 天）`)
-  lines.push(`- 每日上限：${input.dailyTasks} 个任务、${input.dailyMinutes} 分钟；不排课的星期：${(input.skipWeekdays ?? []).length > 0 ? (input.skipWeekdays ?? []).join('、') : '无'}`)
-  lines.push(`- 模式：${input.autonomy === 'together' ? 'together（亲子共做）' : input.autonomy === 'solo' ? 'solo（独立完成）' : '按年级默认'}。每个任务只能使用一套题源（材料 > 错题 > 课标题库）。`)
+  lines.push(`- 可排日期：${input.startDate} 至 ${input.endDate}（今天 ${context.today}；不补排今天之前的日期；单次最多 ${REVIEW_PLAN_HORIZON_DAYS} 天）`)
+  lines.push(`- 每日题量：${input.dailyTasks} 道题（按题目总数算）、${input.dailyMinutes} 分钟；不排课的星期：${(input.skipWeekdays ?? []).length > 0 ? (input.skipWeekdays ?? []).join('、') : '无'}`)
+  lines.push(`- 模式：${input.autonomy === 'together' ? 'together（亲子共做）' : input.autonomy === 'solo' ? 'solo（独立完成）' : '按年级默认'}。每个练习只能使用一套题源（材料 > 错题 > 课标题库）。`)
   lines.push('')
   lines.push('## 硬约束（任一违反都会被服务端拒绝）')
-  lines.push('1. 所有 sprint 日期必须在可排日期内且不落在不排课的星期；日期不重复；同一个知识点同一天最多 1 个任务。')
-  lines.push(`2. 每天任务数 ≤ ${input.dailyTasks}、总预计分钟 ≤ ${input.dailyMinutes}；有任务的一天至少有 1 个必做项（focus/core）；focus 每天最多 1 个；每个任务 1–2 道题。`)
-  lines.push(`2b. 排期密度：在满足全部约束、白名单题量足够的前提下，从最早可排日期起把每天排到上限（${input.dailyTasks} 个任务、${input.dailyMinutes} 分钟）后再排下一天，不要无故留空或把题稀疏摊到隔几天；白名单题量不足时优先排满靠前的日期，剩余日期留空，不要为了铺满整个周期而每天只排 1 题。`)
-  lines.push('3. 范围内每个有可用题的知识点至少出现 1 次；材料中 required=true 的题必须全部出现，且同一道材料题整份计划只出现一次。')
-  lines.push('4. 靠后顺序的知识点不能排在靠前知识点第一次出现之前；已掌握（mastered）知识点只能排 `check` 且只能靠近截止日；`mistake-fix` 不能作为 focus，且每天错题回炉 ≤ ⌈必做项数 ÷ 2⌉。')
+  lines.push('1. 所有 sprint 日期必须在可排日期内且不落在不排课的星期；日期不重复；同一个知识点同一天最多 1 个练习。')
+  lines.push(`2. 每天题目总数 ≤ ${input.dailyTasks} 道题、总预计分钟 ≤ ${input.dailyMinutes}；每天至少有 1 个必做项（focus/core）；focus 每天最多 1 个；同一知识点同一天最多 1 个练习，该知识点的多道题可以放进同一个练习（每个练习 1–10 道题），尽量把每天题量排满。`)
+  lines.push(`2b. 重复练习也要排满每一天：除不排课的星期外，从最早可排日期到截止日，每个可排日期都必须至少有 1 个必做项，不能留空。题量少、只有一个知识点或一道题时，可以在不同日期重复练习同一道题，但同一天不要重复同一道题；不要为了铺满而超出每日题量/分钟上限。`)
+  lines.push('3. 范围内每个有可用题的知识点至少出现 1 次；材料中 required=true 的题必须全部至少出现 1 次（之后可在其他日期重复练习）。')
+  lines.push('4. 靠后顺序的知识点不能排在靠前知识点第一次出现之前；已掌握（mastered）知识点只能排 `check`；`mistake-fix` 不能作为 focus，且每天错题回炉 ≤ ⌈必做项数 ÷ 2⌉。')
   lines.push('5. 题目的 `questions` 必须写下面白名单里的 `ref` 对象（refKind + id 字段）；不能改写题干/答案，不能编造。')
   lines.push('6. 任务类型默认规则：未开始→diagnose；学习中且有错题→mistake-fix，否则 practice；巩固中→practice；已掌握→check；隔日复测/复习可用 check。`tier` 只能是 focus/core/bonus（加餐最多 2 项）。')
   lines.push('7. `reason` 不超过 24 字，孩子能看懂，说「为什么今天做它」；`reasonCodes` 用简短英文码（如 diagnose、practice、mistake_fix、check、material_required）。`estMinutes` 为正整数（建议每题 2–4 分钟，任务 2–5 分钟）。')
@@ -167,8 +168,8 @@ function buildPrompt(options: {
   lines.push('- `summary`：1–120 字的一句话计划说明。`sprints` 每项 `{ date, items }`；item 只允许 topicId、taskKind、tier、mode、reason、reasonCodes、estMinutes、questions（不要写 id、state、result）。')
   lines.push('')
   lines.push('## 写入前自检')
-  lines.push('- [ ] 日期都在范围内、避开不排课的星期；每天任务数/分钟不超上限；有任务的一天至少 1 个必做；focus 每天最多 1 个；从最早可排日期起尽量排到每日上限，不无故留空。')
-  lines.push('- [ ] 覆盖每个有题知识点；所有 required 材料题都出现且不重复；同一知识点同一天不重复；顺序不倒退。')
+  lines.push('- [ ] 日期都在范围内、避开不排课的星期；每个可排日期至少 1 个必做项，没有空白天；每天题目总数/分钟不超上限；focus 每天最多 1 个。')
+  lines.push('- [ ] 覆盖每个有题知识点；所有 required 材料题都至少出现 1 次；同一道题同一天不重复；同一知识点同一天最多 1 项；顺序不倒退。')
   lines.push('- [ ] 所有题目都来自白名单 ref；已掌握只排 check；mistake-fix 不做 focus；reason ≤ 24 字且孩子听得懂。')
   lines.push('- [ ] JSON 合法、字段无多余；若系统随后返回校验错误，请按提示修正并重写 result.json。')
   if (env.progressToolName) {
@@ -193,44 +194,26 @@ function scheduleInputForContext(plan: ReviewPlan, deps: AiPrepareDeps, today: s
   const base = buildScheduleInputForPlan(plan, attempts, overrides, prefs, today)
   const tomorrow = addDaysKey(today, 1)
   const startDate = mode === 'replan' && tomorrow > base.startDate ? tomorrow : base.startDate
-  const completedTopicIds: string[] = []
   const completedQuestionKeys: string[] = []
   for (const sprint of plan.sprints ?? []) {
     for (const item of sprint.items ?? []) {
-      if (item.state === 'done') {
-        completedTopicIds.push(item.topicId)
-        for (const question of item.questions) {
-          if (question.refKind === 'material' || question.refKind === 'bank') completedQuestionKeys.push(questionRefKey(question))
-        }
+      if (item.state !== 'done') continue
+      for (const question of item.questions) {
+        if (question.refKind === 'material' || question.refKind === 'bank') completedQuestionKeys.push(questionRefKey(question))
       }
     }
-  }
-  const usedKeys = new Set<string>()
-  if (mode === 'replan') {
-    const tomorrowKey = tomorrow
-    for (const sprint of plan.sprints ?? []) {
-      for (const item of sprint.items ?? []) {
-        const preserved = sprint.date <= today ? item.state !== 'skipped' : (item.state === 'done' || item.state === 'skipped')
-        if (!preserved) continue
-        for (const question of item.questions) {
-          if (question.refKind === 'material' || question.refKind === 'bank') usedKeys.add(questionRefKey(question))
-        }
-      }
-    }
-    void tomorrowKey
   }
   const { context: _fullContext, ...baseWithoutContext } = base
   void _fullContext
   const input: RuleScheduleInput = {
     ...baseWithoutContext,
     ...(mode === 'replan' ? { startDate } : {}),
-    completedTopicIds: [...new Set(completedTopicIds)],
+    // Repeated practice may reuse completed questions; only required-material
+    // coverage remembers what was already placed before this replan.
     completedQuestionKeys: [...new Set(completedQuestionKeys)],
     topics: (base.topics ?? []).map((topic) => ({
       ...topic,
-      questions: (topic.questions ?? [])
-        .filter((question) => !(question.refKind !== 'mistake' && usedKeys.has(questionRefKey(question))))
-        .map(whitelistQuestion),
+      questions: (topic.questions ?? []).map(whitelistQuestion),
     })),
   }
   const topicNames: Record<string, string> = {}
@@ -331,9 +314,9 @@ function buildRepairMessage(message: string, runDir: string): string {
     '',
     '请修正后重试：',
     `1. 重新写 \`${join(runDir, STRUCTURED_RESULT_FILE)}\`，顶层只允许 summary、phases（可选）、sprints；`,
-    '2. 日期必须在可排范围内并避开不排课的星期；每天任务数/总分钟不超上限；有任务的一天至少 1 个必做项；focus 每天最多 1 个；',
-    '3. 覆盖每个有题知识点；required 材料题全部出现且同一材料题只排一次；同知识点同一天最多 1 项；靠后的知识点不排在靠前之前；',
-    '4. 题目 refs 只能来自白名单；已掌握只排 check 且在复测窗口；mistake-fix 不能做 focus；reason ≤ 24 字；写完后自行核对 JSON 合法、字段无多余。只需要修正并重写 result.json。',
+    `2. 日期必须在可排范围内并避开不排课的星期；最多 ${REVIEW_PLAN_HORIZON_DAYS} 天；每个可排日期至少 1 个必做项，不能留空；每天题目总数/总分钟不超上限；focus 最多 1 个；`,
+    '3. 覆盖每个有题知识点；required 材料题全部至少出现 1 次；同一道题同一天不重复；同知识点同一天最多 1 项；靠后的知识点不排在靠前之前；',
+    '4. 题目 refs 只能来自白名单；已掌握只排 check；mistake-fix 不能做 focus；reason ≤ 24 字；写完后自行核对 JSON 合法、字段无多余。只需要修正并重写 result.json。',
   ].join('\n')
 }
 

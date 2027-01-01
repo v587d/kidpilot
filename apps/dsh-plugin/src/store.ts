@@ -5,6 +5,12 @@ import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { isCanonicalId } from './canonical.js'
 import { migratePaperTierLabel } from './dedup.js'
+import {
+  REVIEW_PLAN_MINUTES_MAX,
+  REVIEW_PLAN_MINUTES_MIN,
+  REVIEW_PLAN_SIZE_MAX,
+  REVIEW_PLAN_SIZE_MIN,
+} from './review-plan.js'
 import { normalizeMistakeTypeEntry } from './state-machine.js'
 import {
   KIDPILOT_INVALID_INPUT,
@@ -296,17 +302,17 @@ export function normalizeUserPreferences(
   }
   if (
     !Number.isInteger(result.reviewPlanSize)
-    || result.reviewPlanSize < 1
-    || result.reviewPlanSize > 6
+    || result.reviewPlanSize < REVIEW_PLAN_SIZE_MIN
+    || result.reviewPlanSize > REVIEW_PLAN_SIZE_MAX
   ) {
-    invalidInput('reviewPlanSize must be an integer from 1 to 6.')
+    invalidInput(`reviewPlanSize must be an integer from ${REVIEW_PLAN_SIZE_MIN} to ${REVIEW_PLAN_SIZE_MAX}.`)
   }
   if (
     !Number.isInteger(result.reviewPlanMinutes)
-    || result.reviewPlanMinutes < 5
-    || result.reviewPlanMinutes > 30
+    || result.reviewPlanMinutes < REVIEW_PLAN_MINUTES_MIN
+    || result.reviewPlanMinutes > REVIEW_PLAN_MINUTES_MAX
   ) {
-    invalidInput('reviewPlanMinutes must be an integer from 5 to 30.')
+    invalidInput(`reviewPlanMinutes must be an integer from ${REVIEW_PLAN_MINUTES_MIN} to ${REVIEW_PLAN_MINUTES_MAX}.`)
   }
   if (result.reviewAutonomy !== 'auto' && result.reviewAutonomy !== 'together' && result.reviewAutonomy !== 'solo') {
     invalidInput('reviewAutonomy must be auto, together, or solo.')
@@ -1368,22 +1374,65 @@ export class JsonHomeworkStore extends BaseHomeworkStore {
     reviewActivities: ReviewActivity[]
     topicOverrides: TopicOverride[]
   }): void {
+    const target = (name: string): string => this.collectionPath(name)
+    const payloads: Array<{ target: string; value: unknown }> = [
+      { target: this.filePath, value: stateFromSessions(data.sessions) },
+      { target: target('notebooks.json'), value: data.notebooks },
+      { target: target('mistakes.json'), value: data.mistakes },
+      { target: target('practices.json'), value: data.practices },
+      { target: target('exams.json'), value: data.exams },
+      { target: target('preferences.json'), value: data.preferences },
+      { target: target('term-progresses.json'), value: data.termProgresses },
+      { target: target('review-plans.json'), value: data.reviewPlans },
+      { target: target('review-materials.json'), value: data.reviewMaterials },
+      { target: target('review-attempts.json'), value: data.reviewAttempts },
+      { target: target('review-activities.json'), value: data.reviewActivities },
+      { target: target('topic-overrides.json'), value: data.topicOverrides },
+    ]
+    const token = `${process.pid}.${randomUUID()}`
+    const staged = payloads.map((entry) => ({
+      ...entry,
+      temp: `${entry.target}.${token}.tmp`,
+      backup: `${entry.target}.${token}.bak`,
+      backedUp: false,
+      committed: false,
+    }))
     try {
-      this.persistState(stateFromSessions(data.sessions))
-      this.writeNotebooksRaw(data.notebooks)
-      this.writeMistakesRaw(data.mistakes)
-      this.writePracticesRaw(data.practices)
-      this.writeExamsRaw(data.exams)
-      this.writePreferencesRaw(data.preferences)
-      this.writeTermProgressesRaw(data.termProgresses)
-      this.writeReviewPlansRaw(data.reviewPlans)
-      this.writeReviewMaterialsRaw(data.reviewMaterials)
-      this.writeReviewAttemptsRaw(data.reviewAttempts)
-      this.writeReviewActivitiesRaw(data.reviewActivities)
-      this.writeTopicOverridesRaw(data.topicOverrides)
+      mkdirSync(this.storageDir, { recursive: true })
+      // Phase 1: write every new file beside its target; nothing visible changes yet.
+      for (const entry of staged) {
+        writeFileSync(entry.temp, `${JSON.stringify(entry.value, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 })
+      }
+      // Phase 2: move old files aside and move staged files into place.
+      for (const entry of staged) {
+        if (existsSync(entry.target)) {
+          renameSync(entry.target, entry.backup)
+          entry.backedUp = true
+        }
+        renameSync(entry.temp, entry.target)
+        entry.committed = true
+      }
     } catch (error) {
+      // Roll back in reverse order so readers never keep a half-imported mix.
+      for (const entry of [...staged].reverse()) {
+        try {
+          if (entry.committed && existsSync(entry.target)) unlinkSync(entry.target)
+          if (entry.backedUp && existsSync(entry.backup)) renameSync(entry.backup, entry.target)
+          if (existsSync(entry.temp)) unlinkSync(entry.temp)
+        } catch {
+          // Best-effort rollback; preserve the original failure below.
+        }
+      }
       if (isKidPilotError(error)) throw error
       throw kidpilotError(KIDPILOT_STORAGE_ERROR, 'Failed to restore KidPilot backup.', error)
+    }
+    // Success: old copies are no longer needed; cleanup failure must not roll back.
+    for (const entry of staged) {
+      try {
+        if (entry.backedUp && existsSync(entry.backup)) unlinkSync(entry.backup)
+      } catch {
+        // Stale .bak files are harmless and can be cleaned manually.
+      }
     }
   }
 

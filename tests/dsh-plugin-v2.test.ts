@@ -701,7 +701,7 @@ describe('KidPilot v2 workbench routes', () => {
                 warnings: [],
                 pages: [{
                   markdown: '1. 看图回答\n<div style="text-align: center;"><img src="imgs/img_in_image_box_9_9_9_9.png" /></div>',
-                  images: { 'imgs/img_in_image_box_9_9_9_9.png': 'https://ocr.example.test/signed/crop.png?sign=secret' },
+                  images: { 'imgs/img_in_image_box_9_9_9_9.png': 'https://93.184.216.34/signed/crop.png?sign=secret' },
                 }],
               }),
             }],
@@ -719,7 +719,7 @@ describe('KidPilot v2 workbench routes', () => {
       const match = /!\[图\]\((\/kidpilot\/api\/uploads\/img_fig-[0-9a-f]{20}\.png)\)/.exec(recognized.json.data.drafts[0].stem)
       expect(match).toBeTruthy()
       expect(JSON.stringify(recognized.json)).not.toContain('sign=secret')
-      expect(requested).toEqual(['https://ocr.example.test/signed/crop.png?sign=secret'])
+      expect(requested).toEqual(['https://93.184.216.34/signed/crop.png?sign=secret'])
       const figure = await invoke(handler, 'GET', match![1]!)
       expect(figure.status).toBe(200)
       expect(figure.buffer.equals(cropBytes)).toBe(true)
