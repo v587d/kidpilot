@@ -283,8 +283,7 @@ function buildQuestionRefsFromContext(context: PlanContext, topicId: string, top
   }
   for (const mistake of context.mistakes ?? []) {
     if (mistake.topicId !== topicId) continue
-    // Mistake is auxiliary: only for learning topics.
-    if (topicState !== 'learning') continue
+    // Mistakes are candidates for every topic state; the planner decides quality and use.
     refs.push({
       refKind: 'mistake',
       mistakeId: mistake.mistakeId,

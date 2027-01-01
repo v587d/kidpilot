@@ -127,7 +127,7 @@ running --interrupt--> waiting_user（仅取消当前轮，会话与历史保留
 - **活跃轮表 `activeTurns: Map<runId, ActiveTurn>`**：只在某一轮正在 `running` 时存在，记录该轮 `AbortController`、timer 与 cancel 标记。`activeTurns.size` 用于 `aiMaxConcurrentRuns` 判定。
 - **句柄池 `conversationPool: Map<runId, { handle, lastUsedAt }>`**：`waiting_user` 时 handle 留在池里以便下一轮直接 `sendTurn`（零冷启动延迟）。
 - **空闲回收**：配置 `aiSessionIdleTtlMs`（默认 `1_800_000`，允许范围 60_000–7_200_000）控制 `waiting_user` 句柄最长驻留时间；每分钟 sweep 一次，超时的 `waiting_user` 句柄从池中移除并 `dispose()`。下一轮再来时走 §3.2 的 `resume`。
-- **单轮超时**：新增配置 `aiTurnTimeoutMs`（默认 `180_000`，允许范围 10_000–900_000），只约束一轮 `sendTurn`（含 repair），不再用 one-shot 的 15 分钟整运行超时。超时触发当前轮 `AbortController` + `cancelTurn()`，按本轮失败处理回到 `waiting_user`。
+- **单轮超时**：新增配置 `aiTurnTimeoutMs`（默认 `180_000`，允许范围 10_000–900_000），只约束一轮 `sendTurn`（含 repair），不再复用 one-shot 的整运行超时。超时触发当前轮 `AbortController` + `cancelTurn()`，按本轮失败处理回到 `waiting_user`。
 - **三种「停」的语义严格区分**：
   | 用户动作 | 接口 | 结果 |
   | --- | --- | --- |

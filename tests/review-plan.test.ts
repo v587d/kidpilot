@@ -412,6 +412,32 @@ describe('resolveTodayPlan, coverage, replan', () => {
     expect(needsReplan(pastOnly, TODAY)).toBe(true)
     expect(needsReplan(fullPlan, TODAY)).toBe(false)
   })
+
+  it('attaches all matching mistakes as candidates regardless of topic state (no cap, no learning-only filter)', () => {
+    const mistakes = Array.from({ length: 6 }, (_, index) => ({
+      mistakeId: `mis_${index}`,
+      shortId: `s${index}`,
+      topicId: 't1',
+      stem: `错题题干 ${index}`,
+      wrongAnswer: '错答',
+      answer: '正答',
+      solution: null,
+      knowledgePointNames: ['分数的意义'],
+    }))
+    const withMistakes = plan({
+      context: {
+        materials: [],
+        mistakes,
+        topics: [{ id: 't1', name: '分数的意义', order: 0 }],
+        bankQuestions: [bankQuestion('q1', 't1')],
+        syncedAt: '2026-12-28T00:00:00.000Z',
+      },
+    })
+    const input = buildScheduleInputForPlan(withMistakes, [], [], DEFAULT_USER_PREFERENCES, TODAY)
+    expect(input.topics?.[0]?.state).toBe('not_started')
+    const mistakeRefs = (input.topics?.[0]?.questions ?? []).filter((question) => question.refKind === 'mistake')
+    expect(mistakeRefs.map((question) => question.mistakeId)).toEqual(['mis_0', 'mis_1', 'mis_2', 'mis_3', 'mis_4', 'mis_5'])
+  })
 })
 
 describe('material parse validation', () => {

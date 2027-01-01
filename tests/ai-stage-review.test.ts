@@ -14,6 +14,7 @@ import {
   type AiRunnerRequest,
 } from '../apps/dsh-plugin/src/ai/index.js'
 import { resolveKidPilotConfig } from '../apps/dsh-plugin/src/config.js'
+import { registerKidPilotAgentTools } from '../apps/dsh-plugin/src/ai/agent-tools.js'
 import { createKidPilotRouteHandler } from '../apps/dsh-plugin/src/route.js'
 import { JsonHomeworkStore } from '../apps/dsh-plugin/src/store.js'
 import { addDaysKey, buildRuleSchedule, localDateKey } from '../apps/dsh-plugin/src/review-plan.js'
@@ -236,5 +237,97 @@ describe('AI stage review features', () => {
     expect(plan.status).toBe('active')
     expect(plan.source).toBe('rule')
     expect(plan.aiStatus).toBe('failed')
+  })
+
+  it('passes mistake candidates to the review-plan AI as IDs only and serves details through the scoped tool', async () => {
+    const { handler, requests } = harness()
+    const topicId = '@author/project:mistake_topic'
+    const mistakeIds: string[] = []
+    for (let index = 0; index < 6; index += 1) {
+      const res = await call(handler, 'POST', '/kidpilot/api/mistakes', {
+        stem: `PRIVATE_STEM_${index} 计算 12 - ${index} = ?`,
+        answer: `PRIVATE_ANSWER_${index}`,
+        wrongAnswer: `PRIVATE_WRONG_${index}`,
+        subject: '数学',
+        gradeTerm: '三年级上',
+        canonicalTopicIds: [topicId],
+      })
+      expect(res.status).toBe(201)
+      mistakeIds.push(res.json.data.mistakeId as string)
+    }
+    const progress = await call(handler, 'POST', '/kidpilot/api/review/progress', {
+      subject: '数学', gradeTerm: '三年级上',
+      dates: { start: TODAY, midterm: null, end: addDaysKey(TODAY, 20) },
+      units: [{ chapterId: 'u1', title: '减法', order: 0, topics: [{ id: topicId, name: '减法' }] }],
+    })
+    expect(progress.status).toBe(201)
+    const created = await call(handler, 'POST', '/kidpilot/api/review/plans', {
+      progressId: progress.json.data.progress.id,
+      kind: 'custom', title: '错题候选计划', startDate: TODAY, endDate: addDaysKey(TODAY, 5),
+      dailyMinutes: 10, dailyTasks: 2, range: { unitIds: ['u1'] },
+    })
+    expect(created.status).toBe(201)
+    const planId = created.json.data.plan.id as string
+    const plan = await waitFor(
+      async () => (await call(handler, 'GET', `/kidpilot/api/review/plans/${planId}?role=parent`)).json.data.plan,
+      (item) => item.status === 'active',
+    )
+    expect(plan.status).toBe('active')
+    expect(plan.source).toBe('ai')
+    expect(plan.context.mistakes).toHaveLength(6)
+
+    const request = requests.find((entry) => entry.featureId === 'review-plan')!
+    const taskMd = readFileSync(join(request.runDir, 'task.md'), 'utf8')
+    expect(taskMd).toContain('kidpilot_read_plan_mistakes')
+    for (const id of mistakeIds) expect(taskMd).toContain(id)
+    for (const secret of ['PRIVATE_STEM_', 'PRIVATE_ANSWER_', 'PRIVATE_WRONG_']) {
+      expect(taskMd).not.toContain(secret)
+    }
+    const contextJson = JSON.parse(readFileSync(join(request.runDir, 'context.json'), 'utf8')) as { mistakeCandidates: Array<Record<string, unknown>> }
+    expect(contextJson.mistakeCandidates).toHaveLength(6)
+    for (const candidate of contextJson.mistakeCandidates) {
+      expect(candidate).toHaveProperty('practiceCount')
+      expect(candidate).toHaveProperty('masteryState')
+      expect(candidate).not.toHaveProperty('answer')
+      expect(candidate).not.toHaveProperty('solution')
+      expect(candidate).not.toHaveProperty('wrongAnswer')
+      expect(candidate).not.toHaveProperty('originalImageRef')
+    }
+
+    const toolMap = new Map<string, { execute: (args: Record<string, unknown>) => Promise<unknown> }>()
+    const names = registerKidPilotAgentTools(
+      { tools: { register(tool: unknown) {
+        const typed = tool as { name: string; execute: (args: Record<string, unknown>) => Promise<unknown> }
+        toolMap.set(typed.name, typed)
+        return () => {}
+      } } },
+      {
+        runId: request.runId, featureId: 'review-plan',
+        workspaceDir: request.workspaceDir, runDir: request.runDir, artifactsDir: request.artifactsDir,
+        uploadsDir: join(request.runDir, 'uploads'), skillDir: null,
+        getService: () => undefined, emit: () => {},
+      },
+    )
+    expect(names).toContain('kidpilot_read_plan_mistakes')
+    expect(names).not.toContain('kidpilot_search_curriculum')
+    const tool = toolMap.get('kidpilot_read_plan_mistakes')!
+    const raw = String(await tool.execute({ ids: [mistakeIds[0], 'mis_out_of_scope', mistakeIds[0], mistakeIds[5]] }))
+    const payload = JSON.parse(raw) as { requested: number; returned: number; items: Array<Record<string, unknown>> }
+    expect(payload.requested).toBe(3)
+    expect(payload.returned).toBe(2)
+    expect(payload.items[0]).toMatchObject({ id: mistakeIds[0], stem: 'PRIVATE_STEM_0 计算 12 - 0 = ?', practiceCount: 0 })
+    expect(payload.items[0]).not.toHaveProperty('answer')
+    expect(payload.items[0]).not.toHaveProperty('wrongAnswer')
+    expect(payload.items[1]).toEqual({ id: 'mis_out_of_scope', status: 'not_in_scope' })
+    expect(payload.items[2]).toMatchObject({ id: mistakeIds[5] })
+
+    const hydrated = plan.sprints.flatMap((sprint: { items: Array<{ questions: Array<Record<string, unknown>> }> }) => sprint.items)
+      .flatMap((item) => item.questions)
+      .find((question) => question.refKind === 'mistake')
+    expect(hydrated).toBeTruthy()
+    expect(hydrated).toHaveProperty('stem')
+    expect(hydrated).toHaveProperty('answer')
+    const studentPlan = await call(handler, 'GET', `/kidpilot/api/review/plans/${planId}?role=student`)
+    expect(JSON.stringify(studentPlan.json.data.plan)).not.toContain('PRIVATE_ANSWER_')
   })
 })

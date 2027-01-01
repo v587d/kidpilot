@@ -404,6 +404,59 @@ describe('KidPilot v2 client render smoke', () => {
     expect(html).not.toContain('今天新建的这道题')
   })
 
+  it('exports notebook mistakes in the current created/updated descending order', async () => {
+    const requests: Array<{ url: string; method?: string; body?: Record<string, unknown> }> = []
+    const run = {
+      id: 'airun_sort_test', feature: 'exam-typeset', featureTitle: 'AI 试卷排版', title: '错题排版 · 2 道题',
+      status: 'queued', createdAt: now, updatedAt: now, startedAt: null, completedAt: null, sessionId: null,
+      model: { provider: 'prov', model: 'model-a' }, modelSource: 'agentDefault',
+      input: { mistakeIds: ['mis_new', 'mis_old'], title: null }, promptVersion: 'exam-typeset/test',
+      yields: [], artifacts: [], result: null, error: null, stages: [],
+    }
+    vi.stubGlobal('fetch', async (url: string, init?: { method?: string; body?: string }) => {
+      const body = init?.body ? JSON.parse(init.body) as Record<string, unknown> : undefined
+      requests.push({ url, method: init?.method, body })
+      if (url.endsWith('/ai/exam-typeset/runs')) return { ok: true, status: 201, json: async () => ({ ok: true, data: { run } }) }
+      return { ok: true, status: 200, json: async () => ({ ok: true, data: {} }) }
+    })
+    try {
+      const app = loadClient()
+      const root = app.rootStore()
+      root.states[3] = {
+        notebookCount: 1, mistakeCount: 2, dueCount: 0, masteredCount: 1, reviewingCount: 0, newCount: 0,
+        notebooks: [{ id: 'nb_default_math', name: '数学', subject: 'math', stage: '上海五四制' }],
+      }
+      root.states[2] = { confirmBeforeImport: true, dedupThreshold: 0.9, masteryThreshold: 50, enableSvgAnimation: false, enableGeoGebra: false, paperTierLabels: ['基础', '提高', '其他'] }
+      const older = { ...item, id: 'mis_old', shortId: 'Old001', createdAt: '2026-12-01T08:00:00.000Z', updatedAt: '2026-12-25T08:00:00.000Z' }
+      const newer = { ...item, id: 'mis_new', shortId: 'New001', createdAt: '2026-12-20T08:00:00.000Z', updatedAt: '2026-12-02T08:00:00.000Z' }
+      app.store.navigate('notebook')
+      app.rerender()
+      const notebook = app.storeOf('NotebookView')
+      notebook.states[0] = [older, newer]
+      notebook.states[1] = false
+      notebook.states[2] = {
+        q: '', gradeTerm: [], subject: [], status: [], tag: [], paperTier: [], mistakeType: [], knowledgePoint: [],
+        sortBy: 'createdAt', createdRange: '',
+      }
+      app.rerender()
+      const buttonHasText = (text: string) => app.hostElementsOf('button').find((element) => element.children.some((child) => typeof child === 'string' && child.includes(text)))
+      const clickExportAndTypeset = async () => {
+        ;(buttonHasText('导出试卷')!.props.onClick as () => void)()
+        app.rerender()
+        ;(buttonHasText('AI 排版试卷')!.props.onClick as () => void)()
+        await vi.waitFor(() => expect(requests.some((entry) => entry.url.endsWith('/ai/exam-typeset/runs'))).toBe(true))
+        await new Promise((resolve) => setTimeout(resolve, 0))
+        return requests.filter((entry) => entry.url.endsWith('/ai/exam-typeset/runs')).pop()!.body
+      }
+      expect(await clickExportAndTypeset()).toEqual({ mistakeIds: ['mis_new', 'mis_old'] })
+      ;(app.hostElementsOf('button').find((element) => element.props.className === 'kp-sort-toggle')!.props.onClick as () => void)()
+      app.rerender()
+      expect(await clickExportAndTypeset()).toEqual({ mistakeIds: ['mis_old', 'mis_new'] })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('supports subject filtering and multi-select filters in the notebook', () => {
     const app = loadClient()
     const root = app.rootStore()
@@ -684,7 +737,7 @@ describe('KidPilot v2 client render smoke', () => {
     review.states[11] = true
     review.states[12] = true
     html = app.rerender()
-    expect(html).toContain('<h1>复习</h1>')
+    expect(html).toContain('复习</div><h1>跟着每天的计划，把学过的再过一遍</h1>')
     expect(html).toContain('今天')
     expect(html).toContain('计划')
     expect(html).toContain('材料库')
@@ -1482,8 +1535,11 @@ describe('KidPilot v2 client render smoke', () => {
     expect(drawer!.props.role).toBe('dialog')
     expect(drawer!.props['aria-modal']).toBe('true')
     expect(drawer!.props['aria-label']).toBe('设置')
-    expect(app.hostElementsOf('section').filter((element) => String(element.props.className || '').split(' ')[0] === 'kp-settings-card')).toHaveLength(4)
+    expect(app.hostElementsOf('section').filter((element) => String(element.props.className || '').split(' ')[0] === 'kp-settings-card')).toHaveLength(5)
     expect(html).toContain('判重与掌握')
+    expect(html).toContain('AI 模型与运行')
+    expect(html).toContain('AI 单次运行上限')
+    expect(html).toContain('默认 60 分钟')
     expect(html).toContain('本地优先')
     expect(html).not.toContain('今日复习计划')
     expect(html).not.toContain('每天做几道')
@@ -1496,6 +1552,35 @@ describe('KidPilot v2 client render smoke', () => {
     const modelSelect = app.hostElementsOf('button').find((element) => element.props['aria-label'] === 'KidPilot AI 模型')
     expect(modelSelect).toBeTruthy()
     expect(String(modelSelect!.props.className)).toContain('kp-dd-trigger')
+    const timeoutInput = app.hostElementsOf('input').find((element) => element.props['aria-label'] === 'AI 单次运行上限（分钟）')
+    expect(timeoutInput).toBeTruthy()
+    expect(timeoutInput!.props.type).toBe('number')
+    expect(timeoutInput!.props.value).toBe('60')
+    expect(timeoutInput!.props.min).toBe(0)
+    expect(timeoutInput!.props.max).toBe(1440)
+    const decisionModelInput = app.hostElementsOf('input').find((element) => element.props['aria-label'] === '错题知识点关联决策模型')
+    expect(decisionModelInput).toBeTruthy()
+    expect(decisionModelInput!.props.type).toBe('text')
+    expect(decisionModelInput!.props.value).toBe('gemini-decision-2')
+    ;(decisionModelInput!.props.onChange as (event: unknown) => void)({ target: { value: 'gemini-decision-1' } })
+    app.rerender()
+    expect(app.hostElementsOf('input').find((element) => element.props['aria-label'] === '错题知识点关联决策模型')!.props.value).toBe('gemini-decision-1')
+    ;(app.hostElementsOf('input').find((element) => element.props['aria-label'] === '错题知识点关联决策模型')!.props.onChange as (event: unknown) => void)({ target: { value: 'gemini-decision-2' } })
+    app.rerender()
+    const decisionRange = app.hostElementsOf('input').find((element) => element.props['aria-label'] === '知识点自动关联置信度')
+    expect(decisionRange).toBeTruthy()
+    expect(decisionRange!.props.type).toBe('range')
+    expect(decisionRange!.props.value).toBe('50')
+    const decisionPreset = app.hostElementsOf('button').find((element) => element.children.includes('标准 60%'))
+    expect(decisionPreset).toBeTruthy()
+    ;(decisionPreset!.props.onClick as () => void)()
+    app.rerender()
+    expect(app.hostElementsOf('input').find((element) => element.props['aria-label'] === '知识点自动关联置信度')!.props.value).toBe('60')
+    const decisionResetPreset = app.hostElementsOf('button').find((element) => element.children.includes('宽松 50%'))
+    expect(decisionResetPreset).toBeTruthy()
+    ;(decisionResetPreset!.props.onClick as () => void)()
+    app.rerender()
+    expect(app.hostElementsOf('input').find((element) => element.props['aria-label'] === '知识点自动关联置信度')!.props.value).toBe('50')
     const source = readFileSync(resolve(fileURLToPath(new URL('..', import.meta.url)), 'apps/dsh-plugin/src/client/index.cjs'), 'utf8')
     expect(source).toMatch(/\.kp-settings-drawer \{[^}]*transform: translate3d\(104%, 0, 0\) !important;[^}]*transition: transform \.42s/)
     expect(source).toContain('.kp-settings-drawer-open { transform: translate3d(0, 0, 0) !important; }')
@@ -1590,7 +1675,7 @@ describe('KidPilot v2 client render smoke', () => {
 
   it('creates notebooks from the drawer and saves preferences through the API', async () => {
     const requests: Array<{ url: string; method?: string; body?: Record<string, unknown> }> = []
-    const savedPrefs = { confirmBeforeImport: false, dedupThreshold: 0.85, masteryThreshold: 70, enableSvgAnimation: true, enableGeoGebra: false, paperTierLabels: ['基础', '冲刺'] }
+    const savedPrefs = { confirmBeforeImport: false, dedupThreshold: 0.85, masteryThreshold: 70, enableSvgAnimation: true, enableGeoGebra: false, paperTierLabels: ['基础', '冲刺'], aiRunTimeoutMs: 7200000 }
     vi.stubGlobal('fetch', async (url: string, init?: { method?: string; body?: string }) => {
       const body = init?.body ? JSON.parse(init.body) as Record<string, unknown> : undefined
       requests.push({ url, method: init?.method, body })
@@ -1618,11 +1703,16 @@ describe('KidPilot v2 client render smoke', () => {
       const switchButton = app.hostElementsOf('button').find((element) => element.props.role === 'switch' && element.props['aria-label'] === '导入前人工确认')!
       ;(switchButton.props.onClick as () => void)()
       app.rerender()
+      const timeoutInput = app.hostElementsOf('input').find((element) => element.props['aria-label'] === 'AI 单次运行上限（分钟）')!
+      ;(timeoutInput.props.onChange as (event: unknown) => void)({ target: { value: '120' } })
+      app.rerender()
+      expect(app.hostElementsOf('div').some((element) => element.props.className && String(element.props.className).includes('kp-settings-body'))).toBe(true)
+      expect(app.rerender()).toContain('当前上限 2 小时')
       const saveButton = app.hostElementsOf('button').find((element) => String(element.props.className || '').includes('kp-settings-save-btn'))!
       ;(saveButton.props.onClick as () => void)()
       await vi.waitFor(() => expect(app.rootStore().states[8]).toBe(false))
       const saveReq = requests.find((entry) => entry.url.endsWith('/preferences') && entry.method === 'PUT')!
-      expect(saveReq.body).toMatchObject({ confirmBeforeImport: false, paperTierLabels: ['基础', '提高', '其他'] })
+      expect(saveReq.body).toMatchObject({ confirmBeforeImport: false, paperTierLabels: ['基础', '提高', '其他'], aiRunTimeoutMs: 7200000 })
       expect(app.rootStore().states[2]).toEqual(savedPrefs)
       expect(app.rerender()).toContain('设置已保存。')
     } finally {
@@ -3121,7 +3211,10 @@ describe('AI study features in the shared Agent drawer', () => {
     expect(source).not.toContain('function ProgressWizard')
     expect(source).not.toContain('function PlanWizard')
     expect(source).not.toContain('先花 1 分钟，排好这学期的复习')
-    expect(source).toContain('.kp-rev .page-head h1')
+    expect(source).not.toContain('.kp-rev .page-head h1')
+    expect(source).not.toContain('page-head-title-group')
+    expect(source).toContain('跟着每天的计划，把学过的再过一遍')
+    expect(source).toContain("className: cx('kp-segmented-btn', selected ? 'kp-segmented-active' : '')")
     expect(source).toContain('.kp-cycle-bar')
     expect(source).toContain('.kp-rev-backdrop')
     expect(source).toContain('.kp-rev-drawer')

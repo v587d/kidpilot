@@ -76,6 +76,7 @@ interface ActiveRun {
   session: AiAgentSession | null
   cancelRequested: boolean
   timedOut: boolean
+  timeoutMs: number
 }
 
 interface RunPaths {
@@ -362,7 +363,7 @@ export class AiRuntime {
       }
     }
 
-    const entry: ActiveRun = { controller: new AbortController(), session: null, cancelRequested: false, timedOut: false }
+    const entry: ActiveRun = { controller: new AbortController(), session: null, cancelRequested: false, timedOut: false, timeoutMs: 0 }
     this.active.set(runId, entry)
     this.notify(runId)
     void this.executeRun(runId, feature, entry, runner, prepared.prompt).catch((error) => {
@@ -1091,22 +1092,26 @@ export class AiRuntime {
       }
       this.patchRun(runId, { status: 'running', startedAt: isoNow() })
       this.appendYield(runId, { stage: 'agent', title: 'AI 老师开始工作', detail: '正在独立研读题目并规划本次任务', status: 'running' })
-      timer = setTimeout(() => {
-        entry.timedOut = true
-        try {
-          entry.controller.abort(new Error('KidPilot AI run timed out.'))
-        } catch {
-          // Abort is best-effort; the session cancel below is the primary stop.
-        }
-        if (entry.session) {
+      const runTimeoutMs = this.effectiveAiRunTimeoutMs()
+      entry.timeoutMs = runTimeoutMs
+      if (runTimeoutMs > 0) {
+        timer = setTimeout(() => {
+          entry.timedOut = true
           try {
-            void Promise.resolve(entry.session.cancel()).catch(() => { /* best-effort stop */ })
+            entry.controller.abort(new Error('KidPilot AI run timed out.'))
           } catch {
-            // Best-effort stop.
+            // Abort is best-effort; the session cancel below is the primary stop.
           }
-        }
-      }, this.deps.config.aiRunTimeoutMs)
-      timer.unref?.()
+          if (entry.session) {
+            try {
+              void Promise.resolve(entry.session.cancel()).catch(() => { /* best-effort stop */ })
+            } catch {
+              // Best-effort stop.
+            }
+          }
+        }, runTimeoutMs)
+        timer.unref?.()
+      }
 
       const request: AiRunnerRequest = {
         runId,
@@ -1136,7 +1141,7 @@ export class AiRuntime {
         return
       }
       if (entry.timedOut) {
-        this.finalizeTimeout(runId)
+        this.finalizeTimeout(runId, entry.timeoutMs)
         return
       }
 
@@ -1159,7 +1164,7 @@ export class AiRuntime {
           return
         }
         if (entry.timedOut) {
-          this.finalizeTimeout(runId)
+          this.finalizeTimeout(runId, entry.timeoutMs)
           return
         }
         validation = feature.validateResult(paths.runDir, paths.artifactsDir)
@@ -1245,7 +1250,7 @@ export class AiRuntime {
       if (entry.cancelRequested) {
         this.finalizeCancelled(runId)
       } else if (entry.timedOut) {
-        this.finalizeTimeout(runId)
+        this.finalizeTimeout(runId, entry.timeoutMs)
       } else {
         const message = error instanceof Error && error.message ? error.message : 'AI 运行失败。'
         this.failRun(runId, errorCodeOf(error, 'KIDPILOT_AI_FAILED'), message)
@@ -1354,10 +1359,20 @@ export class AiRuntime {
     this.notify(runId)
   }
 
-  private finalizeTimeout(runId: string): void {
+  private effectiveAiRunTimeoutMs(): number {
+    try {
+      const timeout = this.deps.store.getPreferences().aiRunTimeoutMs
+      if (typeof timeout === 'number' && Number.isSafeInteger(timeout) && timeout >= 0) return timeout
+    } catch (error) {
+      this.deps.log?.('warn', `kidpilot: could not read aiRunTimeoutMs preference: ${error instanceof Error ? error.message : String(error)}`)
+    }
+    return this.deps.config.aiRunTimeoutMs
+  }
+
+  private finalizeTimeout(runId: string, timeoutMs = this.effectiveAiRunTimeoutMs()): void {
     const record = this.deps.state.getRun(runId)
     if (!record || isTerminalRunStatus(record.status)) return
-    const minutes = Math.max(1, Math.round(this.deps.config.aiRunTimeoutMs / 60_000))
+    const minutes = Math.max(1, Math.round(timeoutMs / 60_000))
     const message = `AI 运行超过 ${minutes} 分钟未完成，已自动停止。已生成的文件保留在工作区。`
     this.failRun(runId, 'KIDPILOT_AI_TIMEOUT', message)
   }

@@ -39,6 +39,8 @@ import {
   kidpilotError,
 } from './errors.js'
 import { buildIntakeDrafts, type BuildIntakeDraftsResult, type IntakeFigure, type IntakeOcrResult } from './intake.js'
+import type { DecisionModelClient } from './decision-model.js'
+import { createMistakeTopicLinker } from './mistake-topic-link.js'
 import { fetchRemoteImageBytes } from './net-guard.js'
 import { deriveReviewState } from './review-engine.js'
 import {
@@ -150,6 +152,8 @@ export interface KidPilotRouteDeps {
     runtime: AiRuntime
     models: AiModelService
   }
+  /** Optional lightweight decision-model client for intake topic linking. */
+  decision?: DecisionModelClient
   /** Optional sanitized host-log sink used for OCR failures. */
   log?: (level: 'warn' | 'error', message: string) => void
 }
@@ -687,6 +691,45 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
       throw kidpilotError(KIDPILOT_CURRICULUM_FAILED, `Curriculum tool "${publicName}" failed: ${detail}`, error)
     }
   }
+
+  const readParsedCurriculumTool = async (rawName: string, args: JsonRecord): Promise<JsonRecord> => {
+    const value = await executeCurriculumTool(rawName, { ...args, response_format: 'json' })
+    const parsed = readCurriculumToolJson(value)
+    if (!isRecord(parsed)) {
+      throw kidpilotError(KIDPILOT_CURRICULUM_FAILED, `课程数据服务返回的 ${rawName} 结果格式不正确。`)
+    }
+    return parsed
+  }
+
+  const effectiveDecisionModel = (): string => {
+    try {
+      const name = deps.store.getPreferences().decisionModelName
+      return name && name.trim() ? name.trim() : deps.config.decisionModelName
+    } catch {
+      return deps.config.decisionModelName
+    }
+  }
+  const effectiveDecisionMinConfidence = (): number => {
+    try {
+      const value = deps.store.getPreferences().decisionTopicMinConfidence
+      return typeof value === 'number' && Number.isFinite(value) ? value : deps.config.decisionTopicMinConfidence
+    } catch {
+      return deps.config.decisionTopicMinConfidence
+    }
+  }
+  const runtimeDecision: DecisionModelClient | undefined = deps.config.decisionModelEnabled && deps.decision
+    ? {
+        classify: (input) => deps.decision!.classify({ ...input, model: effectiveDecisionModel() }),
+      }
+    : undefined
+  const mistakeTopicLinker = createMistakeTopicLinker({
+    store: deps.store,
+    decision: runtimeDecision,
+    minConfidence: effectiveDecisionMinConfidence,
+    searchTopics: (args) => readParsedCurriculumTool('search_topics', args),
+    getStudyOutline: (args) => readParsedCurriculumTool('get_study_outline', args),
+    log: (level, message) => deps.log?.(level, message),
+  })
 
   const listSessions = (): JsonRecord[] => {
     const items: JsonRecord[] = deps.store.listSessions().map((data): JsonRecord => {
@@ -1394,7 +1437,6 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
       const byName = topics.find((topic) => names.has(topic.name))
       return byName?.id ?? null
     }
-    const perTopicMistakes = new Map<string, number>()
     for (const mistake of deps.store.listMistakes()) {
       const topicId = mistakeTopic(mistake)
       if (!topicId) continue
@@ -1402,12 +1444,6 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
         // Prefer same-subject mistakes; keep unknown-subject legacy records eligible.
         if (mistake.subject !== subject) continue
       }
-      const practices = deps.store.listPractices(mistake.id)
-      const last = practices[practices.length - 1]
-      if (last && last.result === 'correct') continue
-      const count = perTopicMistakes.get(topicId) ?? 0
-      if (count >= 4) continue
-      perTopicMistakes.set(topicId, count + 1)
       contextMistakes.push({
         mistakeId: mistake.id,
         shortId: mistake.shortId,
@@ -2198,9 +2234,8 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
       for (const point of points) resolvePoint(point)
       materials.push(buildMaterialSnapshot(material, resolvePoint))
     }
-    // Refresh mistakes for context topics.
+    // Refresh the complete candidate mistake list for context topics (no per-topic cap).
     const mistakes: PlanContextMistake[] = []
-    const perTopic = new Map<string, number>()
     for (const mistake of deps.store.listMistakes()) {
       let topicId: string | null = null
       for (const id of mistake.canonicalTopicIds ?? []) {
@@ -2211,12 +2246,6 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
         topicId = topics.find((topic) => names.has(topic.name))?.id ?? null
       }
       if (!topicId) continue
-      const practices = deps.store.listPractices(mistake.id)
-      const last = practices[practices.length - 1]
-      if (last && last.result === 'correct') continue
-      const count = perTopic.get(topicId) ?? 0
-      if (count >= 4) continue
-      perTopic.set(topicId, count + 1)
       mistakes.push({
         mistakeId: mistake.id,
         shortId: mistake.shortId,
@@ -3052,6 +3081,8 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
       if (method === 'POST' && suffix === '/mistakes') {
         const result = upsertMistake(deps.store, deps.config, input)
         ok(result, 201)
+        const mistakeId = typeof result.mistakeId === 'string' ? result.mistakeId : ''
+        if (mistakeId) mistakeTopicLinker.schedule(mistakeId)
         return
       }
       if (method === 'GET' && suffix === '/mistakes') {
@@ -3257,6 +3288,11 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
             const updated = deps.store.updateMistake(item.id, patch)
             if (!updated) throw kidpilotError(KIDPILOT_MISTAKE_NOT_FOUND, `Mistake "${id}" was not found.`)
             ok(mistakeDetail(updated, url, deps.store.getPreferences()))
+            if ((updated.canonicalTopicIds ?? []).length === 0 && (
+              'stem' in patch || 'subject' in patch || 'gradeTerm' in patch
+            )) {
+              mistakeTopicLinker.schedule(updated.id)
+            }
             return
           }
           if (method === 'DELETE') {

@@ -502,4 +502,34 @@ describe('stage review routes (学习阶段复习计划)', () => {
     expect(removed.status).toBe(200)
     expect((await invoke(handler, 'GET', '/kidpilot/api/backup/export')).json.data.topicOverrides).toHaveLength(0)
   })
+
+  it('traverses every matching mistake as a plan candidate without a per-topic cap', async () => {
+    const { handler } = await setup()
+    const topicId = '@author/project:mistake_topic'
+    const createdIds: string[] = []
+    for (let index = 0; index < 6; index += 1) {
+      const res = await invoke(handler, 'POST', '/kidpilot/api/mistakes', {
+        stem: `错题 ${index}：计算 12 - ${index} = ?`,
+        answer: String(12 - index),
+        subject: '数学',
+        gradeTerm: '三年级上',
+        canonicalTopicIds: [topicId],
+      })
+      expect(res.status).toBe(201)
+      createdIds.push(res.json.data.mistakeId as string)
+    }
+    const progress = await invoke(handler, 'POST', '/kidpilot/api/review/progress', {
+      subject: '数学', gradeTerm: '三年级上',
+      dates: { start: TODAY, midterm: null, end: addDaysKey(TODAY, 20) },
+      units: [{ chapterId: 'u1', title: '单元一', order: 0, topics: [{ id: topicId, name: '减法' }] }],
+    })
+    expect(progress.status).toBe(201)
+    const plan = await invoke(handler, 'POST', '/kidpilot/api/review/plans', {
+      progressId: progress.json.data.progress.id,
+      kind: 'custom', title: '错题候选测试', startDate: TODAY, endDate: addDaysKey(TODAY, 5),
+      dailyMinutes: 10, dailyTasks: 2, range: { unitIds: ['u1'] },
+    })
+    expect(plan.status).toBe(201)
+    expect(plan.json.data.plan.context.mistakes.map((entry: { mistakeId: string }) => entry.mistakeId).sort()).toEqual(createdIds.sort())
+  })
 })

@@ -154,12 +154,17 @@ Current features:
   **去练举一反三**.
 
 - `review-plan` — full stage-review plan generation/replan (复习计划).
-  `POST /review/plans` snapshots the selected materials/mistakes/bank candidates
-  into the plan context and starts a one-shot `review-plan` run; when AI is
-  unavailable, fails, or produces an invalid draft after one repair, a
-  deterministic rule schedule with the same hard constraints (dates, budgets,
-  coverage, whitelist-only questions, mastered review window, no fabricated
-  questions) is used with `source: 'rule'`. `applyResult` checks `revision`
+  `POST /review/plans` snapshots the selected materials, all matching mistakes
+  (no per-topic cap, any topic state), and bank candidates into the plan
+  context and starts a one-shot `review-plan` run. Mistake candidates are
+  exposed to the model as IDs only; the scoped `kidpilot_read_plan_mistakes`
+  tool returns the full stem plus practice count, mastery, last result and
+  related metadata (no answers, wrong answers, or screenshots), restricted to
+  this run's candidate IDs. When AI is unavailable, fails, or produces an
+  invalid draft after one repair, a deterministic rule schedule with the same
+  hard constraints (dates, budgets, coverage, whitelist-only questions, mastered
+  review window, no fabricated questions) is used with `source: 'rule'`.
+  `applyResult` checks `revision`
   optimism and resolves real answers from the server-side context; the model
   never sees answers/solutions. `POST /review/plans/:id/replan` only rebuilds
   tomorrow-onward sprints (today and completed items stay; max 3 manual replans
@@ -190,6 +195,23 @@ Current features:
   `POST /ai/solution/runs` with `{ mistakeId }`; writes `answer`/`solution`
   back. Unsaved intake drafts still use the synchronous `POST /intake/solve`
   micro-call.
+
+- Intake topic auto-linking (`decisionModelEnabled`, default `true`): after
+  `POST /mistakes` creates or updates a mistake with empty `canonicalTopicIds`
+  and a parseable `subject` + `gradeTerm`, a background job fetches candidate
+  topics from the curriculum MCP (`get_study_outline` intersected with
+  `search_topics`, cached per subject/grade term), asks the OpenCode Go System
+  One decision model (`gemini-decision-2` by default) one `choice` question
+  using the catalog's ready-made `description`, and writes the chosen canonical
+  topic ID only when confidence clears `decisionTopicMinConfidence`. Credentials
+  resolve per call through DSH's `credentials` service using
+  `decisionCredentialRef`; missing credentials, MCP failures, and API errors
+  fail soft without blocking intake. Existing manual/AI topic IDs are never
+  overwritten; this path never writes `customKnowledgePoints`. The decision
+  model ID (manual free-text field; the thin System One client does not fetch a
+  model catalog) and confidence threshold can be changed in Settings → AI 运行;
+  they persist as `decisionModelName` and `decisionTopicMinConfidence`
+  preferences.
 
 The former browser-side `openConversation` prompt-injection entry points have
 been removed. Agent runs require the host `agents` service and a configured
@@ -238,13 +260,19 @@ Plugin settings are supplied in the `kidpilot` DSH patch row.
     ocrServerName: kidpilot_ocr
     ocrTimeoutMs: 360000
     llmTimeoutMs: 60000
-    aiRunTimeoutMs: 900000       # wall-clock limit per one-shot AI run (1–60 min)
+    aiRunTimeoutMs: 3600000      # default wall-clock limit per one-shot AI run (default 60 min; 0 disables; 1 min–24 h);也可在右上角设置中修改
     aiTurnTimeoutMs: 180000      # timeout per tutor turn (10 s–15 min)
     aiSessionIdleTtlMs: 1800000  # idle conversation handle TTL before eviction (1–120 min)
     aiMaxConcurrentRuns: 2       # concurrent busy AI runs/turns (1–8); waiting_user does not count
     examSkillEnabled: true
     variantSkillEnabled: true  # register the bundled variant-designer skill
     tutorSkillEnabled: true    # register the bundled socratic-tutor skill
+    decisionModelEnabled: true # intake auto-links mistake knowledge points
+    decisionModelBaseUrl: https://opencode.ai/inference/go/systemone/v1
+    decisionModelName: gemini-decision-2
+    decisionCredentialRef: OPENCODE_GO_API_KEY
+    decisionTimeoutMs: 15000
+    decisionTopicMinConfidence: 0.5
 ```
 
 State defaults to `<DSH_HOME or ~/.dsh>/storages/kidpilot-state`. Uploaded

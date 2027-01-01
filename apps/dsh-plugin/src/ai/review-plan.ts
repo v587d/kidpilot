@@ -2,6 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { KIDPILOT_INVALID_INPUT, kidpilotError } from '../errors.js'
+import { deriveReviewState } from '../review-engine.js'
 import {
   REVIEW_PLAN_HORIZON_DAYS,
   addDaysKey,
@@ -28,12 +29,12 @@ import {
   rejectUnknownResultKeys,
   STRUCTURED_RESULT_FILE,
 } from './structured-result.js'
-import type { AiResultValidation } from './types.js'
+import type { AiProgressEvent, AiResultValidation } from './types.js'
 
 /** Feature id of the stage-review plan orchestrator. */
 export const REVIEW_PLAN_FEATURE = 'review-plan' as const
 /** Version tag of the review-plan prompt and result contract. */
-export const REVIEW_PLAN_PROMPT_VERSION = 'review-plan/2026-12-31.1'
+export const REVIEW_PLAN_PROMPT_VERSION = 'review-plan/2027-01-01.1'
 
 /** Fixed checklist stages shown in the run panel. */
 export const REVIEW_PLAN_STAGES = [
@@ -102,6 +103,7 @@ function buildPrompt(options: {
   lines.push(`- 结果文件（必须写入）：${join(env.runDir, STRUCTURED_RESULT_FILE)}`)
   lines.push('- 本次不生成任何文件产物，`artifacts/` 保持为空；只允许写运行目录下的 `result.json`，不要修改 KidPilot 数据。')
   lines.push('- 你只能在白名单内选择题目并排序/排日期，不能编造题目、不能新增知识点、不能改计划参数。')
+  lines.push('- 候选错题在下方只提供 ID 列表（不含题干）；请调用 `kidpilot_read_plan_mistakes`（入参 `{"ids":["mistake_id", ...]}`）读取题干、练习次数、掌握度、上次练习结果等详情后再挑选，禁止使用列表之外的 ID。')
   lines.push('')
   lines.push('## 计划参数')
   lines.push(`- 计划：${plan.title}（${plan.kind === 'midterm' ? '期中复习' : plan.kind === 'final' ? '期末复习' : '专项训练'}）；学科：${plan.subject}；年级学期：${plan.gradeTerm}`)
@@ -113,28 +115,46 @@ function buildPrompt(options: {
   lines.push('1. 所有 sprint 日期必须在可排日期内且不落在不排课的星期；日期不重复；同一个知识点同一天最多 1 个练习。')
   lines.push(`2. 每天题目总数 ≤ ${input.dailyTasks} 道题、总预计分钟 ≤ ${input.dailyMinutes}；每天至少有 1 个必做项（focus/core）；focus 每天最多 1 个；同一知识点同一天最多 1 个练习，该知识点的多道题可以放进同一个练习（每个练习 1–10 道题），尽量把每天题量排满。`)
   lines.push(`2b. 重复练习也要排满每一天：除不排课的星期外，从最早可排日期到截止日，每个可排日期都必须至少有 1 个必做项，不能留空。题量少、只有一个知识点或一道题时，可以在不同日期重复练习同一道题，但同一天不要重复同一道题；不要为了铺满而超出每日题量/分钟上限。`)
-  lines.push('3. 范围内每个有可用题的知识点至少出现 1 次；材料中 required=true 的题必须全部至少出现 1 次（之后可在其他日期重复练习）。')
+  lines.push('3. 范围内每个有可用材料题、题库题或候选错题的知识点至少出现 1 次；材料中 required=true 的题必须全部至少出现 1 次（之后可在其他日期重复练习）。')
+  lines.push('3b. 错题与题库题都是可用题源，请根据题干质量、练习次数、掌握度、上次练习结果、是否同类重复等自行权衡；错题不受知识点状态限制（未开始、学习中、巩固中、已掌握都可以选用），候选错题数量也没有上限，但必须在调用 `kidpilot_read_plan_mistakes` 看过详情后选择。若某知识点只有候选错题，也必须从中至少选 1 道（已掌握时用 check）。')
   lines.push('4. 靠后顺序的知识点不能排在靠前知识点第一次出现之前；已掌握（mastered）知识点只能排 `check`；`mistake-fix` 不能作为 focus，且每天错题回炉 ≤ ⌈必做项数 ÷ 2⌉。')
-  lines.push('5. 题目的 `questions` 必须写下面白名单里的 `ref` 对象（refKind + id 字段）；不能改写题干/答案，不能编造。')
-  lines.push('6. 任务类型默认规则：未开始→diagnose；学习中且有错题→mistake-fix，否则 practice；巩固中→practice；已掌握→check；隔日复测/复习可用 check。`tier` 只能是 focus/core/bonus（加餐最多 2 项）。')
+  lines.push('5. 题目的 `questions` 必须写下面白名单里的 `ref` 对象（refKind + id 字段）；错题只能写候选列表里的 `{ refKind: "mistake", mistakeId }`；不能改写题干/答案，不能编造。')
+  lines.push('6. 任务类型默认规则：未开始→diagnose；学习中→mistake-fix 或 practice；巩固中→practice；已掌握→check；隔日复测/复习可用 check。`tier` 只能是 focus/core/bonus（加餐最多 2 项）。')
   lines.push('7. `reason` 不超过 24 字，孩子能看懂，说「为什么今天做它」；`reasonCodes` 用简短英文码（如 diagnose、practice、mistake_fix、check、material_required）。`estMinutes` 为正整数（建议每题 2–4 分钟，任务 2–5 分钟）。')
   lines.push('')
-  lines.push('## 范围内知识点与题目白名单（候选题不含答案与解析）')
+  lines.push('## 范围内知识点与题目白名单（候选题不含答案与解析；错题只给 ID）')
   if (!input.topics || input.topics.length === 0) {
     lines.push('- 本次没有可用知识点。')
   }
+  const candidateMistakesByTopic: Array<{ topicName: string; topicId: string; ids: string[] }> = []
   for (const topic of input.topics ?? []) {
     lines.push(`### 知识点：${topic.name}（id: ${topic.id}；顺序 ${topic.order ?? 0}；状态 ${topic.state ?? 'not_started'}）`)
     const questions = topic.questions ?? []
-    if (questions.length === 0) lines.push('- 暂无可用题目')
-    for (const question of questions) {
+    const nonMistakes = questions.filter((question) => question.refKind !== 'mistake')
+    const mistakeIds = [...new Set(questions
+      .filter((question) => question.refKind === 'mistake' && question.mistakeId)
+      .map((question) => question.mistakeId!))]
+    if (mistakeIds.length > 0) candidateMistakesByTopic.push({ topicName: topic.name, topicId: topic.id, ids: mistakeIds })
+    if (nonMistakes.length === 0) {
+      lines.push(mistakeIds.length > 0 ? '- 暂无材料题/题库题（候选错题 ID 见下方）' : '- 暂无可用题目')
+    }
+    for (const question of nonMistakes) {
       const ref = publicQuestion(question)
       const refPayload: Record<string, unknown> = { refKind: ref.refKind }
       if (ref.materialId) refPayload.materialId = ref.materialId
       if (ref.materialQuestionId) refPayload.materialQuestionId = ref.materialQuestionId
       if (ref.questionId) refPayload.questionId = ref.questionId
-      if (ref.mistakeId) refPayload.mistakeId = ref.mistakeId
       lines.push(`- ref: ${JSON.stringify(refPayload)}；题源 ${ref.refKind}${ref.required ? '；必做' : ''}；题干：${String(ref.stem ?? '').slice(0, 240)}`)
+    }
+  }
+  lines.push('')
+  lines.push('## 候选错题（只给 ID，不含题干；没有数量上限）')
+  lines.push('下面是本次创建计划时按所选知识点匹配到的全部候选错题 ID。请先调用 `kidpilot_read_plan_mistakes` 读取题干、练习次数、掌握度、上次练习结果等详情，再自行判断质量和是否选用；工具一次可传多个 ID，也可分批。列表外的 ID 一律不可用，不能编造。')
+  if (candidateMistakesByTopic.length === 0) {
+    lines.push('- 本次没有候选错题。')
+  } else {
+    for (const entry of candidateMistakesByTopic) {
+      lines.push(`- 知识点「${entry.topicName}」（id: ${entry.topicId}）：${entry.ids.join('、')}`)
     }
   }
   lines.push('')
@@ -169,8 +189,8 @@ function buildPrompt(options: {
   lines.push('')
   lines.push('## 写入前自检')
   lines.push('- [ ] 日期都在范围内、避开不排课的星期；每个可排日期至少 1 个必做项，没有空白天；每天题目总数/分钟不超上限；focus 每天最多 1 个。')
-  lines.push('- [ ] 覆盖每个有题知识点；所有 required 材料题都至少出现 1 次；同一道题同一天不重复；同一知识点同一天最多 1 项；顺序不倒退。')
-  lines.push('- [ ] 所有题目都来自白名单 ref；已掌握只排 check；mistake-fix 不做 focus；reason ≤ 24 字且孩子听得懂。')
+  lines.push('- [ ] 覆盖每个有题知识点（含只有候选错题的知识点）；所有 required 材料题都至少出现 1 次；同一道题同一天不重复；同一知识点同一天最多 1 项；顺序不倒退。')
+  lines.push('- [ ] 所有题目都来自白名单 ref；错题 ID 来自候选列表且已用 `kidpilot_read_plan_mistakes` 查看详情；已掌握只排 check；mistake-fix 不做 focus；reason ≤ 24 字且孩子听得懂。')
   lines.push('- [ ] JSON 合法、字段无多余；若系统随后返回校验错误，请按提示修正并重写 result.json。')
   if (env.progressToolName) {
     lines.push('')
@@ -183,6 +203,19 @@ function buildPrompt(options: {
 }
 
 function whitelistQuestion(question: QuestionRef): QuestionRef {
+  if (question.refKind === 'mistake') {
+    // Mistake candidates are exposed to the model as IDs only; the stem and
+    // metadata are fetched through kidpilot_read_plan_mistakes.
+    return {
+      refKind: 'mistake',
+      ...(question.mistakeId ? { mistakeId: question.mistakeId } : {}),
+      stem: '',
+      answer: null,
+      solution: null,
+      knowledgePointIds: [],
+      required: false,
+    }
+  }
   const { answer: _answer, solution: _solution, accept: _accept, ...rest } = question
   return { ...rest, answer: null, solution: null }
 }
@@ -221,6 +254,69 @@ function scheduleInputForContext(plan: ReviewPlan, deps: AiPrepareDeps, today: s
   return { input, topicNames }
 }
 
+interface PlanMistakeCandidate {
+  id: string
+  shortId: string
+  stem: string
+  subject?: string
+  gradeTerm?: string
+  knowledgePointNames: string[]
+  topicIds: string[]
+  topicTags: string[]
+  customKnowledgePoints: string[]
+  mistakeTypes: string[]
+  practiceCount: number
+  lastPracticeResult: string | null
+  lastPracticedAt: string | null
+  masteryProb: number | null
+  masteryState: 'new' | 'reviewing' | 'mastered'
+  reviewRound: number
+  nextReviewAt: string | null
+  difficulty?: number
+  paperTier?: string
+  createdAt: string | null
+  updatedAt: string | null
+}
+
+/**
+ * Build the strip-down candidate mistake details served by the
+ * kidpilot_read_plan_mistakes tool. Never includes answers, explanations,
+ * wrong answers, screenshots, or other media references.
+ */
+function buildMistakeCandidates(plan: ReviewPlan, deps: AiPrepareDeps): PlanMistakeCandidate[] {
+  const masteryThreshold = deps.store.getPreferences().masteryThreshold
+  return (plan.context.mistakes ?? []).map((snapshot) => {
+    const record = deps.store.getMistake(snapshot.mistakeId)
+    const practices = deps.store.listPractices(snapshot.mistakeId)
+    const last = practices.length > 0
+      ? practices.slice().sort((a, b) => a.ts.localeCompare(b.ts))[practices.length - 1]
+      : undefined
+    return {
+      id: snapshot.mistakeId,
+      shortId: record?.shortId ?? snapshot.shortId,
+      stem: record?.stem ?? snapshot.stem,
+      ...(record?.subject ? { subject: record.subject } : {}),
+      ...(record?.gradeTerm ? { gradeTerm: record.gradeTerm } : {}),
+      knowledgePointNames: snapshot.knowledgePointNames,
+      topicIds: record?.canonicalTopicIds ?? [],
+      topicTags: record?.topicTags ?? [],
+      customKnowledgePoints: record?.customKnowledgePoints ?? [],
+      mistakeTypes: record?.mistakeTypes ?? (record?.mistakeType ? [record.mistakeType] : []),
+      practiceCount: practices.length,
+      lastPracticeResult: last?.result ?? null,
+      lastPracticedAt: last?.ts ?? null,
+      masteryProb: record?.masteryProb ?? null,
+      masteryState: record ? deriveReviewState(record, practices, masteryThreshold) : 'new',
+      reviewRound: record?.reviewRound ?? 0,
+      nextReviewAt: record?.nextReviewAt ?? null,
+      ...(record?.difficulty !== undefined ? { difficulty: record.difficulty } : {}),
+      ...(record?.paperTier !== undefined ? { paperTier: record.paperTier } : {}),
+      createdAt: record?.createdAt ?? null,
+      updatedAt: record?.updatedAt ?? null,
+    }
+  })
+}
+
 function prepare(rawInput: unknown, deps: AiPrepareDeps, env: AiPrepareEnv): AiPreparedRun {
   if (!isRecord(rawInput) || typeof rawInput.planId !== 'string' || !rawInput.planId.trim()) {
     throw kidpilotError(KIDPILOT_INVALID_INPUT, 'planId is required.')
@@ -239,6 +335,7 @@ function prepare(rawInput: unknown, deps: AiPrepareDeps, env: AiPrepareEnv): AiP
     topicNames,
   }
   const prompt = buildPrompt({ env, plan, context })
+  const mistakeCandidates = buildMistakeCandidates(plan, deps)
   const serializableContext: Record<string, unknown> = {
     feature: env.featureId,
     runId: env.runId,
@@ -250,6 +347,7 @@ function prepare(rawInput: unknown, deps: AiPrepareDeps, env: AiPrepareEnv): AiP
     today,
     topicNames,
     scheduleInput: input,
+    mistakeCandidates,
     constraints: {
       resultFile: STRUCTURED_RESULT_FILE,
       artifactsAllowed: false,
@@ -259,6 +357,7 @@ function prepare(rawInput: unknown, deps: AiPrepareDeps, env: AiPrepareEnv): AiP
     },
   }
   const topicCount = (input.topics ?? []).filter((topic) => (topic.questions ?? []).length > 0).length
+  const mistakeCount = mistakeCandidates.length
   return {
     input: {
       planId: plan.id,
@@ -272,7 +371,7 @@ function prepare(rawInput: unknown, deps: AiPrepareDeps, env: AiPrepareEnv): AiP
     prompt,
     context: serializableContext,
     initialYields: [
-      { stage: 'prepare', title: '已整理范围与材料', detail: `${topicCount} 个有题知识点 · ${input.startDate} 至 ${input.endDate}`, status: 'done' },
+      { stage: 'prepare', title: '已整理范围与材料', detail: `${topicCount} 个有题知识点 · ${mistakeCount} 道候选错题 · ${input.startDate} 至 ${input.endDate}`, status: 'done' },
     ],
   }
 }
@@ -304,6 +403,15 @@ export function validateReviewPlanResult(runDir: string): AiResultValidation {
       planSprints: checked.sprints,
       ...(checked.phases ? { planPhases: checked.phases } : {}),
     },
+  }
+}
+
+function describeToolActivity(toolName: string, phase: 'start' | 'done' | 'error'): AiProgressEvent | null {
+  if (toolName !== 'kidpilot_read_plan_mistakes' || phase === 'start') return null
+  return {
+    stage: 'plan',
+    title: phase === 'error' ? '读取候选错题详情失败' : '已读取候选错题详情',
+    status: phase === 'error' ? 'warning' : 'done',
   }
 }
 
@@ -430,6 +538,7 @@ export const reviewPlanFeature: AiFeatureDefinition = {
   prepare,
   validateResult: validateReviewPlanResult,
   buildRepairMessage,
+  describeToolActivity,
   applyResult,
   successYield: { title: '复习计划已就绪', detail: '已写入逐日计划；之后可随时在计划详情里调整或重排' },
 }

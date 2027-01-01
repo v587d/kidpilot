@@ -6,7 +6,7 @@
   - 多轮运行机制与状态门控唯一出处：[ADR 0005: 多轮 AI 会话运行时](../dev/0005-multi-turn-ai-runtime.md)（`Accepted / Implemented`）；
   - 运行时基础契约：[ADR 0003](../dev/0003-ai-workspace-runtime.md)；
   - Agent 产品交互基线：[ADR 0004](../dev/0004-ai-product-decisions.md)。
-- **原型**：[prototype/ai-tutor.html](prototype/ai-tutor.html)（可点击；支持 `#demo=detail|opening|chat|partial|reveal|done|collapsed|hub|conversation-running|restart|guard|failed-turn` 直达对应状态）。
+- **原型**：已随需求与设计调整移除；多轮对话形态以真实代码 `AiRunDrawer` 与 ADR 0005 为准。
 
 ---
 

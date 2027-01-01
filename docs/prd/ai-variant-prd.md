@@ -3,7 +3,7 @@
 - **状态**：已评审 / 已实现（M0–M3 完成；含评审追加需求「变式题加入试卷排版」，见 §14）
 - **日期**：2026-12-25
 - **所属规划**：[AI 功能下一步规划](ai-feature-roadmap.md)（第 2 个迁入 AI 工作区运行时的功能）
-- **交互原型**：[prototype/ai-variant.html](prototype/ai-variant.html)
+- **交互原型**：已随需求与设计调整移除；现状以真实代码为准（错题详情 → 右侧 Agent 运行抽屉 → 练习抽屉）。
 - **必须遵守的基线**：[ADR 0004 产品与 Agent 交互基线](../dev/0004-ai-product-decisions.md)、[ADR 0003 运行时](../dev/0003-ai-workspace-runtime.md)
 - **Feature ID**：`variant`；工作区标题 `KP · 举一反三`；功能标签 `举一反三`
 
@@ -401,7 +401,7 @@ export interface CachedVariant {
 | 并发已满（默认 2） | `KIDPILOT_AI_BUSY`；toast/内联提示「同时运行的 AI 任务已达上限，请等待其中一个完成后再试」 |
 | 模型输出不合契约 | 运行时把校验错误发回同一会话修正一次；仍失败 → `failed` + `KIDPILOT_AI_RESULT_INVALID`；旧 `cachedVariant` 不被覆盖 |
 | 模型输出难度与请求不一致 | 视为校验失败，触发修正；修正后仍不一致则失败 |
-| 生成超时（默认 15 分钟） | `KIDPILOT_AI_TIMEOUT`，run 失败，可重新发起；已写文件保留在运行目录 |
+| 生成超时（默认 1 小时，可在右上角设置中修改，0 表示不自动停止） | 到点返回 `KIDPILOT_AI_TIMEOUT`，run 失败，可重新发起；已写文件保留在运行目录 |
 | 用户取消 / 收起 | 取消 → `cancelled`，不写回；收起 → 后台继续，完成时按提醒规则弹 `kp-ai-notice` |
 | 生成过程中错题被删除 | 写回失败 → run `failed`（`KIDPILOT_AI_COMMIT_FAILED`），抽屉提示原错题可能已删除 |
 | 重复生成 | 允许；新 run 成功覆盖 `cachedVariant`，旧 run 记录保留；同一时间同一错题不限制并发（由全局并发上限约束） |
@@ -463,7 +463,7 @@ export interface CachedVariant {
 - [x] [ADR 0004 §7.1](../dev/0004-ai-product-decisions.md)：`input.prompt` 必须提供；需要写回的功能实现 `applyResult`。
 - [x] [ADR 0004 §8](../dev/0004-ai-product-decisions.md)：同步边界说明与剩余未迁移功能列表。
 - [x] `apps/dsh-plugin/README.md` 与根 README（中英文）：AI 功能列表加入「举一反三」；`variantSkillEnabled` 配置说明。
-- [x] [路线图](ai-feature-roadmap.md) 与 [交互原型](prototype/ai-variant.html)：标注变式题可加入试卷排版。
+- [x] [路线图](ai-feature-roadmap.md)：标注变式题可加入试卷排版（交付时的交互原型已移除）。
 
 ## 14. 变式题加入试卷排版（评审追加需求）
 
@@ -505,7 +505,7 @@ export interface CachedVariant {
 
 - **输入**：`{ mistakeIds: string[], variantMistakeIds?: string[], title?: string }`；未知字段仍报错。
   - `mistakeIds` 必须是数组，可为空数组（仅当同时提供变式题）；两者皆空 → `KIDPILOT_INVALID_INPUT`「请至少选择一道错题。」。
-  - `mistakeIds.length + variantMistakeIds.length ≤ 30`（`EXAM_TYPESET_MAX_MISTAKES`，超出提示「一次最多排版 30 道错题。」）。
+  - `mistakeIds.length + variantMistakeIds.length ≤ 100`（`EXAM_TYPESET_MAX_MISTAKES`，超出提示「一次最多排版 100 道题。」）。
   - 每个变式错题必须存在且 `cachedVariant.stem / answer` 非空，否则 `KIDPILOT_INVALID_INPUT`「错题「<shortId>」还没有可用的变式题，请先生成变式题再加入试卷。」；错题不存在 → `KIDPILOT_MISTAKE_NOT_FOUND`。
   - 持久化 `input` 仅在 `variantMistakeIds.length > 0` 时带该字段，纯错题排版的 `input` 形状不变。
   - 默认标题：`错题排版 · ${mistakeCount + variantCount} 道题`。

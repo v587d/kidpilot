@@ -442,8 +442,43 @@ describe('AiRuntime run lifecycle', () => {
     await expect(runtime.createRun('unknown-feature', { mistakeIds: ids })).rejects.toMatchObject({ code: 'KIDPILOT_INVALID_INPUT' })
     await expect(runtime.createRun('exam-typeset', { mistakeIds: ids, bogus: 1 })).rejects.toMatchObject({ code: 'KIDPILOT_INVALID_INPUT' })
     expect(fake.requests).toHaveLength(0)
+    const manyIds = Array.from({ length: 101 }, (_, index) => `mis_limit_${index}`)
+    const base = store.listMistakes()[0]!
+    for (const [index, id] of manyIds.entries()) {
+      store.createMistake({ ...base, id, shortId: `L${String(index).padStart(5, '0')}`, stem: `第 ${index} 题` })
+    }
+    await expect(runtime.createRun('exam-typeset', { mistakeIds: manyIds })).rejects.toMatchObject({
+      code: 'KIDPILOT_INVALID_INPUT',
+      message: expect.stringContaining('一次最多排版 100 道题'),
+    })
+    const withinLimit = await runtime.createRun('exam-typeset', { mistakeIds: manyIds.slice(0, 100) })
+    expect((await waitTerminal(runtime, withinLimit.id)).status).toBe('succeeded')
     await expect(runtime.cancelRun('airun_does-not-exist')).rejects.toMatchObject({ code: 'KIDPILOT_AI_RUN_NOT_FOUND' })
     expect(() => runtime.getRunView('airun_does-not-exist')).toThrow(expect.objectContaining({ code: 'KIDPILOT_AI_RUN_NOT_FOUND' }))
+  })
+
+  it('uses the saved AI run timeout preference instead of the deployment default', async () => {
+    const storageDir = tempDir()
+    const { store, ids } = seedMistakes(storageDir)
+    store.savePreferences({ aiRunTimeoutMs: 40 })
+    let cancelled = false
+    const fake = makeFakeRunner(() => {
+      let resolveDone!: () => void
+      const done = new Promise<void>((resolve) => { resolveDone = resolve })
+      return {
+        sessionId: 'kp-timeout-pref',
+        done,
+        async cancel() { cancelled = true; resolveDone() },
+        async dispose() {},
+      }
+    })
+    const { runtime } = buildRuntime({ storageDir, store, runner: fake.runner })
+    const created = await runtime.createRun('exam-typeset', { mistakeIds: ids })
+    const done = await waitTerminal(runtime, created.id)
+    expect(cancelled).toBe(true)
+    expect(done.status).toBe('failed')
+    expect(done.error).toMatchObject({ code: 'KIDPILOT_AI_TIMEOUT' })
+    expect(done.error?.message).toContain('1 分钟')
   })
 
   it('marks runs left running by a previous process as interrupted on startup', async () => {

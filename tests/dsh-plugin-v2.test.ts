@@ -370,10 +370,13 @@ describe('KidPilot v2 workbench routes', () => {
     expect(examDetail.json.data.items[0].attempts).toHaveLength(1)
 
     const prefs = await invoke(handler, 'PUT', '/kidpilot/api/preferences', {
-      masteryThreshold: 60, dedupThreshold: 0.8, confirmBeforeImport: false,
+      masteryThreshold: 60, dedupThreshold: 0.8, confirmBeforeImport: false, aiRunTimeoutMs: 7200000,
     })
     expect(prefs.json.data.masteryThreshold).toBe(60)
     expect(prefs.json.data.confirmBeforeImport).toBe(false)
+    expect(prefs.json.data.aiRunTimeoutMs).toBe(7200000)
+    const badTimeout = await invoke(handler, 'PUT', '/kidpilot/api/preferences', { aiRunTimeoutMs: -1 })
+    expect(badTimeout.status).toBe(400)
     const prefsGet = await invoke(handler, 'GET', '/kidpilot/api/preferences')
     expect(prefsGet.json.data.dedupThreshold).toBe(0.8)
 

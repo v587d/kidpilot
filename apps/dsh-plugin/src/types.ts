@@ -50,7 +50,7 @@ export interface KidPilotConfig {
   ocrTimeoutMs: number
   /** Per-request LLM solution-generation timeout in milliseconds; defaults to 60000. */
   llmTimeoutMs: number
-  /** Maximum wall-clock time for one KidPilot AI run in milliseconds; defaults to 900000. */
+  /** Default maximum wall-clock time for one KidPilot AI run in milliseconds; defaults to 3600000 (1 hour; 0 disables). */
   aiRunTimeoutMs?: number
   /** Maximum number of concurrently active KidPilot AI runs; defaults to 2. */
   aiMaxConcurrentRuns?: number
@@ -64,6 +64,18 @@ export interface KidPilotConfig {
   aiSessionIdleTtlMs?: number
   /** Register the bundled `socratic-tutor` skill with DSH's skill registry; defaults to true. */
   tutorSkillEnabled?: boolean
+  /** Enable the lightweight decision-model client used for intake topic linking; defaults to true. */
+  decisionModelEnabled?: boolean
+  /** System One base URL; defaults to `https://opencode.ai/inference/go/systemone/v1`. */
+  decisionModelBaseUrl?: string
+  /** Decision model id sent to System One; defaults to `gemini-decision-2`. */
+  decisionModelName?: string
+  /** Credential reference resolved through DSH credentials; defaults to `OPENCODE_GO_API_KEY`. */
+  decisionCredentialRef?: string
+  /** Per-call decision-model timeout in milliseconds; defaults to 15000. */
+  decisionTimeoutMs?: number
+  /** Minimum choice confidence for auto-linking a mistake topic; defaults to 0.5. */
+  decisionTopicMinConfidence?: number
 }
 
 /** Configuration after defaults and local paths have been resolved. */
@@ -88,6 +100,12 @@ export interface ResolvedKidPilotConfig {
   aiTurnTimeoutMs: number
   aiSessionIdleTtlMs: number
   tutorSkillEnabled: boolean
+  decisionModelEnabled: boolean
+  decisionModelBaseUrl: string
+  decisionModelName: string
+  decisionCredentialRef: string
+  decisionTimeoutMs: number
+  decisionTopicMinConfidence: number
 }
 
 /** A question registered when a homework session is created. */
@@ -617,6 +635,12 @@ export interface UserPreferences {
   enableSvgAnimation: boolean
   enableGeoGebra: boolean
   paperTierLabels: string[]
+  /** Maximum wall-clock time for one one-shot AI run in milliseconds; defaults to 3600000 (1 hour; 0 disables). */
+  aiRunTimeoutMs: number
+  /** Decision model id used for intake-time knowledge-point auto-linking; defaults to `gemini-decision-2`. */
+  decisionModelName: string
+  /** Minimum choice confidence in [0,1] required to auto-link a mistake knowledge point; defaults to 0.5. */
+  decisionTopicMinConfidence: number
   /** Max required items in today's review plan (1..6). Defaults to 3. */
   reviewPlanSize: number
   /** Max estimated minutes for today's review plan (5..30). Defaults to 10. */

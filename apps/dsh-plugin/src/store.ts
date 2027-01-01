@@ -4,6 +4,8 @@ import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileS
 import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { isCanonicalId } from './canonical.js'
+import { DEFAULT_AI_RUN_TIMEOUT_MS, MAX_AI_RUN_TIMEOUT_MS } from './config.js'
+import { DEFAULT_DECISION_MODEL_NAME, DEFAULT_DECISION_TOPIC_MIN_CONFIDENCE } from './decision-model.js'
 import { migratePaperTierLabel } from './dedup.js'
 import {
   REVIEW_PLAN_MINUTES_MAX,
@@ -46,6 +48,9 @@ export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   enableSvgAnimation: false,
   enableGeoGebra: false,
   paperTierLabels: ['基础', '提高', '其他'],
+  aiRunTimeoutMs: DEFAULT_AI_RUN_TIMEOUT_MS,
+  decisionModelName: DEFAULT_DECISION_MODEL_NAME,
+  decisionTopicMinConfidence: DEFAULT_DECISION_TOPIC_MIN_CONFIDENCE,
   reviewPlanSize: 3,
   reviewPlanMinutes: 10,
   reviewAutonomy: 'auto',
@@ -244,6 +249,9 @@ const PREFERENCE_KEYS = [
   'enableSvgAnimation',
   'enableGeoGebra',
   'paperTierLabels',
+  'aiRunTimeoutMs',
+  'decisionModelName',
+  'decisionTopicMinConfidence',
   'reviewPlanSize',
   'reviewPlanMinutes',
   'reviewAutonomy',
@@ -275,6 +283,9 @@ export function normalizeUserPreferences(
     enableSvgAnimation: source.enableSvgAnimation ?? defaults.enableSvgAnimation,
     enableGeoGebra: source.enableGeoGebra ?? defaults.enableGeoGebra,
     paperTierLabels: [...(source.paperTierLabels ?? defaults.paperTierLabels)],
+    aiRunTimeoutMs: source.aiRunTimeoutMs ?? defaults.aiRunTimeoutMs,
+    decisionModelName: source.decisionModelName ?? defaults.decisionModelName,
+    decisionTopicMinConfidence: source.decisionTopicMinConfidence ?? defaults.decisionTopicMinConfidence,
     reviewPlanSize: source.reviewPlanSize ?? defaults.reviewPlanSize,
     reviewPlanMinutes: source.reviewPlanMinutes ?? defaults.reviewPlanMinutes,
     reviewAutonomy: source.reviewAutonomy ?? defaults.reviewAutonomy,
@@ -299,6 +310,25 @@ export function normalizeUserPreferences(
     || result.masteryThreshold > 95
   ) {
     invalidInput('masteryThreshold must be between 30 and 95.')
+  }
+  if (
+    !Number.isSafeInteger(result.aiRunTimeoutMs)
+    || result.aiRunTimeoutMs < 0
+    || result.aiRunTimeoutMs > MAX_AI_RUN_TIMEOUT_MS
+  ) {
+    invalidInput(`aiRunTimeoutMs must be an integer from 0 to ${MAX_AI_RUN_TIMEOUT_MS} (0 disables the timeout).`)
+  }
+  if (typeof result.decisionModelName !== 'string' || !result.decisionModelName.trim() || result.decisionModelName.length > 120) {
+    invalidInput('decisionModelName must be a non-empty string of at most 120 characters.')
+  }
+  result.decisionModelName = result.decisionModelName.trim()
+  if (
+    typeof result.decisionTopicMinConfidence !== 'number'
+    || !Number.isFinite(result.decisionTopicMinConfidence)
+    || result.decisionTopicMinConfidence < 0
+    || result.decisionTopicMinConfidence > 1
+  ) {
+    invalidInput('decisionTopicMinConfidence must be a number from 0 to 1.')
   }
   if (
     !Number.isInteger(result.reviewPlanSize)

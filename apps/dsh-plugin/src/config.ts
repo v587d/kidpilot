@@ -1,5 +1,14 @@
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
+import {
+  DEFAULT_DECISION_CREDENTIAL_REF,
+  DEFAULT_DECISION_MODEL_BASE_URL,
+  DEFAULT_DECISION_MODEL_NAME,
+  DEFAULT_DECISION_TIMEOUT_MS,
+  DEFAULT_DECISION_TOPIC_MIN_CONFIDENCE,
+  MAX_DECISION_TIMEOUT_MS,
+  MIN_DECISION_TIMEOUT_MS,
+} from './decision-model.js'
 import type { KidPilotConfig, ResolvedKidPilotConfig, StorageBackend } from './types.js'
 
 /** Default greeting returned by the health-check tool. */
@@ -56,12 +65,12 @@ export const MAX_AI_SESSION_IDLE_TTL_MS = 7_200_000
 export const MIN_LLM_TIMEOUT_MS = 10_000
 /** Largest configurable LLM timeout (10 minutes). */
 export const MAX_LLM_TIMEOUT_MS = 600_000
-/** Default wall-clock timeout for one KidPilot AI run (15 minutes). */
-export const DEFAULT_AI_RUN_TIMEOUT_MS = 900_000
-/** Smallest configurable AI run timeout (1 minute). */
-export const MIN_AI_RUN_TIMEOUT_MS = 60_000
-/** Largest configurable AI run timeout (1 hour). */
-export const MAX_AI_RUN_TIMEOUT_MS = 3_600_000
+/** Default wall-clock timeout for one KidPilot AI run (1 hour). */
+export const DEFAULT_AI_RUN_TIMEOUT_MS = 3_600_000
+/** Smallest configurable AI run timeout (0 disables the automatic timeout). */
+export const MIN_AI_RUN_TIMEOUT_MS = 0
+/** Largest configurable AI run timeout (24 hours). */
+export const MAX_AI_RUN_TIMEOUT_MS = 86_400_000
 /** Default cap on concurrently active KidPilot AI runs. */
 export const DEFAULT_AI_MAX_CONCURRENT_RUNS = 2
 /** Largest configurable cap on concurrently active KidPilot AI runs. */
@@ -220,7 +229,7 @@ export function resolveKidPilotConfig(
     || aiRunTimeoutMs > MAX_AI_RUN_TIMEOUT_MS
   ) {
     throw new Error(
-      `KidPilot aiRunTimeoutMs must be an integer between ${MIN_AI_RUN_TIMEOUT_MS} and ${MAX_AI_RUN_TIMEOUT_MS}; got ${JSON.stringify(aiRunTimeoutMs)}.`,
+      `KidPilot aiRunTimeoutMs must be an integer between ${MIN_AI_RUN_TIMEOUT_MS} and ${MAX_AI_RUN_TIMEOUT_MS} (0 disables the timeout); got ${JSON.stringify(aiRunTimeoutMs)}.`,
     )
   }
   const aiMaxConcurrentRuns = config?.aiMaxConcurrentRuns ?? DEFAULT_AI_MAX_CONCURRENT_RUNS
@@ -231,6 +240,49 @@ export function resolveKidPilotConfig(
   ) {
     throw new Error(
       `KidPilot aiMaxConcurrentRuns must be an integer between 1 and ${MAX_AI_MAX_CONCURRENT_RUNS}; got ${JSON.stringify(aiMaxConcurrentRuns)}.`,
+    )
+  }
+  const decisionModelEnabled = config?.decisionModelEnabled ?? true
+  if (typeof decisionModelEnabled !== 'boolean') {
+    throw new Error('KidPilot decisionModelEnabled must be a boolean.')
+  }
+  const decisionModelBaseUrl = (config?.decisionModelBaseUrl ?? DEFAULT_DECISION_MODEL_BASE_URL).trim().replace(/\/+$/, '')
+  let parsedDecisionUrl: URL
+  try {
+    parsedDecisionUrl = new URL(decisionModelBaseUrl)
+  } catch {
+    throw new Error(`KidPilot decisionModelBaseUrl must be an absolute HTTP(S) URL; got ${JSON.stringify(decisionModelBaseUrl)}.`)
+  }
+  if (parsedDecisionUrl.protocol !== 'https:' && parsedDecisionUrl.protocol !== 'http:') {
+    throw new Error('KidPilot decisionModelBaseUrl must use http or https.')
+  }
+  const decisionModelName = (config?.decisionModelName ?? DEFAULT_DECISION_MODEL_NAME).trim()
+  if (!decisionModelName || decisionModelName.length > 120) {
+    throw new Error('KidPilot decisionModelName must be a non-empty string of at most 120 characters.')
+  }
+  const decisionCredentialRef = (config?.decisionCredentialRef ?? DEFAULT_DECISION_CREDENTIAL_REF).trim()
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(decisionCredentialRef)) {
+    throw new Error(`KidPilot decisionCredentialRef must match [A-Za-z_][A-Za-z0-9_]*; got ${JSON.stringify(decisionCredentialRef)}.`)
+  }
+  const decisionTimeoutMs = config?.decisionTimeoutMs ?? DEFAULT_DECISION_TIMEOUT_MS
+  if (
+    !Number.isSafeInteger(decisionTimeoutMs)
+    || decisionTimeoutMs < MIN_DECISION_TIMEOUT_MS
+    || decisionTimeoutMs > MAX_DECISION_TIMEOUT_MS
+  ) {
+    throw new Error(
+      `KidPilot decisionTimeoutMs must be an integer between ${MIN_DECISION_TIMEOUT_MS} and ${MAX_DECISION_TIMEOUT_MS}; got ${JSON.stringify(decisionTimeoutMs)}.`,
+    )
+  }
+  const decisionTopicMinConfidence = config?.decisionTopicMinConfidence ?? DEFAULT_DECISION_TOPIC_MIN_CONFIDENCE
+  if (
+    typeof decisionTopicMinConfidence !== 'number'
+    || !Number.isFinite(decisionTopicMinConfidence)
+    || decisionTopicMinConfidence < 0
+    || decisionTopicMinConfidence > 1
+  ) {
+    throw new Error(
+      `KidPilot decisionTopicMinConfidence must be a number between 0 and 1; got ${JSON.stringify(decisionTopicMinConfidence)}.`,
     )
   }
   return {
@@ -254,5 +306,11 @@ export function resolveKidPilotConfig(
     aiTurnTimeoutMs,
     aiSessionIdleTtlMs,
     tutorSkillEnabled,
+    decisionModelEnabled,
+    decisionModelBaseUrl,
+    decisionModelName,
+    decisionCredentialRef,
+    decisionTimeoutMs,
+    decisionTopicMinConfidence,
   }
 }

@@ -1,6 +1,6 @@
 # KidPilot v2 开发文档（家庭 AI 错题与启发学习工作台）
 
-- **状态**：Implemented（依据 [kidpilot-v2-requirements.md](../prd/kidpilot-v2-requirements.md) 与 [index.html](../prd/prototype/index.html) 编写；Phase 1–4 已完成并通过 `npm run check` / `npm run build`）
+- **状态**：Implemented（依据 [kidpilot-v2-requirements.md](../prd/kidpilot-v2-requirements.md) 与当时的 v2 交互原型编写，原型文件已移除；Phase 1–4 已完成并通过 `npm run check` / `npm run build`）
 - **日期**：2026-12-22
 - **前置决议**：[ADR 0001：混合编排架构](./0001-core-orchestration-hybrid.md)
 - **改造范围**：`@v587d/kidpilot-dsh`（数据层、纯逻辑模块、领域工具、工作台路由与前端视图）；**不修改** `@v587d/kidpilot-curriculum-mcp` 与 `@v587d/kidpilot-ocr-mcp` 两个独立 MCP 服务。
@@ -32,7 +32,7 @@
 | `store.ts` | 扩展 | 扩展 `HomeworkStore` 接口及 `JsonHomeworkStore` / `SqliteHomeworkStore` 实现，新增错题本、错题、练习记录、试卷、偏好持久化与原子写入。 |
 | `tools.ts` | 扩展 | 保留既有 5 个工具；新增错题入库/判重、复习队列、变式记录、试卷回填等工具。 |
 | `route.ts` | 扩展 | 为 6 大浅色工作台视图提供 REST JSON 接口、打印预览 HTML 接口及备份导出/导入接口。 |
-| `client/index.cjs` | **重构** | 移除旧版深色侧边栏调试风界面，按 `docs/prd/prototype/index.html` 实现 6 视图 + 响应式底栏 + 角色视角切换。 |
+| `client/index.cjs` | **重构** | 移除旧版深色侧边栏调试风界面，按 v2 交互原型实现 6 视图 + 响应式底栏 + 角色视角切换。 |
 
 ---
 
@@ -289,7 +289,7 @@ export function deriveReviewState(
 
 ---
 
-## 6. 前端工作台实现指引（对齐 `docs/prd/prototype/index.html`）
+## 6. 前端工作台实现指引（对齐 v2 交互原型；原型文件已移除，现状见 `DESIGN.md`）
 
 1. **视觉 Token 统一**：
    - 背景 `#F4F6FA`、卡片 `#FFFFFF`（圆角 `12px~14px`，边框 `#E5E9F0`）、主色 `#3B5BDB`。
@@ -327,5 +327,5 @@ export function deriveReviewState(
 
 - [x] **Phase 1：纯逻辑与存储层**（`types.ts`、`errors.ts`、`config.ts`、`review-engine.ts`、`dedup.ts`、`exam-builder.ts`、`stats.ts`、`store.ts` + 全部单元测试）
 - [x] **Phase 2：领域工具与 HTTP 路由**（`tools.ts` 新增 5 个工具、`route.ts` 扩展 17 个工作台端点 + 集成测试；另含辅导、上传与错题本管理端点）
-- [x] **Phase 3：前端工作台重构**（按 `docs/prd/prototype/index.html` 迁移 `client/index.cjs`，接通真实 API、LaTeX 排版与 A4 打印）
+- [x] **Phase 3：前端工作台重构**（按 v2 交互原型迁移 `client/index.cjs`，接通真实 API、LaTeX 排版与 A4 打印）
 - [x] **Phase 4：端到端验收与文档同步**（跑通 `拍照/文字 → 人工确认/判重 → 错题本 → 启发辅导 → 今日复习 → 组卷打印 → 结果回填 → 统计更新`，同步更新根 `README.md` 与 JSDoc）

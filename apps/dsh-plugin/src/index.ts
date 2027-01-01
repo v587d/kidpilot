@@ -45,6 +45,16 @@ import {
   resolveKidPilotConfig,
 } from './config.js'
 import { registerKidPilotRoute } from './route.js'
+import {
+  DEFAULT_DECISION_CREDENTIAL_REF,
+  DEFAULT_DECISION_MODEL_BASE_URL,
+  DEFAULT_DECISION_MODEL_NAME,
+  DEFAULT_DECISION_TIMEOUT_MS,
+  DEFAULT_DECISION_TOPIC_MIN_CONFIDENCE,
+  MAX_DECISION_TIMEOUT_MS,
+  MIN_DECISION_TIMEOUT_MS,
+  createDecisionModelClient,
+} from './decision-model.js'
 import { registerExamTypesetSkill, registerTutorSkill, registerVariantSkill } from './exam-skill.js'
 import { createHomeworkStore } from './store.js'
 import { registerKidPilotTools } from './tools.js'
@@ -112,6 +122,26 @@ export const Config = Schema.object({
   tutorSkillEnabled: Schema.boolean()
     .description('Register the bundled socratic-tutor skill in DSH in memory (no local files copied).')
     .default(DEFAULT_TUTOR_SKILL_ENABLED),
+  decisionModelEnabled: Schema.boolean()
+    .description('Use the lightweight decision model for intake-time mistake knowledge-point linking.')
+    .default(true),
+  decisionModelBaseUrl: Schema.string()
+    .description('System One API base URL for the decision model.')
+    .default(DEFAULT_DECISION_MODEL_BASE_URL),
+  decisionModelName: Schema.string()
+    .description('Decision model id; defaults to gemini-decision-2.')
+    .default(DEFAULT_DECISION_MODEL_NAME),
+  decisionCredentialRef: Schema.string()
+    .description('Credential reference resolved through DSH credentials for the decision model API.')
+    .default(DEFAULT_DECISION_CREDENTIAL_REF),
+  decisionTimeoutMs: Schema.natural()
+    .min(MIN_DECISION_TIMEOUT_MS)
+    .max(MAX_DECISION_TIMEOUT_MS)
+    .default(DEFAULT_DECISION_TIMEOUT_MS),
+  decisionTopicMinConfidence: Schema.number()
+    .min(0)
+    .max(1)
+    .default(DEFAULT_DECISION_TOPIC_MIN_CONFIDENCE),
 })
 
 /** Mount the plugin: register every contribution as an effect on `ctx`. */
@@ -124,6 +154,9 @@ export function apply(ctx: Context, config: KidPilotConfig): void {
       dedupThreshold: resolved.defaultDedupThreshold,
       masteryThreshold: resolved.defaultMasteryThreshold,
       confirmBeforeImport: resolved.defaultConfirmBeforeImport,
+      aiRunTimeoutMs: resolved.aiRunTimeoutMs,
+      decisionModelName: resolved.decisionModelName,
+      decisionTopicMinConfidence: resolved.decisionTopicMinConfidence,
     },
   })
   ctx.effect(() => () => store.close())
@@ -147,6 +180,28 @@ export function apply(ctx: Context, config: KidPilotConfig): void {
       // The host logger is optional in minimal test contexts.
     }
   }
+  const resolveCredential = async (ref: string): Promise<string | undefined> => {
+    try {
+      const credentials = readService<{ resolve?: (value: string) => Promise<{ value?: unknown } | undefined> }>('credentials')
+      if (credentials && typeof credentials.resolve === 'function') {
+        const resolved = await credentials.resolve(ref)
+        if (resolved && typeof resolved.value === 'string' && resolved.value.length > 0) return resolved.value
+        return undefined
+      }
+    } catch {
+      // Fall through to the launch environment when the credentials service is unavailable.
+    }
+    const ambient = process.env[ref]
+    return ambient && ambient.length > 0 ? ambient : undefined
+  }
+  const decision = createDecisionModelClient({
+    enabled: resolved.decisionModelEnabled,
+    baseUrl: resolved.decisionModelBaseUrl,
+    model: resolved.decisionModelName,
+    credentialRef: resolved.decisionCredentialRef,
+    timeoutMs: resolved.decisionTimeoutMs,
+    resolveCredential,
+  })
   const readTool = (name: string): ToolDefinition | undefined => {
     try {
       return typeof ctx.tools.get === 'function' ? ctx.tools.get(name) : undefined
@@ -211,6 +266,7 @@ export function apply(ctx: Context, config: KidPilotConfig): void {
     config: resolved,
     tools,
     getTool: readTool,
+    decision,
     getLlm: () => {
       try {
         const get = (ctx as unknown as { get?: (name: string) => unknown }).get
@@ -248,6 +304,8 @@ export * from './exam-builder.js'
 export * from './stats.js'
 export * from './intake.js'
 export * from './solve.js'
+export * from './decision-model.js'
+export * from './mistake-topic-link.js'
 export * from './ai/index.js'
 export { registerKidPilotTools } from './tools.js'
 export {

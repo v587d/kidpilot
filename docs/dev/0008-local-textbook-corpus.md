@@ -74,7 +74,7 @@
   - 只有 PDF 没有 Markdown：返回 PDF 路径和章节页码范围，提示需要先按需 OCR。
   - 本地没有：返回官方来源页、建议存放目录和文件名规则，并注明「仅限个人学习使用，请自行确认有权获取，不要再分发」；不自动下载。
 - **OCR MCP**：继续只管「文件 → 文字 / 坐标」，不依赖 curriculum MCP，也不认识教材目录。
-- **dsh 插件只做传话和编排**：把 curriculum MCP 返回的本地状态展示给用户（当前通过 `RevTextbookSource` 接入开始卡「更多选项」与 `CycleFields` 修改周期抽屉的教材区域：`GET /kidpilot/api/curriculum/textbook-source?textbookId=...`，见 `docs/prd/prototype/stage-review/README.md` §4.1），展示 `ready` / `pdf_only` / `missing` / `invalid`、本地路径或官方来源链接；需要 OCR 时，拿 curriculum MCP 给的 PDF 路径和页码去调 OCR MCP，再把结果登记回本地缓存（此自动编排尚未实现，当前只展示状态和路径）。匹配和路径规则不放在插件里，避免两处维护。
+- **dsh 插件只做传话和编排**：把 curriculum MCP 返回的本地状态展示给用户（当前通过 `RevTextbookSource` 接入开始卡「更多选项」与 `CycleFields` 修改周期抽屉的教材区域：`GET /kidpilot/api/curriculum/textbook-source?textbookId=...`），展示 `ready` / `pdf_only` / `missing` / `invalid`、本地路径或官方来源链接；需要 OCR 时，拿 curriculum MCP 给的 PDF 路径和页码去调 OCR MCP，再把结果登记回本地缓存（此自动编排尚未实现，当前只展示状态和路径）。匹配和路径规则不放在插件里，避免两处维护。
 - 两个 MCP 仍然互不依赖：curriculum MCP 只读本地文件、不调用 OCR；OCR MCP 不读教材目录；插件在中间串流程。
 
 ### curriculum MCP 的本地穿透约定

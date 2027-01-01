@@ -37,6 +37,9 @@ const DEFAULT_PREFS = {
   enableSvgAnimation: false,
   enableGeoGebra: false,
   paperTierLabels: ['基础', '提高', '其他'],
+  aiRunTimeoutMs: 3600000,
+  decisionModelName: 'gemini-decision-2',
+  decisionTopicMinConfidence: 0.5,
   reviewPlanSize: 3,
   reviewPlanMinutes: 10,
   reviewAutonomy: 'auto',
@@ -3032,7 +3035,16 @@ function NotebookView({ ctx, jumpFilter }) {
   const singleFilterField = (label, value, onChange, options) => h('div', { className: 'kp-filter-field' },
     h('span', { className: 'kp-filter-label' }, label),
     h(Select, { className: 'kp-dd-flat', value, ariaLabel: label, onChange, options }))
-  const filtered = items.filter((item) => {
+  const sortMistakes = (list) => list.slice().sort((a, b) => {
+    const aPrimary = String((sortBy === 'updatedAt' ? a.updatedAt : a.createdAt) || '')
+    const bPrimary = String((sortBy === 'updatedAt' ? b.updatedAt : b.createdAt) || '')
+    const primary = bPrimary.localeCompare(aPrimary)
+    if (primary !== 0) return primary
+    const aSecondary = String((sortBy === 'updatedAt' ? a.createdAt : a.updatedAt) || '')
+    const bSecondary = String((sortBy === 'updatedAt' ? b.createdAt : b.updatedAt) || '')
+    return bSecondary.localeCompare(aSecondary) || String(a.id).localeCompare(String(b.id))
+  })
+  const filtered = sortMistakes(items.filter((item) => {
     if (selectedGradeTerms.length > 0 && !selectedGradeTerms.includes(item.gradeTerm)) return false
     if (selectedSubjects.length > 0 && !selectedSubjects.includes(String(item.subject || '').trim())) return false
     if (selectedStatuses.length > 0 && !selectedStatuses.includes(item.reviewState)) return false
@@ -3049,15 +3061,7 @@ function NotebookView({ ctx, jumpFilter }) {
       if (!haystack.includes(filters.q.toLowerCase())) return false
     }
     return true
-  }).slice().sort((a, b) => {
-    const aPrimary = String((sortBy === 'updatedAt' ? a.updatedAt : a.createdAt) || '')
-    const bPrimary = String((sortBy === 'updatedAt' ? b.updatedAt : b.createdAt) || '')
-    const primary = bPrimary.localeCompare(aPrimary)
-    if (primary !== 0) return primary
-    const aSecondary = String((sortBy === 'updatedAt' ? a.createdAt : a.updatedAt) || '')
-    const bSecondary = String((sortBy === 'updatedAt' ? b.createdAt : b.updatedAt) || '')
-    return bSecondary.localeCompare(aSecondary) || String(a.id).localeCompare(String(b.id))
-  })
+  }))
 
   const toggleSelect = (id) => {
     if (selected.includes(id)) {
@@ -3085,12 +3089,12 @@ function NotebookView({ ctx, jumpFilter }) {
     setVariantSelected([])
   }
 
-  const chosenVariantIds = items.filter((item) => variantSelected.includes(item.id) && item.cachedVariant).map((item) => item.id)
+  const chosenVariantIds = sortMistakes(items).filter((item) => variantSelected.includes(item.id) && item.cachedVariant).map((item) => item.id)
 
   const startAiTypeset = async () => {
     if (aiStarting) return
-    const chosen = items.filter((item) => selected.includes(item.id))
-    const chosenVariants = items.filter((item) => variantSelected.includes(item.id) && item.cachedVariant)
+    const chosen = sortMistakes(items).filter((item) => selected.includes(item.id))
+    const chosenVariants = sortMistakes(items).filter((item) => variantSelected.includes(item.id) && item.cachedVariant)
     if (chosen.length === 0 && chosenVariants.length === 0) { ctx.showToast('请先勾选需要排版的错题。'); return }
     setAiStarting(true)
     setLocalError(null)
@@ -7165,23 +7169,27 @@ function ReviewView({ ctx }) {
   else content = renderTodayContent()
 
   const tabs = [
-    { key: 'today', label: '今天', icon: 'review' },
-    { key: 'plans', label: '计划', icon: 'calendar' },
-    { key: 'materials', label: '材料库', icon: 'book' },
+    { key: 'today', label: '今天' },
+    { key: 'plans', label: '计划' },
+    { key: 'materials', label: '材料库' },
   ]
   const tabId = tab === 'today' ? 'today' : (tab === 'plans' ? 'plans' : 'materials')
 
   return h('div', { className: 'kp-rev-page' },
     h('div', { className: 'kp-rev' },
-      h('div', { className: 'page-head' },
-        h('div', { className: 'page-head-row' },
-          h('div', { className: 'page-head-title-group' },
-          h('h1', null, '复习'),
-          h('div', { className: 'kp-segmented', role: 'tablist', 'aria-label': '复习模块导航' },
-            tabs.map((item) => {
+      h('div', { className: 'kp-page-head' },
+        h('div', { className: 'kp-head-title' },
+          h('div', { className: 'kp-eyebrow' }, h(Icon, { name: 'review', size: 15 }), '复习'),
+          h('h1', { className: 'kp-page-title' }, '跟着每天的计划，把学过的再过一遍')),
+        isParent ? h('div', { className: 'kp-head-actions' },
+          h('button', { type: 'button', className: 'kp-btn kp-btn-ghost head-settings-btn', 'aria-label': '复习设置', onClick: () => setSettingsDrawer({ initialPanel: 'root' }) }, h(Icon, { name: 'sliders', size: 15 }), h('span', null, '复习设置'))) : null),
+      h('div', { className: 'kp-tabs-row' },
+        h('div', { className: 'kp-segmented', role: 'tablist', 'aria-label': '复习模块导航' },
+          tabs.map((item) => {
             const selected = tabId === item.key
             return h('button', {
               key: item.key, type: 'button', role: 'tab', id: `tab-${item.key}`,
+              className: cx('kp-segmented-btn', selected ? 'kp-segmented-active' : ''),
               'aria-selected': selected ? 'true' : 'false', 'aria-controls': `panel-${item.key}`,
               tabIndex: selected ? 0 : -1,
               onClick: () => goTab(item.key),
@@ -7201,9 +7209,8 @@ function ReviewView({ ctx }) {
                   if (btn && typeof btn.focus === 'function') btn.focus()
                 }
               },
-            }, h(Icon, { name: item.icon, size: 15 }), h('span', null, item.label))
+            }, item.label)
           }))),
-          isParent ? h('button', { type: 'button', className: 'kp-btn kp-btn-ghost head-settings-btn', 'aria-label': '复习设置', onClick: () => setSettingsDrawer({ initialPanel: 'root' }) }, h(Icon, { name: 'sliders', size: 15 }), h('span', null, '复习设置')) : null)),
       showCycleBar && cycle ? h('section', { className: 'kp-cycle-bar', 'aria-label': '当前复习周期' },
         h('span', { className: 'cb-icon', 'aria-hidden': 'true' }, h(Icon, { name: 'calendar', size: 15 })),
         h('p', { className: 'cb-text' },
@@ -9171,7 +9178,8 @@ function AiTypesetPanel({ ctx }) {
 /* -------------------------------- Settings -------------------------------- */
 
 const SETTINGS_SECTIONS = [
-  { id: 'learning', label: '学习偏好', title: '学习与视角', sub: 'AI 模型、录入确认方式与可视化讲解能力', icon: 'sparkles', tone: 'indigo' },
+  { id: 'learning', label: '学习偏好', title: '学习与视角', sub: '录入确认方式与可视化讲解能力', icon: 'sparkles', tone: 'indigo' },
+  { id: 'ai', label: 'AI 运行', title: 'AI 模型与运行', sub: 'KidPilot 专用模型与单次任务超时上限', icon: 'clock', tone: 'blue' },
   { id: 'notebooks', label: '错题集', title: '错题集管理', sub: '按学科整理孩子的错题空间', icon: 'notebook', tone: 'violet' },
   { id: 'rules', label: '判重规则', title: '判重与掌握', sub: '微调相似题合并与掌握判定的手感', icon: 'sliders', tone: 'amber' },
   { id: 'data', label: '数据备份', title: '数据与隐私', sub: '本地记录、外部服务边界与完整备份', icon: 'shield', tone: 'green' },
@@ -9304,6 +9312,9 @@ function SettingsDrawer({ ctx, prefs, onClose, onSaved, onOpenReviewSettings }) 
     Boolean(draft.enableSvgAnimation) !== Boolean(basePrefs.enableSvgAnimation),
     Boolean(draft.enableGeoGebra) !== Boolean(basePrefs.enableGeoGebra),
     JSON.stringify(draft.paperTierLabels || []) !== JSON.stringify(basePrefs.paperTierLabels || []),
+    Number(draft.aiRunTimeoutMs) !== Number(basePrefs.aiRunTimeoutMs),
+    String(draft.decisionModelName || '') !== String(basePrefs.decisionModelName || ''),
+    Math.round(Number(draft.decisionTopicMinConfidence) * 100) !== Math.round(Number(basePrefs.decisionTopicMinConfidence) * 100),
   ]
   const dirtyCount = dirtyFlags.filter(Boolean).length
   const hasUnsaved = dirtyCount > 0 || Boolean(tierInput.trim()) || Boolean(newNotebookName.trim())
@@ -9422,7 +9433,7 @@ function SettingsDrawer({ ctx, prefs, onClose, onSaved, onOpenReviewSettings }) 
   }
 
   const resetDefaults = () => {
-    set({ confirmBeforeImport: DEFAULT_PREFS.confirmBeforeImport, dedupThreshold: DEFAULT_PREFS.dedupThreshold, masteryThreshold: DEFAULT_PREFS.masteryThreshold, enableSvgAnimation: DEFAULT_PREFS.enableSvgAnimation, enableGeoGebra: DEFAULT_PREFS.enableGeoGebra, paperTierLabels: DEFAULT_PREFS.paperTierLabels.slice() })
+    set({ confirmBeforeImport: DEFAULT_PREFS.confirmBeforeImport, dedupThreshold: DEFAULT_PREFS.dedupThreshold, masteryThreshold: DEFAULT_PREFS.masteryThreshold, enableSvgAnimation: DEFAULT_PREFS.enableSvgAnimation, enableGeoGebra: DEFAULT_PREFS.enableGeoGebra, paperTierLabels: DEFAULT_PREFS.paperTierLabels.slice(), aiRunTimeoutMs: DEFAULT_PREFS.aiRunTimeoutMs, decisionModelName: DEFAULT_PREFS.decisionModelName, decisionTopicMinConfidence: DEFAULT_PREFS.decisionTopicMinConfidence })
     setTierInput('')
     setLocalError(null)
     ctx.showToast('已恢复默认偏好，点击「保存设置」后生效。')
@@ -9502,6 +9513,8 @@ function SettingsDrawer({ ctx, prefs, onClose, onSaved, onOpenReviewSettings }) 
     aiOptions.push({ value: aiSelectedValue, label: `${aiPref.provider} / ${aiPref.model}（已保存）` })
   }
   const aiEffective = aiModelState && aiModelState.effective
+  const decisionModelValue = String(draft.decisionModelName || 'gemini-decision-2')
+  const decisionConfidencePct = Math.round(Number(draft.decisionTopicMinConfidence != null ? draft.decisionTopicMinConfidence : 0.5) * 100)
   const saveAiModel = async (value) => {
     if (aiModelBusy) return
     setAiModelBusy(true)
@@ -9524,6 +9537,13 @@ function SettingsDrawer({ ctx, prefs, onClose, onSaved, onOpenReviewSettings }) 
 
   const dedupPct = Math.round(draft.dedupThreshold * 100)
   const masteryPct = Number(draft.masteryThreshold)
+  const rawAiRunTimeoutMs = Number(draft.aiRunTimeoutMs != null ? draft.aiRunTimeoutMs : DEFAULT_PREFS.aiRunTimeoutMs)
+  const aiRunTimeoutMinutes = Math.max(0, Math.round((Number.isFinite(rawAiRunTimeoutMs) ? rawAiRunTimeoutMs : DEFAULT_PREFS.aiRunTimeoutMs) / 60_000))
+  const aiRunTimeoutLabel = aiRunTimeoutMinutes <= 0
+    ? '当前不自动停止'
+    : aiRunTimeoutMinutes % 60 === 0
+      ? `当前上限 ${aiRunTimeoutMinutes / 60} 小时`
+      : `当前上限 ${aiRunTimeoutMinutes} 分钟`
   const dedupHint = dedupPct >= 94
     ? '极严手感：只有高度雷同的题目才会合并，适合错题来源很多的家庭。'
     : dedupPct >= 86
@@ -9572,6 +9592,13 @@ function SettingsDrawer({ ctx, prefs, onClose, onSaved, onOpenReviewSettings }) 
       h('div', { className: 'kp-settings-locale-strip' },
         h('span', { className: 'kp-settings-locale-left' }, h(Icon, { name: 'clock', size: 14 }), '语言 / 时区'),
         h('span', { className: 'kp-settings-locale-value' }, '简体中文 · 跟随本机时区')),
+      h('div', { className: 'kp-toggle-stack' },
+        h(Toggle, { icon: 'check', tag: '录入流程', checked: draft.confirmBeforeImport, onChange: (value) => set({ confirmBeforeImport: value }), label: '导入前人工确认', desc: '关闭后「手动输入」可直接保存；「直接录入」始终直接保存；AI 识别的图片结果始终需要确认。' }),
+        h(Toggle, { icon: 'sparkles', tag: 'AI 增强', checked: draft.enableSvgAnimation, onChange: (value) => set({ enableSvgAnimation: value }), label: 'SVG 分步动画讲解（可选增强）', desc: '默认关闭，避免 AI 演示误导；开启后也请结合原题核对。' }),
+        h(Toggle, { icon: 'layers', tag: '实验室', checked: draft.enableGeoGebra, onChange: (value) => set({ enableGeoGebra: value }), label: 'GeoGebra 动态几何（预留）', desc: '当前版本仅保存偏好，后续演进接入。' })),
+      ctx.role === 'parent' ? h('div', { className: 'kp-settings-review-link' },
+        h('button', { type: 'button', className: 'kp-linkbtn', onClick: () => { if (typeof onOpenReviewSettings === 'function') onOpenReviewSettings() } }, '复习模块的每日题量与自主模式 → 去复习设置')) : null),
+    h(SettingsSectionCard, { id: 'ai', meta: SETTINGS_SECTIONS[1], delay: 60, badge: 'KidPilot 专用', onRef: (node) => { sectionRefs.current.ai = node } },
       h('div', { className: 'kp-model-setting' },
         h('div', { className: 'kp-setting-row kp-model-row' },
           h('div', { className: 'kp-setting-row-icon' }, h(Icon, { name: 'sparkles', size: 17 })),
@@ -9593,13 +9620,56 @@ function SettingsDrawer({ ctx, prefs, onClose, onSaved, onOpenReviewSettings }) 
             }))),
         aiModelError ? h('div', { className: 'kp-inline-error', role: 'alert' }, h(Icon, { name: 'alert', size: 15 }), h('span', null, humanError(aiModelError))) : null,
         h('p', { className: 'kp-model-tip', title: '修改不会写入 cordis.patch.yml，也不会影响其他插件。纯文字模型可生成 Word，但会跳过看图验收并在核对说明中提醒家长人工复核。' }, '仅作用于 KidPilot 的 AI 任务；试卷看图验收建议选择支持图像输入的模型。')),
-      h('div', { className: 'kp-toggle-stack' },
-        h(Toggle, { icon: 'check', tag: '录入流程', checked: draft.confirmBeforeImport, onChange: (value) => set({ confirmBeforeImport: value }), label: '导入前人工确认', desc: '关闭后「手动输入」可直接保存；「直接录入」始终直接保存；AI 识别的图片结果始终需要确认。' }),
-        h(Toggle, { icon: 'sparkles', tag: 'AI 增强', checked: draft.enableSvgAnimation, onChange: (value) => set({ enableSvgAnimation: value }), label: 'SVG 分步动画讲解（可选增强）', desc: '默认关闭，避免 AI 演示误导；开启后也请结合原题核对。' }),
-        h(Toggle, { icon: 'layers', tag: '实验室', checked: draft.enableGeoGebra, onChange: (value) => set({ enableGeoGebra: value }), label: 'GeoGebra 动态几何（预留）', desc: '当前版本仅保存偏好，后续演进接入。' })),
-      ctx.role === 'parent' ? h('div', { className: 'kp-settings-review-link' },
-        h('button', { type: 'button', className: 'kp-linkbtn', onClick: () => { if (typeof onOpenReviewSettings === 'function') onOpenReviewSettings() } }, '复习模块的每日题量与自主模式 → 去复习设置')) : null),
-    h(SettingsSectionCard, { id: 'notebooks', meta: SETTINGS_SECTIONS[1], delay: 120, badge: `${notebooks.length} 个`, onRef: (node) => { sectionRefs.current.notebooks = node } },
+      h('div', { className: 'kp-model-setting' },
+        h('div', { className: 'kp-setting-row kp-model-row' },
+          h('div', { className: 'kp-setting-row-icon' }, h(Icon, { name: 'layers', size: 17 })),
+          h('div', { className: 'kp-setting-copy', title: '录入错题后自动关联教材知识点所用的决策模型 ID；只按输入 token 计费，不生成文本。' },
+            h('div', { className: 'kp-setting-label-line' },
+              h('strong', null, '决策模型'),
+              h('span', { className: 'kp-setting-tag' }, '错题知识点自动关联')),
+            h('span', null, `现用：${decisionModelValue}`)),
+          h('div', { className: 'kp-model-row-control' },
+            h('input', {
+              type: 'text', className: 'kp-input', 'aria-label': '错题知识点关联决策模型',
+              value: draft.decisionModelName || '', maxLength: 120,
+              placeholder: 'gemini-decision-2',
+              onChange: (event) => set({ decisionModelName: String(event && event.target ? event.target.value : '') }),
+            }))),
+        h('p', { className: 'kp-model-tip' }, '填写所接 System One 服务支持的模型 ID，例如 gemini-decision-2 或 gemini-decision-1。')),
+      h('div', { className: 'kp-model-setting' },
+        h(ThresholdControl, {
+          label: '知识点关联置信度',
+          ariaLabel: '知识点自动关联置信度',
+          value: decisionConfidencePct,
+          min: 0,
+          max: 100,
+          lowLabel: '0% · 更容易自动关联',
+          highLabel: '100% · 更保守',
+          hint: '低于该置信度时不自动写入知识点；默认 50%。',
+          presets: [{ label: '宽松 50%', value: 50 }, { label: '标准 60%', value: 60 }, { label: '严格 70%', value: 70 }],
+          onChange: (value) => set({ decisionTopicMinConfidence: Math.max(0, Math.min(1, value / 100)) }),
+        })),
+      h('div', { className: 'kp-model-setting' },
+        h('div', { className: 'kp-setting-row kp-model-row' },
+          h('div', { className: 'kp-setting-row-icon' }, h(Icon, { name: 'clock', size: 17 })),
+          h('div', { className: 'kp-setting-copy', title: '单次 AI 排版、举一反三、知识点判断等任务的最长运行时间；到点自动停止并保留工作区已生成文件' },
+            h('div', { className: 'kp-setting-label-line' },
+              h('strong', null, 'AI 单次运行上限'),
+              h('span', { className: 'kp-setting-tag' }, '默认 60 分钟')),
+            h('span', null, `${aiRunTimeoutLabel} · 超时自动停止，已生成文件保留`)),
+          h('div', { className: 'kp-model-row-control kp-timeout-control' },
+            h('input', {
+              type: 'number', className: 'kp-input kp-timeout-input', min: 0, max: 1440, step: 5,
+              value: String(aiRunTimeoutMinutes), 'aria-label': 'AI 单次运行上限（分钟）',
+              onChange: (e) => {
+                const minutes = Number(e.target.value)
+                if (!Number.isFinite(minutes)) return
+                set({ aiRunTimeoutMs: Math.max(0, Math.min(1440, Math.round(minutes))) * 60_000 })
+              },
+            }),
+            h('span', { className: 'kp-timeout-unit' }, '分钟'))),
+        h('p', { className: 'kp-model-tip' }, '填 0 表示不自动停止；修改后对之后开始的 AI 任务生效。'))),
+    h(SettingsSectionCard, { id: 'notebooks', meta: SETTINGS_SECTIONS[2], delay: 120, badge: `${notebooks.length} 个`, onRef: (node) => { sectionRefs.current.notebooks = node } },
       notebooks.length
         ? h('div', { className: 'kp-notebook-grid' }, notebooks.map((notebook, index) => h('div', { key: notebook.id, className: cx('kp-notebook-tile', `kp-notebook-tile-${index % 4}`) },
           h('span', { className: 'kp-notebook-tile-icon' }, h(Icon, { name: 'book', size: 15 })),
@@ -9613,7 +9683,7 @@ function SettingsDrawer({ ctx, prefs, onClose, onSaved, onOpenReviewSettings }) 
           h('input', { className: 'kp-input kp-notebook-name-input', value: newNotebookName, 'aria-label': '新错题集名称', onChange: (e) => setNewNotebookName(e.target.value), onKeyDown: (e) => { if (e.key === 'Enter') { e.preventDefault(); if (!notebookBusy) void createNotebook() } }, placeholder: '名称，如英语（回车快速创建）' }),
           h(Select, { className: 'kp-notebook-subject-select', value: newNotebookSubject, ariaLabel: '错题集学科', onChange: setNewNotebookSubject, options: subjectOptions })),
         h('button', { type: 'button', className: cx('kp-btn', 'kp-notebook-create-btn', newNotebookName.trim() ? 'kp-notebook-create-btn-ready' : ''), disabled: notebookBusy, onClick: () => void createNotebook() }, h(Icon, { name: 'plus', size: 14 }), notebookBusy ? '创建中…' : '新建错题集'))),
-    h(SettingsSectionCard, { id: 'rules', meta: SETTINGS_SECTIONS[2], delay: 180, onRef: (node) => { sectionRefs.current.rules = node } },
+    h(SettingsSectionCard, { id: 'rules', meta: SETTINGS_SECTIONS[3], delay: 180, onRef: (node) => { sectionRefs.current.rules = node } },
       h('div', { className: 'kp-threshold-stack' },
         h(ThresholdControl, { label: '题目判重相似度阈值', ariaLabel: '题目判重相似度阈值', value: dedupPct, min: 50, max: 100, lowLabel: '50% · 宽松合并', highLabel: '100% · 严格判重', hint: dedupHint, presets: [{ label: '宽松 80%', value: 80 }, { label: '标准 90%', value: 90 }, { label: '严格 96%', value: 96 }], onChange: (value) => set({ dedupThreshold: value / 100 }) }),
         h(ThresholdControl, { label: '掌握判定阈值', ariaLabel: '掌握判定阈值', value: masteryPct, min: 30, max: 95, lowLabel: '30% · 轻快推进', highLabel: '95% · 熟练巩固', hint: masteryHint, presets: [{ label: '基础 50%', value: 50 }, { label: '稳健 70%', value: 70 }, { label: '熟练 85%', value: 85 }], onChange: (value) => set({ masteryThreshold: value }) })),
@@ -9636,7 +9706,7 @@ function SettingsDrawer({ ctx, prefs, onClose, onSaved, onOpenReviewSettings }) 
             },
           })),
         h('p', { className: 'kp-tier-tip' }, '输入逗号可连续添加 · 支持 1–10 个标签，每个不超过 30 字'))),
-    h(SettingsSectionCard, { id: 'data', meta: SETTINGS_SECTIONS[3], delay: 240, badge: '本地优先', onRef: (node) => { sectionRefs.current.data = node } },
+    h(SettingsSectionCard, { id: 'data', meta: SETTINGS_SECTIONS[4], delay: 240, badge: '本地优先', onRef: (node) => { sectionRefs.current.data = node } },
       h('div', { className: 'kp-privacy-panel' },
         h('span', { className: 'kp-privacy-panel-icon' }, h(Icon, { name: 'shield', size: 17 })),
         h('p', { className: 'kp-privacy-text' }, '本地保存题目与学习记录；调用外部 OCR / 大模型时，对应题目图片或文字会发送至已配置的服务端点。上传前请裁剪姓名与学校信息。密钥只通过凭据存储提供，不会出现在本页面或备份里。')),
@@ -9958,7 +10028,7 @@ const STYLES = `
 .kp-linkbtn:hover { text-decoration: underline; }
 .kp-segmented { display: inline-flex; align-items: center; gap: 3px; background: #EEF2F7; border-radius: 10px; padding: 3px; flex-wrap: wrap; }
 .kp-segmented-wide { padding: 4px; }
-.kp-segmented-btn { border: 0; background: transparent; padding: 7px 14px; border-radius: 8px; color: #64748B; cursor: pointer; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.kp-segmented-btn { border: 0; background: transparent; padding: 7px 14px; border-radius: 8px; color: #475569; cursor: pointer; font-size: 13px; font-weight: 600; white-space: nowrap; }
 .kp-segmented-btn:hover { color: var(--kp-ink); }
 .kp-segmented-active { background: #fff; color: var(--kp-primary); box-shadow: 0 1px 3px rgba(15, 23, 42, .1); }
 .kp-segmented-sm .kp-segmented-btn { padding: 5px 9px; font-size: 12px; }
@@ -10676,6 +10746,7 @@ const STYLES = `
 .kp-settings-card-icon { width: 36px; height: 36px; flex: none; border-radius: 12px; display: grid; place-items: center; transition: transform .28s cubic-bezier(.34, 1.56, .64, 1); }
 .kp-settings-card:hover .kp-settings-card-icon { transform: scale(1.06) rotate(-4deg); }
 .kp-settings-card-indigo .kp-settings-card-icon { background: linear-gradient(135deg, #EEF2FF, #E0E7FF); color: #4338CA; }
+.kp-settings-card-blue .kp-settings-card-icon { background: linear-gradient(135deg, #EFF6FF, #DBEAFE); color: #1D4ED8; }
 .kp-settings-card-violet .kp-settings-card-icon { background: linear-gradient(135deg, #F5F3FF, #EDE9FE); color: #6D28D9; }
 .kp-settings-card-amber .kp-settings-card-icon { background: linear-gradient(135deg, #FFFBEB, #FEF3C7); color: #B45309; }
 .kp-settings-card-green .kp-settings-card-icon { background: linear-gradient(135deg, #ECFDF5, #D1FAE5); color: #047857; }
@@ -10736,6 +10807,9 @@ const STYLES = `
 .kp-model-select .kp-dd-menu { left: auto; right: 0; max-width: min(320px, 84vw); z-index: 20; }
 .kp-model-saving { font-size: 11px; color: var(--kp-primary); font-weight: 600; }
 .kp-model-tip { margin: 0; padding: 0 2px; font-size: 11px; line-height: 1.6; color: #64748B; }
+.kp-timeout-control { display: flex; align-items: center; gap: 6px; }
+.kp-timeout-input { width: 100%; min-width: 0; text-align: right; padding: 6px 8px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.kp-timeout-unit { flex: none; font-size: 11.5px; color: #64748B; }
 .kp-notebook-create { padding: 12px; border-radius: 14px; background: linear-gradient(135deg, #F8FAFF, #FBF9FF); border: 1px solid #E6EAF7; display: flex; flex-direction: column; gap: 9px; }
 .kp-notebook-create-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .kp-notebook-preview-pill { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 8px; border-radius: 999px; background: #EEF2FF; color: var(--kp-primary); font-size: 11px; font-weight: 600; animation: kp-settings-pop .22s ease-out; }
@@ -10857,6 +10931,7 @@ const STYLES = `
   .kp-topnav::-webkit-scrollbar { display: none; }
   .kp-navbtn { flex: none; padding: 7px 10px; font-size: 12.5px; min-height: 36px; }
   .kp-nav-badge { height: 16px; min-width: 16px; font-size: 10px; }
+  .kp-segmented-btn { min-height: 38px; }
   .kp-shell-inner { padding: 16px 14px 72px; }
   .kp-toast { bottom: 18px; }
   .kp-modal-backdrop { padding: 10px; }
@@ -11836,60 +11911,10 @@ button.kp-rp-item-btn:hover .kp-rp-go { background: var(--kp-primary); border-co
 .kp-rev .kp-sr-session { width: 100%; }
 .kp-rev .kp-sr-session-card .kp-sr-stem { font-size: 18px; }
 .kp-rev .kp-rev-empty { text-align: center; color: #475569; }
-@media (max-width: 820px) {
-  .kp-rev .page-head h1 { font-size: 22px; }
-  .kp-rev .page-head-row { align-items: center; }
-}
-
-.kp-shell-inner.kp-shell-review { max-width: 1400px; padding: 22px 32px 96px; }
 .kp-shell-inner.kp-shell-review .kp-sr-page { max-width: 900px; margin: 0 auto; }
 
-:is(.kp-rev, .kp-rev-overlay-root) .page-head { display: flex; flex-direction: column; gap: 12px; }
-:is(.kp-rev, .kp-rev-overlay-root) .page-head-row { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; }
-:is(.kp-rev, .kp-rev-overlay-root) .page-head-title-group { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; min-width: 0; }
-:is(.kp-rev, .kp-rev-overlay-root) .page-head h1 {
-  margin: 0;
-  font-size: 22px;
-  line-height: 1.25;
-  font-weight: 800;
-  letter-spacing: -.015em;
-  color: var(--kp-ink);
-}
-:is(.kp-rev, .kp-rev-overlay-root) .head-settings-btn { color: #334155; height: 36px; margin-left: auto; }
+:is(.kp-rev, .kp-rev-overlay-root) .head-settings-btn { color: #334155; height: 36px; min-height: 36px; }
 
-:is(.kp-rev, .kp-rev-overlay-root) .kp-segmented {
-  background: var(--kp-segment-bg);
-  border-radius: 10px;
-  padding: 4px;
-  display: inline-flex;
-  flex-wrap: nowrap;
-  gap: 4px;
-  align-self: center;
-  max-width: 100%;
-}
-:is(.kp-rev, .kp-rev-overlay-root) .kp-segmented button {
-  border: 0;
-  background: transparent;
-  padding: 8px 18px;
-  min-height: 38px;
-  border-radius: 8px;
-  font-size: 13.5px;
-  font-weight: 600;
-  color: #475569;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  white-space: nowrap;
-  transition: background-color .15s ease, color .15s ease, box-shadow .15s ease;
-}
-:is(.kp-rev, .kp-rev-overlay-root) .kp-segmented button:hover { color: var(--kp-ink); background: rgba(255, 255, 255, .55); }
-:is(.kp-rev, .kp-rev-overlay-root) .kp-segmented button[aria-selected="true"] {
-  background: #FFFFFF;
-  color: var(--kp-primary);
-  font-weight: 700;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, .1);
-}
 
 
 :is(.kp-rev, .kp-rev-overlay-root) .kp-btn {
@@ -12494,11 +12519,7 @@ button.kp-rp-item-btn:hover .kp-rp-go { background: var(--kp-primary); border-co
 :is(.kp-rev, .kp-rev-overlay-root) .kp-next-sprint-meta { flex: none; color: #64748B; font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 :is(.kp-rev, .kp-rev-overlay-root) .kp-next-sprint-more { padding: 2px 2px 0; font-size: 12px; color: #64748B; }
 
-@media (max-width: 1080px) {
-  .kp-shell-inner.kp-shell-review { padding-left: 24px; padding-right: 24px; }
-}
 @media (max-width: 640px) {
-  .kp-shell-inner.kp-shell-review { padding: 16px 14px 88px; }
   :is(.kp-rev, .kp-rev-overlay-root) .today-hero { align-items: stretch; padding: 18px 16px; }
   :is(.kp-rev, .kp-rev-overlay-root) .today-hero-cta { width: 100%; }
   :is(.kp-rev, .kp-rev-overlay-root) .today-filter-actions { width: 100%; margin-left: 0; }
@@ -12967,12 +12988,11 @@ button.kp-rp-item-btn:hover .kp-rp-go { background: var(--kp-primary); border-co
   :is(.kp-rev, .kp-rev-overlay-root) .kp-topnav::-webkit-scrollbar { display: none; }
   :is(.kp-rev, .kp-rev-overlay-root) .kp-navbtn { flex: none; padding: 7px 11px; font-size: 12.5px; min-height: 38px; }
 
-  :is(.kp-rev, .kp-rev-overlay-root) .kp-shell-inner { padding: 16px 14px 80px; gap: 14px; }
-  :is(.kp-rev, .kp-rev-overlay-root) .page-head h1 { font-size: 22px; }
-  :is(.kp-rev, .kp-rev-overlay-root) .page-head-row { flex-wrap: wrap; }
-  :is(.kp-rev, .kp-rev-overlay-root) .kp-segmented { width: 100%; display: flex; flex: 1 1 100%; }
-  :is(.kp-rev, .kp-rev-overlay-root) .kp-segmented button { flex: 1; text-align: center; padding: 8px 6px; min-height: 40px; font-size: 13px; }
-  :is(.kp-rev, .kp-rev-overlay-root) .kp-segmented button .kp-icon { display: none; }
+  :is(.kp-rev, .kp-rev-overlay-root) .kp-page-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "eyebrow actions" "title title"; align-items: center; gap: 8px 12px; }
+  :is(.kp-rev, .kp-rev-overlay-root) .kp-head-title { display: contents; }
+  :is(.kp-rev, .kp-rev-overlay-root) .kp-eyebrow { grid-area: eyebrow; margin-bottom: 0; }
+  :is(.kp-rev, .kp-rev-overlay-root) .kp-page-title { grid-area: title; }
+  :is(.kp-rev, .kp-rev-overlay-root) .kp-head-actions { grid-area: actions; justify-self: end; }
   :is(.kp-rev, .kp-rev-overlay-root) .sr-row { grid-template-columns: 1fr; gap: 12px; }
   :is(.kp-rev, .kp-rev-overlay-root) .sr-row > .sr-field, :is(.kp-rev, .kp-rev-overlay-root) .sr-row .sr-scope-subjects, :is(.kp-rev, .kp-rev-overlay-root) .sr-row .sr-grade { width: 100%; max-width: none; }
   :is(.kp-rev, .kp-rev-overlay-root) .sr-row-2 .sr-range, :is(.kp-rev, .kp-rev-overlay-root) .sr-row-2 .sr-rhythm, :is(.kp-rev, .kp-rev-overlay-root) .sr-row-2 .sr-rest,

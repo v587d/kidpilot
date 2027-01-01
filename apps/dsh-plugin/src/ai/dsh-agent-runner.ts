@@ -92,6 +92,7 @@ function buildSystemPrompt(featureId: string | undefined, skillName: string | nu
   const isTopicExplain = featureId === 'topic-explain'
   const isSolution = featureId === 'solution'
   const isMastery = featureId === 'mastery'
+  const isReviewPlan = featureId === 'review-plan'
   const structuredOneShot = isVariant || isTopics || isTopicExplain || isSolution || isMastery
   const toolLines = isTutor
     ? [
@@ -134,7 +135,13 @@ function buildSystemPrompt(featureId: string | undefined, skillName: string | nu
                   '- `kidpilot_write_file`：把结果写到运行目录的 `result.json`（只允许写这一个文件）。',
                   '- `kidpilot_report_progress`：上报关键节点（prepare / analyze / evaluate / deliver）。',
                 ]
-              : [
+              : isReviewPlan
+                ? [
+                    '- `kidpilot_write_file`：把结果写到运行目录的 `result.json`（只允许写这一个文件）。',
+                    '- `kidpilot_read_plan_mistakes`：按候选错题 ID 读取题干、练习次数、掌握度、上次练习结果等选题所需信息（不含答案、解析、错误作答或截图）；只能读取本次计划候选列表里的 ID。',
+                    '- `kidpilot_report_progress`：上报关键节点（prepare / plan / check / deliver）。',
+                  ]
+                : [
                   '- `kidpilot_list_files` / `kidpilot_read_file` / `kidpilot_write_file`：查看、读取、写入本次运行目录里的文本文件；技能目录（含 SKILL.md 与 references）只读可读。',
                   '- `kidpilot_build_exam`：按 exam-paper-typesetter 技能的脚本生成 Word 试卷、做静态校验并渲染真实分页 PNG 预览；返回 build_report 摘要与预览图路径。',
                   '- `kidpilot_view_image`：查看一张图片（渲染预览页、原题上传图或重绘示意图）。需要当前模型支持图像输入；如果不支持，请跳过实际看图并在核对说明里提醒家长人工核对。',

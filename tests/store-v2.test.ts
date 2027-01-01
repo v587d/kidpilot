@@ -101,10 +101,21 @@ function runSharedSuite(label: string, createStore: (dir: string) => HomeworkSto
         dedupThreshold: 0.9,
         masteryThreshold: 50,
         enableSvgAnimation: false,
+        aiRunTimeoutMs: 3600000,
+        decisionModelName: 'gemini-decision-2',
+        decisionTopicMinConfidence: 0.5,
       })
-      const savedPrefs = store.savePreferences({ dedupThreshold: 0.85, confirmBeforeImport: false })
+      const savedPrefs = store.savePreferences({ dedupThreshold: 0.85, confirmBeforeImport: false, aiRunTimeoutMs: 7200000 })
       expect(savedPrefs.dedupThreshold).toBe(0.85)
       expect(savedPrefs.confirmBeforeImport).toBe(false)
+      expect(savedPrefs.aiRunTimeoutMs).toBe(7200000)
+      expect(() => store.savePreferences({ aiRunTimeoutMs: -1 })).toThrowError(/aiRunTimeoutMs/)
+      expect(() => store.savePreferences({ aiRunTimeoutMs: 86_400_001 })).toThrowError(/aiRunTimeoutMs/)
+      const decisionPrefs = store.savePreferences({ decisionModelName: 'gemini-decision-1', decisionTopicMinConfidence: 0.6 })
+      expect(decisionPrefs.decisionModelName).toBe('gemini-decision-1')
+      expect(decisionPrefs.decisionTopicMinConfidence).toBe(0.6)
+      expect(() => store.savePreferences({ decisionTopicMinConfidence: 1.5 })).toThrowError(/decisionTopicMinConfidence/)
+      expect(() => store.savePreferences({ decisionModelName: '  ' })).toThrowError(/decisionModelName/)
 
       const notebook = store.createNotebook({ name: '英语', stage: '上海五四制', subject: 'english' })
       expect(store.getNotebook(notebook.id)?.name).toBe('英语')

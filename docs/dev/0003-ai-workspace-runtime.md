@@ -57,7 +57,7 @@
 - 执行：功能 runner 创建 DSH agent 会话（`cwd` = 工作区，`sessionId = kp-<runId>`），发送任务提示并等待本轮结束；依据最后一条 `turn/end.reason.kind === 'completed'` 判定成功，而不是仅信 `whenIdle()`。
 - 校验：运行 `feature.validateResult(runDir, artifactsDir)`；若失败且会话支持 `repair`，把错误发回同一会话修正一次；再失败则 `failed` + `KIDPILOT_AI_RESULT_INVALID`。
 - 写回：校验通过后、状态置为 `succeeded` 之前调用可选的 `feature.applyResult({ runId, featureId, input, result, artifacts, deps })`，把结果持久化到业务数据（如 `cachedVariant`）。`applyResult` 必须对同一 `runId` 幂等；抛错则 run 置为 `failed`，错误码 `KIDPILOT_AI_COMMIT_FAILED`，不覆盖旧数据；返回 `{ warning }` 时成功但在 `deliver` 阶段追加一条 warning yield。校验器可在成功返回中带 `data`，运行时把它并入 `run.result`（`result = { summary, checks, artifactCount, ...data }`）。成功后 `appendYield` 优先使用 `feature.successYield`，其次有产物用「排版完成，产物已就绪」，否则「任务完成，结果已就绪」。
-- 并发与超时：`aiMaxConcurrentRuns`（默认 2）满则 `KIDPILOT_AI_BUSY`；`aiRunTimeoutMs`（默认 15 分钟）到点取消并以 `KIDPILOT_AI_TIMEOUT` 失败；取消/卸载时保留已写文件并记录 `cancelled`。
+- 并发与超时：`aiMaxConcurrentRuns`（默认 2）满则 `KIDPILOT_AI_BUSY`；`aiRunTimeoutMs` 默认 1 小时（`3600000`，0 表示不自动超时），可在右上角「设置 → AI 运行」中按分钟调整（偏好覆盖部署配置，仅对之后开始的运行生效）；到点取消并以 `KIDPILOT_AI_TIMEOUT` 失败；取消/卸载时保留已写文件并记录 `cancelled`。
 
 ### 2.3 模型解析
 
@@ -74,7 +74,7 @@
 
 ## 4. 首个功能：`exam-typeset`（AI 试卷排版）
 
-- **输入**：错题 ID 列表（1–30 道）与可选标题；上下文包含题干、答案、解析、错答、科目、年级、错因、标签、规范知识点与可读原图绝对路径。
+- **输入**：错题 ID 列表（1–100 道）与可选标题；上下文包含题干、答案、解析、错答、科目、年级、错因、标签、规范知识点与可读原图绝对路径。
 - **Agent 工具**（全部为 KP 自注册、作用域限定在本次运行目录）：
   `kidpilot_list_files`、`kidpilot_read_file`（运行目录 + 只读技能目录）、`kidpilot_write_file`（仅运行目录）、`kidpilot_build_exam`（以固定参数运行技能 `scripts/exam.mjs build <spec> -o artifacts --render --render-student`，设 `PYTHONDONTWRITEBYTECODE=1`，不安装任何环境）、`kidpilot_view_image`（需附件服务与图像模型，否则告警并给出降级指引）、`kidpilot_report_progress`。
 - **Skill**：`skills/exam-paper-typesetter/SKILL.md` 正文随系统提示注入；references 由 agent 按需读取。
@@ -83,7 +83,7 @@
 - **关键节点**：`prepare`（整理题目）、`study`（研读题目与原图）、`compose`（编排试卷）、`build`（生成 Word）、`verify`（逐页验收）、`deliver`（交付产物）。节点来自运行时阶段、工具内部动作与 agent 显式上报。
 - **UI**（交互基线见 [ADR 0004](0004-ai-product-decisions.md)）：错题本多选 → 「AI 排版试卷」→ 右侧运行详情抽屉（`kp-ai-run-drawer`）。顶栏常驻固定形态的 Agent 图标：运行中只加 loading 环，点击打开跨功能 Agent 交互记录 Hub（`GET /ai/runs?limit=50`）。运行中显示 live 视图与实时节点；收起后抽屉保持挂载、后台继续轮询，完成时若未在看详情则自动弹出可关闭的提醒（不计预览图，只计交付文件）；成功后默认「交付优先」——交付文件在上，运行过程折叠在「查看运行过程」中，展开仍保留全部节点。完成后可查看/下载 docx、内联查看核对说明；PNG 预览是内部验收产物，不在交付区展示或计数。`aiTask`/`aiHubOpen` 由工作台 store 持有，切换 KP 视图/收起/整页刷新（恢复后台任务）都不丢进度。试卷页保留「AI 排版工作区」作为该功能的历史快捷入口。设置「学习与视角 → AI 模型」可设 KP 专用模型。
 - **已知限制**：视觉验收依赖图像模型与附件服务；不支持时会跳过看图并提醒家长对照预览页复核。AI 运行与产物目录当前不在 JSON 备份载荷内。单页多题高精度分页仍依赖 Skill 的渲染验收与 `page_break_before`。
-- **变式题支持**：`exam-typeset` 输入新增可选 `variantMistakeIds`（可只给变式题；合计上限仍为 30）。变式题追加在原错题之后，`context.json` 增加 `variants[]`（`order` 从 `mistakes.length` 起、`kind: 'variant'`）与 `summary.mistakeCount / variantCount`，prompt 增加变式题规则与「本批变式题」段落；纯错题排版的输入、提示与文案不变。详见 [PRD §14](../prd/ai-variant-prd.md)。
+- **变式题支持**：`exam-typeset` 输入新增可选 `variantMistakeIds`（可只给变式题；合计上限仍为 100）。变式题追加在原错题之后，`context.json` 增加 `variants[]`（`order` 从 `mistakes.length` 起、`kind: 'variant'`）与 `summary.mistakeCount / variantCount`，prompt 增加变式题规则与「本批变式题」段落；纯错题排版的输入、提示与文案不变。详见 [PRD §14](../prd/ai-variant-prd.md)。
 
 ## 4.1 第二个功能：`variant`（AI 举一反三 · 生成）
 

@@ -3,7 +3,7 @@
 - **状态**：Step 0–4 已执行（`variant` 随 v0.7.0 发布；`tutor` 启发辅导与 ADR 0005 多轮会话运行时、`topics`/`topic-explain` 知识点与先修功能、`mastery` 掌握度评估、`solution` 重新生成解答均已实现并通过测试；客户端 `openConversation` 提示注入已下线）
 - **日期**：2026-12-25（2026-12-26 更新 Step 2–4 收尾）
 - **审阅对象**：[ADR 0004: AI 产品约定与 Agent 交互基线](../dev/0004-ai-product-decisions.md)、[ADR 0003: AI 工作区与 Run 运行时](../dev/0003-ai-workspace-runtime.md)，以及 `apps/dsh-plugin/src/` 当前实现（v0.6.0，`exam-typeset` 已落地）。
-- **结论摘要**：ADR 0004 的交互基线可直接沿用，**不需要推翻**。但它是围绕「有文件交付的试卷排版」写成的，接入第二个功能前必须先补齐三块通用化能力（结构化结果、文案与完成态泛化、结果写回业务数据）。**下一个迁移功能建议选「举一反三（变式生成）」**，详见 [PRD](ai-variant-prd.md) 与[交互原型](prototype/ai-variant.html)。
+- **结论摘要**：ADR 0004 的交互基线可直接沿用，**不需要推翻**。但它是围绕「有文件交付的试卷排版」写成的，接入第二个功能前必须先补齐三块通用化能力（结构化结果、文案与完成态泛化、结果写回业务数据）。**下一个迁移功能建议选「举一反三（变式生成）」**，详见 [PRD](ai-variant-prd.md)（交付时的交互原型已移除）。
 
 ---
 
@@ -57,7 +57,7 @@
 1. **多轮形态**：启发辅导需要用户和 AI 深入探讨，因此采用**完整多轮 DSH 会话运行时**（先写 ADR 0005 扩展运行时支持向同一 session 续轮、跨进程/空闲后 `resume`、单轮取消与 `waiting_user` 状态），而不是每轮一次性的无状态直连调用。
 2. **交互位置**：集中在右上角现有的 Agent 窗口（顶栏 Agent 图标 → `AgentHubDrawer` → `AiRunDrawer`），对话直接在 `AiRunDrawer` 中展开；不另建独立辅导抽屉，也不用原来的居中 `TutorModal`。一段辅导对应 Hub 里一条记录，深入多轮探讨不刷记录。
 
-详见 [ADR 0005](../dev/0005-multi-turn-ai-runtime.md)、[AI 启发辅导 PRD](ai-tutor-prd.md) 与[交互原型](prototype/ai-tutor.html)。
+详见 [ADR 0005](../dev/0005-multi-turn-ai-runtime.md)、[AI 启发辅导 PRD](ai-tutor-prd.md)。
 
 ### 为什么是举一反三
 
@@ -74,8 +74,8 @@
 | 阶段 | 内容 | 产出 |
 | --- | --- | --- |
 | **Step 0（与第 1 个功能一起）** | 运行时与基线通用化：feature 文案/结果模式元数据、通用兜底文案、`applyResult` 写回钩子、`input.prompt` 强制；同步更新 ADR 0003/0004 | 运行时改动 + 测试（已完成） |
-| **Step 1（本次 PRD）** | 举一反三：AI 生成变式题进运行时（结构化结果、写回 `cachedVariant`），练习与判定留在右侧练习抽屉，移除 `openConversation` 跳转；**追加：变式题可加入 AI 试卷排版**（`exam-typeset` 接受 `variantMistakeIds`，错题本「加入变式题」，试卷回填按条目索引并记录变式练习，见 PRD §14） | [PRD](ai-variant-prd.md)、[原型](prototype/ai-variant.html)、实现与测试（已完成） |
-| **Step 2（已完成）** | **AI 启发辅导**：孩子与 AI 深入多轮探讨，采用**完整多轮 DSH 会话运行时**（ADR 0005：`mode: 'conversation'`、同一 DSH session 续轮、`agents.resume` 恢复、非忙碌非终态 `waiting_user`、单轮中断 `interrupt`、服务端状态机与防剧透门控）；**交互集中在右上角统一 Agent 窗口**（`AiRunDrawer` 内直接承载多轮对话流与输入框，已移除居中 `TutorModal` 与旧 `/mistakes/:id/tutor/*` 假交互路由，一段辅导在 Hub 只占一条记录） | [ADR 0005](../dev/0005-multi-turn-ai-runtime.md)、[PRD](ai-tutor-prd.md)、[原型](prototype/ai-tutor.html)、实现与测试（已完成） |
+| **Step 1（本次 PRD）** | 举一反三：AI 生成变式题进运行时（结构化结果、写回 `cachedVariant`），练习与判定留在右侧练习抽屉，移除 `openConversation` 跳转；**追加：变式题可加入 AI 试卷排版**（`exam-typeset` 接受 `variantMistakeIds`，错题本「加入变式题」，试卷回填按条目索引并记录变式练习，见 PRD §14） | [PRD](ai-variant-prd.md)、实现与测试（已完成） |
+| **Step 2（已完成）** | **AI 启发辅导**：孩子与 AI 深入多轮探讨，采用**完整多轮 DSH 会话运行时**（ADR 0005：`mode: 'conversation'`、同一 DSH session 续轮、`agents.resume` 恢复、非忙碌非终态 `waiting_user`、单轮中断 `interrupt`、服务端状态机与防剧透门控）；**交互集中在右上角统一 Agent 窗口**（`AiRunDrawer` 内直接承载多轮对话流与输入框，已移除居中 `TutorModal` 与旧 `/mistakes/:id/tutor/*` 假交互路由，一段辅导在 Hub 只占一条记录） | [ADR 0005](../dev/0005-multi-turn-ai-runtime.md)、[PRD](ai-tutor-prd.md)、实现与测试（已完成） |
 | **Step 3（已完成）** | 知识点 / 先修判断与讲解：`topics` 写回 `canonicalTopicIds / prerequisiteIds / customKnowledgePoints`，`topic-explain` 输出 Markdown 结果卡；只读作用域工具含 `kidpilot_search_curriculum`、`kidpilot_get_curriculum_topic`、`kidpilot_get_curriculum_prerequisites`，规范 ID 由服务端按本次候选校验 | `src/ai/topics.ts`、`src/ai/topic-explain.ts`、`src/ai/agent-tools.ts`、路由/客户端与测试（已完成） |
 | **Step 4（已完成）** | 轻量 one-shot 收尾：`mastery` 掌握度 AI 评估写回 `masteryProb/masterySource/masteryNote`（不改排期）、`solution` 重新生成解答写回 `answer/solution`；下线客户端 `openConversation` 提示注入与旧入口（录入草稿仍保留同步 `/intake/solve`） | `src/ai/mastery.ts`、`src/ai/solution.ts`、客户端入口/结果卡与清理（已完成） |
 | **持续** | AI 数据纳入 JSON 备份；PNG 等正式交付物元数据；真实模型下逐功能试跑验收 | 迭代（未完成） |
@@ -86,12 +86,10 @@
 
 ### Step 1（已完成）
 - 需求文档：[ai-variant-prd.md](ai-variant-prd.md) —— 举一反三（AI 变式生成）完整需求；§14 为评审追加的「变式题加入试卷排版」规格。
-- 交互原型：[prototype/ai-variant.html](prototype/ai-variant.html) —— 可点击演示生成、练习、判定、保存写回与变式进试卷。
 
 ### Step 2（已完成实现）
 - 架构决策：[ADR 0005: 多轮 AI 会话运行时](../dev/0005-multi-turn-ai-runtime.md)（Accepted / Implemented）—— `mode: 'conversation'`、`waiting_user` 状态、续轮与 `agents.resume`、句柄池 TTL、单轮超时与中断、防剧透工具与文件边界、状态机与练习幂等写回、右上角 `AiRunDrawer` 对话形态。
 - 需求文档：[ai-tutor-prd.md](ai-tutor-prd.md) —— AI 启发辅导完整需求与 M0–M3 落地规格。
-- 交互原型：[prototype/ai-tutor.html](prototype/ai-tutor.html) —— 右上角统一 Agent 窗口多轮对话原型。
 - 实现落点：`src/ai/runtime.ts`（会话句柄池、续轮、`waiting_user`、中断/完成/超时与重启恢复）、`src/ai/tutor.ts`（阶段门控、练习写回、防剧透与结果契约）、`skills/socratic-tutor/`、`src/client/index.cjs`（`AiRunDrawer` conversation 分支、`AiTutorConversation`/`AiTutorFooter`、Hub 与顶栏提醒联动，移除 `TutorModal` 与旧假辅导路由）；测试 `tests/ai-conversation.test.ts`、`tests/ai-tutor.test.ts`、`tests/ai-route.test.ts`、`tests/client-v2.test.ts`。
 
 ### Step 3–4（已完成实现）

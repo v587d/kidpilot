@@ -453,6 +453,7 @@ export function registerKidPilotAgentTools(agentCtx: AgentToolContextLike, scope
   const isTopicExplain = featureId === 'topic-explain'
   const isSolution = featureId === 'solution'
   const isMastery = featureId === 'mastery'
+  const isReviewPlan = featureId === 'review-plan'
   const usesCurriculum = isVariant || isTutor || isTopics || isTopicExplain
   const usesCurriculumDetail = isTopics || isTopicExplain
   const progressStages = isTutor
@@ -598,6 +599,56 @@ export function registerKidPilotAgentTools(agentCtx: AgentToolContextLike, scope
       const status = ['running', 'done', 'warning', 'error'].includes(String(args.status)) ? String(args.status) as AiProgressEvent['status'] : 'done'
       scope.emit({ stage, title, detail, status })
       return `已记录节点：${title}`
+    },
+  }))
+
+  if (isReviewPlan) register(defineTool({
+    name: 'kidpilot_read_plan_mistakes',
+    description: 'Read candidate mistakes for the current review plan by ID. Returns the full question stem (never answers, explanations, wrong answers or screenshots) plus practice count, mastery, last practice result and related metadata. Only IDs from this run candidate list are allowed; unknown IDs return { id, status: "not_in_scope" }.',
+    parameters: {
+      ids: {
+        type: 'array',
+        items: { type: 'string' },
+        required: true,
+        description: 'Candidate mistake IDs from the prompt candidate list. Batching multiple IDs in one call is supported.',
+      },
+    },
+    output: {
+      schema: { type: 'string' },
+      render: (_args: unknown, value: unknown) => [{ type: 'text', text: String(value ?? '') }],
+    },
+    async execute(args: { ids?: unknown }) {
+      if (!Array.isArray(args.ids) || args.ids.some((id) => typeof id !== 'string' || !id.trim())) {
+        throw new Error('ids 必须是非空的错题 ID 字符串数组。')
+      }
+      let candidates: Array<Record<string, unknown>> = []
+      try {
+        const raw = readFileSync(join(scope.runDir, 'context.json'), 'utf8')
+        const parsed = JSON.parse(raw) as { mistakeCandidates?: unknown }
+        if (Array.isArray(parsed.mistakeCandidates)) {
+          candidates = parsed.mistakeCandidates.filter(isRecord)
+        }
+      } catch {
+        candidates = []
+      }
+      const byId = new Map<string, Record<string, unknown>>()
+      for (const candidate of candidates) {
+        if (typeof candidate.id === 'string' && candidate.id) byId.set(candidate.id, candidate)
+      }
+      const seen = new Set<string>()
+      const items: Array<Record<string, unknown>> = []
+      for (const rawId of args.ids as string[]) {
+        const id = rawId.trim()
+        if (!id || seen.has(id)) continue
+        seen.add(id)
+        const found = byId.get(id)
+        items.push(found ? { ...found } : { id, status: 'not_in_scope' })
+      }
+      return JSON.stringify({
+        requested: seen.size,
+        returned: items.filter((item) => item.status !== 'not_in_scope').length,
+        items,
+      }, null, 2)
     },
   }))
 

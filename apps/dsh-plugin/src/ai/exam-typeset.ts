@@ -16,7 +16,7 @@ export const EXAM_TYPESET_FEATURE = 'exam-typeset' as const
 /** Version tag of the exam-typeset prompt and result contract. */
 export const EXAM_TYPESET_PROMPT_VERSION = 'exam-typeset/2026-12-25.1'
 /** Maximum number of mistakes accepted in one typesetting run. */
-export const EXAM_TYPESET_MAX_MISTAKES = 30
+export const EXAM_TYPESET_MAX_MISTAKES = 100
 /** Tool name the agent calls to report a key node when the runner supports progress tools. */
 export const EXAM_TYPESET_PROGRESS_TOOL = 'kidpilot_report_progress' as const
 /** Result manifest file written by the agent inside the run directory. */

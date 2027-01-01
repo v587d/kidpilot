@@ -1,0 +1,632 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>复习模块头部重设计 · KidPilot 原型</title>
+<style>
+:root {
+  --kp-bg: #F4F6FA; --kp-card: #FFFFFF; --kp-ink: #1F2937; --kp-muted: #64748B; --kp-faint: #94A3B8;
+  --kp-border: #E5E9F0; --kp-border-strong: #CBD5E1; --kp-input-border: #D7DEE9;
+  --kp-primary: #3B5BDB; --kp-primary-hover: #2F4BC0; --kp-primary-soft: #EEF2FF;
+  --kp-green: #16A34A; --kp-green-soft: #F0FDF4; --kp-green-ink: #15803D;
+  --kp-amber: #D97706; --kp-amber-soft: #FFFBEB; --kp-amber-ink: #B45309;
+  --kp-red: #E11D48; --kp-red-soft: #FEF2F2;
+  --kp-segment-bg: #EEF2F7; --kp-surface-subtle: #F8FAFC; --kp-surface-muted: #F1F5F9;
+  --kp-shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 8px 24px rgba(15, 23, 42, .04);
+  --kp-font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body { background: var(--kp-bg); color: var(--kp-ink); font-family: var(--kp-font); font-size: 14px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
+button { font-family: inherit; color: inherit; }
+button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px solid #93A7F5; outline-offset: 2px; }
+h1, h2, p { margin: 0; }
+
+.kp-skip { position: absolute; left: 12px; top: -48px; z-index: 90; padding: 8px 14px; border-radius: 10px; background: var(--kp-primary); color: #fff; font-size: 13px; font-weight: 600; text-decoration: none; }
+.kp-skip:focus { top: 10px; }
+
+/* ---- Topbar (mirrors the real shell, trimmed) ---- */
+.kp-topbar { position: sticky; top: 0; min-height: 64px; display: flex; align-items: center; gap: 22px; padding: 0 24px; background: var(--kp-card); border-bottom: 1px solid var(--kp-border); z-index: 30; }
+.kp-brand { display: flex; align-items: center; gap: 10px; flex: none; }
+.kp-logo { width: 38px; height: 38px; display: grid; place-items: center; flex: none; }
+.kp-brand-title { font-size: 17px; font-weight: 800; letter-spacing: -.02em; line-height: 1.2; }
+.kp-brand-sub { font-size: 11px; color: var(--kp-muted); margin-top: 1px; }
+.kp-topnav { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; }
+.kp-navbtn { position: relative; display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; padding: 9px 13px; border-radius: 10px; color: #475569; cursor: pointer; font-size: 13.5px; font-weight: 500; white-space: nowrap; transition: background .15s, color .15s; }
+.kp-navbtn:hover { background: #F1F5F9; color: var(--kp-ink); }
+.kp-navbtn-active { background: var(--kp-primary-soft); color: var(--kp-primary); font-weight: 700; }
+.kp-nav-badge { min-width: 18px; height: 18px; padding: 0 5px; display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; background: var(--kp-red); color: #fff; font-size: 10px; font-weight: 700; }
+.kp-top-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+.kp-role-pill { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--kp-border); background: #fff; border-radius: 999px; padding: 4px 11px 4px 5px; cursor: pointer; font-size: 12px; font-weight: 600; color: #475569; }
+.kp-role-pill:hover { background: #F8FAFC; }
+.kp-role-avatar { width: 25px; height: 25px; border-radius: 50%; display: grid; place-items: center; background: var(--kp-primary-soft); color: var(--kp-primary); font-size: 11px; font-weight: 700; }
+.kp-icon-btn { width: 36px; height: 36px; display: inline-grid; place-items: center; border: 1px solid transparent; background: transparent; border-radius: 10px; cursor: pointer; color: #475569; }
+.kp-icon-btn:hover { background: #F1F5F9; color: var(--kp-ink); }
+
+/* ---- Shell / review module ---- */
+.kp-shell-inner { width: 100%; max-width: 1200px; margin: 0 auto; padding: 22px 28px 52px; }
+.kp-shell-inner:focus { outline: none; }
+.kp-rev { display: flex; flex-direction: column; gap: 14px; }
+/* Head region is transparent so .kp-page-head / .kp-tabs-row inherit the module gap */
+#headRegion { display: contents; }
+.kp-panel { display: flex; flex-direction: column; gap: 14px; }
+.kp-panel[hidden] { display: none; }
+
+/* ---- Module head (shared pattern: eyebrow + sentence h1 + actions) ---- */
+.kp-page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.kp-eyebrow { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--kp-primary); letter-spacing: .02em; margin-bottom: 4px; }
+.kp-page-title { font-size: 25px; line-height: 1.25; letter-spacing: -.025em; margin: 0; font-weight: 800; text-wrap: balance; }
+.kp-head-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.kp-tabs-row { display: flex; align-items: center; justify-content: flex-start; }
+
+/* Segmented control — identical to the 知识点 / 统计 tabs (lib Segmented) */
+.kp-segmented { display: inline-flex; align-items: center; gap: 3px; background: #EEF2F7; border-radius: 10px; padding: 3px; flex-wrap: wrap; max-width: 100%; }
+.kp-segmented-btn { border: 0; background: transparent; padding: 7px 14px; border-radius: 8px; color: #475569; cursor: pointer; font-size: 13px; font-weight: 600; white-space: nowrap; transition: background-color .15s ease, color .15s ease, box-shadow .15s ease; }
+.kp-segmented-btn:hover { color: var(--kp-ink); }
+.kp-segmented-active { background: #fff; color: var(--kp-primary); box-shadow: 0 1px 3px rgba(15, 23, 42, .1); }
+
+/* Legacy head (current production markup) — kept only for the A/B toggle */
+.head-old { display: flex; flex-direction: column; gap: 12px; }
+.head-old .page-head-row { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; }
+.head-old .page-head-title-group { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; min-width: 0; }
+.head-old h1 { margin: 0; font-size: 22px; line-height: 1.25; font-weight: 800; letter-spacing: -.015em; color: var(--kp-ink); }
+.head-old .kp-segmented { background: var(--kp-segment-bg); border-radius: 10px; padding: 4px; display: inline-flex; flex-wrap: nowrap; gap: 4px; align-self: center; max-width: 100%; }
+.head-old .kp-segmented button { border: 0; background: transparent; padding: 8px 18px; min-height: 38px; border-radius: 8px; font-size: 13.5px; font-weight: 600; color: #475569; display: inline-flex; align-items: center; justify-content: center; gap: 7px; white-space: nowrap; transition: background-color .15s ease, color .15s ease, box-shadow .15s ease; }
+.head-old .kp-segmented button:hover { color: var(--kp-ink); background: rgba(255, 255, 255, .55); }
+.head-old .kp-segmented button[aria-selected="true"] { background: #FFFFFF; color: var(--kp-primary); font-weight: 700; box-shadow: 0 1px 3px rgba(15, 23, 42, .1); }
+.head-old .head-settings-btn { margin-left: auto; }
+
+/* ---- Buttons (review-scoped values) ---- */
+.kp-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 38px; padding: 8px 16px; border-radius: 10px; border: 1px solid var(--kp-input-border); background: #FFFFFF; color: var(--kp-ink); font-size: 13px; font-weight: 600; line-height: 1.3; white-space: nowrap; cursor: pointer; transition: background-color .15s ease, border-color .15s ease, color .15s ease, transform .15s ease; }
+.kp-btn:hover:not(:disabled) { background: #F8FAFC; border-color: var(--kp-border-strong); }
+.kp-btn:active:not(:disabled) { transform: translateY(1px); }
+.kp-btn-primary { background: var(--kp-primary); border-color: var(--kp-primary); color: #FFFFFF; }
+.kp-btn-primary:hover:not(:disabled) { background: var(--kp-primary-hover); border-color: var(--kp-primary-hover); }
+.kp-btn-soft { background: var(--kp-primary-soft); border-color: #D8E0FF; color: var(--kp-primary); }
+.kp-btn-soft:hover:not(:disabled) { background: #E4EAFF; border-color: #BFCBFF; }
+.kp-btn-ghost { background: transparent; border-color: transparent; color: #334155; }
+.kp-btn-ghost:hover:not(:disabled) { background: #F1F5F9; border-color: transparent; color: var(--kp-ink); }
+.kp-btn-sm { min-height: 32px; padding: 5px 12px; border-radius: 8px; font-size: 12.5px; }
+.kp-btn-lg { min-height: 40px; padding: 0 20px; font-size: 14px; }
+.kp-btn-dashed { border-style: dashed; color: var(--kp-muted); background: transparent; }
+.kp-btn-block { width: 100%; }
+.head-settings-btn { color: #334155; height: 36px; min-height: 36px; }
+
+/* ---- Cards, badges, misc ---- */
+.kp-card { background: var(--kp-card); border: 1px solid var(--kp-border); border-radius: 14px; padding: 20px; box-shadow: var(--kp-shadow); min-width: 0; }
+.kp-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.kp-card-head-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.kp-card-title { font-size: 15px; line-height: 1.45; font-weight: 700; color: var(--kp-ink); }
+.kp-sub { color: #475569; font-size: 12.5px; }
+.kp-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 1.5; white-space: nowrap; }
+.kp-badge-primary { background: var(--kp-primary-soft); color: var(--kp-primary); }
+.kp-badge-amber { background: var(--kp-amber-soft); color: var(--kp-amber-ink); border: 1px solid #FDE68A; }
+.kp-badge-green { background: var(--kp-green-soft); color: var(--kp-green-ink); }
+.kp-badge-grey { background: var(--kp-surface-muted); color: #475569; }
+.kp-toolbar-count { margin-left: 2px; padding: 4px 10px; border-radius: 999px; background: #F1F5F9; color: #475569; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.kp-sep { color: var(--kp-faint); padding: 0 4px; user-select: none; }
+
+/* ---- Today panel sample ---- */
+.today-hero { display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap; padding: 20px 24px; border-radius: 14px; }
+.today-hero-main { flex: 1 1 360px; min-width: 0; }
+.today-hero-date { font-size: 12.5px; font-weight: 600; color: #64748B; margin-bottom: 4px; font-variant-numeric: tabular-nums; }
+.today-hero-title { font-size: 22px; line-height: 1.35; font-weight: 800; color: var(--kp-ink); letter-spacing: -.015em; }
+.today-hero-progress { display: flex; align-items: center; gap: 12px; margin-top: 12px; max-width: 420px; }
+.today-hero-progress-text { font-size: 12px; color: #475569; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.today-hero-cta { flex: none; min-height: 42px; padding: 0 22px; }
+.progress-bar { flex: 1 1 160px; height: 6px; background: var(--kp-segment-bg); border-radius: 999px; overflow: hidden; }
+.progress-bar-fill { height: 100%; background: var(--kp-primary); border-radius: 999px; }
+.task-list { display: flex; flex-direction: column; gap: 10px; }
+.task-card { position: relative; display: flex; gap: 12px; align-items: flex-start; background: #FFFFFF; border: 1px solid var(--kp-border); border-radius: 14px; padding: 12px 16px; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); }
+.task-card.is-focus { border-left: 4px solid var(--kp-amber); padding-left: 13px; }
+.task-num { width: 34px; height: 34px; border-radius: 10px; background: var(--kp-primary-soft); color: var(--kp-primary); font-size: 14px; font-weight: 800; display: inline-grid; place-items: center; flex: none; }
+.task-card.is-focus .task-num { background: var(--kp-amber-soft); color: var(--kp-amber-ink); }
+.task-body { flex: 1; min-width: 0; }
+.task-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 5px; }
+.task-type-text { font-size: 12.5px; color: #475569; font-weight: 500; }
+.task-plan-text { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: #64748B; }
+.task-title { font-size: 15px; line-height: 1.55; font-weight: 600; color: var(--kp-ink); }
+.task-reason { margin-top: 5px; font-size: 12px; line-height: 1.55; color: #475569; }
+.task-side { display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; align-self: stretch; gap: 8px; flex: none; }
+.task-time { font-size: 12px; color: #475569; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.task-card-compact { align-items: center; gap: 10px; padding: 10px 14px; background: var(--kp-surface-subtle); border-radius: 10px; box-shadow: none; }
+.task-card-compact .task-body { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.task-card-compact .task-side { flex-direction: row; align-items: center; align-self: center; gap: 8px; }
+.task-settle-icon { width: 24px; height: 24px; border-radius: 50%; background: var(--kp-green-soft); color: var(--kp-green-ink); display: inline-grid; place-items: center; flex: none; }
+.task-done-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; color: var(--kp-ink); }
+.today-bottom-bar { position: sticky; bottom: 12px; z-index: 10; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 16px; background: #FFFFFF; border: 1px solid var(--kp-border); border-radius: 14px; box-shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 8px 24px rgba(15, 23, 42, .06); }
+.today-bottom-note { font-size: 13px; color: #475569; display: flex; align-items: center; gap: 8px; }
+
+/* ---- Plans / materials samples ---- */
+.plan-progress { margin: 12px 0 8px; max-width: 460px; }
+.plan-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+.mat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.mat-card { border: 1px solid var(--kp-border); border-radius: 12px; padding: 14px 16px; background: var(--kp-surface-subtle); display: flex; flex-direction: column; gap: 6px; }
+.mat-title { font-size: 14px; font-weight: 700; color: var(--kp-ink); }
+.mat-meta { font-size: 12px; color: #64748B; }
+.mat-tags { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* ---- Demo capsule ---- */
+.demo-capsule { position: fixed; left: 14px; bottom: 14px; z-index: 60; display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; max-width: calc(100vw - 28px); padding: 6px 10px; border-radius: 999px; background: rgba(15, 23, 42, .9); color: #E2E8F0; font-size: 12px; box-shadow: 0 12px 32px rgba(15, 23, 42, .28); }
+.demo-label { opacity: .72; padding-left: 4px; }
+.demo-btn { border: 0; background: transparent; color: #E2E8F0; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; cursor: pointer; }
+.demo-btn:hover { background: rgba(255, 255, 255, .12); }
+.demo-btn.is-on { background: #fff; color: #1F2937; }
+.demo-sep { width: 1px; height: 16px; background: rgba(255, 255, 255, .24); margin: 0 2px; }
+
+/* ---- Settings drawer (entry-point demo only) ---- */
+.kp-rev-backdrop { position: fixed; inset: 0; z-index: 70; background: rgba(15, 23, 42, .32); animation: fadeIn .2s ease; }
+.kp-rev-drawer { position: fixed; top: 0; right: 0; bottom: 0; z-index: 71; width: min(460px, 100vw); background: #fff; border-left: 1px solid var(--kp-border); box-shadow: -16px 0 48px rgba(15, 23, 42, .16); display: flex; flex-direction: column; animation: drawerIn .3s cubic-bezier(.22, .61, .36, 1); }
+.kp-rev-drawer[hidden], .kp-rev-backdrop[hidden] { display: none; }
+.kp-rev-drawer:focus { outline: none; }
+.drawer-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--kp-border); }
+.drawer-head h2 { font-size: 18px; font-weight: 700; }
+.drawer-body { padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; }
+.kp-label { display: block; font-size: 12.5px; font-weight: 600; color: #475569; margin: 0 0 6px; }
+.kp-input { width: 100%; padding: 8px 10px; border: 1px solid #D7DEE9; border-radius: 9px; background: #fff; color: var(--kp-ink); font-size: 13px; outline: none; }
+.kp-input:focus { border-color: #93A7F5; box-shadow: 0 0 0 3px rgba(59, 91, 219, .11); }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes drawerIn { from { transform: translateX(24px); opacity: .5; } to { transform: none; opacity: 1; } }
+
+/* ---- Responsive (matches the review module breakpoints) ---- */
+@media (max-width: 1080px) {
+  .kp-topbar { gap: 12px; padding: 0 16px; }
+  .kp-navbtn { padding: 8px 10px; font-size: 12.5px; }
+  .kp-brand-sub { display: none; }
+}
+@media (max-width: 900px) {
+  .kp-shell-inner { padding: 18px 18px 44px; }
+}
+@media (max-width: 820px) {
+  .kp-topbar { flex-wrap: wrap; gap: 0; padding: 8px 14px 0; min-height: 0; }
+  .kp-brand { order: 1; }
+  .kp-logo { width: 32px; height: 32px; }
+  .kp-brand-title { font-size: 15.5px; }
+  .kp-top-actions { order: 2; margin-left: auto; gap: 4px; }
+  .kp-topnav { order: 3; flex: 0 0 100%; width: 100%; margin: 6px -14px 0; padding: 0 14px 8px; overflow-x: auto; gap: 3px; flex-wrap: nowrap; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .kp-topnav::-webkit-scrollbar { display: none; }
+  .kp-navbtn { flex: none; padding: 7px 11px; font-size: 12.5px; min-height: 38px; }
+  .kp-shell-inner { padding: 16px 14px 72px; }
+  .kp-segmented-btn { min-height: 38px; }
+  .kp-card { padding: 16px 14px; }
+  .today-hero { padding: 18px 16px; align-items: stretch; }
+  .today-hero-cta { width: 100%; }
+  .task-card { flex-wrap: wrap; }
+  .task-body { flex: 1 1 calc(100% - 50px); }
+  .task-side { flex-direction: row; align-items: center; gap: 10px; margin-left: 46px; flex-wrap: wrap; align-self: center; }
+  .task-card-compact .task-body { flex: 1 1 auto; }
+  .task-card-compact .task-side { margin-left: 0; }
+  .today-bottom-bar { position: static; }
+  .today-bottom-note { display: none; }
+  .today-bottom-bar .kp-btn { width: 100%; }
+  /* Narrow head: utility entry rides the eyebrow row, the sentence headline gets the full line */
+  .kp-page-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "eyebrow actions" "title title"; align-items: center; gap: 8px 12px; }
+  .kp-head-title { display: contents; }
+  .kp-eyebrow { grid-area: eyebrow; margin-bottom: 0; }
+  .kp-page-title { grid-area: title; }
+  .kp-head-actions { grid-area: actions; justify-self: end; }
+}
+@media (max-width: 700px) {
+  /* 与真实代码的一致口径：≤700px 页面标题 22px、壳层左右 13px（全模块同一条规则） */
+  .kp-page-title { font-size: 22px; }
+  .kp-shell-inner { padding-left: 13px; padding-right: 13px; gap: 13px; }
+}
+@media (max-width: 560px) {
+  .today-hero-title { font-size: 20px; }
+  .demo-capsule { left: 50%; transform: translateX(-50%); padding: 4px 6px; gap: 4px; }
+  .demo-capsule .demo-label { display: none; }
+  .demo-btn { padding: 3px 8px; font-size: 11px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
+}
+</style>
+</head>
+<body>
+<a class="kp-skip" href="#main">跳到主要内容</a>
+
+<header class="kp-topbar">
+  <div class="kp-brand">
+    <div class="kp-logo" id="brandLogo"></div>
+    <div class="kp-brand-copy">
+      <div class="kp-brand-title">KidPilot</div>
+      <div class="kp-brand-sub">家庭学习工作台</div>
+    </div>
+  </div>
+  <nav class="kp-topnav" aria-label="主导航" id="topNav"></nav>
+  <div class="kp-top-actions">
+    <button type="button" class="kp-role-pill" id="rolePill" title="切换学生/家长视角">
+      <span class="kp-role-avatar" id="roleAvatar">家</span>
+      <span class="kp-role-label" id="roleLabel">家长视角</span>
+    </button>
+    <button type="button" class="kp-icon-btn" aria-label="打开设置" title="设置" id="globalSettingsBtn"></button>
+  </div>
+</header>
+
+<main id="main" class="kp-shell-inner kp-shell-review" tabindex="-1">
+  <div class="kp-rev">
+    <div id="headRegion"></div>
+
+    <section class="kp-panel" role="tabpanel" id="panel-today" aria-labelledby="tab-today">
+      <section class="kp-card today-hero" aria-label="今日复习概览">
+        <div class="today-hero-main">
+          <div class="today-hero-date">4月7日 周二</div>
+          <h2 class="today-hero-title">今天 4 道题 · 约 20 分钟</h2>
+          <div class="today-hero-progress">
+            <div class="progress-bar" role="progressbar" aria-valuenow="25" aria-valuemin="0" aria-valuemax="100" aria-label="今日必做完成进度"><div class="progress-bar-fill" style="width:25%"></div></div>
+            <span class="today-hero-progress-text">已完成 1/4</span>
+          </div>
+        </div>
+        <button type="button" class="kp-btn kp-btn-primary kp-btn-lg today-hero-cta">继续第 2 题</button>
+      </section>
+
+      <div class="task-list">
+        <article class="task-card is-focus">
+          <span class="task-num" aria-hidden="true">1</span>
+          <div class="task-body">
+            <div class="task-meta">
+              <span class="kp-badge kp-badge-amber">今日主攻</span>
+              <span class="task-type-text">数学 · 练习</span>
+              <span class="task-plan-text">期中复习</span>
+            </div>
+            <p class="task-title">多边形的面积</p>
+            <p class="task-reason">上周这儿错了两道，今天先补这一节。</p>
+          </div>
+          <div class="task-side">
+            <span class="task-time">2 题 · 约 10 分钟</span>
+            <button type="button" class="kp-btn kp-btn-sm">去做</button>
+          </div>
+        </article>
+
+        <article class="task-card">
+          <span class="task-num" aria-hidden="true">2</span>
+          <div class="task-body">
+            <div class="task-meta">
+              <span class="kp-badge kp-badge-primary">必做</span>
+              <span class="task-type-text">数学 · 错题回炉</span>
+              <span class="task-plan-text">期中复习</span>
+            </div>
+            <p class="task-title">分数加减法</p>
+          </div>
+          <div class="task-side">
+            <span class="task-time">1 题 · 约 5 分钟</span>
+            <button type="button" class="kp-btn kp-btn-sm">去做</button>
+          </div>
+        </article>
+
+        <article class="task-card">
+          <span class="task-num" aria-hidden="true">3</span>
+          <div class="task-body">
+            <div class="task-meta">
+              <span class="kp-badge kp-badge-primary">必做</span>
+              <span class="task-type-text">数学 · 摸底</span>
+              <span class="task-plan-text">期中复习</span>
+            </div>
+            <p class="task-title">单位换算</p>
+          </div>
+          <div class="task-side">
+            <span class="task-time">1 题 · 约 5 分钟</span>
+            <button type="button" class="kp-btn kp-btn-sm">去做</button>
+          </div>
+        </article>
+
+        <article class="task-card task-card-compact">
+          <span class="task-settle-icon" aria-hidden="true" id="settleIcon"></span>
+          <div class="task-body">
+            <p class="task-done-title">公因数与公倍数</p>
+            <span class="kp-badge kp-badge-green">做对了</span>
+          </div>
+          <div class="task-side"><button type="button" class="kp-btn kp-btn-sm">查看详情</button></div>
+        </article>
+      </div>
+
+      <div class="today-bottom-bar">
+        <span class="today-bottom-note" id="todayNote">做完这 4 道题就收工</span>
+        <button type="button" class="kp-btn kp-btn-primary kp-btn-lg">继续第 2 题</button>
+      </div>
+    </section>
+
+    <section class="kp-panel" role="tabpanel" id="panel-plans" aria-labelledby="tab-plans" hidden>
+      <section class="kp-card">
+        <div class="kp-card-head">
+          <div class="kp-card-head-left">
+            <h2 class="kp-card-title">期中复习</h2>
+            <span class="kp-badge kp-badge-primary">进行中</span>
+          </div>
+          <button type="button" class="kp-btn kp-btn-sm" id="editCycleBtn">修改周期</button>
+        </div>
+        <p class="kp-sub">4月7日 – 6月19日 · 每天 4 题 / 20 分钟 · 周六、周日休息</p>
+        <div class="today-hero-progress plan-progress">
+          <div class="progress-bar" role="progressbar" aria-valuenow="25" aria-valuemin="0" aria-valuemax="100" aria-label="计划完成进度"><div class="progress-bar-fill" style="width:25%"></div></div>
+          <span class="today-hero-progress-text">已完成 3 / 12 项</span>
+        </div>
+        <p class="kp-sub">会复习 12 个知识点：多边形的面积、分数加减法、单位换算 等</p>
+        <div class="plan-actions">
+          <button type="button" class="kp-btn">查看详情</button>
+        </div>
+      </section>
+      <button type="button" class="kp-btn kp-btn-dashed kp-btn-block" id="newPlanBtn">＋ 新建专项计划</button>
+    </section>
+
+    <section class="kp-panel" role="tabpanel" id="panel-materials" aria-labelledby="tab-materials" hidden>
+      <section class="kp-card">
+        <div class="kp-card-head">
+          <div class="kp-card-head-left">
+            <h2 class="kp-card-title">教辅材料</h2>
+            <span class="kp-badge kp-badge-grey">共 2 份</span>
+          </div>
+          <button type="button" class="kp-btn kp-btn-primary kp-btn-sm" id="uploadBtn">上传教辅材料</button>
+        </div>
+        <div class="mat-grid">
+          <article class="mat-card">
+            <p class="mat-title">人教版数学 五年级下册</p>
+            <div class="mat-tags"><span class="kp-badge kp-badge-grey">数学</span><span class="kp-badge kp-badge-grey">五年级下</span></div>
+            <p class="mat-meta">12 个单元 · 已同步到计划</p>
+          </article>
+          <article class="mat-card">
+            <p class="mat-title">期末真题精选</p>
+            <div class="mat-tags"><span class="kp-badge kp-badge-grey">数学</span><span class="kp-badge kp-badge-grey">五年级下</span></div>
+            <p class="mat-meta">3 个单元 · 未同步</p>
+          </article>
+        </div>
+      </section>
+    </section>
+  </div>
+</main>
+
+<div class="demo-capsule" role="group" aria-label="原型演示控制">
+  <span class="demo-label">头部</span>
+  <button type="button" class="demo-btn is-on" data-head="new">新版</button>
+  <button type="button" class="demo-btn" data-head="old">旧版</button>
+  <span class="demo-sep" aria-hidden="true"></span>
+  <span class="demo-label">视角</span>
+  <button type="button" class="demo-btn is-on" data-role="parent">家长</button>
+  <button type="button" class="demo-btn" data-role="student">学生</button>
+</div>
+
+<div class="kp-rev-backdrop" id="settingsBackdrop" hidden></div>
+<aside class="kp-rev-drawer" id="settingsDrawer" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" tabindex="-1" hidden>
+  <div class="drawer-head">
+    <h2 id="settingsTitle">复习设置</h2>
+    <button type="button" class="kp-icon-btn" id="settingsClose" aria-label="关闭复习设置"></button>
+  </div>
+  <div class="drawer-body">
+    <p class="kp-sub">这里只验证模块头部的入口与单浮层开关；抽屉内容沿用现有「复习设置」表单。</p>
+    <div>
+      <label class="kp-label" for="set-daily">每天几题</label>
+      <input class="kp-input" id="set-daily" type="number" inputmode="numeric" value="4" autocomplete="off">
+    </div>
+    <div>
+      <label class="kp-label" for="set-min">每天多少分钟</label>
+      <input class="kp-input" id="set-min" type="number" inputmode="numeric" value="20" autocomplete="off">
+    </div>
+  </div>
+</aside>
+
+<script>
+(function () {
+  'use strict'
+
+  /* Same path data the product uses (ICON_PATHS in client/index.cjs) */
+  var ICONS = {
+    review: ['M20 12a8 8 0 0 1-13.66 5.66L4 15.3', 'M4 20v-4.7h4.7', 'M4 12a8 8 0 0 1 13.66-5.66L20 8.7', 'M20 4v4.7h-4.7'],
+    calendar: ['M4 6h16v14H4V6Z', 'M8 3v5M16 3v5M4 10h16'],
+    book: ['M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5v-16Z', 'M8 8h8M8 12h5'],
+    sliders: ['M3 6h11', 'M18 6h3', 'M3 12h3', 'M10 12h11', 'M3 18h9', 'M16 18h5', 'M14 3v6M6 9v6M12 15v6'],
+    layers: ['m12 3 9 5-9 5-9-5 9-5Z', 'm3 13 9 5 9-5', 'm3 17 9 5 9-5'],
+    plusSquare: ['M7.5 3.75h9A3.75 3.75 0 0 1 20.25 7.5v9a3.75 3.75 0 0 1-3.75 3.75h-9A3.75 3.75 0 0 1 3.75 16.5v-9A3.75 3.75 0 0 1 7.5 3.75Z', 'M12 8.25v7.5', 'M8.25 12h7.5'],
+    notebook: ['M6.75 3.5h10.5a2.25 2.25 0 0 1 2.25 2.25v12.5a2.25 2.25 0 0 1-2.25 2.25H6.75a2.25 2.25 0 0 1-2.25-2.25V5.75A2.25 2.25 0 0 1 6.75 3.5Z', 'M8.5 3.5v17', 'M12.25 8h4.25', 'M12.25 11.5h3'],
+    topics: ['M12 3.6a2.1 2.1 0 1 1 0 4.2 2.1 2.1 0 0 1 0-4.2Z', 'M6 16.2a2.1 2.1 0 1 1 0 4.2 2.1 2.1 0 0 1 0-4.2Z', 'M18 16.2a2.1 2.1 0 1 1 0 4.2 2.1 2.1 0 0 1 0-4.2Z', 'M11 7.6 6.9 14.4', 'M13 7.6l4.1 6.8', 'M8.4 18.3h7.2'],
+    stats: ['M5 20V13', 'M12 20V4', 'M19 20v-9.5'],
+    exam: ['M13.5 3.5H7.25A2.25 2.25 0 0 0 5 5.75v12.5a2.25 2.25 0 0 0 2.25 2.25h9.5A2.25 2.25 0 0 0 19 18.25V9.5l-5.5-6Z', 'M13.5 3.5V9.5H19', 'M8.5 13.5h7', 'M8.5 17h4.5'],
+    settings: ['M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z', 'M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.7a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.5A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.7a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.5c.1-.4.1-.8.1-1.2Z'],
+    close: ['M6 6l12 12M18 6 6 18'],
+    check: ['m5 12 4 4L19 6'],
+    target: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z', 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z', 'M12 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z']
+  }
+  var STROKES = { stats: 2.3, plusSquare: 1.7, notebook: 1.7, review: 1.7, topics: 1.7, exam: 1.7 }
+
+  function icon(name, size) {
+    size = size || 16
+    var paths = (ICONS[name] || ICONS.book).map(function (d) { return '<path d="' + d + '"/>' }).join('')
+    return '<svg class="kp-icon" width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (STROKES[name] || 1.8) + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + paths + '</svg>'
+  }
+
+  var TABS = [
+    { key: 'today', label: '今天', icon: 'review' },
+    { key: 'plans', label: '计划', icon: 'calendar' },
+    { key: 'materials', label: '材料库', icon: 'book' }
+  ]
+
+  var state = {
+    tab: 'today',
+    role: 'parent',
+    head: /(^|[#&])old\b/.test(location.hash) ? 'old' : 'new'
+  }
+
+  var headRegion = document.getElementById('headRegion')
+  var drawer = document.getElementById('settingsDrawer')
+  var backdrop = document.getElementById('settingsBackdrop')
+  var lastOpener = null
+
+  /* ---- Brand mark ---- */
+  var MARK_WHITE = 'M 248.395 214.410 C 246.648 215.181, 245.014 216.813, 244.659 218.141 C 244.312 219.438, 244.021 296.827, 244.014 390.115 L 244 559.730 246.073 562.365 L 248.145 565 272.323 564.985 C 297.448 564.969, 297.964 564.900, 299.850 561.316 L 301 559.131 301 498.766 L 301 438.400 302.200 437.200 C 302.860 436.540, 303.964 436, 304.653 436 C 305.342 436, 334.329 464.542, 369.068 499.427 C 403.808 534.311, 433.417 563.343, 434.866 563.942 L 437.500 565.030 473 564.765 L 508.500 564.500 508.500 561.864 L 508.500 559.228 432.509 482.578 C 390.713 440.420, 356.190 405.044, 355.791 403.964 C 355.391 402.884, 355.387 401.142, 355.782 400.092 C 356.177 399.043, 375.738 378.762, 399.250 355.022 L 442 311.860 442 309.169 L 442 306.479 424.740 289.239 L 407.479 272 404.486 272 L 401.492 272 354.496 319.062 C 328.648 344.945, 306.744 366.545, 305.819 367.060 L 304.139 367.996 302.569 366.427 L 301 364.857 301 291.539 L 301 218.222 299.123 215.904 L 297.247 213.586 274.373 213.312 L 251.500 213.038 248.395 214.410'
+  var MARK_BLUE = 'M 494 216.655 C 468.255 219.123, 466.118 219.689, 453.068 227.504 C 441.153 234.639, 430.478 244.053, 429.429 248.351 L 428.733 251.202 430.116 254.069 C 433.966 262.045, 458.481 285, 463.150 285 C 465.717 285, 472.463 281.498, 477.923 277.331 C 480.356 275.474, 484.815 273.237, 487.833 272.360 L 493.320 270.765 504.910 271.231 L 516.500 271.697 521.573 273.685 C 527.255 275.912, 536.306 282.671, 539.619 287.162 C 540.820 288.789, 543.728 294.706, 546.081 300.310 L 550.360 310.500 550.402 317.665 L 550.444 324.830 545.150 335.481 L 539.855 346.133 524.604 361.816 C 516.217 370.442, 494.471 392.415, 476.280 410.644 L 443.205 443.788 442.546 446.790 L 441.887 449.793 443.435 453.500 L 444.984 457.206 494.242 506.662 C 521.334 533.863, 544.715 556.766, 546.200 557.559 C 549.463 559.300, 553.721 559.362, 556.691 557.711 C 560.112 555.809, 578.978 537.943, 582.150 533.600 L 585 529.700 585 525.500 L 585 521.300 582.129 517.400 C 580.550 515.255, 567.048 501.246, 552.125 486.268 C 523.203 457.240, 521.010 454.595, 521.004 448.741 L 521 444.983 526.698 438.741 C 529.832 435.309, 543.276 421.609, 556.574 408.298 L 580.752 384.096 586.245 375.798 C 593.657 364.603, 594.517 362.775, 599.755 347.090 L 604.294 333.500 604.326 315 L 604.359 296.500 601.298 289.500 C 599.614 285.650, 597.673 280.700, 596.983 278.500 C 594.046 269.131, 583.581 252.746, 575.856 245.423 C 567.223 237.240, 557.766 229.815, 554 228.263 C 552.075 227.469, 548.406 225.492, 545.847 223.868 C 539.856 220.067, 537.031 219.295, 522.530 217.490 C 511.395 216.104, 502.477 215.843, 494 216.655'
+  document.getElementById('brandLogo').innerHTML =
+    '<svg width="38" height="38" viewBox="0 0 512 512" role="img" aria-label="KidPilot">' +
+    '<rect width="512" height="512" rx="114" fill="#020203"/>' +
+    '<g transform="translate(-94.59 -66.54) scale(0.83)">' +
+    '<path d="' + MARK_WHITE + '" fill="#FFFFFF" fill-rule="evenodd"/>' +
+    '<path d="' + MARK_BLUE + '" fill="#23ABE2" fill-rule="evenodd"/></g></svg>'
+
+  /* ---- Topbar nav ---- */
+  var NAV = [
+    { key: 'intake', label: '录入', icon: 'plusSquare' },
+    { key: 'notebook', label: '错题集', icon: 'notebook' },
+    { key: 'review', label: '复习', icon: 'review', badge: 3 },
+    { key: 'tags', label: '知识点', icon: 'topics' },
+    { key: 'stats', label: '统计', icon: 'stats' },
+    { key: 'exams', label: '试卷', icon: 'exam' }
+  ]
+  document.getElementById('topNav').innerHTML = NAV.map(function (item) {
+    var active = item.key === 'review'
+    return '<button type="button" class="kp-navbtn' + (active ? ' kp-navbtn-active' : '') + '"' + (active ? ' aria-current="page"' : '') + '>' +
+      icon(item.icon, 17) + '<span>' + item.label + '</span>' +
+      (item.badge ? '<span class="kp-nav-badge">' + item.badge + '</span>' : '') + '</button>'
+  }).join('')
+  document.getElementById('globalSettingsBtn').innerHTML = icon('settings', 19)
+  document.getElementById('settleIcon').innerHTML = icon('check', 14)
+  document.getElementById('settingsClose').innerHTML = icon('close', 18)
+
+  /* ---- Head region ---- */
+  function settingsBtn() {
+    if (state.role !== 'parent') return ''
+    return '<button type="button" class="kp-btn kp-btn-ghost head-settings-btn" id="openSettings" aria-label="复习设置" aria-haspopup="dialog">' +
+      icon('sliders', 15) + '<span>复习设置</span></button>'
+  }
+
+  function tabsHtml(withIcons) {
+    return '<div class="kp-segmented" role="tablist" aria-label="复习模块导航">' + TABS.map(function (t) {
+      var selected = state.tab === t.key
+      var cls = withIcons ? '' : ' class="kp-segmented-btn' + (selected ? ' kp-segmented-active' : '') + '"'
+      return '<button type="button" role="tab" id="tab-' + t.key + '"' + cls +
+        ' aria-selected="' + selected + '" aria-controls="panel-' + t.key + '" tabindex="' + (selected ? 0 : -1) + '">' +
+        (withIcons ? icon(t.icon, 15) : '') + '<span>' + t.label + '</span></button>'
+    }).join('') + '</div>'
+  }
+
+  function headHtml() {
+    if (state.head === 'old') {
+      return '<div class="page-head head-old"><div class="page-head-row">' +
+        '<div class="page-head-title-group"><h1>复习</h1>' + tabsHtml(true) + '</div>' +
+        settingsBtn() + '</div></div>'
+    }
+    return '<div class="kp-page-head">' +
+      '<div class="kp-head-title"><div class="kp-eyebrow">' + icon('review', 15) + '复习</div>' +
+      '<h1 class="kp-page-title">跟着每天的计划，把学过的再过一遍</h1></div>' +
+      (state.role === 'parent' ? '<div class="kp-head-actions">' + settingsBtn() + '</div>' : '') + '</div>' +
+      '<div class="kp-tabs-row">' + tabsHtml(false) + '</div>'
+  }
+
+  function syncTabs() {
+    var buttons = headRegion.querySelectorAll('[role="tab"]')
+    Array.prototype.forEach.call(buttons, function (btn) {
+      var key = btn.id.replace('tab-', '')
+      var selected = key === state.tab
+      btn.setAttribute('aria-selected', String(selected))
+      btn.tabIndex = selected ? 0 : -1
+      if (state.head === 'new') btn.classList.toggle('kp-segmented-active', selected)
+    })
+    TABS.forEach(function (t) {
+      var panel = document.getElementById('panel-' + t.key)
+      if (panel) panel.hidden = t.key !== state.tab
+    })
+  }
+
+  function renderHead() {
+    headRegion.innerHTML = headHtml()
+    syncTabs()
+  }
+
+  function renderRole() {
+    var parent = state.role === 'parent'
+    document.getElementById('roleAvatar').textContent = parent ? '家' : '学'
+    document.getElementById('roleLabel').textContent = parent ? '家长视角' : '学生视角'
+    Array.prototype.forEach.call(document.querySelectorAll('.demo-btn[data-role]'), function (b) {
+      b.classList.toggle('is-on', b.getAttribute('data-role') === state.role)
+    })
+  }
+
+  /* ---- Interactions ---- */
+  headRegion.addEventListener('click', function (event) {
+    var tab = event.target.closest('[role="tab"]')
+    if (tab) {
+      state.tab = tab.id.replace('tab-', '')
+      syncTabs()
+      return
+    }
+    var opener = event.target.closest('#openSettings')
+    if (opener) openSettings(opener)
+  })
+
+  headRegion.addEventListener('keydown', function (event) {
+    var tab = event.target.closest('[role="tab"]')
+    if (!tab) return
+    var idx = TABS.map(function (t) { return t.key }).indexOf(state.tab)
+    var next = null
+    if (event.key === 'ArrowLeft') next = (idx + TABS.length - 1) % TABS.length
+    else if (event.key === 'ArrowRight') next = (idx + 1) % TABS.length
+    else if (event.key === 'Home') next = 0
+    else if (event.key === 'End') next = TABS.length - 1
+    if (next === null) return
+    event.preventDefault()
+    state.tab = TABS[next].key
+    syncTabs()
+    var target = document.getElementById('tab-' + TABS[next].key)
+    if (target) target.focus()
+  })
+
+  document.getElementById('rolePill').addEventListener('click', function () {
+    state.role = state.role === 'parent' ? 'student' : 'parent'
+    renderRole()
+    renderHead()
+  })
+
+  Array.prototype.forEach.call(document.querySelectorAll('.demo-btn[data-head]'), function (btn) {
+    btn.addEventListener('click', function () {
+      state.head = btn.getAttribute('data-head')
+      Array.prototype.forEach.call(document.querySelectorAll('.demo-btn[data-head]'), function (b) {
+        b.classList.toggle('is-on', b.getAttribute('data-head') === state.head)
+      })
+      renderHead()
+    })
+  })
+  Array.prototype.forEach.call(document.querySelectorAll('.demo-btn[data-role]'), function (btn) {
+    btn.addEventListener('click', function () {
+      state.role = btn.getAttribute('data-role')
+      renderRole()
+      renderHead()
+    })
+  })
+
+  function focusables() {
+    return Array.prototype.filter.call(
+      drawer.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'),
+      function (el) { return !el.disabled && el.offsetParent !== null }
+    )
+  }
+  function openSettings(opener) {
+    lastOpener = opener || null
+    backdrop.hidden = false
+    drawer.hidden = false
+    drawer.focus()
+  }
+  function closeSettings() {
+    backdrop.hidden = true
+    drawer.hidden = true
+    var target = (lastOpener && document.body.contains(lastOpener)) ? lastOpener : document.getElementById('openSettings')
+    if (target && typeof target.focus === 'function') target.focus()
+    lastOpener = null
+  }
+  document.getElementById('settingsClose').addEventListener('click', closeSettings)
+  backdrop.addEventListener('click', closeSettings)
+  document.addEventListener('keydown', function (event) {
+    if (drawer.hidden) return
+    if (event.key === 'Escape') { event.preventDefault(); closeSettings(); return }
+    if (event.key !== 'Tab') return
+    var list = focusables()
+    if (!list.length) return
+    var first = list[0]
+    var last = list[list.length - 1]
+    if (event.shiftKey && (document.activeElement === first || document.activeElement === drawer)) { event.preventDefault(); last.focus() }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
+  })
+
+  /* ---- Initial paint ---- */
+  renderRole()
+  renderHead()
+})()
+</script>
+</body>
+</html>

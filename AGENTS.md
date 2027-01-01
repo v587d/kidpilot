@@ -49,7 +49,7 @@ Update README and JSDoc. Never commit secrets; keys come from env or `.env`.
   or updating any bundled skill.
 - **Prototypes live only under `docs/prd/prototype/`**: never create a root
   `prototype/` directory; keep each interactive prototype in its own subfolder
-  (e.g. `docs/prd/prototype/stage-review/`) and link it from `docs/prd/README.md`.
+  (e.g. `docs/prd/prototype/review-head/`) and link it from `docs/prd/README.md`.
 - **Clean as you replace**: delete superseded, duplicate, or reference-less
   PRDs/ADRs/prototypes/reports/screenshots in the same change that replaces
   them and update every link. Never leave old and new versions side by side.
