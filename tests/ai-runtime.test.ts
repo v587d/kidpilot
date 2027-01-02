@@ -607,6 +607,7 @@ describe('AiRuntime run lifecycle', () => {
     expect(taskSection?.order).toBe(5000)
     expect(taskSection?.text).toContain('行动规则')
     expect(taskSection?.text).toContain('exam-paper-typesetter')
+    expect(taskSection?.text).toContain('相对路径按运行目录解析')
     expect(followups).toHaveLength(1)
     expect((followups[0] as { role: string; content: Array<{ text: string }> })).toMatchObject({ role: 'user', content: [{ type: 'text', text: '请把 3 道错题排成试卷' }] })
     expect(flushed).toBeGreaterThanOrEqual(1)

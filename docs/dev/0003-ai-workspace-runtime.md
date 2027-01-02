@@ -76,7 +76,7 @@
 
 - **输入**：错题 ID 列表（1–100 道）与可选标题；上下文包含题干、答案、解析、错答、科目、年级、错因、标签、规范知识点与可读原图绝对路径。
 - **Agent 工具**（全部为 KP 自注册、作用域限定在本次运行目录）：
-  `kidpilot_list_files`、`kidpilot_read_file`（运行目录 + 只读技能目录）、`kidpilot_write_file`（仅运行目录）、`kidpilot_build_exam`（以固定参数运行技能 `scripts/exam.mjs build <spec> -o artifacts --render --render-student`，设 `PYTHONDONTWRITEBYTECODE=1`，不安装任何环境）、`kidpilot_view_image`（需附件服务与图像模型，否则告警并给出降级指引）、`kidpilot_report_progress`。
+  `kidpilot_list_files`、`kidpilot_read_file`（运行目录 + 只读技能目录；相对路径按运行目录解析，技能目录用绝对路径）、`kidpilot_write_file`（仅运行目录）、`kidpilot_build_exam`（以固定参数运行技能 `scripts/exam.mjs build <spec> -o artifacts --render --render-student`，设 `PYTHONDONTWRITEBYTECODE=1`，不安装任何环境）、`kidpilot_view_image`（需附件服务与图像模型，否则告警并给出降级指引）、`kidpilot_report_progress`。
 - **Skill**：`skills/exam-paper-typesetter/SKILL.md` 正文随系统提示注入；references 由 agent 按需读取。
 - **产出**：学生纯题目卷 `.docx`、含答案卷 `.docx`、`核对说明.md`、逐页预览 `.png`。
 - **结果契约**：`result.json` 仅允许 `summary`、`artifacts[]`（`path` 必须以 `artifacts/` 开头、`kind` ∈ `docx|png|markdown` 且与扩展名一致、`title`、可选 `description`）、可选 `checks`；至少 1 份 docx 与 1 张 png；文件必须存在、非空、签名有效（docx 需 zip 且含 `word/document.xml`；png 需正确魔数）；拒绝 `..`、绝对路径、符号链接逃逸与未知字段。

@@ -258,7 +258,7 @@ function buildPrompt(options: {
   lines.push('- 绝对不要写、改、删本次运行目录以外的任何文件；不要修改 KidPilot 错题本数据；不要安装或下载任何环境（Python、pip 包、字体、LibreOffice 等）。')
   lines.push('')
   lines.push('## 必须遵守的流程与排版要求')
-  lines.push(`1. 技能 \`${skillName}\` 的完整说明（SKILL.md 正文）已随系统提示提供；技能目录：${skillDir}（可用 kidpilot_read_file 继续读取其中的 references/ 补充资料，技能目录只读）。请严格按照该技能的流程与排版规范完成；本消息只补充 KidPilot 的交付约定，排版红线以技能为准。`)
+  lines.push(`1. 技能 \`${skillName}\` 的完整说明（SKILL.md 正文）已随系统提示提供；技能目录：${skillDir}（可用 kidpilot_list_files / kidpilot_read_file 查看其中的 references/ 补充资料，技能目录只读；技能目录路径请直接传绝对路径，相对路径按运行目录解析）。请严格按照该技能的流程与排版规范完成；本消息只补充 KidPilot 的交付约定，排版红线以技能为准。`)
   lines.push('   - 本环境没有通用 shell：用 `kidpilot_write_file` 把排版 spec 写到 `work/exam_spec.json`，用 `kidpilot_build_exam` 生成 Word 并渲染逐页预览（等价于运行技能的 `exam.mjs build ... --render --render-student`，会自动发现本机已有的 Python 与 LibreOffice，不会安装任何东西）；随后用 `kidpilot_read_file` 读 `artifacts/build_report.json`，用 `kidpilot_view_image` 查看预览页。')
   lines.push('   - 首轮审阅后若发现跨页断题、孤立题、图片或留白问题：修改 `work/exam_spec.json`（例如设置 `page_break_before`、调整版式参数）后再次调用 `kidpilot_build_exam`，直到验收通过。不要把过程文件写进技能目录。')
   lines.push('2. 按 Skill 的标准流程工作：整理 `exam_spec.json` → 检查题目图片（必须实际看图后再决定是否嵌入）→ 生成原生可编辑 Word（.docx）→ 静态校验 → 真实分页渲染 → 用读图工具逐页查看渲染图，确认无跨页断题、无裁切、无乱码 → 修正后交付。不要用 Markdown 或 HTML 充当最终试卷。')

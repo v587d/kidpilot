@@ -501,6 +501,43 @@ describe('scoped agent tools for variant runs', () => {
     expect(exam.emitted[0]).toMatchObject({ stage: 'deliver', title: '已写入交付清单 result.json', detail: '等待 KidPilot 校验产物' })
   })
 
+  it('lists and reads both the run directory and the read-only skill directory', async () => {
+    const root = tempDir('kidpilot-skill-browse-')
+    const runDir = join(root, 'run')
+    const skillDir = join(root, 'skill')
+    mkdirSync(join(runDir, 'work'), { recursive: true })
+    mkdirSync(join(skillDir, 'references'), { recursive: true })
+    writeFileSync(join(runDir, 'context.json'), '{"ok":true}')
+    writeFileSync(join(skillDir, 'SKILL.md'), '# skill')
+    writeFileSync(join(skillDir, 'references', 'input-schema.md'), '# schema')
+    const tools = new Map<string, { execute: (args: Record<string, unknown>) => Promise<unknown> }>()
+    registerKidPilotAgentTools(
+      { tools: { register(tool: unknown) { const typed = tool as { name: string; execute: (args: Record<string, unknown>) => Promise<unknown> }; tools.set(typed.name, typed); return () => {} } } },
+      {
+        runId: 'airun_skill_browse', featureId: 'exam-typeset',
+        workspaceDir: root, runDir, artifactsDir: join(runDir, 'artifacts'), uploadsDir: join(runDir, 'uploads'),
+        skillDir, getService: () => undefined,
+        emit() {},
+      } as never,
+    )
+    const listFiles = tools.get('kidpilot_list_files')!
+    const rootListing = String(await listFiles.execute({}))
+    expect(rootListing).toContain('[dir] work/')
+    expect(rootListing).toContain('[file] context.json')
+    expect(String(await listFiles.execute({ path: '' }))).toBe(rootListing)
+    expect(String(await listFiles.execute({ path: 'work' }))).toBe('目录为空：work')
+    const skillListing = String(await listFiles.execute({ path: skillDir }))
+    expect(skillListing).toContain('[dir] references/')
+    expect(skillListing).toContain('[file] SKILL.md')
+    expect(String(await listFiles.execute({ path: join(skillDir, 'references') }))).toContain('[file] input-schema.md')
+    await expect(listFiles.execute({ path: root })).rejects.toThrow('只能访问本次运行目录或技能目录内的文件')
+    await expect(listFiles.execute({ path: join(runDir, 'context.json') })).rejects.toThrow('不是目录')
+    const readFile = tools.get('kidpilot_read_file')!
+    expect(String(await readFile.execute({ path: join(skillDir, 'references', 'input-schema.md') }))).toContain('# schema')
+    await expect(readFile.execute({ path: 'references/input-schema.md' })).rejects.toThrow('文件不存在')
+    await expect(tools.get('kidpilot_write_file')!.execute({ path: join(skillDir, 'x.md'), content: 'x' })).rejects.toThrow('只能写入本次运行目录内的文件')
+  })
+
   it('searches curriculum MCP topics through a scoped read-only tool and records candidate IDs for validation', async () => {
     const runDir = tempDir('kidpilot-variant-curriculum-')
     const canonicalId = '@xiaoyang111222/cn-math-taxonomy:eq-fraction'

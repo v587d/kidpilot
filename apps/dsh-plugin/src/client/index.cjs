@@ -3089,17 +3089,19 @@ function NotebookView({ ctx, jumpFilter }) {
     setVariantSelected([])
   }
 
-  const chosenVariantIds = sortMistakes(items).filter((item) => variantSelected.includes(item.id) && item.cachedVariant).map((item) => item.id)
+  // Export only counts and sends mistakes that are currently visible under the active
+  // filters: changing filters while in select mode must never include hidden cards.
+  const chosenItems = filtered.filter((item) => selected.includes(item.id))
+  const chosenVariants = filtered.filter((item) => variantSelected.includes(item.id) && item.cachedVariant)
+  const chosenCount = chosenItems.length + chosenVariants.length
 
   const startAiTypeset = async () => {
     if (aiStarting) return
-    const chosen = sortMistakes(items).filter((item) => selected.includes(item.id))
-    const chosenVariants = sortMistakes(items).filter((item) => variantSelected.includes(item.id) && item.cachedVariant)
-    if (chosen.length === 0 && chosenVariants.length === 0) { ctx.showToast('请先勾选需要排版的错题。'); return }
+    if (chosenItems.length === 0 && chosenVariants.length === 0) { ctx.showToast('请先勾选需要排版的错题。'); return }
     setAiStarting(true)
     setLocalError(null)
     try {
-      const body = { mistakeIds: chosen.map((item) => item.id) }
+      const body = { mistakeIds: chosenItems.map((item) => item.id) }
       if (chosenVariants.length > 0) body.variantMistakeIds = chosenVariants.map((item) => item.id)
       const data = await api('POST', '/ai/exam-typeset/runs', body)
       ctx.ai.openRun(data.run)
@@ -3124,7 +3126,7 @@ function NotebookView({ ctx, jumpFilter }) {
       h('div', { className: 'kp-head-actions' },
         selectMode
           ? h(React.Fragment, null,
-            h('button', { type: 'button', className: 'kp-btn kp-btn-primary kp-btn-sm', disabled: aiStarting, onClick: () => void startAiTypeset() }, h(Icon, { name: 'sparkles', size: 15 }), aiStarting ? '正在启动 AI 排版…' : `AI 排版试卷（${selected.length + chosenVariantIds.length} 道）`),
+            h('button', { type: 'button', className: 'kp-btn kp-btn-primary kp-btn-sm', disabled: aiStarting || chosenCount === 0, onClick: () => void startAiTypeset() }, h(Icon, { name: 'sparkles', size: 15 }), aiStarting ? '正在启动 AI 排版…' : `AI 排版试卷（${chosenCount} 道）`),
             h('button', { type: 'button', className: 'kp-btn kp-btn-sm', onClick: cancelExportSelection }, '取消'))
           : h(React.Fragment, null,
             h('button', { type: 'button', className: 'kp-btn kp-btn-primary kp-btn-sm', onClick: () => ctx.navigate('intake') }, h(Icon, { name: 'plus', size: 15 }), '录入错题'),

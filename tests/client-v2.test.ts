@@ -457,6 +457,79 @@ describe('KidPilot v2 client render smoke', () => {
     }
   })
 
+  it('scopes notebook AI typesetting to currently filtered mistakes and keeps the button count in sync', async () => {
+    const requests: Array<{ url: string; method?: string; body?: Record<string, unknown> }> = []
+    const run = {
+      id: 'airun_filter_scope', feature: 'exam-typeset', featureTitle: 'AI 试卷排版', title: '错题排版 · 1 道题',
+      status: 'queued', createdAt: now, updatedAt: now, startedAt: null, completedAt: null, sessionId: null,
+      model: { provider: 'prov', model: 'model-a' }, modelSource: 'agentDefault',
+      input: { mistakeIds: ['mis_eng'], title: null }, promptVersion: 'exam-typeset/test',
+      yields: [], artifacts: [], result: null, error: null, stages: [],
+    }
+    vi.stubGlobal('fetch', async (url: string, init?: { method?: string; body?: string }) => {
+      const body = init?.body ? JSON.parse(init.body) as Record<string, unknown> : undefined
+      requests.push({ url, method: init?.method, body })
+      if (url.endsWith('/ai/exam-typeset/runs')) return { ok: true, status: 201, json: async () => ({ ok: true, data: { run } }) }
+      return { ok: true, status: 200, json: async () => ({ ok: true, data: {} }) }
+    })
+    try {
+      const app = loadClient()
+      const root = app.rootStore()
+      root.states[3] = {
+        notebookCount: 1, mistakeCount: 3, dueCount: 0, masteredCount: 1, reviewingCount: 0, newCount: 0,
+        notebooks: [{ id: 'nb_default_math', name: '数学', subject: 'math', stage: '上海五四制' }],
+      }
+      root.states[2] = { confirmBeforeImport: true, dedupThreshold: 0.9, masteryThreshold: 50, enableSvgAnimation: false, enableGeoGebra: false, paperTierLabels: ['基础', '提高', '其他'] }
+      const mathVariant = {
+        ...item, id: 'mis_math_1', shortId: 'Mat001', subject: '数学',
+        cachedVariant: { stem: '变式题', answer: 'x=5', solution: '移项', difficulty: 4, knowledgePoints: ['一元一次方程'], runId: 'airun_variant_1' },
+      }
+      const mathPlain = { ...item, id: 'mis_math_2', shortId: 'Mat002', subject: '数学', cachedVariant: null }
+      const english = { ...item, id: 'mis_eng', shortId: 'Eng001', subject: '英语', cachedVariant: null }
+      app.store.navigate('notebook')
+      app.rerender()
+      const notebook = app.storeOf('NotebookView')
+      notebook.states[0] = [mathVariant, mathPlain, english]
+      notebook.states[1] = false
+      notebook.states[2] = {
+        q: '', gradeTerm: [], subject: [], status: [], tag: [], paperTier: [], mistakeType: [], knowledgePoint: [],
+        sortBy: 'createdAt', createdRange: '',
+      }
+      notebook.states[3] = false
+      notebook.states[4] = []
+      notebook.states[8] = []
+      app.rerender()
+      const buttonHasText = (text: string) => app.hostElementsOf('button').find((element) => element.children.some((child) => typeof child === 'string' && child.includes(text)))
+      ;(buttonHasText('导出试卷')!.props.onClick as () => void)()
+      app.rerender()
+      expect(buttonHasText('AI 排版试卷（3 道）')).toBeTruthy()
+      const addVariant = app.hostElementsOf('button').find((element) => String(element.props.className || '').includes('kp-variant-add-btn'))!
+      ;(addVariant.props.onClick as (event: { stopPropagation: () => void }) => void)({ stopPropagation() {} })
+      app.rerender()
+      expect(buttonHasText('AI 排版试卷（4 道）')).toBeTruthy()
+
+      notebook.states[2] = { ...notebook.states[2], subject: ['英语'] }
+      let html = app.rerender()
+      expect(html).toContain('筛选出 1 / 3 道')
+      expect(buttonHasText('AI 排版试卷（1 道）')).toBeTruthy()
+      expect(html).toContain('AI 排版试卷（1 道）')
+
+      notebook.states[2] = { ...notebook.states[2], subject: ['数学'] }
+      html = app.rerender()
+      expect(html).toContain('筛选出 2 / 3 道')
+      expect(html).toContain('AI 排版试卷（3 道）')
+
+      notebook.states[2] = { ...notebook.states[2], subject: ['英语'] }
+      app.rerender()
+      ;(buttonHasText('AI 排版试卷（1 道）')!.props.onClick as () => void)()
+      await vi.waitFor(() => expect(requests.some((entry) => entry.url.endsWith('/ai/exam-typeset/runs') && entry.method === 'POST')).toBe(true))
+      const post = requests.find((entry) => entry.url.endsWith('/ai/exam-typeset/runs') && entry.method === 'POST')!
+      expect(post.body).toEqual({ mistakeIds: ['mis_eng'] })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('supports subject filtering and multi-select filters in the notebook', () => {
     const app = loadClient()
     const root = app.rootStore()
@@ -4059,6 +4132,79 @@ describe('AI study features in the shared Agent drawer', () => {
       const post = requests.find((entry) => entry.url.includes('/ai/exam-typeset/runs') && entry.method === 'POST')!
       expect(post.url).toContain('role=parent')
       expect(post.body?.title).toBe('今日练习 · 2026-12-30')
+      expect(post.body?.questions).toEqual([{
+        id: 'pi_1::0', stem: '笔算：36 - 18 = ?', choices: [], answer: '18', solution: '退一当十',
+        subject: '数学', gradeTerm: '二年级上', topicName: '笔算减法',
+      }])
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('scopes today print selection to the active today filters after entering print mode', async () => {
+    const requests: Array<{ url: string; method?: string; body?: Record<string, unknown> }> = []
+    vi.stubGlobal('fetch', async (url: string, init?: { method?: string; body?: string }) => {
+      const body = init?.body ? JSON.parse(init.body) as Record<string, unknown> : undefined
+      requests.push({ url, method: init?.method, body })
+      if (url.includes('/ai/exam-typeset/runs') && init?.method === 'POST') {
+        return { ok: true, status: 201, json: async () => ({ ok: true, data: { run: { id: 'airun_today_filtered_print', feature: 'exam-typeset', title: body?.title, status: 'queued' } } }) }
+      }
+      return { ok: true, status: 200, json: async () => ({ ok: true, data: { items: [] } }) }
+    })
+    const todayData = {
+      date: '2026-12-30', badgeCount: 2, totalMinutes: 0, truncatedCount: 0, autoReplanNotice: false,
+      activePlanCount: 1, progressCount: 1, materialCount: 0, role: 'parent', plans: [], generatingPlans: [],
+      items: [
+        {
+          id: 'pi_1', planId: 'rp_1', planTitle: '20261230复习计划 001', planKind: 'final', subject: '数学', gradeTerm: '二年级上',
+          planEndDate: '2027-01-10', daysLeft: 10, topicId: 't1', topicName: '笔算减法', taskKind: 'practice', tier: 'core',
+          mode: 'solo', reason: '接着摸底', reasonCodes: [], estMinutes: 3, state: 'pending', result: null,
+          questions: [{ refKind: 'bank', questionId: 'q1', stem: '笔算：36 - 18 = ?', answer: '18', solution: '退一当十', knowledgePointIds: [] }],
+        },
+        {
+          id: 'pi_2', planId: 'rp_1', planTitle: '20261230复习计划 001', planKind: 'final', subject: '英语', gradeTerm: '二年级上',
+          planEndDate: '2027-01-10', daysLeft: 10, topicId: 't2', topicName: '单词认读', taskKind: 'practice', tier: 'bonus',
+          mode: 'solo', reason: '巩固单词', reasonCodes: [], estMinutes: 3, state: 'pending', result: null,
+          questions: [{ refKind: 'material', materialId: 'm1', materialQuestionId: 'mq1', stem: '选出 apple 的中文意思', choices: [{ key: 'A', text: '苹果' }], answer: 'A', solution: '', knowledgePointIds: [] }],
+        },
+      ],
+    }
+    const textOf = (node: unknown): string => {
+      if (typeof node === 'string') return node
+      if (Array.isArray(node)) return node.map(textOf).join('')
+      if (!node || typeof node !== 'object') return ''
+      return textOf((node as FakeElement).children || [])
+    }
+    try {
+      const app = loadClient()
+      app.rootStore().states[1] = 'parent'
+      app.store.navigate('review')
+      app.rerender()
+      const review = app.storeOf('ReviewView')
+      review.states[0] = 'today'
+      review.states[1] = todayData
+      review.states[2] = false
+      review.states[4] = [activePlanForTest]
+      review.states[7] = []
+      review.states[10] = [activeProgressForTest]
+      review.states[11] = true
+      review.states[12] = true
+      app.rerender()
+      const buttonHasText = (text: string) => app.hostElementsOf('button').find((element) => element.children.some((child) => typeof child === 'string' && child.includes(text)))
+      ;(buttonHasText('打印练习')!.props.onClick as () => void)()
+      app.rerender()
+      expect(buttonHasText('打印（2 道）')).toBeTruthy()
+      const subjectTrigger = app.hostElementsOf('button').find((element) => element.props['aria-label'] === '学科')!
+      ;(subjectTrigger.props.onClick as () => void)()
+      app.rerender()
+      const mathOption = app.hostElementsOf('button').filter((element) => element.props.role === 'option' && textOf(element.children) === '数学')[0]!
+      ;(mathOption.props.onClick as () => void)()
+      let html = app.rerender()
+      expect(html).toContain('筛选出 1 / 2 项')
+      expect(html).toContain('打印（1 道）')
+      ;(buttonHasText('打印（1 道）')!.props.onClick as () => void)()
+      await vi.waitFor(() => expect(requests.some((entry) => entry.url.includes('/ai/exam-typeset/runs') && entry.method === 'POST')).toBe(true))
+      const post = requests.find((entry) => entry.url.includes('/ai/exam-typeset/runs') && entry.method === 'POST')!
       expect(post.body?.questions).toEqual([{
         id: 'pi_1::0', stem: '笔算：36 - 18 = ?', choices: [], answer: '18', solution: '退一当十',
         subject: '数学', gradeTerm: '二年级上', topicName: '笔算减法',

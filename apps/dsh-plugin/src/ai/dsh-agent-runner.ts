@@ -103,8 +103,8 @@ function buildSystemPrompt(featureId: string | undefined, skillName: string | nu
       ]
     : isVariant
       ? [
-          '- `kidpilot_list_files`：列出本次运行目录内的文件。',
-          '- `kidpilot_read_file`：读取本次运行目录或只读技能目录（含 `SKILL.md`）里的文本文件。',
+          '- `kidpilot_list_files`：列出本次运行目录或只读技能目录内的文件（技能目录请传绝对路径；相对路径按运行目录解析）。',
+          '- `kidpilot_read_file`：读取本次运行目录或只读技能目录（含 `SKILL.md` 与 references）里的文本文件（技能目录请传绝对路径）。',
           '- `kidpilot_write_file`：把结果写到运行目录的 `result.json`。',
           '- `kidpilot_search_curriculum`：检索 KidPilot 课程数据（MCP）中的课标知识点，返回规范 ID（@author/project:raw_id）与名称；变式题的知识点优先使用检索到的课标知识点，确实找不到时再标为自定义知识点（不填 canonicalId）。',
           '- `kidpilot_report_progress`：上报关键节点（prepare / analyze / compose / verify / deliver）。',
@@ -142,7 +142,7 @@ function buildSystemPrompt(featureId: string | undefined, skillName: string | nu
                     '- `kidpilot_report_progress`：上报关键节点（prepare / plan / check / deliver）。',
                   ]
                 : [
-                  '- `kidpilot_list_files` / `kidpilot_read_file` / `kidpilot_write_file`：查看、读取、写入本次运行目录里的文本文件；技能目录（含 SKILL.md 与 references）只读可读。',
+                  '- `kidpilot_list_files` / `kidpilot_read_file` / `kidpilot_write_file`：在本次运行目录内列文件、读文本、写文件（写入仅限运行目录）；技能目录（含 SKILL.md 与 references）只读，可用 list/read 访问，技能目录路径请传绝对路径（相对路径按运行目录解析）。',
                   '- `kidpilot_build_exam`：按 exam-paper-typesetter 技能的脚本生成 Word 试卷、做静态校验并渲染真实分页 PNG 预览；返回 build_report 摘要与预览图路径。',
                   '- `kidpilot_view_image`：查看一张图片（渲染预览页、原题上传图或重绘示意图）。需要当前模型支持图像输入；如果不支持，请跳过实际看图并在核对说明里提醒家长人工核对。',
                   '- `kidpilot_report_progress`：上报关键节点（study / compose / build / verify / deliver）。',

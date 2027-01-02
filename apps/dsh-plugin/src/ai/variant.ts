@@ -153,7 +153,7 @@ function buildPrompt(options: {
   lines.push('- 只使用本次错题、练习上下文与课标工具返回的数据；不要把无关个人隐私写进题干、答案、解析或进度。')
   lines.push('')
   lines.push('## 出题要求')
-  lines.push(`1. 技能 \`${skillName}\` 的完整说明（SKILL.md 正文）已随系统提示提供；技能目录：${skillDir}（只读，可用 kidpilot_read_file 读取其中的文件）。请严格遵循该技能的出题原则与自检清单。`)
+  lines.push(`1. 技能 \`${skillName}\` 的完整说明（SKILL.md 正文）已随系统提示提供；技能目录：${skillDir}（只读，可用 kidpilot_list_files / kidpilot_read_file 访问；路径请传技能目录绝对路径）。请严格遵循该技能的出题原则与自检清单。`)
   lines.push(`2. 只为下面这一道错题生成 **1 道** 变式题：保持考查的核心知识点与当前错因不变，只更换数字、条件顺序或生活情境；不要照抄原题。`)
   lines.push(`3. 目标难度：${difficulty} 星 —— ${DIFFICULTY_LABELS[difficulty] ?? `${difficulty} 星`}。结果的 difficulty 必须等于 ${difficulty}。`)
   lines.push('4. 题干自洽、条件充分、答案唯一；不使用超纲方法（按上海五四制与题目年级/学期控制）；题干里不能出现答案或解题提示；低年级题干尽量短。')

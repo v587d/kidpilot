@@ -58,8 +58,9 @@ conversation. The runtime lives in `src/ai/`.
 - **Scoped tools only**: agent setup calls `tools.restrict({ allow: [] })` to
   hide every inherited tool (if that fails, session creation is aborted rather
   than silently exposing host tools) and registers KidPilot's own scoped tools:
-  `kidpilot_list_files`, `kidpilot_read_file`, `kidpilot_write_file`,
-  `kidpilot_build_exam`, `kidpilot_view_image`, and
+  `kidpilot_list_files`, `kidpilot_read_file` (run directory plus the
+  read-only bundled skill directory; skill paths must be absolute),
+  `kidpilot_write_file`, `kidpilot_build_exam`, `kidpilot_view_image`, and
   `kidpilot_report_progress`. Tools are narrowed by feature (`variant` runs do
   not get `kidpilot_build_exam` or `kidpilot_view_image`, and additionally get
   `kidpilot_search_curriculum`, a read-only wrapper over the curriculum MCP

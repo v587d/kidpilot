@@ -54,15 +54,13 @@ function toLabelPath(root: string, target: string): string {
   return relative(root, target).split(sep).join('/') || '.'
 }
 
-/**
- * Resolve an agent-supplied path for reading: within the run directory or the read-only skill directory.
- * @param scope - tool scope.
- * @param raw - path argument from the model (relative to the run directory, or absolute inside an allowed root).
- * @returns absolute path and whether it points into the skill directory.
- */
-export function resolveAgentReadPath(scope: AgentToolScope, raw: string): { absolute: string; inSkill: boolean } {
+function resolveAgentBrowsePath(scope: AgentToolScope, raw: string, allowEmpty: boolean): { absolute: string; inSkill: boolean } {
   const text = raw.trim()
-  if (!text || text.length > 600) throw new Error('path 不能为空，且长度不能超过 600 个字符。')
+  if (!text) {
+    if (allowEmpty) return { absolute: resolve(scope.runDir), inSkill: false }
+    throw new Error('path 不能为空，且长度不能超过 600 个字符。')
+  }
+  if (text.length > 600) throw new Error('path 不能为空，且长度不能超过 600 个字符。')
   const candidate = isAbsolute(text) ? resolve(text) : resolve(scope.runDir, text)
   const runRoot = resolve(scope.runDir)
   if (candidate === runRoot || isInside(runRoot, candidate)) return { absolute: candidate, inSkill: false }
@@ -70,7 +68,21 @@ export function resolveAgentReadPath(scope: AgentToolScope, raw: string): { abso
     const skillRoot = resolve(scope.skillDir)
     if (candidate === skillRoot || isInside(skillRoot, candidate)) return { absolute: candidate, inSkill: true }
   }
-  throw new Error('只能读取本次运行目录或技能目录内的文件；请使用相对运行目录的路径（如 result.json）或技能目录内的路径（如 SKILL.md）。')
+  throw new Error('只能访问本次运行目录或技能目录内的文件；相对路径按运行目录解析，技能目录请使用绝对路径。')
+}
+
+/**
+ * Resolve an agent-supplied path for reading: within the run directory or the read-only skill directory.
+ * @param scope - tool scope.
+ * @param raw - path argument from the model (relative to the run directory, or absolute inside an allowed root).
+ * @returns absolute path and whether it points into the skill directory.
+ */
+export function resolveAgentReadPath(scope: AgentToolScope, raw: string): { absolute: string; inSkill: boolean } {
+  return resolveAgentBrowsePath(scope, raw, false)
+}
+
+function resolveAgentListPath(scope: AgentToolScope, raw: string): { absolute: string; inSkill: boolean } {
+  return resolveAgentBrowsePath(scope, raw, true)
 }
 
 /**
@@ -476,9 +488,9 @@ export function registerKidPilotAgentTools(agentCtx: AgentToolContextLike, scope
   if (isExam || isVariant) {
   register(defineTool({
     name: 'kidpilot_list_files',
-    description: 'List files and folders inside the current KidPilot run directory. Paths are relative to the run directory; use "" or omit path for the run root.',
+    description: 'List files and folders inside the current KidPilot run directory or the read-only skill directory (for discovering SKILL.md and bundled references). Relative paths resolve against the run directory; use an absolute path for the skill directory.',
     parameters: {
-      path: { type: 'string', description: 'Optional subdirectory relative to the run directory.' },
+      path: { type: 'string', description: 'Optional subdirectory relative to the run directory, or an absolute path inside the run directory or skill directory. Omit or pass "" for the run root.' },
     },
     output: {
       schema: { type: 'string' },
@@ -486,10 +498,9 @@ export function registerKidPilotAgentTools(agentCtx: AgentToolContextLike, scope
     },
     async execute(args: { path?: string }) {
       const raw = typeof args.path === 'string' ? args.path.trim() : ''
-      const root = resolve(scope.runDir)
-      const dir = raw ? (isAbsolute(raw) ? resolve(raw) : resolve(root, raw)) : root
-      if (dir !== root && !isInside(root, dir)) throw new Error('只能查看本次运行目录内的文件。')
+      const { absolute: dir, inSkill } = resolveAgentListPath(scope, raw)
       if (!existsSync(dir)) return `目录不存在：${raw || '.'}`
+      if (!statSync(dir).isDirectory()) throw new Error(`不是目录：${raw || '.'}`)
       const entries = readdirSync(dir, { withFileTypes: true }).slice(0, 200)
       const lines = entries
         .map((entry) => {
@@ -502,7 +513,8 @@ export function registerKidPilotAgentTools(agentCtx: AgentToolContextLike, scope
           }
         })
         .sort((a, b) => a.localeCompare(b))
-      return lines.length > 0 ? lines.join('\n') : `目录为空：${toLabelPath(root, dir)}`
+      const labelRoot = inSkill && scope.skillDir ? resolve(scope.skillDir) : resolve(scope.runDir)
+      return lines.length > 0 ? lines.join('\n') : `目录为空：${toLabelPath(labelRoot, dir)}`
     },
   }))
 
@@ -510,7 +522,7 @@ export function registerKidPilotAgentTools(agentCtx: AgentToolContextLike, scope
     name: 'kidpilot_read_file',
     description: 'Read a UTF-8 text file from the current run directory or the read-only skill directory (for SKILL.md and bundled references when present). Relative paths resolve against the run directory.',
     parameters: {
-      path: { type: 'string', required: true, description: 'Relative path in the run directory (e.g. work/exam_spec.json, artifacts/build_report.json, result.json) or in the skill directory (e.g. SKILL.md, references/input-schema.md); absolute paths inside those roots are also accepted.' },
+      path: { type: 'string', required: true, description: 'Relative path in the run directory (e.g. work/exam_spec.json, artifacts/build_report.json, result.json), or an absolute path inside the skill directory (e.g. <skillDir>/references/input-schema.md); relative paths always resolve against the run directory.' },
       offset: { type: 'number', description: 'Optional 1-based first line to return.' },
       limit: { type: 'number', description: 'Optional maximum number of lines to return (default 400).' },
     },
