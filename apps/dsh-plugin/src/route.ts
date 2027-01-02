@@ -155,7 +155,7 @@ export interface KidPilotRouteDeps {
   /** Optional lightweight decision-model client for intake topic linking. */
   decision?: DecisionModelClient
   /** Optional sanitized host-log sink used for OCR failures. */
-  log?: (level: 'warn' | 'error', message: string) => void
+  log?: (level: 'info' | 'warn' | 'error', message: string) => void
 }
 
 type JsonRecord = Record<string, unknown>
@@ -3088,6 +3088,21 @@ export function createKidPilotRouteHandler(deps: KidPilotRouteDeps): (req: Incom
       if (method === 'GET' && suffix === '/mistakes') {
         ok(listMistakes(url, deps.store.getPreferences()))
         return
+      }
+      {
+        const statusMatch = /^\/mistakes\/([^/]+)\/topic-link$/.exec(suffix)
+        if (method === 'GET' && statusMatch) {
+          const id = decodeId(statusMatch[1])
+          if (!id) throw kidpilotError(KIDPILOT_INVALID_INPUT, 'Invalid mistake id.')
+          const item = requireMistake(deps.store, id)
+          const snapshot = mistakeTopicLinker.statusOf(item.id)
+          if (snapshot.status === 'unknown' && (item.canonicalTopicIds ?? []).length > 0) {
+            ok({ status: 'linked', topicIds: (item.canonicalTopicIds ?? []).slice(), confidence: 1 })
+            return
+          }
+          ok(snapshot)
+          return
+        }
       }
 
       /* ------------------------------ Mistake item ---------------------------- */

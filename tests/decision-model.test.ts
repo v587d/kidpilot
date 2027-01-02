@@ -269,8 +269,10 @@ describe('mistake topic linker', () => {
     expect(outlineCalls).toBe(1)
     expect(searchCalls).toBe(1)
 
+    expect(linker.statusOf(firstId)).toEqual({ status: 'unknown' })
     const linked = await linker.link(firstId)
     expect(linked).toEqual({ status: 'linked', topicId: TOPIC_A, topicName: '口算减法', confidence: 0.91 })
+    expect(linker.statusOf(firstId)).toEqual(linked)
     expect(store.getMistake(firstId)!.canonicalTopicIds).toEqual([TOPIC_A])
     expect(decisionInputs[0]!.state).toMatchObject({ subject: '数学', gradeTerm: '二年级上', stem: '32 - 7 = ?', answer: '25', wrongAnswer: '19' })
     const question = decisionInputs[0]!.questions.primary_topic as { criteria: Record<string, string> }
@@ -333,8 +335,10 @@ describe('mistake topic linker', () => {
     })
     linker.schedule(id)
     linker.schedule(id)
+    expect(linker.statusOf(id)).toEqual({ status: 'pending' })
     await linker.whenIdle()
     expect(store.getMistake(id)!.canonicalTopicIds).toEqual([TOPIC_A])
+    expect(linker.statusOf(id)).toMatchObject({ status: 'linked', topicId: TOPIC_A })
   })
 })
 
@@ -387,6 +391,9 @@ describe('mistake intake route auto-links topics', () => {
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(store.getMistake(rejectedId)!.canonicalTopicIds).toEqual([])
     expect(decisionInputs[decisionInputs.length - 1]!.model).toBe('gemini-decision-1')
+    const rejectedStatus = await call(handler, 'GET', `/kidpilot/api/mistakes/${rejectedId}/topic-link`)
+    expect(rejectedStatus.status).toBe(200)
+    expect(rejectedStatus.json.data).toMatchObject({ status: 'unmatched', reason: 'low_confidence' })
 
     const lowered = await call(handler, 'PUT', '/kidpilot/api/preferences', { decisionTopicMinConfidence: 0.8 })
     expect(lowered.status).toBe(200)
@@ -402,5 +409,8 @@ describe('mistake intake route auto-links topics', () => {
     expect(linked!.canonicalTopicIds).toEqual([TOPIC_A])
     expect(linked!.customKnowledgePoints).toEqual([])
     expect(decisionInputs[decisionInputs.length - 1]!.model).toBe('gemini-decision-1')
+    const linkedStatus = await call(handler, 'GET', `/kidpilot/api/mistakes/${mistakeId}/topic-link`)
+    expect(linkedStatus.status).toBe(200)
+    expect(linkedStatus.json.data).toMatchObject({ status: 'linked', topicId: TOPIC_A, topicName: '口算减法', confidence: 0.88 })
   })
 })

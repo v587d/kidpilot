@@ -212,7 +212,8 @@ Current features:
   model ID (manual free-text field; the thin System One client does not fetch a
   model catalog) and confidence threshold can be changed in Settings → AI 运行;
   they persist as `decisionModelName` and `decisionTopicMinConfidence`
-  preferences.
+  preferences. The client polls `GET /mistakes/:id/topic-link` after save and
+  refreshes with a toast when a topic is linked or no textbook topic matched.
 
 The former browser-side `openConversation` prompt-injection entry points have
 been removed. Agent runs require the host `agents` service and a configured
@@ -331,7 +332,7 @@ The authenticated workbench route is `/kidpilot/api`. Main endpoints include:
 - `GET|POST|PATCH|DELETE /mistakes`
 - `GET|POST /review/progress`, `PATCH|DELETE /review/progress/:id`, `POST /review/progress/:id/archive` — manual term progress and derived stages
 - `GET|POST /review/plans`, `GET|PATCH|DELETE /review/plans/:id`, `POST /review/plans/:id/replan|pause|resume|archive|sync-context` — stage-review plans, frozen context snapshots, edits and replanning
-- `GET /review/today` — merged active-plan sprints for today, with badge count and generating plans; `POST /review/items/:id/answer|skip|alternate` — task session grading/idempotency, skip and backup question swap; `POST|DELETE /review/topics/:id/override` — parent mastered override
+- `GET /review/today` — merged active-plan sprints for today, with badge count and generating plans; `GET /mistakes/:id/topic-link` — in-memory decision-model auto-link status for a saved mistake; `POST /review/items/:id/answer|skip|alternate` — task session grading/idempotency, skip and backup question swap; `POST|DELETE /review/topics/:id/override` — parent mastered override
 - `GET|POST /review/materials`, `GET|PATCH|DELETE /review/materials/:id`, `POST /review/materials/:id/parse` — material library, OCR/AI parsing and manual corrections
 - `GET /stats/errors` and `GET /stats/practices`
 - `GET|POST|PATCH|DELETE /exams` — `POST` accepts optional `variantMistakeIds`; `PATCH` results accept optional `order`

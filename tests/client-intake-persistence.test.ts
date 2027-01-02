@@ -93,7 +93,16 @@ const flushMicrotasks = async (rounds = 8) => {
   for (let i = 0; i < rounds; i += 1) await new Promise((res) => setTimeout(res, 0))
 }
 
-function mountWorkbenchApp(ocrDeferreds: Map<string, Deferred<unknown>>, options: { duplicateStem?: string } = {}) {
+function mountWorkbenchApp(ocrDeferreds: Map<string, Deferred<unknown>>, options: {
+  duplicateStem?: string
+  topicLinkStatuses?: Record<string, unknown[]>
+  review?: {
+    today?: Record<string, unknown>
+    progresses?: unknown[]
+    plans?: unknown[]
+    outline?: Record<string, unknown>
+  }
+} = {}) {
   const source = readFileSync(
     resolve(fileURLToPath(new URL('..', import.meta.url)), 'apps/dsh-plugin/src/client/index.cjs'),
     'utf8',
@@ -278,6 +287,14 @@ function mountWorkbenchApp(ocrDeferreds: Map<string, Deferred<unknown>>, options
     calls.push({ method, path, body })
     if (path === '/preferences') return jsonResponse({ confirmBeforeImport: true, dedupThreshold: 0.9, masteryThreshold: 50 })
     if (path === '/overview') return jsonResponse({ notebookCount: 1, mistakeCount: 1, dueCount: 1, notebooks: [{ id: 'nb1', name: '数学', subject: 'math', stage: '上海' }] })
+    if (options.review) {
+      if (path.startsWith('/curriculum/study-outline')) return jsonResponse(options.review.outline || { books: [] })
+      if (path.startsWith('/review/today')) return jsonResponse(options.review.today || { date: '2026-12-29', badgeCount: 0, totalMinutes: 0, truncatedCount: 0, autoReplanNotice: false, activePlanCount: 0, progressCount: 0, materialCount: 0, role: 'parent', plans: [], generatingPlans: [], items: [] })
+      if (path.startsWith('/review/progress')) return jsonResponse({ items: options.review.progresses || [] })
+      if (path.startsWith('/review/plans')) return jsonResponse({ items: options.review.plans || [] })
+      if (path.startsWith('/review/materials')) return jsonResponse({ items: [] })
+      if (path.startsWith('/review/activity')) return jsonResponse({ items: [] })
+    }
     if (path === '/intake/config') return jsonResponse({ ocrAvailable: true, maxImages: 20, health: { ok: true } })
     if (path === '/uploads') {
       uploadSeq += 1
@@ -302,7 +319,16 @@ function mountWorkbenchApp(ocrDeferreds: Map<string, Deferred<unknown>>, options
       }
       return jsonResponse({ duplicate: false })
     }
-    if (path === '/mistakes') return jsonResponse({ action: 'created', id: 'mis_new' })
+    if (path === '/mistakes') return jsonResponse({ action: 'created', id: 'mis_new', mistakeId: 'mis_new' })
+    if (/^\/mistakes\/[^/]+\/topic-link$/.test(path)) {
+      const id = path.split('/')[2]!
+      const queue = options.topicLinkStatuses && options.topicLinkStatuses[id]
+      if (queue && queue.length > 0) {
+        const status = queue.length > 1 ? queue.shift() : queue[0]
+        return jsonResponse(status || { status: 'unknown' })
+      }
+      return jsonResponse({ status: 'unknown' })
+    }
     if (path.startsWith('/mistakes/')) {
       const id = path.split('/')[2]
       return jsonResponse({
@@ -522,6 +548,71 @@ describe('KidPilot cross-panel intake state persistence (Plan A)', () => {
         topicTags: ['整式', '合并同类项'],
         mergeIfDuplicate: false,
       })
+    } finally {
+      app.restore()
+    }
+  })
+
+  it('polls the auto topic-link result after direct save and surfaces the linked topic', async () => {
+    const app = mountWorkbenchApp(new Map(), {
+      topicLinkStatuses: {
+        mis_new: [{ status: 'linked', topicId: '@author/project:a', topicName: '口算减法', confidence: 0.9 }],
+      },
+    })
+    try {
+      app.store.setIntakeTab('direct')
+      app.store.setDirect((prev) => ({ ...prev, stem: '自动关联知识点的直接录入题干', subject: '数学', gradeTerm: '二年级上' }))
+      app.flush()
+      ;(app.findButton('保存到错题集 →').props.onClick as () => void)()
+      await flushMicrotasks(12)
+      app.flush()
+
+      expect(app.calls.some((c) => c.method === 'GET' && c.path === '/mistakes/mis_new/topic-link')).toBe(true)
+      expect(app.hostElementsOf('span').some((el) => el.children.some((c) => String(c).includes('已自动关联知识点：口算减法')))).toBe(true)
+    } finally {
+      app.restore()
+    }
+  })
+
+  it('expands legacy progress units to the full textbook catalog in the review start form', async () => {
+    const progress = {
+      id: 'tp_1', subject: '数学', gradeTerm: '二年级上', status: 'active',
+      dates: { start: '2027-01-01', midterm: null, end: '2027-01-03' },
+      units: [{ chapterId: 'u1', title: '1 100以内数的加减法（二）', stage: 1, topics: [] }],
+      updatedAt: '2027-01-01T07:05:17.530Z',
+    }
+    const outline = {
+      books: [{
+        textbook_id: 'tb_math', title: '数学二上', volume_label: '二年级上册', publisher: '上海教育出版社', edition: '2024',
+        nodes: [
+          { chapter_id: 'u1', title: '1 100以内数的加减法（二）', page_start: 1, page_end: 10, topics: [] },
+          { chapter_id: 'u2', title: '2 欢乐购物街', page_start: 11, page_end: 20, topics: [] },
+          { chapter_id: 'u3', title: '3 表内乘法', page_start: 21, page_end: 30, topics: [] },
+        ],
+      }],
+    }
+    const app = mountWorkbenchApp(new Map(), {
+      review: {
+        today: { date: '2027-01-01', badgeCount: 0, totalMinutes: 0, truncatedCount: 0, autoReplanNotice: false, activePlanCount: 0, progressCount: 1, materialCount: 0, role: 'parent', plans: [], generatingPlans: [], items: [] },
+        progresses: [progress],
+        plans: [],
+        outline,
+      },
+    })
+    try {
+      app.store.navigate('review')
+      app.flush()
+      await flushMicrotasks(16)
+      app.flush()
+      await flushMicrotasks(8)
+      app.flush()
+      expect(app.calls.some((entry) => entry.path.startsWith('/curriculum/study-outline'))).toBe(true)
+      const html = app.hostElementsOf('label').map((el) => el.children.map((child) => typeof child === 'string' ? child : '').join('')).join('|')
+      const text = app.hostElementsOf('span').map((el) => el.children.join('')).join('|')
+      expect(html + '|' + text).toContain('1 100以内数的加减法（二）')
+      expect(html + '|' + text).toContain('2 欢乐购物街')
+      expect(html + '|' + text).toContain('3 表内乘法')
+      expect(app.hostElementsOf('input').some((el) => el.props.type === 'checkbox' && el.props.checked === true)).toBe(true)
     } finally {
       app.restore()
     }

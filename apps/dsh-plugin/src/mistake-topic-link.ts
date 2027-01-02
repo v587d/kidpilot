@@ -40,10 +40,13 @@ export interface MistakeTopicLinkerOptions {
   /** Injectable clock for updatedAt. */
   now?: () => Date
   /** Optional logger (sanitized messages only). */
-  log?: (level: 'warn' | 'error', message: string) => void
+  log?: (level: 'info' | 'warn' | 'error', message: string) => void
   /** Maximum concurrent background link jobs; defaults to 2. */
   maxConcurrent?: number
 }
+
+/** Latest in-memory auto-link state for one mistake. */
+export type MistakeTopicLinkSnapshot = { status: 'unknown' } | { status: 'pending' } | MistakeTopicLinkResult
 
 /** Background intake topic linker bound to one route handler. */
 export interface MistakeTopicLinker {
@@ -53,6 +56,8 @@ export interface MistakeTopicLinker {
   link(mistakeId: string): Promise<MistakeTopicLinkResult>
   /** Queue one mistake for background linking (deduplicated while queued/running). */
   schedule(mistakeId: string): void
+  /** Read the latest scheduled/linked outcome for client polling (in-memory only). */
+  statusOf(mistakeId: string): MistakeTopicLinkSnapshot
   /** Resolve when every scheduled job has finished. */
   whenIdle(): Promise<void>
 }
@@ -177,8 +182,19 @@ export function createMistakeTopicLinker(options: MistakeTopicLinkerOptions): Mi
   const candidateCache = new Map<string, Promise<MistakeTopicCandidate[]>>()
   const queue: string[] = []
   const queued = new Set<string>()
+  const statuses = new Map<string, MistakeTopicLinkSnapshot>()
   const idleWaiters: Array<() => void> = []
   let active = 0
+
+  const remember = (mistakeId: string, snapshot: MistakeTopicLinkSnapshot): void => {
+    statuses.delete(mistakeId)
+    statuses.set(mistakeId, snapshot)
+    while (statuses.size > 200) {
+      const oldest = statuses.keys().next().value
+      if (oldest === undefined) break
+      statuses.delete(oldest)
+    }
+  }
 
   const candidatesFor = async (subject: string, gradeTerm: string): Promise<MistakeTopicCandidate[]> => {
     const subjectKey = curriculumSubjectSubject(subject)
@@ -240,7 +256,7 @@ export function createMistakeTopicLinker(options: MistakeTopicLinkerOptions): Mi
     }
   }
 
-  const link = async (mistakeId: string): Promise<MistakeTopicLinkResult> => {
+  const linkOne = async (mistakeId: string): Promise<MistakeTopicLinkResult> => {
     const mistake = options.store.getMistake(mistakeId)
     if (!mistake) return { status: 'skipped', reason: 'missing' }
     if ((mistake.canonicalTopicIds ?? []).length > 0) return { status: 'skipped', reason: 'has_topics' }
@@ -300,6 +316,20 @@ export function createMistakeTopicLinker(options: MistakeTopicLinkerOptions): Mi
     return { status: 'linked', topicId: chosen.id, topicName: chosen.name, confidence: answer.confidence }
   }
 
+  const link = async (mistakeId: string): Promise<MistakeTopicLinkResult> => {
+    remember(mistakeId, { status: 'pending' })
+    const result = await linkOne(mistakeId)
+    remember(mistakeId, result)
+    if (result.status === 'linked') {
+      options.log?.('info', `kidpilot: decision topic linked for ${mistakeId}`)
+    } else if (result.status === 'unmatched') {
+      options.log?.('info', `kidpilot: decision topic unmatched for ${mistakeId}: ${result.reason}`)
+    } else if (result.status === 'failed') {
+      options.log?.('warn', `kidpilot: decision topic link skipped for ${mistakeId}: ${result.reason}`)
+    }
+    return result
+  }
+
   const notifyIdle = (): void => {
     if (active > 0 || queue.length > 0) return
     for (const resolve of idleWaiters.splice(0)) resolve()
@@ -310,11 +340,6 @@ export function createMistakeTopicLinker(options: MistakeTopicLinkerOptions): Mi
       const mistakeId = queue.shift()!
       active += 1
       void link(mistakeId)
-        .then((result) => {
-          if (result.status === 'failed') {
-            options.log?.('warn', `kidpilot: decision topic link skipped for ${mistakeId}: ${result.reason}`)
-          }
-        })
         .catch(() => { /* link() already catches; keep the queue alive */ })
         .finally(() => {
           active -= 1
@@ -332,8 +357,12 @@ export function createMistakeTopicLinker(options: MistakeTopicLinkerOptions): Mi
     schedule(mistakeId: string): void {
       if (!mistakeId || queued.has(mistakeId)) return
       queued.add(mistakeId)
+      remember(mistakeId, { status: 'pending' })
       queue.push(mistakeId)
       drain()
+    },
+    statusOf(mistakeId: string): MistakeTopicLinkSnapshot {
+      return statuses.get(mistakeId) ?? { status: 'unknown' }
     },
     whenIdle(): Promise<void> {
       if (active === 0 && queue.length === 0) return Promise.resolve()

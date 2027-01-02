@@ -763,6 +763,61 @@ function humanError(error) {
   return error.message || String(error)
 }
 
+const AUTO_TOPIC_LINK_POLL_MS = 700
+const AUTO_TOPIC_LINK_MAX_WAIT_MS = 24000
+
+/** Poll the background decision-model link result after a mistake is saved. */
+async function watchMistakeTopicLink(ctx, mistakeIds, options) {
+  const opts = options || {}
+  const ids = Array.from(new Set((Array.isArray(mistakeIds) ? mistakeIds : [mistakeIds])
+    .filter((id) => typeof id === 'string' && id.length > 0)))
+  if (!ctx || ids.length === 0) return null
+  const pending = new Set(ids)
+  const outcomes = []
+  const deadline = Date.now() + AUTO_TOPIC_LINK_MAX_WAIT_MS
+  while (pending.size > 0 && Date.now() < deadline) {
+    for (const id of Array.from(pending)) {
+      try {
+        const snapshot = await api('GET', `/mistakes/${encodeURIComponent(id)}/topic-link`)
+        if (!snapshot || typeof snapshot !== 'object' || typeof snapshot.status !== 'string') {
+          pending.delete(id)
+          continue
+        }
+        if (snapshot.status === 'pending') continue
+        pending.delete(id)
+        if (snapshot.status !== 'unknown') outcomes.push(snapshot)
+      } catch (_) {
+        pending.delete(id)
+      }
+    }
+    if (pending.size === 0) break
+    await new Promise((resolve) => setTimeout(resolve, AUTO_TOPIC_LINK_POLL_MS))
+  }
+  const linked = outcomes.filter((entry) => entry.status === 'linked')
+  const unmatched = outcomes.filter((entry) => entry.status === 'unmatched')
+  const failed = outcomes.filter((entry) => entry.status === 'failed')
+  const missingScope = outcomes.filter((entry) => entry.status === 'skipped' && entry.reason === 'missing_scope')
+  const timedOut = pending.size
+  if (linked.length > 0) {
+    if (typeof ctx.refreshAll === 'function') ctx.refreshAll()
+    const names = linked.map((entry) => entry.topicName).filter(Boolean)
+    const suffix = unmatched.length > 0 ? `；另有 ${unmatched.length} 道未匹配，可手动关联` : ''
+    if (typeof ctx.showToast === 'function') {
+      ctx.showToast(names.length === 1 && linked.length === 1
+        ? `已自动关联知识点：${names[0]}${suffix}`
+        : `已自动关联 ${linked.length} 个知识点${suffix}`)
+    }
+    return { linked, unmatched, failed, timedOut }
+  }
+  if (!opts.silent && typeof ctx.showToast === 'function') {
+    if (missingScope.length > 0) ctx.showToast('未自动关联知识点：请先填写学科和年级学期')
+    else if (unmatched.length > 0) ctx.showToast(unmatched.length === 1 ? '决策模型没有找到合适的教材知识点，可在错题详情里手动关联' : `有 ${unmatched.length} 道题没有找到合适的教材知识点，可手动关联`)
+    else if (failed.length > 0) ctx.showToast('自动关联知识点失败，请检查设置里的决策模型配置')
+    else if (timedOut > 0) ctx.showToast('知识点还在自动关联，稍后刷新可查看')
+  }
+  return { linked, unmatched, failed, timedOut }
+}
+
 function copyText(text, onDone) {
   const value = String(text || '')
   const finish = () => { if (typeof onDone === 'function') onDone() }
@@ -891,6 +946,83 @@ function readStoredSubject() {
 
 function storeSubject(value) {
   storeValue('kidpilot.subject', value)
+}
+
+const IMAGE_ROTATION_STORAGE_PREFIX = 'kidpilot.imageRotation.'
+const IMAGE_ROTATION_EVENT = 'kidpilot:image-rotation'
+
+function imageRotationStorage() {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) return window.localStorage
+  } catch (_) { /* storage is optional */ }
+  try {
+    if (typeof localStorage !== 'undefined' && localStorage) return localStorage
+  } catch (_) { /* storage is optional */ }
+  return null
+}
+
+function normalizeImageRotation(value) {
+  const n = Number(value)
+  if (!Number.isFinite(n)) return 0
+  return ((Math.round(n / 90) * 90) % 360 + 360) % 360
+}
+
+function hashImageRotationKey(text) {
+  let hash = 5381
+  for (let i = 0; i < text.length; i += 1) hash = ((hash << 5) + hash + text.charCodeAt(i)) | 0
+  return (hash >>> 0).toString(36)
+}
+
+function imageRotationKeyFromRef(ref) {
+  const value = String(ref == null ? '' : ref).trim()
+  return value ? `ref:${value}` : ''
+}
+
+function imageRotationKeyFromSrc(src) {
+  const raw = String(src == null ? '' : src)
+  if (!raw) return ''
+  const match = /\/uploads\/([^/?#]+)/.exec(raw)
+  if (match) {
+    let ref = match[1]
+    try { ref = decodeURIComponent(ref) } catch (_) { /* keep raw segment */ }
+    return `ref:${ref}`
+  }
+  return raw.length > 300 ? `src-hash:${hashImageRotationKey(raw)}` : `src:${raw}`
+}
+
+function resolveImageRotationKey(persistKey, src) {
+  const explicit = String(persistKey == null ? '' : persistKey).trim()
+  return explicit || imageRotationKeyFromSrc(src)
+}
+
+function readStoredImageRotation(key) {
+  if (!key) return 0
+  try {
+    const storage = imageRotationStorage()
+    if (!storage) return 0
+    return normalizeImageRotation(storage.getItem(`${IMAGE_ROTATION_STORAGE_PREFIX}${key}`))
+  } catch (_) { return 0 }
+}
+
+function storeImageRotation(key, rotation) {
+  if (!key) return
+  const normalized = normalizeImageRotation(rotation)
+  let stored = false
+  try {
+    const storage = imageRotationStorage()
+    if (storage) {
+      const storageKey = `${IMAGE_ROTATION_STORAGE_PREFIX}${key}`
+      if (normalized === 0) storage.removeItem(storageKey)
+      else storage.setItem(storageKey, String(normalized))
+      stored = true
+    }
+  } catch (_) { /* storage is optional */ }
+  if (!stored) return
+  try {
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof Event === 'function') {
+      window.dispatchEvent(new Event(IMAGE_ROTATION_EVENT))
+    }
+  } catch (_) { /* sync is best effort */ }
 }
 
 function mistakeTypesOf(item) {
@@ -1670,9 +1802,11 @@ function Topbar({ view, overview, role, onNavigate, onToggleRole, onOpenSettings
 
 /* ------------------------------- Intake view ------------------------------- */
 
-function ImageLightbox({ src, alt, onClose }) {
+function ImageLightbox({ src, alt, onClose, persistKey }) {
+  const rotationKey = resolveImageRotationKey(persistKey, src)
   const [zoom, setZoom] = useState(100)
   const [pan, setPan] = useState({ x: 0, y: 0 })
+  const [rotation, setRotation] = useState(() => readStoredImageRotation(rotationKey))
   const [panning, setPanning] = useState(false)
   const stageRef = useRef(null)
   const closeBtnRef = useRef(null)
@@ -1680,19 +1814,23 @@ function ImageLightbox({ src, alt, onClose }) {
   const toolbarRef = useRef(null)
   const dragRef = useRef(null)
   const wheelAccumRef = useRef(0)
+  const rotationKeyRef = useRef(rotationKey)
+  rotationKeyRef.current = rotationKey
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
-  const latestRef = useRef({ zoom, pan })
-  latestRef.current = { zoom, pan }
+  const latestRef = useRef({ zoom, pan, rotation })
+  latestRef.current = { zoom, pan, rotation }
 
-  const applyView = (nextZoom, nextPan) => {
+  const applyView = (nextZoom, nextPan, nextRotation) => {
+    const nextRot = nextRotation === undefined ? latestRef.current.rotation : nextRotation
     if (nextZoom <= 100 && (panning || dragRef.current)) {
       dragRef.current = null
       setPanning(false)
     }
-    latestRef.current = { zoom: nextZoom, pan: nextPan }
+    latestRef.current = { zoom: nextZoom, pan: nextPan, rotation: nextRot }
     setZoom(nextZoom)
     setPan(nextPan)
+    setRotation(nextRot)
   }
   const zoomAt = (nextZoom, clientX, clientY) => {
     const old = latestRef.current.zoom
@@ -1722,6 +1860,11 @@ function ImageLightbox({ src, alt, onClose }) {
   }
   const changeZoom = (delta) => zoomAt(latestRef.current.zoom + delta)
   const resetZoom = () => applyView(100, { x: 0, y: 0 })
+  const rotateBy = (delta) => {
+    const rotation = ((latestRef.current.rotation + delta) % 360 + 360) % 360
+    storeImageRotation(rotationKeyRef.current, rotation)
+    applyView(latestRef.current.zoom, latestRef.current.pan, rotation)
+  }
   const stopUiEvent = (event) => { if (event && event.stopPropagation) event.stopPropagation() }
   const isUiTarget = (target) => Boolean(target && typeof target.closest === 'function' && target.closest('[data-lightbox-ui],button'))
   const safeFocus = (el) => {
@@ -1806,6 +1949,10 @@ function ImageLightbox({ src, alt, onClose }) {
         if (event.preventDefault) event.preventDefault()
         if (event.stopPropagation) event.stopPropagation()
         resetZoom()
+      } else if (event.key === 'r' || event.key === 'R') {
+        if (event.preventDefault) event.preventDefault()
+        if (event.stopPropagation) event.stopPropagation()
+        rotateBy(event.shiftKey ? -90 : 90)
       }
     }
     window.addEventListener('keydown', onKey, true)
@@ -1817,10 +1964,26 @@ function ImageLightbox({ src, alt, onClose }) {
     }
   }, [])
 
-  // Switching image source resets any zoomed/panned view back to fit-to-stage.
+  // Switching image source resets zoom/pan and restores that image's saved rotation.
   useEffect(() => {
-    if (latestRef.current.zoom !== 100 || latestRef.current.pan.x !== 0 || latestRef.current.pan.y !== 0) resetZoom()
-  }, [src])
+    const saved = readStoredImageRotation(rotationKey)
+    const current = latestRef.current
+    if (current.zoom !== 100 || current.pan.x !== 0 || current.pan.y !== 0 || current.rotation !== saved) {
+      applyView(100, { x: 0, y: 0 }, saved)
+    }
+  }, [src, rotationKey])
+
+  // Keep another mounted viewer of the same image in sync with rotation changes.
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return undefined
+    const onRotationSync = () => {
+      const saved = readStoredImageRotation(rotationKeyRef.current)
+      if (saved === latestRef.current.rotation) return
+      applyView(latestRef.current.zoom, latestRef.current.pan, saved)
+    }
+    window.addEventListener(IMAGE_ROTATION_EVENT, onRotationSync)
+    return () => window.removeEventListener(IMAGE_ROTATION_EVENT, onRotationSync)
+  }, [])
 
   if (!src) return null
 
@@ -1863,6 +2026,17 @@ function ImageLightbox({ src, alt, onClose }) {
   }
 
   const cursor = zoom > 100 ? (panning ? 'grabbing' : 'grab') : 'zoom-in'
+  const rotatedSideways = rotation % 180 !== 0
+  const imgStyle = {
+    transform: `translate3d(${pan.x}px, ${pan.y}px, 0) rotate(${rotation}deg) scale(${zoom / 100})`,
+    transformOrigin: 'center center',
+    transition: panning ? 'none' : 'transform 120ms ease-out',
+  }
+  if (rotatedSideways) {
+    // Swap the fit box so a sideways image still fits the stage at 100%.
+    imgStyle.maxWidth = '100cqh'
+    imgStyle.maxHeight = '100cqw'
+  }
   return h('div', {
     className: 'kp-lightbox-backdrop',
     onMouseDown: (event) => {
@@ -1893,14 +2067,10 @@ function ImageLightbox({ src, alt, onClose }) {
   },
   h('img', {
     src, alt: alt || '原题图片放大预览', className: 'kp-lightbox-img', draggable: false,
-    style: {
-      transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom / 100})`,
-      transformOrigin: 'center center',
-      transition: panning ? 'none' : 'transform 120ms ease-out',
-    },
+    style: imgStyle,
     onDragStart: (event) => event.preventDefault(),
   })),
-  h('div', { className: 'kp-lightbox-hint', 'data-lightbox-ui': 'true' }, '滚轮缩放 · 拖拽平移 · 双击切换 · Esc 关闭'),
+  h('div', { className: 'kp-lightbox-hint', 'data-lightbox-ui': 'true' }, '滚轮缩放 · 拖拽平移 · 双击切换 · R 右旋 / Shift+R 左旋 · Esc 关闭'),
   h('button', {
     type: 'button', className: 'kp-lightbox-close', 'data-lightbox-ui': 'true',
     'aria-label': '关闭预览', title: '关闭预览（Esc）', ref: closeBtnRef,
@@ -1914,7 +2084,9 @@ function ImageLightbox({ src, alt, onClose }) {
   h('button', { type: 'button', className: 'kp-btn kp-btn-sm', title: '缩小（-）', 'aria-label': '缩小', onClick: () => changeZoom(-25) }, '缩小'),
   h('span', { className: 'kp-lightbox-zoom-label', 'aria-live': 'polite' }, `${zoom}%`),
   h('button', { type: 'button', className: 'kp-btn kp-btn-sm', title: '放大（+）', 'aria-label': '放大', onClick: () => changeZoom(25) }, '放大'),
-  h('button', { type: 'button', className: 'kp-btn kp-btn-sm', title: '还原为完整适配（0）', 'aria-label': '还原', onClick: resetZoom }, '还原'))))
+  h('button', { type: 'button', className: 'kp-btn kp-btn-sm', title: '还原为完整适配（0）', 'aria-label': '还原', onClick: resetZoom }, '还原'),
+  h('button', { type: 'button', className: 'kp-btn kp-btn-sm', title: '逆时针旋转 90°（Shift+R）', 'aria-label': '逆时针旋转90度', onClick: () => rotateBy(-90) }, '左旋'),
+  h('button', { type: 'button', className: 'kp-btn kp-btn-sm', title: '顺时针旋转 90°（R）', 'aria-label': '顺时针旋转90度', onClick: () => rotateBy(90) }, '右旋'))))
 }
 
 function cropImageRegion(imgEl, rect) {
@@ -1938,27 +2110,33 @@ function cropImageRegion(imgEl, rect) {
 
 const HOVER_LOUPE_SCALE = 2.4
 
-function ImportImageViewer({ src, alt, ordinal, total, onOpenFullscreen, children }) {
+function ImportImageViewer({ src, alt, ordinal, total, onOpenFullscreen, persistKey, children }) {
+  const rotationKey = resolveImageRotationKey(persistKey, src)
   const [zoom, setZoom] = useState(100)
   const [pan, setPan] = useState({ x: 0, y: 0 })
+  const [rotation, setRotation] = useState(() => readStoredImageRotation(rotationKey))
   const [panning, setPanning] = useState(false)
   const [hover, setHover] = useState(null)
   const stageRef = useRef(null)
   const imgRef = useRef(null)
   const dragRef = useRef(null)
   const wheelAccumRef = useRef(0)
-  const latestRef = useRef({ zoom, pan })
-  latestRef.current = { zoom, pan }
+  const rotationKeyRef = useRef(rotationKey)
+  rotationKeyRef.current = rotationKey
+  const latestRef = useRef({ zoom, pan, rotation })
+  latestRef.current = { zoom, pan, rotation }
 
-  const applyView = (nextZoom, nextPan) => {
+  const applyView = (nextZoom, nextPan, nextRotation) => {
+    const nextRot = nextRotation === undefined ? latestRef.current.rotation : nextRotation
     if (nextZoom <= 100 && (panning || dragRef.current)) {
       dragRef.current = null
       setPanning(false)
     }
-    if (nextZoom !== 100) setHover(null)
-    latestRef.current = { zoom: nextZoom, pan: nextPan }
+    if (nextZoom !== 100 || nextRot !== latestRef.current.rotation) setHover(null)
+    latestRef.current = { zoom: nextZoom, pan: nextPan, rotation: nextRot }
     setZoom(nextZoom)
     setPan(nextPan)
+    setRotation(nextRot)
   }
   const zoomAt = (nextZoom, clientX, clientY) => {
     const old = latestRef.current.zoom
@@ -1988,6 +2166,11 @@ function ImportImageViewer({ src, alt, ordinal, total, onOpenFullscreen, childre
   }
   const changeZoom = (delta) => zoomAt(latestRef.current.zoom + delta)
   const resetZoom = () => applyView(100, { x: 0, y: 0 })
+  const rotateBy = (delta) => {
+    const rotation = ((latestRef.current.rotation + delta) % 360 + 360) % 360
+    storeImageRotation(rotationKeyRef.current, rotation)
+    applyView(latestRef.current.zoom, latestRef.current.pan, rotation)
+  }
 
   // Non-passive wheel listener so zooming the original image never scrolls the form.
   useEffect(() => {
@@ -2008,11 +2191,27 @@ function ImportImageViewer({ src, alt, ordinal, total, onOpenFullscreen, childre
     return () => el.removeEventListener('wheel', onWheel, { passive: false })
   }, [])
 
-  // Switching questions/images resets the inline view to fit-to-pane.
+  // Switching questions/images resets zoom/pan and restores that image's saved rotation.
   useEffect(() => {
-    if (latestRef.current.zoom !== 100 || latestRef.current.pan.x !== 0 || latestRef.current.pan.y !== 0) resetZoom()
+    const saved = readStoredImageRotation(rotationKey)
+    const current = latestRef.current
+    if (current.zoom !== 100 || current.pan.x !== 0 || current.pan.y !== 0 || current.rotation !== saved) {
+      applyView(100, { x: 0, y: 0 }, saved)
+    }
     setHover(null)
-  }, [src])
+  }, [src, rotationKey])
+
+  // Keep another mounted viewer of the same image in sync with rotation changes.
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return undefined
+    const onRotationSync = () => {
+      const saved = readStoredImageRotation(rotationKeyRef.current)
+      if (saved === latestRef.current.rotation) return
+      applyView(latestRef.current.zoom, latestRef.current.pan, saved)
+    }
+    window.addEventListener(IMAGE_ROTATION_EVENT, onRotationSync)
+    return () => window.removeEventListener(IMAGE_ROTATION_EVENT, onRotationSync)
+  }, [])
 
   if (!src) {
     return h('div', { className: 'kp-import-viewer' },
@@ -2080,16 +2279,32 @@ function ImportImageViewer({ src, alt, ordinal, total, onOpenFullscreen, childre
       if (hover) setHover(null)
       return
     }
-    const x = cx - imgRect.left
-    const y = cy - imgRect.top
+    const rotation = latestRef.current.rotation
+    const rad = rotation * Math.PI / 180
+    const cos = Math.round(Math.cos(rad))
+    const sin = Math.round(Math.sin(rad))
+    const sideways = rotation % 180 !== 0
+    const imgW = sideways ? imgRect.height : imgRect.width
+    const imgH = sideways ? imgRect.width : imgRect.height
+    const dx = cx - (imgRect.left + imgRect.width / 2)
+    const dy = cy - (imgRect.top + imgRect.height / 2)
+    const ux = cos * dx + sin * dy
+    const uy = -sin * dx + cos * dy
+    const x = Math.max(0, Math.min(imgW, ux + imgW / 2))
+    const y = Math.max(0, Math.min(imgH, uy + imgH / 2))
     const stageW = stageRect.width
     const stageH = stageRect.height
     const size = Math.max(150, Math.min(240, Math.round(Math.min(stageW, stageH) * 0.46)))
-    const bgW = imgRect.width * HOVER_LOUPE_SCALE
-    const bgH = imgRect.height * HOVER_LOUPE_SCALE
+    const bgW = imgW * HOVER_LOUPE_SCALE
+    const bgH = imgH * HOVER_LOUPE_SCALE
     const clampBg = (value, total) => (total >= size ? Math.min(0, Math.max(size - total, value)) : (size - total) / 2)
     const bgX = clampBg(-(x * HOVER_LOUPE_SCALE - size / 2), bgW)
     const bgY = clampBg(-(y * HOVER_LOUPE_SCALE - size / 2), bgH)
+    const px = x * HOVER_LOUPE_SCALE
+    const py = y * HOVER_LOUPE_SCALE
+    const rx = cos * px - sin * py
+    const ry = sin * px + cos * py
+    const innerTransform = rotation === 0 ? null : `translate(${size / 2 - rx}px, ${size / 2 - ry}px) rotate(${rotation}deg)`
     const sx = cx - stageRect.left
     const sy = cy - stageRect.top
     const gap = 18
@@ -2100,11 +2315,40 @@ function ImportImageViewer({ src, alt, ordinal, total, onOpenFullscreen, childre
     if (top + size > stageH - margin) top = sy - gap - size
     left = stageW - size - margin < margin ? Math.max(0, (stageW - size) / 2) : Math.max(margin, Math.min(stageW - size - margin, left))
     top = stageH - size - margin < margin ? Math.max(0, (stageH - size) / 2) : Math.max(margin, Math.min(stageH - size - margin, top))
-    setHover({ size, left, top, bgW, bgH, bgX, bgY, url: src })
+    setHover({ size, left, top, bgW, bgH, bgX, bgY, url: src, rotation, innerTransform })
   }
 
   const cursor = zoom > 100 ? (panning ? 'grabbing' : 'grab') : 'zoom-in'
+  const rotatedSideways = rotation % 180 !== 0
+  const imgStyle = {
+    transform: `translate3d(${pan.x}px, ${pan.y}px, 0) rotate(${rotation}deg) scale(${zoom / 100})`,
+    transformOrigin: 'center center',
+    transition: panning ? 'none' : 'transform 120ms ease-out',
+  }
+  if (rotatedSideways) {
+    // Swap the fit box so a sideways image still fits the stage at 100%.
+    imgStyle.maxWidth = '100cqh'
+    imgStyle.maxHeight = '100cqw'
+  }
   const loupeUrl = String(hover && hover.url ? hover.url : src).replace(/"/g, '\\"')
+  let loupeStyle = null
+  if (hover) {
+    loupeStyle = {
+      left: `${hover.left}px`, top: `${hover.top}px`, width: `${hover.size}px`, height: `${hover.size}px`,
+    }
+    if (hover.rotation !== 0) {
+      loupeStyle.overflow = 'hidden'
+    } else {
+      loupeStyle.backgroundImage = `url("${loupeUrl}")`
+      loupeStyle.backgroundSize = `${hover.bgW}px ${hover.bgH}px`
+      loupeStyle.backgroundPosition = `${hover.bgX}px ${hover.bgY}px`
+    }
+  }
+  const loupeImageStyle = hover && hover.rotation !== 0 ? {
+    position: 'absolute', left: 0, top: 0, width: `${hover.bgW}px`, height: `${hover.bgH}px`,
+    maxWidth: 'none', maxHeight: 'none', transform: hover.innerTransform, transformOrigin: '0 0',
+    pointerEvents: 'none', userSelect: 'none', WebkitUserDrag: 'none',
+  } : null
   return h('div', { className: 'kp-import-viewer' },
     h('div', { className: 'kp-import-viewer-head' },
       h('div', { className: 'kp-import-viewer-title' },
@@ -2115,6 +2359,8 @@ function ImportImageViewer({ src, alt, ordinal, total, onOpenFullscreen, childre
         h('span', { className: 'kp-import-zoom-label', 'aria-live': 'polite' }, `${zoom}%`),
         h('button', { type: 'button', className: 'kp-btn kp-btn-sm', title: '放大原图（+）', 'aria-label': '放大原图', disabled: zoom >= 400, onClick: () => changeZoom(25) }, '放大'),
         h('button', { type: 'button', className: 'kp-btn kp-btn-sm', title: '还原为完整适配', 'aria-label': '还原原图', onClick: resetZoom }, '还原'),
+        h('button', { type: 'button', className: 'kp-btn kp-btn-sm', title: '逆时针旋转原图 90°', 'aria-label': '逆时针旋转原图90度', onClick: () => rotateBy(-90) }, '左旋'),
+        h('button', { type: 'button', className: 'kp-btn kp-btn-sm', title: '顺时针旋转原图 90°', 'aria-label': '顺时针旋转原图90度', onClick: () => rotateBy(90) }, '右旋'),
         onOpenFullscreen ? h('button', { type: 'button', className: 'kp-btn kp-btn-sm', title: '全屏查看原图（Esc 关闭）', 'aria-label': '全屏查看原图', onClick: onOpenFullscreen }, '全屏') : null)),
     h('div', {
       ref: stageRef,
@@ -2129,22 +2375,18 @@ function ImportImageViewer({ src, alt, ordinal, total, onOpenFullscreen, childre
     },
     h('img', {
       ref: imgRef, src, alt: alt || '原题图片预览', className: 'kp-import-viewer-img', draggable: false,
-      style: {
-        transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom / 100})`,
-        transformOrigin: 'center center',
-        transition: panning ? 'none' : 'transform 120ms ease-out',
-      },
+      style: imgStyle,
       onDragStart: (event) => event.preventDefault(),
     }),
     hover ? h('div', {
       className: 'kp-import-loupe', 'aria-hidden': 'true',
-      style: {
-        left: `${hover.left}px`, top: `${hover.top}px`, width: `${hover.size}px`, height: `${hover.size}px`,
-        backgroundImage: `url("${loupeUrl}")`, backgroundSize: `${hover.bgW}px ${hover.bgH}px`, backgroundPosition: `${hover.bgX}px ${hover.bgY}px`,
-      },
-    }) : null),
+      style: loupeStyle,
+    }, loupeImageStyle ? h('img', {
+      src, alt: '', draggable: false, 'aria-hidden': 'true', style: loupeImageStyle,
+      onDragStart: (event) => event.preventDefault(),
+    }) : null) : null),
     h('div', { className: 'kp-import-viewer-foot' },
-      h('div', { className: 'kp-import-viewer-hint' }, '悬停局部放大 · 滚轮缩放 · 拖拽平移 · 双击切换'),
+      h('div', { className: 'kp-import-viewer-hint' }, '悬停局部放大 · 滚轮缩放 · 拖拽平移 · 双击切换 · 左右旋转 90°'),
       children))
 }
 
@@ -2178,11 +2420,14 @@ function ImportModal({ importState, onUpdateImport, image, images, autoConfirm, 
   const handwriteImgRef = useRef(null)
   const handwriteDragRef = useRef(null)
   const [pendingDelete, setPendingDelete] = useState(null)
+  const [selectMode, setSelectMode] = useState(false)
+  const [selectedDrafts, setSelectedDrafts] = useState([])
+  const [pendingBatchDelete, setPendingBatchDelete] = useState(false)
   const [stemPreview, setStemPreview] = useState(false)
   const [stemRegionOpen, setStemRegionOpen] = useState(false)
-  const openLightbox = useCallback((src) => {
+  const openLightbox = useCallback((src, persistKey) => {
     if (!src) return
-    setZoomSrc(src)
+    setZoomSrc({ src, key: String(persistKey || '').trim() || imageRotationKeyFromSrc(src) })
     setZoomOpen(true)
   }, [])
   const closeLightbox = useCallback(() => {
@@ -2307,7 +2552,11 @@ function ImportModal({ importState, onUpdateImport, image, images, autoConfirm, 
     ? (entry.previewUrl || entry.dataUrl || (entry.ref ? `${API_BASE}/uploads/${encodeURIComponent(entry.ref)}` : ''))
     : ''
   const currentImageSrc = imageSrc(currentImage)
+  const currentImageKey = imageRotationKeyFromRef(currentImage && currentImage.ref) || imageRotationKeyFromSrc(currentImageSrc)
   const currentImageOrdinal = Math.max(1, imageList.findIndex((entry) => currentImage && entry.ref === currentImage.ref) + 1)
+  const zoomTarget = zoomSrc && typeof zoomSrc === 'object'
+    ? (zoomSrc.src ? zoomSrc : null)
+    : (zoomSrc ? { src: zoomSrc, key: imageRotationKeyFromSrc(zoomSrc) } : null)
 
   const draftLabel = (draft, fallbackIndex) => ({
     imageNo: Number(draft && draft.labelImageNo) || 1,
@@ -2395,16 +2644,62 @@ function ImportModal({ importState, onUpdateImport, image, images, autoConfirm, 
     setDup(null)
     setResolutions({})
     setPendingDelete(null)
+    setPendingBatchDelete(false)
+    setSelectedDrafts([])
   }
 
-  const removeDraft = (i) => {
-    const removed = drafts[i]
-    setDrafts((items) => items.filter((_, idx) => idx !== i))
-    setIndex((old) => Math.max(0, Math.min(old > i ? old - 1 : old, drafts.length - 2)))
+  const selectedValid = selectedDrafts.filter((i) => Number.isInteger(i) && i >= 0 && i < drafts.length)
+  const allSelected = drafts.length > 0 && selectedValid.length === drafts.length
+
+  const removeDrafts = (targets) => {
+    const removeSet = new Set(targets.filter((i) => Number.isInteger(i) && i >= 0 && i < drafts.length))
+    if (removeSet.size === 0) return
+    const removed = drafts.filter((_, idx) => removeSet.has(idx))
+    const remaining = drafts.filter((_, idx) => !removeSet.has(idx))
+    let nextIndex = 0
+    if (remaining.length > 0) {
+      if (!removeSet.has(index)) {
+        nextIndex = index - Array.from(removeSet).filter((i) => i < index).length
+      } else {
+        let probe = index
+        while (probe < drafts.length && removeSet.has(probe)) probe += 1
+        nextIndex = probe < drafts.length
+          ? probe - Array.from(removeSet).filter((i) => i < probe).length
+          : remaining.length - 1
+      }
+    }
+    setDrafts(remaining)
+    setIndex(Math.max(0, Math.min(nextIndex, remaining.length - 1)))
     setDup(null)
     setResolutions({})
     setPendingDelete(null)
-    if (removed && removed.id && typeof onDraftRemoved === 'function') onDraftRemoved(removed.id)
+    setPendingBatchDelete(false)
+    setSelectedDrafts([])
+    setSelectMode(false)
+    removed.forEach((draft) => {
+      if (draft && draft.id && typeof onDraftRemoved === 'function') onDraftRemoved(draft.id)
+    })
+  }
+
+  const removeDraft = (i) => removeDrafts([i])
+
+  const toggleSelectMode = () => {
+    setSelectMode((open) => !open)
+    setSelectedDrafts([])
+    setPendingBatchDelete(false)
+    setPendingDelete(null)
+  }
+
+  const toggleDraftSelected = (i) => {
+    setPendingBatchDelete(false)
+    setSelectedDrafts((list) => (list.includes(i)
+      ? list.filter((entry) => entry !== i)
+      : list.concat([i]).sort((a, b) => a - b)))
+  }
+
+  const toggleSelectAllDrafts = () => {
+    setPendingBatchDelete(false)
+    setSelectedDrafts(allSelected ? [] : drafts.map((_, i) => i))
   }
 
   const jumpToImage = (ref) => {
@@ -2468,6 +2763,10 @@ function ImportModal({ importState, onUpdateImport, image, images, autoConfirm, 
       }
       setBusy(false)
       if (onDone) onDone(results, savedIds)
+      const savedMistakeIds = results
+        .map((entry) => entry && (entry.mistakeId || entry.id))
+        .filter((id) => typeof id === 'string' && id.length > 0)
+      if (savedMistakeIds.length > 0) void watchMistakeTopicLink(ctx, savedMistakeIds)
     } catch (error) {
       setBusy(false)
       setModalError(error)
@@ -2508,7 +2807,8 @@ function ImportModal({ importState, onUpdateImport, image, images, autoConfirm, 
   h('div', { className: 'kp-import-layout' },
     h(ImportImageViewer, {
       src: currentImageSrc, alt: '原题图片预览', ordinal: currentImageOrdinal, total: imageList.length,
-      onOpenFullscreen: () => openLightbox(currentImageSrc),
+      persistKey: currentImageKey,
+      onOpenFullscreen: () => openLightbox(currentImageSrc, currentImageKey),
     },
       imageList.length > 1 ? h('div', { className: 'kp-import-image-strip' },
         imageList.map((entry, i) => h('button', {
@@ -2521,19 +2821,59 @@ function ImportModal({ importState, onUpdateImport, image, images, autoConfirm, 
       h('div', { className: 'kp-import-pane-head' },
         h('div', { className: 'kp-import-tabs-row' },
           drafts.length > 0 ? h('div', { className: 'kp-import-tabs', role: 'tablist', 'aria-label': '待录入题目' },
-            drafts.map((draft, i) => h('div', { key: draft.id || i, className: cx('kp-import-tab', i === index ? 'kp-import-tab-active' : '', pendingDelete === i ? 'kp-import-tab-pending' : '') },
+            drafts.map((draft, i) => {
+              const checked = selectMode && selectedDrafts.includes(i)
+              return h('div', {
+                key: draft.id || i,
+                className: cx(
+                  'kp-import-tab',
+                  !selectMode && i === index ? 'kp-import-tab-active' : '',
+                  checked ? 'kp-import-tab-selected' : '',
+                  pendingDelete === i ? 'kp-import-tab-pending' : '',
+                ),
+              },
+              selectMode ? h('input', {
+                type: 'checkbox', className: 'kp-checkbox', checked,
+                'aria-label': `选择${labelText(draft, i)}`,
+                onClick: (event) => event.stopPropagation(),
+                onChange: () => toggleDraftSelected(i),
+              }) : null,
               h('button', {
-                type: 'button', role: 'tab', 'aria-selected': i === index,
-                className: cx('kp-linkbtn', 'kp-import-tab-label', i === index ? 'kp-import-tab-label-active' : ''), title: draft.sourceName || '',
-                onClick: () => { setIndex(i); setDup(null); setPendingDelete(null) },
+                type: 'button', role: 'tab', 'aria-selected': selectMode ? checked : i === index,
+                className: cx('kp-linkbtn', 'kp-import-tab-label', !selectMode && i === index ? 'kp-import-tab-label-active' : ''), title: draft.sourceName || '',
+                onClick: () => {
+                  if (selectMode) { toggleDraftSelected(i); return }
+                  setIndex(i); setDup(null); setPendingDelete(null)
+                },
               }, labelText(draft, i)),
-              h('button', {
+              selectMode ? null : h('button', {
                 type: 'button', className: cx('kp-icon-btn kp-icon-btn-sm', pendingDelete === i ? 'kp-icon-btn-danger' : ''),
                 title: pendingDelete === i ? '再点一次取消，或点下方「确认移除」' : '这道题不需要录入？点 X 后还需确认移除',
                 'aria-label': '删除这道题',
                 onClick: () => { setIndex(i); setDup(null); setPendingDelete((old) => (old === i ? null : i)) },
-              }, h(Icon, { name: 'close', size: 12 }))))) : null,
+              }, h(Icon, { name: 'close', size: 12 })))
+            })) : null,
+          drafts.length > 0 ? h('button', {
+            type: 'button', className: cx('kp-btn kp-btn-sm', selectMode ? 'kp-btn-soft' : ''), 'aria-pressed': selectMode,
+            title: selectMode ? '退出多选' : '多选题目并批量移除',
+            onClick: toggleSelectMode,
+          }, h(Icon, { name: selectMode ? 'check' : 'trash', size: 14 }), selectMode ? '完成' : '多选') : null,
           h('button', { type: 'button', className: 'kp-btn kp-btn-sm kp-btn-dashed kp-import-add', onClick: addDraft }, h(Icon, { name: 'plus', size: 14 }), '拆出另一道题')),
+        selectMode && drafts.length > 0 ? h('div', { className: 'kp-import-batch-bar', role: 'group', 'aria-label': '批量移除题目' },
+          h('span', { className: 'kp-import-batch-count' }, `已选 ${selectedValid.length} / ${drafts.length} 题`),
+          h('button', { type: 'button', className: 'kp-linkbtn', onClick: toggleSelectAllDrafts }, allSelected ? '取消全选' : '全选'),
+          h('div', { className: 'kp-row kp-row-wrap kp-import-batch-actions' },
+            h('button', {
+              type: 'button', className: 'kp-btn kp-btn-sm kp-btn-danger', disabled: selectedValid.length === 0,
+              onClick: () => { setPendingDelete(null); setPendingBatchDelete(true) },
+            }, h(Icon, { name: 'trash', size: 14 }), `移除所选（${selectedValid.length}）`),
+            h('button', { type: 'button', className: 'kp-btn kp-btn-sm', onClick: toggleSelectMode }, '取消'))) : null,
+        pendingBatchDelete && selectedValid.length > 0 ? h('div', { className: 'kp-delete-confirm', role: 'alertdialog', 'aria-label': '确认批量移除所选题目' },
+          h('div', { className: 'kp-delete-confirm-text' },
+            `确定不录入已选的 ${selectedValid.length} 道题吗？移除后不会再出现在录入列表。`),
+          h('div', { className: 'kp-row kp-row-wrap' },
+            h('button', { type: 'button', className: 'kp-btn kp-btn-sm kp-btn-danger', onClick: () => { const targets = selectedValid.slice(); setPendingBatchDelete(false); removeDrafts(targets) } }, '确认移除'),
+            h('button', { type: 'button', className: 'kp-btn kp-btn-sm', onClick: () => setPendingBatchDelete(false) }, '取消'))) : null,
         pendingDelete !== null && drafts[pendingDelete] ? h('div', { className: 'kp-delete-confirm', role: 'alertdialog', 'aria-label': '确认移除这道题' },
           h('div', { className: 'kp-delete-confirm-text' },
             `确定不录入${labelText(drafts[pendingDelete], pendingDelete)}吗？移除后不会再出现在录入列表。`),
@@ -2625,8 +2965,10 @@ function ImportModal({ importState, onUpdateImport, image, images, autoConfirm, 
         h('label', { className: 'kp-field' }, h('span', { className: 'kp-label' }, '筛选标签'), h('input', { className: 'kp-input', value: current.topicTags, onChange: (e) => setField('topicTags', e.target.value), placeholder: '如：#一元一次方程 #去分母' })),
         h('label', { className: 'kp-field' }, h('span', { className: 'kp-label' }, '放入错题集（当前题）'), h(Select, { className: 'kp-dd-full', placement: 'up', value: current.notebookId, ariaLabel: '放入错题集（当前题）', onChange: (value) => setField('notebookId', value), options: [{ value: '', label: '默认错题集' }].concat(notebooks.map((notebook) => ({ value: notebook.id, label: `${notebook.name} · ${notebook.stage}` }))) }))),
         h('div', { className: 'kp-privacy-mini' }, h(Icon, { name: 'lock', size: 13 }), '上传前请裁剪姓名、学校与班级。外部识别时，图片或文字会发送到你配置的服务端点。'))))),
-  zoomOpen && (zoomSrc || currentImageSrc) ? h(ImageLightbox, {
-    src: zoomSrc || currentImageSrc, alt: '原题图片放大预览', onClose: closeLightbox,
+  zoomOpen && (zoomTarget || currentImageSrc) ? h(ImageLightbox, {
+    src: zoomTarget ? zoomTarget.src : currentImageSrc,
+    persistKey: zoomTarget ? zoomTarget.key : currentImageKey,
+    alt: '原题图片放大预览', onClose: closeLightbox,
   }) : null)
 }
 
@@ -2725,6 +3067,8 @@ function IntakeView({ ctx, active, store }) {
       ctx.showToast(result && result.action === 'merged' ? '已合并到原题，并记录本次错答。' : '已保存到错题集。')
       ctx.refreshAll()
       ctx.navigate('notebook')
+      const savedMistakeId = result && (result.mistakeId || result.id)
+      if (savedMistakeId) void watchMistakeTopicLink(ctx, [savedMistakeId], { silent: Boolean(result && result.action === 'merged') })
     } catch (error) {
       ctx.reportError(error)
     } finally {
@@ -3339,6 +3683,11 @@ function DetailView({ ctx, mistakeId, backTarget }) {
   const saveEdit = async () => {
     if (!editDraft) return
     setBusy(true)
+    const needsAutoLink = (detail.canonicalTopicIds ?? []).length === 0 && (
+      String(editDraft.stem || '') !== String(detail.stem || '')
+      || String(editDraft.subject || '') !== String(detail.subject || '')
+      || String(editDraft.gradeTerm || '') !== String(detail.gradeTerm || '')
+    )
     try {
       const updated = await api('PATCH', `/mistakes/${encodeURIComponent(detail.id)}?role=${ctx.role}`, {
         stem: editDraft.stem, wrongAnswer: editDraft.wrongAnswer, answer: editDraft.answer,
@@ -3351,6 +3700,7 @@ function DetailView({ ctx, mistakeId, backTarget }) {
       setEditing(false)
       ctx.showToast('错题信息已更新。')
       ctx.refreshAll()
+      if (needsAutoLink) void watchMistakeTopicLink(ctx, [detail.id])
     } catch (error) { setLocalError(error) } finally { setBusy(false) }
   }
 
@@ -3640,6 +3990,7 @@ function DetailView({ ctx, mistakeId, backTarget }) {
                 alt: '原题图片',
                 ordinal: 1,
                 total: 1,
+                persistKey: imageRotationKeyFromRef(detail.originalImageRef),
                 onOpenFullscreen: () => setZoomOpen(true),
               },
               h('div', { className: 'kp-preview-note' }, h(Icon, { name: 'lock', size: 12 }), `原题图已保存在受控目录：${detail.originalImagePath || detail.originalImageRef}`))) : null)),
@@ -3817,7 +4168,7 @@ function DetailView({ ctx, mistakeId, backTarget }) {
                 practice.wrongAnswer ? h('div', { className: 'kp-timeline-variant' }, h('span', { className: 'kp-mini-label' }, '本次错误作答'), h('div', null, h(RichText, { text: practice.wrongAnswer }))) : null,
                 practice.note ? h('div', { className: 'kp-timeline-note' }, practice.note) : null,
                 practice.examId ? h('button', { type: 'button', className: 'kp-linkbtn', onClick: () => ctx.openExam(practice.examId) }, '查看来源试卷 →') : null))))))),
-    zoomOpen && detail.originalImageRef ? h(ImageLightbox, { src: uploadUrl(detail.originalImageRef), alt: '原题图片放大预览', onClose: () => setZoomOpen(false) }) : null)
+    zoomOpen && detail.originalImageRef ? h(ImageLightbox, { src: uploadUrl(detail.originalImageRef), alt: '原题图片放大预览', persistKey: imageRotationKeyFromRef(detail.originalImageRef), onClose: () => setZoomOpen(false) }) : null)
 }
 
 /* ------------------------------ Variant drawer ----------------------------- */
@@ -4553,7 +4904,7 @@ function RevTextbookSelect({ value, books, existing, onChange, ariaLabel, disabl
 
 /* ----------------------------- Start review card --------------------------- */
 
-function StartReviewCard({ ctx, progresses, legacy, cycle, onRefresh, onCreated, onOpenCycleDrawer, onWarmup, modal, onClose }) {
+function StartReviewCard({ ctx, progresses, legacy, cycle, onRefresh, onCreated, onWarmup, modal, onClose }) {
   const activeProgresses = (progresses || []).filter((p) => p && p.status === 'active')
   const initProgresses = legacy ? activeProgresses : []
   const initialSubjects = legacy && initProgresses.length
@@ -4612,13 +4963,17 @@ function StartReviewCard({ ctx, progresses, legacy, cycle, onRefresh, onCreated,
           const first = books[0] || null
           const units = first ? srUnitsFromBook(first) : []
           setCatalogs((prev) => Object.assign({}, prev, { [subject]: { key, status: 'ready', books, error: '' } }))
-          setUnitLists((prev) => {
-            if (Object.prototype.hasOwnProperty.call(prev, subject)) return prev
-            return Object.assign({}, prev, { [subject]: units })
-          })
+          setUnitLists((prev) => (
+            units.length > 0
+              ? Object.assign({}, prev, { [subject]: units })
+              : prev
+          ))
           setSelectedUnits((prev) => {
+            if (units.length === 0) return prev
             const existing = Array.isArray(prev[subject]) ? prev[subject] : []
-            if (legacy && existing.length > 0) return prev
+            const valid = existing.filter((id) => units.some((unit) => unit.chapterId === id))
+            if (valid.length > 0) return Object.assign({}, prev, { [subject]: valid })
+            if (legacy && existing.length > 0) return Object.assign({}, prev, { [subject]: [] })
             return Object.assign({}, prev, { [subject]: srUnitsForKindSelection(kindRef.current, units) })
           })
         })
@@ -4808,7 +5163,6 @@ function StartReviewCard({ ctx, progresses, legacy, cycle, onRefresh, onCreated,
     actions = h(React.Fragment, null,
       h('span', { className: 'kp-sub' }, invalidMsg || '错题和题库自动补题'),
       h('div', { className: 'start-actions-btns' },
-        isLegacy && isParent ? h('button', { type: 'button', className: 'kp-btn kp-btn-lg', disabled: loading, onClick: onOpenCycleDrawer }, '修改周期') : null,
         h('button', {
           type: 'button', className: 'kp-btn kp-btn-primary kp-btn-lg',
           disabled: loading || Boolean(invalidMsg),
@@ -5071,9 +5425,15 @@ function CycleFields({ draft, setDraft, progresses, cycle, onGradeTermChange }) 
           setDraft((prev) => {
             if (prev.gradeTerm !== currentGradeTerm) return prev
             const existingUnits = (prev.allUnits && prev.allUnits[subject]) || []
-            const nextUnits = existingUnits.length > 0 ? existingUnits : (books[0] ? srUnitsFromBook(books[0].raw) : [])
+            const catalogUnits = books[0] ? srUnitsFromBook(books[0].raw) : []
+            const nextUnits = catalogUnits.length > 0 ? catalogUnits : existingUnits
             const existingSelected = prev.selectedUnits && prev.selectedUnits[subject]
-            const nextSelected = Array.isArray(existingSelected) && existingSelected.length > 0 ? existingSelected : nextUnits.map((u) => u.chapterId)
+            const validSelected = Array.isArray(existingSelected)
+              ? existingSelected.filter((id) => nextUnits.some((unit) => unit.chapterId === id))
+              : []
+            const nextSelected = Array.isArray(existingSelected) && existingSelected.length > 0
+              ? validSelected
+              : nextUnits.map((u) => u.chapterId)
             const hasTb = prev.textbooks && Object.prototype.hasOwnProperty.call(prev.textbooks, subject)
             const nextTb = hasTb ? prev.textbooks[subject] : (books[0] ? books[0].textbookId : '')
             const bookChoices = Object.assign({}, prev.bookChoices || {}, { [subject]: books.map((b) => srTextbookFromBook(b.raw)).filter(Boolean) })
@@ -5818,7 +6178,7 @@ function ReviewView({ ctx }) {
   const [session, setSession] = useState(null)
   const [materialFilter, setMaterialFilter] = useState('all')
   const [autoReplanDismissed, setAutoReplanDismissed] = useState(false)
-  const [cycleDrawer, setCycleDrawer] = useState(null) // { title, targetPlan, fromLegacy }
+  const [cycleDrawer, setCycleDrawer] = useState(null) // { title, targetPlan }
   const [settingsDrawer, setSettingsDrawer] = useState(null) // { initialPanel }
   const [uploadOpen, setUploadOpen] = useState(null)
   const [editMaterial, setEditMaterial] = useState(null)
@@ -5831,8 +6191,6 @@ function ReviewView({ ctx }) {
   const [highlightPlanId, setHighlightPlanId] = useState(null)
   const [replanNotice, setReplanNotice] = useState('')
   const signalRef = useRef(0)
-  const [cycleDeleteArmed, setCycleDeleteArmed] = useState(false)
-  const [cycleDeleteBusy, setCycleDeleteBusy] = useState(false)
   const [printSelectMode, setPrintSelectMode] = useState(false)
   const [printSelected, setPrintSelected] = useState([])
   const [printStarting, setPrintStarting] = useState(false)
@@ -5976,24 +6334,6 @@ function ReviewView({ ctx }) {
       if (typeof ctx.refreshOverview === 'function') ctx.refreshOverview()
       return t
     } catch (_) { return null }
-  }
-
-  const deleteActiveCycle = async () => {
-    if (cycleDeleteBusy) return
-    setCycleDeleteBusy(true)
-    setLocalError(null)
-    try {
-      const removed = await revDeleteCycleData(progresses, plans)
-      setCycleDeleteArmed(false)
-      await reloadAll()
-      if (typeof ctx.refreshOverview === 'function') ctx.refreshOverview()
-      ctx.showToast(removed.plans > 0 ? `已删除当前周期和 ${removed.plans} 份计划，回到首次开始状态` : '已删除当前周期，回到首次开始状态')
-    } catch (error) {
-      setLocalError(error)
-      ctx.showToast(humanError(error))
-    } finally {
-      setCycleDeleteBusy(false)
-    }
   }
 
   const goTab = (next) => {
@@ -6280,7 +6620,6 @@ function ReviewView({ ctx }) {
         legacy: legacyVariant,
         cycle,
         onRefresh: reloadAll,
-        onOpenCycleDrawer: () => setCycleDrawer({ title: '修改周期', targetPlan: null, fromLegacy: Boolean(legacyVariant) }),
         onWarmup: () => {
           ctx.showToast('先去错题集做 3 道错题热身；家长也可以先开始正式复习。')
           if (typeof ctx.navigate === 'function') ctx.navigate('notebook')
@@ -7163,8 +7502,6 @@ function ReviewView({ ctx }) {
 
   if (session) return renderSessionView()
 
-  const legacyToday = Boolean(today && Number(today.progressCount || 0) > 0 && Number(today.activePlanCount || 0) === 0 && (!today.items || today.items.length === 0))
-  const showCycleBar = tab === 'today' && Boolean(cycle) && legacyToday
   let content = null
   if (tab === 'plans') content = planDetailId ? renderPlanDetail() : renderPlansHome()
   else if (tab === 'materials') content = materialDetailId ? renderMaterialDetail() : renderMaterials()
@@ -7213,24 +7550,6 @@ function ReviewView({ ctx }) {
               },
             }, item.label)
           }))),
-      showCycleBar && cycle ? h('section', { className: 'kp-cycle-bar', 'aria-label': '当前复习周期' },
-        h('span', { className: 'cb-icon', 'aria-hidden': 'true' }, h(Icon, { name: 'calendar', size: 15 })),
-        h('p', { className: 'cb-text' },
-          h('span', { className: 'cb-part1' },
-            h('strong', null, srFmtRange(cycle.startDate, cycle.endDate)),
-            h('span', { className: 'kp-sep', 'aria-hidden': 'true' }, '·'),
-            h('span', { className: 'cb-strong' }, cycle.title)),
-          h('span', { className: 'kp-sep cb-sep2', 'aria-hidden': 'true' }, '·'),
-          h('span', { className: 'cb-part2' }, `每天 ${cycle.dailyTasks} 题 / ${cycle.dailyMinutes} 分钟 · ${srRestText(cycle.skipWeekdays)}`)),
-        legacyToday || isParent ? h('div', { className: 'cb-actions' },
-          legacyToday && tab === 'today' ? h('span', { className: 'kp-badge kp-badge-amber' }, '待生成') : null,
-          isParent && legacyToday && tab === 'today' ? h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: cycleDeleteBusy, onClick: () => setCycleDeleteArmed(true) }, '删除周期') : null,
-          ) : null) : null,
-      cycleDeleteArmed ? h('div', { className: 'inline-confirm-bar is-warn', role: 'alert' },
-        h('span', null, '删除当前周期并回到首次开始状态；已完成的答题记录保留。'),
-        h('div', { className: 'discard-bar-btns' },
-          h('button', { type: 'button', className: 'kp-btn kp-btn-sm kp-btn-danger-ghost', disabled: cycleDeleteBusy, onClick: () => void deleteActiveCycle() }, cycleDeleteBusy ? '删除中…' : '确认删除周期'),
-          h('button', { type: 'button', className: 'kp-btn kp-btn-sm', disabled: cycleDeleteBusy, onClick: () => setCycleDeleteArmed(false) }, '取消'))) : null,
       h('div', { role: 'tabpanel', id: `panel-${tabId}`, 'aria-labelledby': `tab-${tabId}`, style: { display: 'flex', flexDirection: 'column', gap: '14px' } }, content)),
     cycleDrawer ? h(CycleDrawer, {
       ctx, cycle, progresses, plans,
@@ -10236,10 +10555,10 @@ const STYLES = `
 .kp-import-viewer-tools { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 .kp-import-viewer-tools .kp-btn.kp-btn-sm { padding: 4px 9px; font-size: 12px; }
 .kp-import-zoom-label { min-width: 46px; text-align: center; font: 600 12.5px/1 system-ui, -apple-system, sans-serif; color: #1F2937; font-variant-numeric: tabular-nums; }
-.kp-import-viewer-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; padding: 14px; background: #1E293B; touch-action: none; user-select: none; }
+.kp-import-viewer-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; padding: 14px; background: #1E293B; touch-action: none; user-select: none; container-type: size; }
 .kp-import-viewer-stage.is-panning { cursor: grabbing; }
 .kp-import-viewer-img { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; min-width: 0; min-height: 0; flex: 0 0 auto; object-fit: contain; border-radius: 4px; background: #fff; box-shadow: 0 6px 26px rgba(0, 0, 0, .35); will-change: transform; user-select: none; -webkit-user-drag: none; }
-.kp-import-loupe { position: absolute; z-index: 3; border-radius: 12px; border: 2px solid #fff; box-shadow: 0 10px 30px rgba(0, 0, 0, .45), 0 0 0 1px rgba(15, 23, 42, .25); background-color: #fff; background-repeat: no-repeat; pointer-events: none; }
+.kp-import-loupe { position: absolute; z-index: 3; border-radius: 12px; border: 2px solid #fff; box-shadow: 0 10px 30px rgba(0, 0, 0, .45), 0 0 0 1px rgba(15, 23, 42, .25); background-color: #fff; background-repeat: no-repeat; pointer-events: none; overflow: hidden; }
 .kp-import-viewer-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 20px; color: #94A3B8; font-size: 12.5px; line-height: 1.6; text-align: center; }
 .kp-import-viewer-foot { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 8px 14px 10px; background: #FBFCFE; border-top: 1px solid #EEF1F6; }
 .kp-import-viewer-hint { font-size: 11.5px; line-height: 1.5; color: #64748B; }
@@ -10251,9 +10570,13 @@ const STYLES = `
 .kp-import-tab { flex: none; display: inline-flex; align-items: center; gap: 3px; padding: 3px 5px 3px 8px; border-radius: 10px; border: 1px solid var(--kp-border); background: #fff; }
 .kp-import-tab-active { background: var(--kp-primary-soft); border-color: #B9C6FF; box-shadow: 0 0 0 2px rgba(59, 91, 219, .08); }
 .kp-import-tab-pending { background: #FFF7F8; border-color: #FECDD3; }
+.kp-import-tab-selected { background: #FFF1F2; border-color: #FDA4AF; box-shadow: 0 0 0 2px rgba(225, 29, 72, .08); }
 .kp-import-tab-label { padding: 2px 3px; font-size: 12.5px; font-weight: 600; color: #475569; white-space: nowrap; }
 .kp-import-tab-label-active { color: #2F4BC0; font-weight: 800; }
 .kp-import-add { flex: none; white-space: nowrap; }
+.kp-import-batch-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 6px 8px; border: 1px solid var(--kp-border); border-radius: 9px; background: #FBFCFE; }
+.kp-import-batch-count { font-size: 12px; font-weight: 600; color: #475569; font-variant-numeric: tabular-nums; }
+.kp-import-batch-actions { margin-left: auto; }
 @media (max-width: 900px) {
   .kp-import-modal { width: min(720px, 100%); height: min(92vh, 900px); }
   .kp-import-layout { grid-template-columns: 1fr; grid-template-rows: minmax(210px, 38vh) minmax(0, 1fr); }
@@ -10264,7 +10587,7 @@ const STYLES = `
 .kp-stem-preview-box { border: 1px solid var(--kp-border); border-radius: 10px; background: #FBFCFE; padding: 10px 12px; min-height: 104px; overflow-wrap: anywhere; }
 .kp-lightbox-backdrop { position: fixed; inset: 0; z-index: 300; background: rgba(15, 23, 42, .86); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; padding: 24px; }
 .kp-lightbox { position: relative; width: min(92vw, 1400px); height: 90vh; border-radius: 16px; overflow: hidden; background: #1E293B; box-shadow: 0 24px 64px rgba(15, 23, 42, .45); outline: none; }
-.kp-lightbox-stage { position: absolute; inset: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; touch-action: none; user-select: none; }
+.kp-lightbox-stage { position: absolute; inset: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; touch-action: none; user-select: none; container-type: size; }
 .kp-lightbox-img { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; min-width: 0; min-height: 0; flex: 0 0 auto; object-fit: contain; will-change: transform; user-select: none; box-shadow: 0 4px 24px rgba(0, 0, 0, .35); background: #fff; }
 .kp-lightbox-toolbar { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 2; display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 12px; background: rgba(255, 255, 255, .96); color: #1F2937; box-shadow: 0 8px 24px rgba(15, 23, 42, .28); border: 1px solid #E5E9F0; white-space: nowrap; max-width: calc(100% - 32px); }
 .kp-lightbox-toolbar .kp-btn.kp-btn-sm { background: #fff; color: #1F2937; border: 1px solid #E5E9F0; box-shadow: none; }

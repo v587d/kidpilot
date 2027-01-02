@@ -1161,7 +1161,7 @@ describe('KidPilot v2 client render smoke', () => {
     expect(html).toContain('缩小')
     expect(html).toContain('100%')
     expect(html).toContain('还原')
-    expect(html).toContain('滚轮缩放 · 拖拽平移 · 双击切换 · Esc 关闭')
+    expect(html).toContain('滚轮缩放 · 拖拽平移 · 双击切换 · R 右旋 / Shift+R 左旋 · Esc 关闭')
     expect(html).not.toContain('可拖动')
     expect(app.hostElementsOf('div').some((element) => element.props.className === 'kp-lightbox-toolbar'
       && element.props['data-lightbox-ui'] === 'true')).toBe(true)
@@ -1231,6 +1231,8 @@ describe('KidPilot v2 client render smoke', () => {
     expect(app.hostElementsOf('button').some((element) => element.props['aria-label'] === '缩小原图')).toBe(true)
     expect(app.hostElementsOf('button').some((element) => element.props['aria-label'] === '放大原图')).toBe(true)
     expect(app.hostElementsOf('button').some((element) => element.props['aria-label'] === '还原原图')).toBe(true)
+    expect(app.hostElementsOf('button').some((element) => element.props['aria-label'] === '逆时针旋转原图90度')).toBe(true)
+    expect(app.hostElementsOf('button').some((element) => element.props['aria-label'] === '顺时针旋转原图90度')).toBe(true)
     expect(app.hostElementsOf('button').some((element) => element.props['aria-label'] === '全屏查看原图')).toBe(true)
 
     const stage = app.hostElementsOf('div').find((element) => String(element.props.className || '').startsWith('kp-import-viewer-stage'))
@@ -1252,6 +1254,30 @@ describe('KidPilot v2 client render smoke', () => {
     ;(zoomIn!.props.onClick as () => void)()
     html = app.rerender()
     expect(html).toContain('125%')
+    const viewerImgStyle = () => app.hostElementsOf('img').find((element) => element.props.className === 'kp-import-viewer-img')!.props.style as Record<string, string>
+    const rotateRight = () => app.hostElementsOf('button').find((element) => element.props['aria-label'] === '顺时针旋转原图90度')!
+    const rotateLeft = () => app.hostElementsOf('button').find((element) => element.props['aria-label'] === '逆时针旋转原图90度')!
+    ;(rotateRight().props.onClick as () => void)()
+    app.rerender()
+    expect(viewerImgStyle().transform).toContain('rotate(90deg)')
+    expect(viewerImgStyle().maxWidth).toBe('100cqh')
+    expect(viewerImgStyle().maxHeight).toBe('100cqw')
+    const viewerReset = app.hostElementsOf('button').find((element) => element.props['aria-label'] === '还原原图')!
+    ;(viewerReset.props.onClick as () => void)()
+    html = app.rerender()
+    expect(html).toContain('100%')
+    expect(viewerImgStyle().transform).toContain('rotate(90deg)')
+    ;(rotateLeft().props.onClick as () => void)()
+    app.rerender()
+    expect(viewerImgStyle().transform).toContain('rotate(0deg)')
+    expect(viewerImgStyle().maxWidth).toBeUndefined()
+    ;(rotateLeft().props.onClick as () => void)()
+    app.rerender()
+    expect(viewerImgStyle().transform).toContain('rotate(270deg)')
+    expect(viewerImgStyle().maxWidth).toBe('100cqh')
+    ;(rotateRight().props.onClick as () => void)()
+    app.rerender()
+    expect(viewerImgStyle().transform).toContain('rotate(0deg)')
     const fullscreen = app.hostElementsOf('button').find((element) => element.props['aria-label'] === '全屏查看原图')
     ;(fullscreen!.props.onClick as () => void)()
     html = app.rerender()
@@ -1327,7 +1353,7 @@ describe('KidPilot v2 client render smoke', () => {
     app.rerender()
     expect(imgTransform()).toContain('translate3d(40px, 30px, 0)')
     clickButton('缩小') // back to 100% -> pan resets to origin
-    expect(imgTransform()).toBe('translate3d(0px, 0px, 0) scale(1)')
+    expect(imgTransform()).toBe('translate3d(0px, 0px, 0) rotate(0deg) scale(1)')
     clickButton('放大') // 125% again
     ;(stageProps().onPointerDown as (event: unknown) => void)(pointerEvent({ pointerId: 8 }))
     app.rerender()
@@ -1335,6 +1361,110 @@ describe('KidPilot v2 client render smoke', () => {
     ;(stageProps().onLostPointerCapture as (event: unknown) => void)(pointerEvent({ pointerId: 8 }))
     app.rerender()
     expect(String(stageProps().className)).not.toContain('is-panning')
+
+    // Rotate right/left by 90°, keep the rotation on zoom reset, and cycle back to upright.
+    const lightboxImgStyle = () => app.hostElementsOf('img').find((element) => element.props.className === 'kp-lightbox-img')!.props.style as Record<string, string>
+    expect(clickButton('顺时针旋转90度')).toContain('100%')
+    expect(imgTransform()).toContain('rotate(90deg)')
+    expect(lightboxImgStyle().maxWidth).toBe('100cqh')
+    expect(lightboxImgStyle().maxHeight).toBe('100cqw')
+    clickButton('顺时针旋转90度')
+    expect(imgTransform()).toContain('rotate(180deg)')
+    expect(lightboxImgStyle().maxWidth).toBeUndefined()
+    clickButton('逆时针旋转90度')
+    expect(imgTransform()).toContain('rotate(90deg)')
+    expect(lightboxImgStyle().maxWidth).toBe('100cqh')
+    clickButton('逆时针旋转90度')
+    expect(imgTransform()).toContain('rotate(0deg)')
+    expect(lightboxImgStyle().maxWidth).toBeUndefined()
+    clickButton('逆时针旋转90度')
+    expect(imgTransform()).toContain('rotate(270deg)')
+    expect(lightboxImgStyle().maxWidth).toBe('100cqh')
+    clickButton('顺时针旋转90度')
+    expect(imgTransform()).toContain('rotate(0deg)')
+    expect(lightboxImgStyle().maxWidth).toBeUndefined()
+  })
+
+  it('remembers per-image rotation across the inline viewer, lightbox and next launch', () => {
+    const memory = new Map<string, string>()
+    const storage = {
+      getItem: (key: string) => (memory.has(key) ? memory.get(key)! : null),
+      setItem: (key: string, value: string) => { memory.set(key, String(value)) },
+      removeItem: (key: string) => { memory.delete(key) },
+      clear: () => { memory.clear() },
+    }
+    vi.stubGlobal('localStorage', storage)
+    try {
+      const bootIntakeImport = () => {
+        const app = loadClient()
+        const root = app.rootStore()
+        root.states[3] = {
+          notebookCount: 1, mistakeCount: 0, dueCount: 0, masteredCount: 0, reviewingCount: 0, newCount: 0,
+          notebooks: [{ id: 'nb_default_math', name: '数学', subject: 'math', stage: '上海五四制' }],
+        }
+        root.states[2] = { confirmBeforeImport: true, dedupThreshold: 0.9, masteryThreshold: 50, enableSvgAnimation: false, enableGeoGebra: false, paperTierLabels: ['基础', '提高', '其他'] }
+        app.store.navigate('intake')
+        app.rerender()
+        app.store.openImport({
+          drafts: [{
+            id: 'd1', include: true, stem: '看图作答', wrongAnswer: '', answer: '',
+            mistakeType: '', mistakeTypes: [], subject: '数学', difficulty: 3, paperTier: '', gradeTerm: '七年级上', notebookId: '', topicTags: '', canonicalTopicIds: '', prerequisiteIds: '',
+            gradingSource: 'deterministic', ocrConfidence: null, originalImageRef: 'img_rot.png', sourceName: '作业.png', sourcePage: 1,
+          }],
+          images: [{ ref: 'img_rot.png', previewUrl: 'blob:preview', name: '作业.png' }],
+          image: null, autoConfirm: false,
+        })
+        app.rerender()
+        return app
+      }
+      const imgStyle = (app: ReturnType<typeof loadClient>, className: string) =>
+        app.hostElementsOf('img').find((element) => element.props.className === className)!.props.style as Record<string, string>
+      const button = (app: ReturnType<typeof loadClient>, label: string) =>
+        app.hostElementsOf('button').find((element) => element.props['aria-label'] === label)!
+
+      const first = bootIntakeImport()
+      ;(button(first, '顺时针旋转原图90度').props.onClick as () => void)()
+      first.rerender()
+      expect(imgStyle(first, 'kp-import-viewer-img').transform).toContain('rotate(90deg)')
+      expect(memory.get('kidpilot.imageRotation.ref:img_rot.png')).toBe('90')
+
+      // Fullscreen lightbox shares the same saved angle for that image.
+      ;(button(first, '全屏查看原图').props.onClick as () => void)()
+      first.rerender()
+      expect(imgStyle(first, 'kp-lightbox-img').transform).toContain('rotate(90deg)')
+      ;(button(first, '逆时针旋转90度').props.onClick as () => void)()
+      first.rerender()
+      expect(imgStyle(first, 'kp-lightbox-img').transform).toContain('rotate(0deg)')
+      expect(memory.has('kidpilot.imageRotation.ref:img_rot.png')).toBe(false)
+      ;(button(first, '逆时针旋转90度').props.onClick as () => void)()
+      first.rerender()
+      expect(imgStyle(first, 'kp-lightbox-img').transform).toContain('rotate(270deg)')
+      expect(memory.get('kidpilot.imageRotation.ref:img_rot.png')).toBe('270')
+
+      // Next launch restores the saved angle for the same image.
+      const second = bootIntakeImport()
+      expect(imgStyle(second, 'kp-import-viewer-img').transform).toContain('rotate(270deg)')
+      expect(imgStyle(second, 'kp-import-viewer-img').maxWidth).toBe('100cqh')
+
+      // Detail view uses the same per-image key and restores it as well.
+      const detailApp = loadClient()
+      const root = detailApp.rootStore()
+      root.states[3] = {
+        notebookCount: 1, mistakeCount: 1, dueCount: 0, masteredCount: 0, reviewingCount: 0, newCount: 1,
+        notebooks: [{ id: 'nb_default_math', name: '数学', subject: 'math', stage: '上海五四制' }],
+      }
+      root.states[2] = { confirmBeforeImport: true, dedupThreshold: 0.9, masteryThreshold: 50, enableSvgAnimation: false, enableGeoGebra: false, paperTierLabels: ['基础', '提高', '其他'] }
+      root.states[1] = 'parent'
+      detailApp.store.openDetail('mis_1', 'notebook')
+      detailApp.rerender()
+      const detailView = detailApp.storeOf('DetailView')
+      detailView.states[0] = { ...detail, originalImageRef: 'img_rot.png', originalImagePath: 'C:\\tmp\\img_rot.png' }
+      detailView.states[1] = false
+      detailApp.rerender()
+      expect(imgStyle(detailApp, 'kp-import-viewer-img').transform).toContain('rotate(270deg)')
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('renders markdown and LaTeX through marked + KaTeX when preview libraries are bundled', () => {
@@ -1407,7 +1537,7 @@ describe('KidPilot v2 client render smoke', () => {
     expect(html).not.toContain('\\begin{array}')
     expect(html).not.toContain('\\boxed')
 
-    app.storeOf('ImportModal').states[13] = false
+    app.storeOf('ImportModal').states[16] = false
     app.store.openImport({
       drafts: [{
         id: 'd2', include: true, stem: '```ketex\n\\frac{1}{2}+\\sqrt{3}\n```', wrongAnswer: '', answer: '',
@@ -1491,6 +1621,107 @@ describe('KidPilot v2 client render smoke', () => {
     expect(app.rerender()).toContain('已移除全部题目')
   })
 
+  it('batch-selects drafts and removes them after confirmation without disturbing remaining tabs', () => {
+    const app = loadClient()
+    const root = app.rootStore()
+    root.states[3] = {
+      notebookCount: 1, mistakeCount: 0, dueCount: 0, masteredCount: 0, reviewingCount: 0, newCount: 0,
+      notebooks: [{ id: 'nb_default_math', name: '数学', subject: 'math', stage: '上海五四制' }],
+    }
+    root.states[2] = { confirmBeforeImport: true, dedupThreshold: 0.9, masteryThreshold: 50, enableSvgAnimation: false, enableGeoGebra: false, paperTierLabels: ['基础', '提高', '其他'] }
+    app.store.navigate('intake')
+    app.rerender()
+    const baseDraft = {
+      include: true, wrongAnswer: '', answer: '', mistakeType: '', mistakeTypes: [], subject: '数学', difficulty: 3,
+      paperTier: '', gradeTerm: '七年级上', notebookId: '', topicTags: '', canonicalTopicIds: '', prerequisiteIds: '',
+      gradingSource: 'deterministic', ocrConfidence: null, originalImageRef: 'img_test.png', sourceName: '作业.png', sourcePage: 1,
+    }
+    const drafts = [
+      { ...baseDraft, id: 'img_test.png:1:1', stem: '第一题' },
+      { ...baseDraft, id: 'img_test.png:1:2', stem: '第二题' },
+      { ...baseDraft, id: 'img_test.png:1:3', stem: '第三题' },
+    ]
+    const intakeItem = { localId: 'intake_1', file: null, previewUrl: '', name: '作业.png', size: 1024, status: 'done', ref: 'img_test.png', drafts, warnings: [], error: null }
+    app.store.patch({ images: [intakeItem] })
+    app.store.openImport({
+      drafts,
+      images: [{ ref: 'img_test.png', previewUrl: 'blob:preview', name: '作业.png' }],
+      image: null, autoConfirm: false,
+    })
+    let html = app.rerender()
+    // Normal mode has no selection UI.
+    expect(app.hostElementsOf('input').filter((element) => element.props.type === 'checkbox')).toHaveLength(0)
+    expect(html).not.toContain('已选')
+    const selectModeButton = app.hostElementsOf('button').find((element) => element.children.includes('多选'))
+    expect(selectModeButton).toBeTruthy()
+    ;(selectModeButton!.props.onClick as () => void)()
+    html = app.rerender()
+    expect(html).toContain('已选 0 / 3 题')
+    const checkboxes = () => app.hostElementsOf('input').filter((element) => element.props.type === 'checkbox')
+    expect(checkboxes()).toHaveLength(3)
+    const removeSelectedButton = () => app.hostElementsOf('button').find((element) => String(element.children || '').includes('移除所选'))
+    expect(removeSelectedButton()!.props.disabled).toBe(true)
+
+    // Clicking a tab in selection mode toggles its checkbox instead of switching the current question.
+    const tabs = app.hostElementsOf('button').filter((element) => element.props.role === 'tab')
+    ;(tabs[0]!.props.onClick as () => void)()
+    app.rerender()
+    ;(checkboxes()[2]!.props.onChange as () => void)()
+    html = app.rerender()
+    expect(html).toContain('已选 2 / 3 题')
+    expect(app.store.getState().importState!.index).toBe(0)
+    ;(removeSelectedButton()!.props.onClick as () => void)()
+    html = app.rerender()
+    expect(html).toContain('确定不录入已选的 2 道题吗')
+    // Cancelling the confirmation keeps everything selected.
+    const cancelButtons = app.hostElementsOf('button').filter((element) => element.children.includes('取消')
+      && String(element.props.className || '').includes('kp-btn-sm'))
+    ;(cancelButtons[cancelButtons.length - 1]!.props.onClick as () => void)()
+    html = app.rerender()
+    expect(html).not.toContain('确定不录入已选的 2 道题吗')
+    expect(html).toContain('已选 2 / 3 题')
+    expect(app.store.getState().importState!.drafts).toHaveLength(3)
+
+    // Select all and remove in one go.
+    const selectAll = app.hostElementsOf('button').find((element) => element.children.includes('全选'))
+    expect(selectAll).toBeTruthy()
+    ;(selectAll!.props.onClick as () => void)()
+    app.rerender()
+    expect(app.rerender()).toContain('已选 3 / 3 题')
+    ;(app.hostElementsOf('button').find((element) => element.children.includes('取消全选'))!.props.onClick as () => void)()
+    app.rerender()
+    expect(app.rerender()).toContain('已选 0 / 3 题')
+    ;(tabs[0]!.props.onClick as () => void)()
+    app.rerender()
+    ;(checkboxes()[1]!.props.onChange as () => void)()
+    app.rerender()
+    ;(removeSelectedButton()!.props.onClick as () => void)()
+    app.rerender()
+    const confirmRemove = app.hostElementsOf('button').filter((element) => element.children.includes('确认移除'))
+    ;(confirmRemove[0]!.props.onClick as () => void)()
+    html = app.rerender()
+    expect(app.store.getState().images[0]!.drafts!.map((draft) => draft.id)).toEqual(['img_test.png:1:3'])
+    expect(app.store.getState().importState!.drafts.map((draft) => draft.id)).toEqual(['img_test.png:1:3'])
+    expect(app.store.getState().importState!.index).toBe(0)
+    expect(app.hostElementsOf('button').filter((element) => element.props.role === 'tab')[0]!.children).toContain('第 3 题')
+    // Selection mode ends after deletion and per-question delete buttons return.
+    expect(html).not.toContain('移除所选')
+    expect(app.hostElementsOf('button').some((element) => element.props['aria-label'] === '删除这道题')).toBe(true)
+
+    // Removing every selected draft exits selection mode and shows the empty state.
+    ;(app.hostElementsOf('button').find((element) => element.children.includes('多选'))!.props.onClick as () => void)()
+    app.rerender()
+    ;(checkboxes()[0]!.props.onChange as () => void)()
+    app.rerender()
+    ;(removeSelectedButton()!.props.onClick as () => void)()
+    app.rerender()
+    ;(app.hostElementsOf('button').find((element) => element.children.includes('确认移除'))!.props.onClick as () => void)()
+    html = app.rerender()
+    expect(app.store.getState().images).toEqual([])
+    expect(html).toContain('已移除全部题目')
+    expect(html).not.toContain('移除所选')
+  })
+
   it('splits intake confirmation into a large image viewer and numbered question tabs with inline zoom and hover loupe', () => {
     const app = loadClient()
     const root = app.rootStore()
@@ -1543,6 +1774,28 @@ describe('KidPilot v2 client render smoke', () => {
     ;(zoomReset!.props.onClick as () => void)()
     html = app.rerender()
     expect(html).toContain('100%')
+
+    // Inline viewer rotates right/left by 90° and keeps fitting the stage while sideways.
+    expect(html).toContain('左右旋转 90°')
+    const rotateInlineRight = () => app.hostElementsOf('button').find((element) => element.props['aria-label'] === '顺时针旋转原图90度')!
+    const rotateInlineLeft = () => app.hostElementsOf('button').find((element) => element.props['aria-label'] === '逆时针旋转原图90度')!
+    const inlineImgStyle = () => app.hostElementsOf('img').find((element) => element.props.className === 'kp-import-viewer-img')!.props.style as Record<string, string>
+    ;(rotateInlineRight().props.onClick as () => void)()
+    app.rerender()
+    expect(inlineImgStyle().transform).toContain('rotate(90deg)')
+    expect(inlineImgStyle().maxWidth).toBe('100cqh')
+    expect(inlineImgStyle().maxHeight).toBe('100cqw')
+    ;(rotateInlineLeft().props.onClick as () => void)()
+    app.rerender()
+    expect(inlineImgStyle().transform).toContain('rotate(0deg)')
+    expect(inlineImgStyle().maxWidth).toBeUndefined()
+    ;(rotateInlineLeft().props.onClick as () => void)()
+    app.rerender()
+    expect(inlineImgStyle().transform).toContain('rotate(270deg)')
+    expect(inlineImgStyle().maxWidth).toBe('100cqh')
+    ;(rotateInlineRight().props.onClick as () => void)()
+    app.rerender()
+    expect(inlineImgStyle().transform).toContain('rotate(0deg)')
 
     // Stem region OCR uses the same drag-to-select flow as handwriting recognition.
     const stemRegionButton = app.hostElementsOf('button').find((element) => element.children.includes('区域识别'))
@@ -3787,17 +4040,8 @@ describe('AI study features in the shared Agent drawer', () => {
     }
   })
 
-  it('lets a parent delete the leftover cycle progress from the legacy prefilled state', async () => {
-    const requests: Array<{ url: string; method?: string }> = []
-    vi.stubGlobal('fetch', async (url: string, init?: { method?: string }) => {
-      requests.push({ url, method: init?.method })
-      if (url.includes('/review/progress/tp_1') && init?.method === 'DELETE') return { ok: true, status: 200, json: async () => ({ ok: true, data: { deleted: true, id: 'tp_1' } }) }
-      if (url.includes('/review/today')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { date: '2026-12-29', badgeCount: 0, totalMinutes: 0, truncatedCount: 0, autoReplanNotice: false, activePlanCount: 0, progressCount: 0, materialCount: 0, role: 'parent', plans: [], generatingPlans: [], items: [] } }) }
-      if (url.includes('/review/progress')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { items: [] } }) }
-      if (url.includes('/review/plans')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { items: [] } }) }
-      if (url.includes('/review/materials')) return { ok: true, status: 200, json: async () => ({ ok: true, data: { items: [] } }) }
-      return { ok: true, status: 200, json: async () => ({ ok: true, data: {} }) }
-    })
+  it('omits the legacy cycle bar and edit-cycle action from the prefilled start state', async () => {
+    vi.stubGlobal('fetch', async () => ({ ok: true, status: 200, json: async () => ({ ok: true, data: { items: [] } }) }))
     try {
       const app = loadClient()
       app.rootStore().states[1] = 'parent'
@@ -3813,22 +4057,12 @@ describe('AI study features in the shared Agent drawer', () => {
       review.states[10] = [activeProgressForTest]
       review.states[11] = true
       review.states[12] = true
-      let html = app.rerender()
+      const html = app.rerender()
       expect(html).toContain('按这个周期开始复习')
-      const deleteButton = app.hostElementsOf('button').find((el) => el.children.includes('删除周期'))
-      expect(deleteButton).toBeTruthy()
-      ;(deleteButton!.props.onClick as () => void)()
-      html = app.rerender()
-      expect(html).toContain('删除当前周期并回到首次开始状态')
-      const confirmButton = app.hostElementsOf('button').find((el) => el.children.includes('确认删除周期'))!
-      expect(confirmButton).toBeTruthy()
-      ;(confirmButton.props.onClick as () => void)()
-      await vi.waitFor(() => expect(requests.some((entry) => entry.url.endsWith('/review/progress/tp_1') && entry.method === 'DELETE')).toBe(true))
-      await vi.waitFor(() => expect((review.states[1] as { progressCount?: number }).progressCount).toBe(0))
-      html = app.rerender()
-      expect(html).toContain('开始复习')
-      expect(html).not.toContain('按这个周期开始复习')
+      expect(html).not.toContain('当前复习周期')
       expect(html).not.toContain('待生成')
+      expect(app.hostElementsOf('button').some((el) => el.children.includes('删除周期'))).toBe(false)
+      expect(app.hostElementsOf('button').some((el) => el.children.some((child) => typeof child === 'string' && child.includes('修改周期')))).toBe(false)
     } finally {
       vi.unstubAllGlobals()
     }
@@ -4009,7 +4243,7 @@ describe('AI study features in the shared Agent drawer', () => {
       review.states[10] = [activeProgressForTest]
       review.states[11] = true
       review.states[12] = true
-      review.states[37] = activity
+      review.states[35] = activity
       let html = app.rerender()
       expect(html).toContain('计划')
       expect(html).not.toContain('计划与周期')
